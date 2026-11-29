@@ -361,3 +361,20 @@ scripts/test_fermata_codec_manifest.py, test_rejects_changed_bpe_sizes_and_missi
 - src/lib/sw/fermata-session.ts — orchestration и незавершённый decoder interface.
 
 **Главная мысль для передачи:** проект не остановлен на создании управляющего заголовка Fermata. Инфраструктура продвинулась до оригинального словаря, Android ARM64 JNI и кандидата синтезатора. Остановка сейчас находится в конкретном тесте перед экспортом оригинальных весов. После его исправления следующая крупная задача — настоящий REMI+ decoder. До завершения всей цепочки генерация музыки должна оставаться выключенной.
+
+---
+
+## 10. Актуальная точка продолжения — 30 ноября 2026 (после первоначальной передачи)
+
+Эта запись имеет приоритет над историческими указаниями о старом KeyError и APK №59. Предыдущие сведения сохранены для истории.
+
+- Код сохранён в main, последний кодовый commit 96efd903d48990e96aedbcb5389bbea4d6917e83. Не трогали UI, WAV/history, модель, лицензии и production gate.
+- scripts/test_fermata_codec_manifest.py: исправлены два ошибочных сценария (несуществующий vocab_size и несогласованный Rust mapping), добавлены проверки неполного/непрерывного словаря и несовпадающего Rust map. В CI Fermata №14 фактически прошли 9 Python-тестов, включая прежний блокирующий тест.
+- Fermata №14 (https://github.com/BauRP/pixel-perfect-replica/actions/runs/46307163356): convert снова упал, но уже ПОСЛЕ тестов и исправления _mnncengine, на import MNN.tools: _tools.cpython-311-x86_64-linux-gnu.so cannot enable executable stack. Конвертация весов и host inference пропущены. original-tokenizer и android-synth success.
+- scripts/patch_mnn_wheel_execstack.py и scripts/test_patch_mnn_wheel_execstack.py: добавлен поиск top-level расширений по RECORD установленного MNN distribution, включая _tools, с ограничением путей site-packages и проверкой неисполняемого GNU_STACK; добавлен регрессионный тест принадлежности MNN. Новый запуск Fermata №15 https://github.com/BauRP/pixel-perfect-replica/actions/runs/46307319426 ещё не завершён. Не утверждать успех импорта/конверсии до CI.
+- src/lib/sw/fermata-native.ts: Sonivox сохраняет эксклюзивное владение до завершения нативного рендера/чтения и подтверждения release; поздний ответ не принимается после Stop; параллельное чтение запрещено, диапазоны кадров целочисленные. При неудачном release владение остаётся заблокированным (fail closed), возможен повторный endScore; это не работающий генератор.
+- src/lib/sw/native-pcm.ts и src/test/native-pcm-lifecycle.test.ts: отказ нативной записи или исчерпание backpressure немедленно отзывает текущую сессию и запрашивает Stop; добавлены два целевых теста. Оценка #9 +0.3, #11 +0.5 за разные изменения: эксклюзивность синтезатора и завершение аудиосессии. Новый полный TypeScript/Vitest/Gradle результат не подтверждён; оценки предварительные, #4 не увеличен за тесты/CI.
+- Последняя проверенная опубликованная диагностическая APK до нового кода — №63, run 46306236068, 65 350 566 bytes, SHA-256 6281e25d4cf677ac4c782649a539bc446be46eaef98f480fb94f5e4ad99b5437, https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46306236068-1/soundworld-ar-debug.apk. Восстановление music bundle skipped. Новая APK №68 https://github.com/BauRP/pixel-perfect-replica/actions/runs/46307319481 ещё не подтверждена. Среда не имеет прямого сетевого доступа для git clone; исходники изменены через GitHub API.
+- Следующий цикл: проверить реальные результаты уже запущенных CI №15 и Android сборки текущего кода. Если импорт конвертера пройдёт, подтвердить экспорт оригинальных весов и host inference; затем оригинальный REMI+ decoder, лицензии Sonivox/soundbank, полный офлайн-пакет и реальный звук. Если CI падает, исправить конкретную новую ошибку. Ручной телефон/недоступный эмулятор не входят в программный backlog.
+
+Текущая инженерная оценка 88.15%; подробная таблица в последней записи PROGRESS.md. Fermata остаётся 29%, production generationReady=false, decoderStatus=not-implemented.
