@@ -139,28 +139,37 @@ let synthOwner:symbol|null=null;
 export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
   const owner=Symbol("Sonivox session");
   let total=0;
+  let pending:Promise<unknown>|null=null;
+  let closing:Promise<void>|null=null;
+  const track=<T>(work:Promise<T>):Promise<T>=>{
+    pending=work;
+    void work.finally(()=>{if(pending===work)pending=null;}).catch(()=>undefined);
+    return work;
+  };
   return {
     ready:async()=>{
       const state=await inspectFermataPackage();
       return state?.packageComplete===true&&state.arm64Supported;
     },
     beginScore:async(score,frames)=>{
-      if(synthOwner!==null)throw new Error("Синтезатор занят другой партитурой");
+      if(synthOwner!==null||closing)throw new Error("Синтезатор занят другой партитурой");
       synthOwner=owner;
       total=0;
       const midi=encodeDecodedMidiFile(score);
       let binary="";
       for(let i=0;i<midi.length;i+=8192)
         binary+=String.fromCharCode(...midi.subarray(i,i+8192));
-      const response=await native.renderMidi({midi:btoa(binary),frames});
+      const response=await track(native.renderMidi({midi:btoa(binary),frames}));
+      if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
       if((response as {frames?:unknown}|null)?.frames!==frames)
         throw new Error("Синтезатор не вернул полную композицию");
       total=frames;
     },
     render:async({fromFrame,frameCount})=>{
-      if(synthOwner!==owner||total<1||fromFrame<0||frameCount<1||fromFrame+frameCount>total)
+      if(synthOwner!==owner||closing||pending||total<1||!Number.isSafeInteger(fromFrame)||!Number.isSafeInteger(frameCount)||fromFrame<0||frameCount<1||fromFrame+frameCount>total)
         throw new Error("Некорректный диапазон готового PCM");
-      const response=await native.readMidiPcm({fromFrame,frameCount});
+      const response=await track(native.readMidiPcm({fromFrame,frameCount}));
+      if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
       const encoded=(response as {pcm?:unknown}|null)?.pcm;
       if(typeof encoded!=="string"||encoded.length>Math.ceil(frameCount*4/3)*4)
         throw new Error("Некорректные данные синтезатора");
@@ -171,7 +180,16 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
     endScore:async()=>{
       total=0;
       if(synthOwner!==owner)return;
-      try{await native.releaseMidiPcm();}finally{if(synthOwner===owner)synthOwner=null;}
+      if(closing)return closing;
+      // A JS deadline does not cancel a native render. Keep exclusive ownership
+      // until the pending call and release have actually completed.
+      const work=(async()=>{
+        if(pending)await pending.catch(()=>undefined);
+        await native.releaseMidiPcm();
+        if(synthOwner===owner)synthOwner=null;
+      })();
+      closing=work;
+      try{await work;}finally{if(closing===work)closing=null;}
     },
   };
 }
