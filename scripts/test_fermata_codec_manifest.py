@@ -1,4 +1,9 @@
 import unittest
+import json
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+from scripts import prepare_fermata_mnn as exporter
 
 from scripts.prepare_fermata_mnn import (
     VOCAB_SIZE, BPE_MERGE_COUNT, BASE_TOKEN_COUNT, BOUNDARY_TOKEN_COUNT,
@@ -65,6 +70,33 @@ class FermataCodecManifestTests(unittest.TestCase):
         bpe["rust_tokens"]["<WRONG_RUST_SYMBOL>"] = bpe["rust_tokens"].pop(symbol)
         with self.assertRaisesRegex(ValueError, "Rust symbol map mismatch"):
             build_codec_manifest(vocab, bpe)
+
+    def test_writes_codec_before_validation_and_rejects_altered_cached_export(self):
+        vocab,bpe=fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            mnn=root/"mnn"
+            mnn.mkdir()
+            original_bpe=root/"bpe.json"
+            original_bpe.write_text(json.dumps(bpe),encoding="utf-8")
+            with patch.object(exporter,"ORIGINAL_BPE_SHA256",exporter.sha256(original_bpe)):
+                codec=build_codec_manifest(vocab,bpe)
+                for name in exporter.CONVERSION_REQUIRED_FILES:
+                    if not name.startswith("tokenizer/"):
+                        (mnn/name).write_bytes(b"fixture")
+                inventory=exporter.finish_conversion_files(mnn,vocab,original_bpe,codec)
+                manifest={"model":exporter.MODEL,"revision":exporter.REVISION,"quantBits":8,
+                          "sourceVocabSha256":exporter.ORIGINAL_VOCAB_SHA256,
+                          "sourceBpeSha256":exporter.ORIGINAL_BPE_SHA256,
+                          "codecManifestSha256":exporter.sha256(mnn/"tokenizer/codec.json"),
+                          "files":inventory}
+                self.assertEqual(exporter.verify_conversion_files(mnn,manifest),vocab)
+                (mnn/"llm.mnn.weight").write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError,"integrity mismatch"):
+                    exporter.verify_conversion_files(mnn,manifest)
+                (mnn/"llm.mnn").unlink()
+                with self.assertRaisesRegex(ValueError,"Missing MNN conversion output"):
+                    exporter.finish_conversion_files(mnn,vocab,original_bpe,codec)
 
     def test_rejects_wrong_merge_and_rust_symbol_counts(self):
         vocab, bpe = fixture()

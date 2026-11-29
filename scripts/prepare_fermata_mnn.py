@@ -150,6 +150,56 @@ def write_mnn_atomic_tokenizer(path, vocab, config):
     if list(map(int, lines[2].split())) != special + stops:
         raise ValueError("MNN export changed original stop tokens")
 
+CONVERSION_REQUIRED_FILES = (
+    "llm.mnn", "llm.mnn.weight", "config.json", "llm_config.json", "tokenizer.txt",
+    "tokenizer/vocab.json", "tokenizer/bpe.json", "tokenizer/codec.json",
+)
+
+def finish_conversion_files(mnn, vocab, original_bpe, codec_manifest):
+    """Write the original codec files BEFORE validating the complete export."""
+    (mnn/"tokenizer").mkdir(exist_ok=True)
+    (mnn/"tokenizer/vocab.json").write_text(json.dumps(vocab,ensure_ascii=False),encoding="utf-8")
+    shutil.copy2(original_bpe,mnn/"tokenizer/bpe.json")
+    (mnn/"tokenizer/codec.json").write_text(
+        json.dumps(codec_manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+    for name in CONVERSION_REQUIRED_FILES:
+        file=mnn/name
+        if not file.is_file() or not file.stat().st_size:
+            raise ValueError("Missing MNN conversion output: "+name)
+    if original_vocabulary(mnn/"tokenizer/vocab.json") != vocab:
+        raise ValueError("Exported musical vocabulary changed")
+    if sha256(mnn/"tokenizer/bpe.json") != ORIGINAL_BPE_SHA256:
+        raise ValueError("Exported original BPE checksum differs")
+    return {p.relative_to(mnn).as_posix():{"sha256":sha256(p),"sizeBytes":p.stat().st_size}
+            for p in sorted(mnn.rglob("*")) if p.is_file()}
+
+def verify_conversion_files(mnn, manifest):
+    """Fail before loading native inference when a cached export is incomplete or altered."""
+    if (manifest.get("model") != MODEL or manifest.get("revision") != REVISION or
+        manifest.get("quantBits") != 8 or
+        manifest.get("sourceVocabSha256") != ORIGINAL_VOCAB_SHA256 or
+        manifest.get("sourceBpeSha256") != ORIGINAL_BPE_SHA256):
+        raise ValueError("Unexpected Fermata conversion identity")
+    files=manifest.get("files")
+    if not isinstance(files,dict) or not set(CONVERSION_REQUIRED_FILES)<=files.keys():
+        raise ValueError("Incomplete conversion manifest")
+    root=mnn.resolve()
+    for name, entry in files.items():
+        path=mnn/name
+        if (not path.resolve().is_relative_to(root) or not path.is_file() or
+            not isinstance(entry,dict) or type(entry.get("sizeBytes")) is not int or
+            entry["sizeBytes"]<=0 or path.stat().st_size!=entry["sizeBytes"] or
+            sha256(path)!=entry.get("sha256")):
+            raise ValueError("Conversion file integrity mismatch: "+name)
+    if (sha256(mnn/"tokenizer/bpe.json")!=ORIGINAL_BPE_SHA256 or
+        sha256(mnn/"tokenizer/codec.json")!=manifest.get("codecManifestSha256")):
+        raise ValueError("Original codec integrity mismatch")
+    vocab=original_vocabulary(mnn/"tokenizer/vocab.json")
+    expected=build_codec_manifest(vocab,read_json(mnn/"tokenizer/bpe.json"))
+    if read_json(mnn/"tokenizer/codec.json")!=expected:
+        raise ValueError("Original codec manifest differs from exact vocabulary and BPE")
+    return vocab
+
 def run(args):
     from huggingface_hub import HfApi, snapshot_download
     from tokenizers import Tokenizer, models, pre_tokenizers
@@ -237,21 +287,9 @@ def run(args):
     alternate=mnn/"tokenizer.mtok"
     if alternate.is_file():
         alternate.unlink()
-    for name in ("llm.mnn","llm.mnn.weight","config.json","llm_config.json","tokenizer.txt",
-                 "tokenizer/vocab.json","tokenizer/bpe.json","tokenizer/codec.json"):
-        file=mnn/name
-        if not file.is_file() or not file.stat().st_size:
-            raise ValueError("Missing MNN conversion output: "+name)
-    # Save the exact normalized original mapping for Android encode/decode.
-    (mnn/"tokenizer").mkdir(exist_ok=True)
-    (mnn/"tokenizer/vocab.json").write_text(json.dumps(vocab,ensure_ascii=False),encoding="utf-8")
-    shutil.copy2(original_bpe,mnn/"tokenizer/bpe.json")
-    (mnn/"tokenizer/codec.json").write_text(
-        json.dumps(codec_manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+    inventory=finish_conversion_files(mnn,vocab,original_bpe,codec_manifest)
     shutil.copy2(checkpoint/"README.md",output/"FERMATA_UPSTREAM_README.md")
     shutil.copy2(license_path,output/"MNN_LICENSE")
-    inventory = {p.relative_to(mnn).as_posix():{"sha256":sha256(p),"sizeBytes":p.stat().st_size}
-                 for p in sorted(mnn.rglob("*")) if p.is_file()}
     (output/"conversion.json").write_text(json.dumps({"model":MODEL,"revision":info.sha,
         "mnnRevision":mnn_revision,"quantBits":8,"sourceVocabSha256":sha256(original),
         "sourceWeightsSha256":sha256(weights),"sourceBpeSha256":ORIGINAL_BPE_SHA256,

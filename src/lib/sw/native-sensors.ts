@@ -365,9 +365,14 @@ export function installNativeSensorAdapters(): void {
           activityEpoch++;pace.reset();return;
         }
         if(seenEpoch!==activityEpoch){seenEpoch=activityEpoch;pace.reset();}
-        if(e.discontinuity===true)pace.reset();
         const age=Date.now()-e.timestamp;
         if(!Number.isSafeInteger(e.timestamp)||age< -1000||age>4500)return;
+        if(e.discontinuity===true){
+          pace.reset();
+          // Invalidate the director's previous cadence immediately. Unknown
+          // is not a fabricated rest or transport classification.
+          cb({activity:"unknown",confidence:0,timestamp:e.timestamp});
+        }
         const rate=pace.ingest(e.timestamp);
         if(rate.activity!=="unknown")cb({activity:rate.activity,confidence:rate.confidence,bpm:rate.bpm,timestamp:e.timestamp});
         });

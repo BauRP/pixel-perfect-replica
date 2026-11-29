@@ -21,6 +21,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
   let closed=false,revision=0,lastBird=0;
   const lifecycle=new SerialNativeOperations();
   let requested=false,ownsMic=false,ownsSteps=false;
+  let ambientAfter=0,stepsAfter=0;
+  const invalidateAmbient=()=>{ambientAfter=Date.now();planner.invalidateAmbient();lastBird=0;};
   const visible=()=>typeof document==="undefined"||document.visibilityState!=="hidden";
   let lastRoute=getSettingsSnapshot().microphonePreference;
   let lastAuto=getSettingsSnapshot().autoAudioRouting;
@@ -33,6 +35,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
     ]);
     if(mic?.ok)ownsMic=false;
     if(steps?.ok)ownsSteps=false;
+    ambientAfter=stepsAfter=Date.now();
     planner.reset();lastBird=0;
   };
   const reconcile=()=>lifecycle.enqueue(async()=>{
@@ -42,10 +45,12 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
       return;
     }
     if(!ownsMic){
+      ambientAfter=Date.now();
       const result=await adapters.environment.startCapture().catch(()=>null);
       ownsMic=result?.ok===true;
     }
     if(allowed()&&!ownsSteps&&adapters.activity.startCapture){
+      stepsAfter=Date.now();
       const result=await adapters.activity.startCapture().catch(()=>null);
       ownsSteps=result?.ok===true;
     }
@@ -81,19 +86,26 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
       if(requested){
         void reconcile().catch(()=>undefined);
         if(visible()&&!settings.musicOnlyMode&&ownsMic&&
-           (lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting))
-          void adapters.router.chooseBestSupportedRoute().catch(()=>undefined);
+           (lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting)){
+          invalidateAmbient();
+          // Route change must not overtake a queued stop or restart.
+          void lifecycle.enqueue(async()=>{
+            if(requested&&!closed&&visible()&&ownsMic&&!getSettingsSnapshot().musicOnlyMode){
+              try{await adapters.router.chooseBestSupportedRoute();}finally{invalidateAmbient();}
+            }
+          }).catch(()=>undefined);
+        }
       }
       lastRoute=settings.microphonePreference;lastAuto=settings.autoAudioRouting;
     }));
     cleanup.push(adapters.router.observeInputOutputChanges(()=>{
-      if(!closed){planner.invalidateAmbient();lastBird=0;}
+      if(!closed)invalidateAmbient();
     }));
     cleanup.push(adapters.environment.observeEnvironment(e=>{
       if(closed||!requested||!visible()||!ownsMic)return;
       const settings=getSettingsSnapshot();
       const age=Date.now()-e.timestamp;
-      if(settings.musicOnlyMode||!Number.isSafeInteger(e.timestamp)||age<0||age>12000||
+      if(settings.musicOnlyMode||!Number.isSafeInteger(e.timestamp)||e.timestamp<ambientAfter||age<0||age>12000||
          !known.has(e.label as Atmosphere))return;
       planner.observeAmbient({atmosphere:e.label as Atmosphere,confidence:e.confidence,timestamp:e.timestamp},settings);
       if(e.label==="nature"&&typeof e.rawLabel==="string"&&birdClass.test(e.rawLabel)&&
@@ -105,11 +117,16 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
     }));
     cleanup.push(adapters.activity.observeWalkingRunningTransportRest(e=>{
       if(closed||!requested||!visible()||!ownsSteps||getSettingsSnapshot().musicOnlyMode||
-         (e.activity!=="walking"&&e.activity!=="running")||
-         typeof e.bpm!=="number"||typeof e.timestamp!=="number")return;
+         typeof e.timestamp!=="number"||!Number.isSafeInteger(e.timestamp)||e.timestamp<stepsAfter)return;
       const age=Date.now()-e.timestamp;
       if(age<0||age>4500)return;
-      planner.observePace({bpm:e.bpm,confidence:e.confidence,timestamp:e.timestamp});
+      if(e.activity==="unknown"||
+         ((e.activity==="rest"||e.activity==="transport")&&Number.isFinite(e.confidence)&&e.confidence>=.55&&e.confidence<=1)){
+        planner.invalidatePace(e.timestamp);
+        return;
+      }
+      if((e.activity==="walking"||e.activity==="running")&&typeof e.bpm==="number")
+        planner.observePace({bpm:e.bpm,confidence:e.confidence,timestamp:e.timestamp});
     }));
   }catch(error){close();throw error;}
   return {inputs:{currentSettings:getSettingsSnapshot,

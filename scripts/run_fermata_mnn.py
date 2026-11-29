@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import time
-from prepare_fermata_mnn import original_vocabulary
+from prepare_fermata_mnn import read_json, verify_conversion_files
 
 HEADER = ("<BOS>", "<GENRE_popular>", "<ENSEMBLE_band>", "<TEMPO_130>",
           "<KEY_0:minor>", "<METER_4/4>", "<PLAN>", "<TRACK_30>",
@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--output",type=Path,required=True)
     args = parser.parse_args()
     model = args.model.resolve()
-    vocab = original_vocabulary(model/"tokenizer/vocab.json")
+    vocab = verify_conversion_files(model,read_json(model.parent/"conversion.json"))
     ids = [vocab[t] for t in HEADER]
     by_id = {v:k for k,v in vocab.items()}
     for name in ("llm.mnn","llm.mnn.weight","llm_config.json","config.json","tokenizer.txt"):

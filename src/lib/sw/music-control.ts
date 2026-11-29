@@ -35,6 +35,7 @@ export class MusicControlPlanner {
   private lastMajorChangeAt = -Infinity;
   private lastAmbientEvidenceAt = -Infinity;
   private lastPace: ActivityEstimate | null = null;
+  private lastPaceEventAt = -Infinity;
   private regenerationDue = false;
   private birdVerifiedAt = 0;
 
@@ -54,6 +55,7 @@ export class MusicControlPlanner {
   private clearSensorEvidence():void {
     this.atmosphere="unknown";
     this.lastPace=null;
+    this.lastPaceEventAt=-Infinity;
     this.lastMajorChangeAt=-Infinity;
     this.lastAmbientEvidenceAt=-Infinity;
     this.regenerationDue=false;
@@ -80,7 +82,7 @@ export class MusicControlPlanner {
     }
     const threshold = settings.environmentReaction==="weak" ? .8 : settings.environmentReaction==="strong" ? .53 : .65;
     if (!Number.isFinite(input.confidence) || input.confidence > 1 || input.confidence < threshold ||
-        !Number.isFinite(input.timestamp) || input.timestamp <= 0 ||
+        !Number.isSafeInteger(input.timestamp) || input.timestamp <= 0 ||
         input.timestamp <= this.lastAmbientEvidenceAt) return false;
     // A new CONFIRMED window from the same scene refreshes its validity,
     // but must never force a full AI recomposition.
@@ -99,6 +101,15 @@ export class MusicControlPlanner {
     this.regenerationDue = true;
     return true;
   }
+  /** A real sensor discontinuity or confirmed rest/transport invalidates
+   * old step percussion immediately; late samples cannot restore it. */
+  invalidatePace(timestamp:number):boolean {
+    if(!Number.isSafeInteger(timestamp)||timestamp<=0||timestamp>8.64e15||
+       timestamp<=this.lastPaceEventAt)return false;
+    this.lastPaceEventAt=timestamp;
+    this.lastPace=null;
+    return true;
+  }
   observePace(input: ActivityEstimate): boolean {
     // Do not accept NaN/Infinity or an impossible sensor confidence as
     // evidence of real steps. A value over 1 previously passed the threshold.
@@ -107,13 +118,14 @@ export class MusicControlPlanner {
         !Number.isFinite(input.confidence) ||
         input.confidence < 0.55 || input.confidence > 1 ||
         input.bpm < 40 || input.bpm > 300) return false;
-    if (this.lastPace && input.timestamp <= this.lastPace.timestamp) return false;
+    if (input.timestamp <= this.lastPaceEventAt) return false;
     // An old cadence is not evidence for the user's new walking speed.
     // After a long sensor gap, adopt the fresh measured pace without blending
     // it with the rate from before a pause or stopped walk.
     const recent = this.lastPace && input.timestamp - this.lastPace.timestamp <= 4500;
     const bpm = recent ? this.lastPace!.bpm * .7 + input.bpm * .3 : input.bpm;
     this.lastPace = { ...input, bpm };
+    this.lastPaceEventAt=input.timestamp;
     return true;
   }
   plan(settings: Settings, now: number): ControlPlan {

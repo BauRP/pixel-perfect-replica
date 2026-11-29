@@ -116,6 +116,22 @@ describe("real-world signals to future music directives", () => {
     expect(p.observePace({bpm:95,confidence:.9,timestamp:11000})).toBe(false);
     expect(p.plan(DEFAULT_SETTINGS,12000).stepPulseBpm).toBe(175);
   });
+  it("removes percussion immediately after a real sensor discontinuity and ignores late steps",()=>{
+    const p=new MusicControlPlanner();
+    expect(p.observePace({bpm:140,confidence:.9,timestamp:1000})).toBe(true);
+    expect(p.invalidatePace(1200)).toBe(true);
+    expect(p.plan(DEFAULT_SETTINGS,1201).stepPulseBpm).toBeNull();
+    expect(p.observePace({bpm:150,confidence:.9,timestamp:1100})).toBe(false);
+    expect(p.observePace({bpm:85,confidence:.9,timestamp:1300})).toBe(true);
+    expect(p.invalidatePace(1250)).toBe(false);
+    expect(p.plan(DEFAULT_SETTINGS,1300).stepPulseBpm).toBe(85);
+  });
+  it("rejects non-integral ambient timestamps before they corrupt evidence ordering",()=>{
+    const p=new MusicControlPlanner();
+    expect(p.observeAmbient({atmosphere:"rain",confidence:.9,timestamp:1000.5},DEFAULT_SETTINGS)).toBe(false);
+    expect(p.observeAmbient({atmosphere:"quiet",confidence:.9,timestamp:1000},DEFAULT_SETTINGS)).toBe(true);
+    expect(p.plan(DEFAULT_SETTINGS,1001).atmosphere).toBe("quiet");
+  });
   it("locks atmosphere while allowing step percussion instructions", () => {
     const p=new MusicControlPlanner();
     p.setAtmosphereLock(true);
