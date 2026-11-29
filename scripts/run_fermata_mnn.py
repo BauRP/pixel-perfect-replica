@@ -4,11 +4,40 @@ import argparse
 import json
 from pathlib import Path
 import time
-from prepare_fermata_mnn import read_json, verify_conversion_files
+if __package__:
+    from .prepare_fermata_mnn import read_json, verify_conversion_files
+else:
+    from prepare_fermata_mnn import read_json, verify_conversion_files
 
 HEADER = ("<BOS>", "<GENRE_popular>", "<ENSEMBLE_band>", "<TEMPO_130>",
           "<KEY_0:minor>", "<METER_4/4>", "<PLAN>", "<TRACK_30>",
           "<TRACK_29>", "<TRACK_33>", "<DRUM_TRACK>", "<PLAN_END>")
+
+def select_diagnostic_bar_prefix(result, by_id, maximum=256):
+    """Choose only a genuine BAR-aligned excerpt for the host experiment.
+
+    A sampled stream can start in the middle of a note. Preserve the full
+    original stream separately; do not treat an excerpt as a complete score
+    or change the production parser. Never insert a BAR or invent note IDs.
+    """
+    if type(maximum) is not int or not 1 <= maximum <= 256:
+        raise ValueError("Invalid diagnostic prefix limit")
+    start = None
+    prefix = []
+    for index, identifier in enumerate(result):
+        token = by_id[identifier]
+        if token == "<EOS>":
+            break
+        if start is None:
+            if token != "<BAR>":
+                continue
+            start = index
+        prefix.append(identifier)
+        if len(prefix) >= maximum:
+            break
+    if not prefix:
+        raise ValueError("No real BAR prefix for continuation")
+    return start, prefix
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -49,13 +78,10 @@ def main():
     print("FERMATA_REAL_TOKEN_TRACE",json.dumps({"header":HEADER,"ids":result,"tokens":tokens},ensure_ascii=False,separators=(",",":")))
     # Extend a real prefix inside the context window. Do not guess the
     # separate CONTINUE instruction grammar or generate a substitute score.
-    prefix=[]
-    for identifier in result[:256]:
-        if by_id[identifier]=="<EOS>":
-            break
-        prefix.append(identifier)
-    if not prefix or by_id[prefix[0]]!="<BAR>":
-        raise ValueError("No real BAR prefix for continuation")
+    prefix_start,prefix=select_diagnostic_bar_prefix(result,by_id)
+    # The omitted leading fragment stays in generatedTokenIds. This test
+    # exercises inference on a real excerpt, NOT an accepted full score.
+    print("FERMATA_PREFIX_START",prefix_start)
     prompt=ids+prefix
     runtime.generate_init()
     suffix=list(runtime._c_obj.generate(prompt,256))
@@ -66,9 +92,10 @@ def main():
     suffix_tokens=[by_id[i] for i in suffix]
     if not any(t.startswith(("<PITCH_","<DRUM_NOTE_","<BAR>")) for t in suffix_tokens):
         raise ValueError("No musical continuation produced")
-    print("FERMATA_PREFIX_EXTENSION",json.dumps({"prefixIds":prefix,"suffixIds":suffix,
+    print("FERMATA_PREFIX_EXTENSION",json.dumps({"prefixStart":prefix_start,"prefixIds":prefix,"suffixIds":suffix,
         "suffixTokens":suffix_tokens},ensure_ascii=False,separators=(",",":")))
     args.output.write_text(json.dumps({"generatedTokenIds":result,
+        "continuationPrefixStart":prefix_start,
         "continuationPrefixIds":prefix,"continuationTokenIds":suffix,
         "generatedTokens":tokens,"elapsedSeconds":round(time.monotonic()-start,3),
         "androidInferenceVerified":False,"audioGenerated":False},ensure_ascii=False,indent=2),encoding="utf-8")

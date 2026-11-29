@@ -9,6 +9,7 @@ on:
       - 'scripts/test_patch_mnn_wheel_execstack.py'
       - 'scripts/test_fermata_codec_manifest.py'
       - 'scripts/run_fermata_mnn.py'
+      - 'scripts/test_run_fermata_mnn.py'
       - 'scripts/report_fermata_vocabulary.py'
       - 'scripts/fetch_fermata_vocabulary.py'
       - 'native/android/fermata-mnn/**'
@@ -61,7 +62,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y patchelf
-          python -m unittest scripts.test_patch_mnn_wheel_execstack scripts.test_fermata_codec_manifest
+          python -m unittest scripts.test_patch_mnn_wheel_execstack scripts.test_fermata_codec_manifest scripts.test_run_fermata_mnn
           site_packages="$(python -c 'import site; print(site.getsitepackages()[0])')"
           python scripts/patch_mnn_wheel_execstack.py --site-packages "$site_packages"
           python -c 'import MNN; from MNN.tools import mnnconvert; print("Official MNN converter import: OK")'

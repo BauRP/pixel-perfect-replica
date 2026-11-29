@@ -66,6 +66,7 @@ export async function renderVerifiedMidiToPcm(
   const schedule=scheduleDecodedMidiNotes(score);
   if(!schedule.ok)return {ok:false,code:"ERROR",message:schedule.reason};
   let beginAttempted=false;
+  const render=async():Promise<RenderOutcome>=>{
   try {
     if(!(await awaitMidiExternal(()=>renderer.ready(),options?.isCancelled)))
       return {ok:false,code:"UNAVAILABLE",message:"Нет готового настоящего MIDI-синтезатора"};
@@ -116,11 +117,19 @@ export async function renderVerifiedMidiToPcm(
     const cancelled=options?.isCancelled?.()===true;
     return {ok:false,code:cancelled?"UNAVAILABLE":"ERROR",
       message:e instanceof Error?e.message:"Ошибка MIDI-рендера"};
-  }finally{
-    if(renderer.endScore&&beginAttempted){
-      try{await awaitMidiExternal(()=>renderer.endScore!());}catch{/* keep the original result */}
+  }
+  };
+  const outcome=await render();
+  if(renderer.endScore&&beginAttempted){
+    try{await awaitMidiExternal(()=>renderer.endScore!());}
+    catch(error){
+      // A completed PCM range is not a completed score if native ownership
+      // cannot be released. Stop the sequence rather than start another score.
+      if(outcome.ok)return {ok:false,code:"ERROR",
+        message:error instanceof Error?error.message:"Не удалось освободить музыкальный синтезатор"};
     }
   }
+  return outcome;
 }
 
 /** Schedule consecutive authentic 60–120s MIDI scores without retaining all

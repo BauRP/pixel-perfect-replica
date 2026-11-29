@@ -69,6 +69,23 @@ describe("genuine licensed MIDI synthesizer bridge (no fake production audio)",(
       expect(submit).not.toHaveBeenCalled();
     } finally {vi.useRealTimers();}
   });
+  it("does not confirm score completion when native synthesis release fails",async()=>{
+    const endScore=vi.fn(async()=>{throw new Error("native release failed");});
+    const result=await renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,beginScore:async()=>{},endScore,
+      render:async x=>new Uint8Array(x.frameCount*4),
+    },{submit:async bytes=>({ok:true,value:bytes.length})});
+    expect(result).toEqual({ok:false,code:"ERROR",message:"native release failed"});
+    expect(endScore).toHaveBeenCalledTimes(1);
+  });
+  it("preserves the original render error if native cleanup also fails",async()=>{
+    const result=await renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,beginScore:async()=>{},
+      endScore:async()=>{throw new Error("native release failed");},
+      render:async()=>new Uint8Array(4),
+    },{submit:vi.fn()});
+    expect(result).toEqual({ok:false,code:"ERROR",message:"Синтезатор вернул неполный PCM"});
+  });
   it("does not count a partial native PCM submission as completed",async()=>{
     const result=await renderVerifiedMidiToPcm(valid(),{
       ready:async()=>true,render:async x=>new Uint8Array(x.frameCount*4),
