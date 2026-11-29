@@ -118,12 +118,27 @@ if (requireComplete) {
     ["model/llm.mnn","model"],["model/llm.mnn.weight","model"],
     ["model/tokenizer.txt","model"],
     ["tokenizer/vocab.json","tokenizer"],
+    ["tokenizer/bpe.json","tokenizer"],["tokenizer/codec.json","tokenizer"],
     ["libsoundworld_fermata_mnn.so","mnn-arm64"],
     ["libsoundworld_sonivox.so","synth-arm64"],
   ];
   for (const [path,role] of expected)
     if(!manifest.files.some(item=>item.path===path && item.role===role))
       fail("missing runtime-required artifact "+path);
+  const bpe=manifest.files.find(item=>item.path==="tokenizer/bpe.json");
+  if(bpe.sha256!=="edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09")
+    fail("original BPE revision differs");
+  const codec=JSON.parse(readFileSync(join(root,"tokenizer/codec.json"),"utf8"));
+  const vocab=JSON.parse(readFileSync(join(root,"tokenizer/vocab.json"),"utf8"));
+  if(codec.schemaVersion!==1||codec.model!==manifest.model||
+     codec.revision!=="18b647098f579ee41db67c0ad4c7f7f39ce0eac1"||
+     codec.originalVocabularySha256!=="40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224"||
+     codec.originalBpeSha256!==bpe.sha256||codec.vocabularySize!==9507||
+     codec.ticksPerQuarter!==24||codec.tokenizationForCheckpoint!=="atomic"||
+     codec.bpeMergesAppliedDuringTraining!==false||!Array.isArray(codec.tokensById)||
+     codec.tokensById.length!==9507||Object.keys(vocab).length!==9507||
+     codec.tokensById.some((token,id)=>typeof token!=="string"||!Object.hasOwn(vocab,token)||vocab[token]!==id))
+    fail("original codec and vocabulary differ");
 }
 for (const item of manifest.files) if (item.role !== "notice" && !noticePaths.has(item.noticePath))
   fail("license evidence is not inventoried for " + item.path);

@@ -38,6 +38,7 @@ import org.json.JSONObject;
 public final class SoundWorldFermataPlugin extends Plugin {
   private File preparedModelDirectory;
   private JSONObject cachedVocabulary;
+  private String[] cachedTokensById;
   private volatile boolean destroyed=false;
   private final ThreadPoolExecutor synthWorker = new ThreadPoolExecutor(
     1,1,0L,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(2), r -> {
@@ -138,6 +139,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
       if(files==null || files.length()<6 || files.length()>128)return out;
       Set<String> roles=new HashSet<>();
       Set<String> paths=new HashSet<>();
+      Set<String> rolePaths=new HashSet<>();
       boolean filesPresent=true;
       for(int i=0;i<files.length();i++) {
         JSONObject item=files.optJSONObject(i);
@@ -159,6 +161,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         }
         if(!exists){filesPresent=false;break;}
         roles.add(role);
+        rolePaths.add(role+":"+path);
       }
       out.put("modelPackaged", roles.contains("model"));
       out.put("tokenizerPackaged", roles.contains("tokenizer"));
@@ -167,10 +170,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
       out.put("soundbankPackaged", roles.contains("soundbank"));
       out.put("licenseEvidencePackaged", roles.contains("notice"));
       out.put("packageComplete", filesPresent &&
-        paths.contains("model/config.json") && paths.contains("model/llm_config.json") &&
-        paths.contains("model/llm.mnn") && paths.contains("model/llm.mnn.weight") &&
-        paths.contains("model/tokenizer.txt") && paths.contains("tokenizer/vocab.json") &&
-        paths.contains("libsoundworld_fermata_mnn.so") && paths.contains("libsoundworld_sonivox.so") &&
+        rolePaths.contains("model:model/config.json") && rolePaths.contains("model:model/llm_config.json") &&
+        rolePaths.contains("model:model/llm.mnn") && rolePaths.contains("model:model/llm.mnn.weight") &&
+        rolePaths.contains("model:model/tokenizer.txt") && rolePaths.contains("tokenizer:tokenizer/vocab.json") &&
+        rolePaths.contains("tokenizer:tokenizer/bpe.json") && rolePaths.contains("tokenizer:tokenizer/codec.json") &&
+        rolePaths.contains("mnn-arm64:libsoundworld_fermata_mnn.so") && rolePaths.contains("synth-arm64:libsoundworld_sonivox.so") &&
         roles.contains("model") &&
         roles.contains("tokenizer") && roles.contains("mnn-arm64") &&
         roles.contains("synth-arm64") && roles.contains("soundbank") &&
@@ -206,37 +210,59 @@ public final class SoundWorldFermataPlugin extends Plugin {
        !"Alibaba/MNN".equals(manifest.optString("runtime")))
       throw new IllegalArgumentException("Wrong Fermata manifest");
     JSONArray files=manifest.getJSONArray("files");
-    JSONObject item=null;
-    for(int i=0;i<files.length();i++) {
-      JSONObject candidate=files.getJSONObject(i);
-      String path=candidate.optString("path");
-      if("tokenizer".equals(candidate.optString("role")) &&
-         ("tokenizer/vocab.json".equals(path)||"vocab.json".equals(path))) {
-        if(item!=null)throw new IllegalArgumentException("Ambiguous Fermata vocabulary");
-        item=candidate;
-      }
-    }
-    if(item==null||!"Apache-2.0".equals(item.optString("license")))
-      throw new IllegalArgumentException("Original Fermata vocabulary missing");
-    byte[] bytes=readBounded(context,item.getString("path"),2*1024*1024);
-    if(bytes.length!=item.getLong("sizeBytes"))throw new IllegalArgumentException("Wrong vocabulary size");
-    byte[] digest=MessageDigest.getInstance("SHA-256").digest(bytes);
-    StringBuilder hex=new StringBuilder();
-    for(byte b:digest)hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
-    if(!hex.toString().equals(item.getString("sha256")))
-      throw new IllegalArgumentException("Wrong vocabulary checksum");
+    byte[] bytes=readVerifiedTokenizer(context,files,"tokenizer/vocab.json",2*1024*1024);
+    byte[] bpe=readVerifiedTokenizer(context,files,"tokenizer/bpe.json",2*1024*1024);
+    if(!"edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09".equals(
+        hexDigest(MessageDigest.getInstance("SHA-256").digest(bpe))))
+      throw new IllegalArgumentException("Wrong original BPE revision");
+    JSONObject codec=new JSONObject(new String(
+        readVerifiedTokenizer(context,files,"tokenizer/codec.json",4*1024*1024),StandardCharsets.UTF_8));
+    if(codec.optInt("schemaVersion")!=1||codec.optInt("vocabularySize")!=9507||
+       codec.optInt("ticksPerQuarter")!=24||
+       !"haster/Fermata-0.2B-v1".equals(codec.optString("model"))||
+       !"18b647098f579ee41db67c0ad4c7f7f39ce0eac1".equals(codec.optString("revision"))||
+       !"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224".equals(codec.optString("originalVocabularySha256"))||
+       !"edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09".equals(codec.optString("originalBpeSha256"))||
+       !"atomic".equals(codec.optString("tokenizationForCheckpoint"))||
+       !Boolean.FALSE.equals(codec.opt("bpeMergesAppliedDuringTraining")))
+      throw new IllegalArgumentException("Wrong original Fermata codec");
     JSONObject map=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
-    if(map.length()!=9507)throw new IllegalArgumentException("Unsupported Fermata vocabulary format");
-    Set<Integer> ids=new HashSet<>();
+    JSONArray table=codec.getJSONArray("tokensById");
+    if(map.length()!=9507||table.length()!=9507)
+      throw new IllegalArgumentException("Unsupported Fermata vocabulary format");
+    String[] byId=new String[9507];
     Iterator<String> keys=map.keys();
     while(keys.hasNext()) {
-      Object value=map.get(keys.next());
+      String token=keys.next();
+      Object value=map.get(token);
       if(!(value instanceof Integer))throw new IllegalArgumentException("Invalid vocabulary ID");
       int id=(Integer)value;
-      if(id<0||id>=9507||!ids.add(id))throw new IllegalArgumentException("Invalid vocabulary ID");
+      if(id<0||id>=9507||byId[id]!=null||!token.equals(table.getString(id)))
+        throw new IllegalArgumentException("Original codec and vocabulary disagree");
+      byId[id]=token;
     }
+    cachedTokensById=byId;
     cachedVocabulary=map;
     return map;
+  }
+
+  private static byte[] readVerifiedTokenizer(Context context,JSONArray files,String path,int maximum) throws Exception {
+    JSONObject found=null;
+    for(int i=0;i<files.length();i++){
+      JSONObject item=files.getJSONObject(i);
+      if(path.equals(item.optString("path"))){
+        if(found!=null||!"tokenizer".equals(item.optString("role"))||
+           !"Apache-2.0".equals(item.optString("license")))
+          throw new IllegalArgumentException("Ambiguous original codec asset");
+        found=item;
+      }
+    }
+    if(found==null)throw new IllegalArgumentException("Original codec asset missing");
+    byte[] bytes=readBounded(context,path,maximum);
+    if(bytes.length!=found.getLong("sizeBytes")||
+       !hexDigest(MessageDigest.getInstance("SHA-256").digest(bytes)).equals(found.getString("sha256")))
+      throw new IllegalArgumentException("Original codec asset checksum mismatch");
+    return bytes;
   }
 
   /** Convert existing conditioning strings into the original model's IDs.
@@ -279,13 +305,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
     try {
       inspector.execute(()->{
         try {
-          JSONObject vocab=loadAtomicVocabulary(context);
-          String[] byId=new String[9507];
-          Iterator<String> keys=vocab.keys();
-          while(keys.hasNext()) {
-            String token=keys.next();
-            byId[vocab.getInt(token)]=token;
-          }
+          loadAtomicVocabulary(context);
+          String[] byId=cachedTokensById;
+          if(byId==null)throw new IllegalStateException("Original codec not loaded");
           JSONArray tokens=new JSONArray();
           for(int i=0;i<ids.length();i++) {
             Object value=ids.get(i);

@@ -41,7 +41,7 @@ function fixture() {
   writeFileSync(join(root,"manifest.json"),JSON.stringify(manifest));
   return {folder,root,manifest};
 }
-const execute=folder=>spawnSync(process.execPath,[validator],{cwd:folder,encoding:"utf8"});
+const execute=(folder,...args)=>spawnSync(process.execPath,[validator,...args],{cwd:folder,encoding:"utf8"});
 const save=f=>writeFileSync(join(f.root,"manifest.json"),JSON.stringify(f.manifest));
 test("accepts complete synthetic metadata as a contract fixture only",()=>{
   const f=fixture();
@@ -79,4 +79,13 @@ test("rejects external symlinks in place of the bundle root",()=>{
     assert.notEqual(p.status,0);
     assert.match(p.stderr,/root symlink forbidden/);
   }finally{rmSync(dir,{recursive:true,force:true});rmSync(f.folder,{recursive:true,force:true});}
+});
+
+test("a generic fixture cannot be staged as a complete reviewed original codec",()=>{
+  const f=fixture();
+  try{
+    const p=execute(f.folder,"--require-complete");
+    assert.notEqual(p.status,0);
+    assert.match(p.stderr,/missing runtime-required artifact/);
+  }finally{rmSync(f.folder,{recursive:true,force:true});}
 });

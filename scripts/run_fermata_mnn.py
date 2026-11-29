@@ -45,6 +45,8 @@ def main():
     tokens = [by_id[i] for i in result]
     if not any(t not in HEADER and t not in ("<EOS>","<PAD>","<UNK>") for t in tokens):
         raise ValueError("MNN did not produce musical continuation tokens")
+    # Fixed public-model developer prompt, never user audio or personal data.
+    print("FERMATA_REAL_TOKEN_TRACE",json.dumps({"header":HEADER,"ids":result,"tokens":tokens},ensure_ascii=False,separators=(",",":")))
     args.output.write_text(json.dumps({"generatedTokenIds":result,
         "generatedTokens":tokens,"elapsedSeconds":round(time.monotonic()-start,3),
         "androidInferenceVerified":False,"audioGenerated":False},ensure_ascii=False,indent=2),encoding="utf-8")

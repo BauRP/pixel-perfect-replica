@@ -2,6 +2,7 @@ import type { Settings } from "./settings";
 import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs } from "./fermata-live-inputs";
 import type { FermataHeader } from "./fermata-conditioning";
+import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs } from "./adaptive-midi-source";
 import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, prepareNativeFermataModel } from "./fermata-native";
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
@@ -13,7 +14,7 @@ import { requestNativeAudioSink, stopNativeAudioSink, drainNativeAudioSink, curr
  * Only called from an explicitly authorized Play after package and decoder
  * verification. No automatic activation, network, or fabricated notes. */
 export interface OriginalFermataDecoder {
-  decode(tokens:readonly string[], header:Readonly<FermataHeader>):Promise<unknown>;
+  decode(tokens:readonly string[], header:Readonly<FermataHeader>, structure:AtomicFermataSequence):Promise<unknown>;
 }
 
 let active=false;
@@ -62,7 +63,8 @@ export async function runNativeFermataSession(
         if(signal.aborted)throw new Error("Генерация остановлена");
         const tokens=await generateNativeFermataTokens(header,4096-header.tokens.length,request.diversity,signal,inputs.currentSettings().batteryMode==="maxPerformance");
         if(signal.aborted)throw new Error("Генерация остановлена");
-        return decoder.decode(tokens,header);
+        const structure=splitFermataAtomicBars(tokens);
+        return decoder.decode(tokens,header,structure);
       },
     },inputs,options.maxScoreWaitMs??120_000);
     const renderer=createNativeSonivoxRenderer();

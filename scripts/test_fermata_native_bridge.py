@@ -26,6 +26,16 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("new ZipFile(context.getApplicationInfo().sourceDir)",native)
         self.assertIn('apk.getEntry("lib/arm64-v8a/"+fileName)',native)
 
+    def test_complete_package_requires_exact_original_codec_artifacts(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        for name in ("tokenizer/vocab.json","tokenizer/bpe.json","tokenizer/codec.json"):
+            self.assertIn('rolePaths.contains("tokenizer:'+name+'")',native)
+        self.assertIn("Original codec and vocabulary disagree",native)
+        self.assertIn("cachedTokensById",native)
+        validator=src("scripts/validate-offline-music-assets.mjs")
+        self.assertIn('["tokenizer/codec.json","tokenizer"]',validator)
+        self.assertIn("original codec and vocabulary differ",validator)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)
