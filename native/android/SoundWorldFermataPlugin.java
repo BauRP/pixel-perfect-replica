@@ -270,7 +270,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
    * This is only the input tokenizer stage; generationReady stays false. */
   @PluginMethod public void encodeHeader(PluginCall call) {
     final JSONArray tokens=call.getArray("tokens");
-    if(tokens==null||tokens.length()<8||tokens.length()>32) {
+    final JSONArray prefix=call.getArray("prefixTokens");
+    if(tokens==null||tokens.length()<8||tokens.length()>32||
+       (prefix!=null&&prefix.length()+tokens.length()>=4096)) {
       call.reject("Некорректный музыкальный заголовок Fermata");return;
     }
     final Context context=getContext().getApplicationContext();
@@ -286,6 +288,16 @@ public final class SoundWorldFermataPlugin extends Plugin {
             String token=tokens.getString(i);
             if(!vocab.has(token))throw new IllegalArgumentException("Unknown original musical token");
             ids.put(vocab.getInt(token));
+          }
+          if(prefix!=null&&prefix.length()>0){
+            if(!"<BAR>".equals(prefix.getString(0)))
+              throw new IllegalArgumentException("Invalid original musical prefix");
+            for(int i=0;i<prefix.length();i++){
+              String token=prefix.getString(i);
+              if(!vocab.has(token)||!token.matches("<(?:BAR|TRK_[0-9]+|BEAT_[0-9]+|SUBPOS_[0-9]+|PITCH_[0-9]+|DRUM_NOTE_(?:[0-9]+|B4)|DURATION_[0-9]+|VELOCITY_[0-9]+|TEMPO_[0-9]+|KEY_-?[0-9]+:[a-z]+|METER_[0-9]+/[0-9]+|TRACK_[0-9]+|DRUM_TRACK)>"))
+                throw new IllegalArgumentException("Invalid atomic prefix token");
+              ids.put(vocab.getInt(token));
+            }
           }
           JSObject result=new JSObject();
           result.put("tokenIds",ids);
@@ -437,7 +449,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
     final Integer maximum=call.getInt("maxTokens");
     final Integer diversity=call.getInt("diversity",1);
     final Boolean maxPerformance=call.getBoolean("maxPerformance",false);
-    if(input==null||input.length()<1||input.length()>32||
+    if(input==null||input.length()<1||input.length()>4095||
        maximum==null||maximum<1||maximum+input.length()>4096||
        diversity==null||diversity<0||diversity>2) {
       call.reject("Некорректный запрос MNN");return;

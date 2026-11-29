@@ -169,6 +169,15 @@ jobs:
           test -s "$RUNNER_TEMP/sonivox/LICENSE"
           test -s "$RUNNER_TEMP/sonivox/NOTICE"
           grep -q "Apache License" "$RUNNER_TEMP/sonivox/LICENSE"
+          # Record the actual embedded sample table's provenance separately.
+          # Evidence is NOT independent license approval.
+          bank="$RUNNER_TEMP/sonivox/arm-wt-22k/lib_src/wt_22khz.c"
+          test -s "$bank"
+          echo 'Pinned embedded Sonivox wavetable source:' >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$bank" >> "$GITHUB_STEP_SUMMARY"
+          head -n 40 "$bank" >> "$GITHUB_STEP_SUMMARY"
+          head -n 40 "$bank"
+          sha256sum "$bank"
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
           "$ANDROID_HOME/cmake/3.22.1/bin/cmake" -S native/android/sonivox -B "$RUNNER_TEMP/sonivox-arm64" \
             -DSONIVOX_SOURCE="$RUNNER_TEMP/sonivox" \

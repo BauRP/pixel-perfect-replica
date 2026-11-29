@@ -46,6 +46,16 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(rendering)await native.cancelMidiRender()",
                       src("src/lib/sw/fermata-native.ts"))
 
+    def test_raw_prefix_uses_exact_original_ids_and_context_bound(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn('call.getArray("prefixTokens")',native)
+        self.assertIn('Invalid atomic prefix token',native)
+        self.assertIn('input.length()>4095',native)
+        self.assertIn('count>4095||count+maximum>4096',
+                      src("native/android/fermata-mnn/fermata_mnn.cpp"))
+        self.assertIn('prepareFermataPrefix(header,previous,maxTokens)',
+                      src("src/lib/sw/fermata-native.ts"))
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

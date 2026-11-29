@@ -29,7 +29,7 @@ def main():
     if not runtime.set_config({"backend_type":"cpu","thread_num":2,"max_new_tokens":512,
         "sampler_type":"mixed","mixed_samplers":["penalty","topK","temperature"],
         "top_k":24,"temperature":0.7,"repetition_penalty":1.12,"frequency_penalty":0.0,
-        "timeout_ms":110000}):
+        "timeout_ms":110000,"reuse_kv":False}):
         raise RuntimeError("MNN refused numeric inference configuration")
     runtime.load()
     runtime.generate_init()
@@ -47,7 +47,29 @@ def main():
         raise ValueError("MNN did not produce musical continuation tokens")
     # Fixed public-model developer prompt, never user audio or personal data.
     print("FERMATA_REAL_TOKEN_TRACE",json.dumps({"header":HEADER,"ids":result,"tokens":tokens},ensure_ascii=False,separators=(",",":")))
+    # Extend a real prefix inside the context window. Do not guess the
+    # separate CONTINUE instruction grammar or generate a substitute score.
+    prefix=[]
+    for identifier in result[:256]:
+        if by_id[identifier]=="<EOS>":
+            break
+        prefix.append(identifier)
+    if not prefix or by_id[prefix[0]]!="<BAR>":
+        raise ValueError("No real BAR prefix for continuation")
+    prompt=ids+prefix
+    runtime.generate_init()
+    suffix=list(runtime._c_obj.generate(prompt,256))
+    if suffix[:len(prompt)]==prompt:
+        suffix=suffix[len(prompt):]
+    if not suffix or len(suffix)>256 or any(type(i) is not int or i not in by_id for i in suffix):
+        raise ValueError("Invalid real continuation IDs")
+    suffix_tokens=[by_id[i] for i in suffix]
+    if not any(t.startswith(("<PITCH_","<DRUM_NOTE_","<BAR>")) for t in suffix_tokens):
+        raise ValueError("No musical continuation produced")
+    print("FERMATA_PREFIX_EXTENSION",json.dumps({"prefixIds":prefix,"suffixIds":suffix,
+        "suffixTokens":suffix_tokens},ensure_ascii=False,separators=(",",":")))
     args.output.write_text(json.dumps({"generatedTokenIds":result,
+        "continuationPrefixIds":prefix,"continuationTokenIds":suffix,
         "generatedTokens":tokens,"elapsedSeconds":round(time.monotonic()-start,3),
         "androidInferenceVerified":False,"audioGenerated":False},ensure_ascii=False,indent=2),encoding="utf-8")
 if __name__=="__main__":

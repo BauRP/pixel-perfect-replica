@@ -7,6 +7,8 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { registerAdapters, unavailableAdapters, type Result } from "./engine";
 import { withNativeDeadline } from "./native-call-deadline";
 import type { FermataHeader } from "./fermata-conditioning";
+import {prepareFermataPrefix} from "./fermata-prefix";
+import {splitFermataAtomicBars} from "./fermata-atomic-bars";
 import { encodeDecodedMidiFile } from "./decoded-midi-events";
 import type { VerifiedMidiRenderer } from "./verified-midi-pcm-bridge";
 
@@ -24,7 +26,7 @@ export type FermataPackageStatus = {
   arm64Supported:boolean;
   generationReady:false;
 };
-type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel():Promise<unknown>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean}):Promise<unknown>;
+type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel():Promise<unknown>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean}):Promise<unknown>;
   renderMidi(input:{midi:string;frames:number}):Promise<unknown>;
   readMidiPcm(input:{fromFrame:number;frameCount:number}):Promise<unknown>;
   cancelMidiRender():Promise<void>;
@@ -63,12 +65,13 @@ export async function inspectFermataPackage():Promise<FermataPackageStatus|null>
 
 /** Real atomic header encoding through the packaged, hash-checked vocabulary.
  * No fallback tokenizer or invented IDs. Not a model-inference call. */
-export async function encodeNativeFermataHeader(header:Readonly<FermataHeader>):Promise<readonly number[]> {
+export async function encodeNativeFermataHeader(header:Readonly<FermataHeader>,prefix:readonly string[]=[]):Promise<readonly number[]> {
   if(Capacitor.getPlatform()!=="android")
     throw new Error("Оригинальный токенизатор Fermata доступен только в Android");
-  const result=await withNativeDeadline(()=>native.encodeHeader({tokens:[...header.tokens]}),5000);
+  const prepared=prepareFermataPrefix(header,prefix,1);
+  const result=await withNativeDeadline(()=>native.encodeHeader({tokens:[...header.tokens],prefixTokens:[...prepared]}),5000);
   const ids=(result as {tokenIds?:unknown}|null)?.tokenIds;
-  if(!Array.isArray(ids)||ids.length!==header.tokens.length||
+  if(!Array.isArray(ids)||ids.length!==header.tokens.length+prepared.length||
      ids.some(id=>typeof id!=="number"||!Number.isSafeInteger(id)||id<0||id>=9507))
     throw new Error("Неверные номера оригинальных токенов Fermata");
   return Object.freeze([...ids] as number[]);
@@ -110,16 +113,15 @@ async function prepareNativeModelOnce():Promise<string>{
 let nativeGenerationBusy=false;
 export async function generateNativeFermataTokens(header:Readonly<FermataHeader>,
     maxTokens=2048,diversity:"familiar"|"moderate"|"experimental"="moderate",
-    signal?:AbortSignal,maxPerformance=false):Promise<readonly string[]> {
-  if(!Number.isSafeInteger(maxTokens)||maxTokens<1||maxTokens+header.tokens.length>4096)
-    throw new Error("Некорректное ограничение генерации");
+    signal?:AbortSignal,maxPerformance=false,previous:readonly string[]=[]):Promise<readonly string[]> {
+  const prefix=prepareFermataPrefix(header,previous,maxTokens);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   if(nativeGenerationBusy)throw new Error("Музыкальная модель ещё занята");
   nativeGenerationBusy=true;
   try{
   await prepareNativeFermataModel();
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
-  const ids=await encodeNativeFermataHeader(header);
+  const ids=await encodeNativeFermataHeader(header,prefix);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   // The native call remains occupied until MNN returns; do not create a
   // second model in response to a JavaScript timeout.
@@ -130,7 +132,11 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   if(!Array.isArray(output)||output.length<1||output.length>maxTokens||
      output.some(id=>typeof id!=="number"||!Number.isSafeInteger(id)||id<0||id>=9507))
     throw new Error("MNN не вернула настоящие музыкальные токены");
-  return await decodeNativeFermataTokens(output as number[]);
+  const decoded=await decodeNativeFermataTokens(output as number[]);
+  if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+  const combined=Object.freeze([...prefix,...decoded]);
+  if(prefix.length)splitFermataAtomicBars(combined);
+  return combined;
   }finally{nativeGenerationBusy=false;}
 }
 

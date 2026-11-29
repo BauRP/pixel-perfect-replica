@@ -13,7 +13,7 @@ describe("original Fermata note records from observed inference grammar",()=>{
       {bar:0,track:3,beat:0,subposition:0,pitch:37,kind:"drum",duration:24,velocityBin:9,correctedDrumKey:36},
       {bar:0,track:3,beat:0,subposition:0,pitch:43,kind:"drum",duration:12,velocityBin:9,correctedDrumKey:42},
     ]);
-    expect(x.unfinishedTokens).toEqual(tokens.slice(17));
+    expect(x.unfinishedTokens).toEqual(tokens.slice(tokens.lastIndexOf("<BAR>")));
   });
   it("does not silently repair incomplete notes or unsupported syntax in closed bars",()=>{
     for(const tail of [
