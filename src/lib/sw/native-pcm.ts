@@ -152,11 +152,17 @@ export async function appendRealPcm(pcm:Uint8Array):Promise<Result<"queued">> {
             if(matchingPcmSession(activeSessionId,sessionId))void stopNativeAudioSink().catch(()=>undefined);
             return {ok:false,code:"ERROR",message:"Android не подтвердил приём PCM"};
           }
-          if(attempt===24)return {ok:false,code:"TIMEOUT",message:"Очередь настоящего PCM не освободилась"};
+          if(attempt===24){
+            if(matchingPcmSession(activeSessionId,sessionId))void stopNativeAudioSink().catch(()=>undefined);
+            return {ok:false,code:"TIMEOUT",message:"Очередь настоящего PCM не освободилась"};
+          }
           await new Promise<void>(resolve=>setTimeout(resolve,100));
         }
         return {ok:false,code:"TIMEOUT",message:"Очередь PCM недоступна"};
-      }catch(e){return {ok:false,code:"ERROR",message:String(e)};}
+      }catch(e){
+        if(matchingPcmSession(activeSessionId,sessionId))void stopNativeAudioSink().catch(()=>undefined);
+        return {ok:false,code:"ERROR",message:String(e)};
+      }
     });
   }finally{pendingPcmWrites--;}
 }
