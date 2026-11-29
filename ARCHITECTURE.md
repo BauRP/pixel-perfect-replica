@@ -1,0 +1,363 @@
+# SoundWorld AR — архитектура и точка продолжения разработки
+
+**Дата сверки:** 30 ноября 2026  
+**Репозиторий:** BauRP/pixel-perfect-replica  
+**Рабочая ветка:** main  
+**Проверенный HEAD:** 17b3a371c9954ff85c0959caef801306c732dfb0
+
+Этот документ предназначен для передачи проекта другому помощнику или разработчику. Он описывает фактическую структуру, границы готовности, путь данных и текущий технический блокер. Это не обещание, что все компоненты уже работают как единая музыкальная система.
+
+---
+
+## 1. Краткий статус
+
+SoundWorld AR — Android-приложение с офлайн-интерфейсом, анализом окружения и активности, маршрутизацией микрофонов, музыкальным планировщиком, аудиоконвейером, историей WAV и подготовленным путём интеграции настоящей инструментальной модели Fermata.
+
+Главное различие проекта:
+
+- UI, настройки, обработка сигналов, история, экспорт, диагностические и многие нативные адаптеры уже разработаны.
+- Fermata-интеграция продвинута дальше простого плана: есть оригинальный словарь, компилятор управляющей шапки, native bridge, код MNN inference, подготовка model package, кандидат MIDI→PCM синтезатора и CI-компиляция ARM64 библиотек.
+- Но полный музыкальный путь всё ещё не завершён: MNN export job блокируется ошибкой теста, оригинальный REMI+ декодер не реализован, полный soundbank/лицензионный комплект не упакован и не принят, production MusicEngine остаётся UNAVAILABLE.
+
+**Не считать успешную APK-сборку подтверждением генерации музыки.** Последняя подтверждённая APK №59 является диагностической Android-сборкой без полного Fermata music bundle.
+
+## 2. Репозиторий и технологическая основа
+
+Единственная рабочая копия проекта — GitHub-репозиторий BauRP/pixel-perfect-replica, ветка main. Новые ветки и дубли репозитория не создавать.
+
+По package.json:
+- React 19 и React DOM.
+- TanStack Router / TanStack Start.
+- Vite и TypeScript.
+- Vitest для тестов.
+- Capacitor 8 для Android host и связи web-приложения с нативными Java/JNI компонентами.
+- Android-часть собирается через Gradle и GitHub Actions.
+
+capacitor.config.ts задаёт appId kz.soundworld.ar, appName SoundWorld AR и webDir dist-android. Android использует локальный web bundle, а не удалённый app server. В приложении запрещено делать сетевую загрузку модели обязательным условием запуска или генерации.
+
+Основные области исходников:
+- src/components/sw/ — интерфейс SoundWorld: AppShell, страницы студии/истории/диагностики, сообщения об ошибках.
+- src/lib/sw/ — предметная логика: настройки, адаптеры, выбор жанров и инструментов, музыкальный режиссёр, активность и окружение, Fermata bridge, MIDI/PCM, история и WAV.
+- src/test/ — Vitest-проверки предметной логики.
+- native/android/ — нативные Capacitor plugins и JNI.
+- scripts/ — проверяемые Python/Node build helpers и контрактные тесты.
+- .github/workflows/ — обычная Android APK-сборка и отдельная developer-side Fermata/MNN pipeline.
+
+AGENTS.md содержит обязательные ограничения Lovable и проекта. Не изменять generated files, Lovable-managed sections, миграции и секреты без соответствующего разрешения/способа.
+
+## 3. Архитектура по слоям
+
+### 3.1. Интерфейс
+
+UI находится в src/components/sw. UI должен показывать доступность функций через typed adapters, а не напрямую вызывать микрофон, YAMNet, MNN или JNI.
+
+Готовность интерфейса по последней таблице PROGRESS.md: 100%. Не перепроектировать и не менять внешний вид в рамках работы над Fermata, если пользователь отдельно этого не просил.
+
+### 3.2. Контракты адаптеров
+
+src/lib/sw/engine.ts задаёт интерфейсы:
+- MusicEngine;
+- EnvironmentAnalyzer;
+- AudioDeviceRouter;
+- ActivityProvider;
+- MusicLibrary;
+- BackgroundAudioBridge;
+- PerformanceMonitor;
+- Permissions.
+
+Есть Result union с явными кодами UNAVAILABLE, NOT_IMPLEMENTED, PERMISSION_DENIED, TIMEOUT и ERROR. Начальное состояние — unavailableAdapters. registerAdapters() служит точкой dependency injection.
+
+Принцип: экран не должен обещать доступность отсутствующего native компонента. Не заменять ошибки фальшивым успехом.
+
+src/lib/sw/fermata-native.ts устанавливает только реальную проверку доступности Fermata. Даже при наличии отдельных native методов остальные операции движка сохраняют unavailable-поведение, пока полный end-to-end генератор не принят. Функция explainFermataAvailability() объясняет, почему модель отсутствует, неполна или не готова.
+
+### 3.3. Настройки и музыкальный режиссёр
+
+src/lib/sw/settings.ts — версия настроек и миграция сохранённых пользовательских данных. Новые поля добавлять через существующий механизм миграции.
+
+src/lib/sw/music-preferences.ts, music-control.ts, effective-preferences.ts и связанные модули превращают пользовательские жанры, поджанры, любимые/нежелательные/исключённые инструменты, настроение, темп, шаги и события окружения в MusicRequest и музыкальный план.
+
+Различать три состояния предпочтений:
+- любимое/предпочтительное;
+- нежелательное, но допустимое в крайнем случае;
+- жёстко исключённое, которое нельзя использовать.
+
+Жёсткие исключения важнее автоматической аранжировки. Автоматические события окружения и активности обновляют последующие композиции, но не должны произвольно портить уже работающую генерацию.
+
+### 3.4. Окружение и активность
+
+YAMNet используется для классификации окружения. Микрофонная маршрутизация и шагомер управляются через адаптеры, а не прямыми вызовами UI.
+
+src/lib/sw/fermata-live-inputs.ts:
+- создаёт live inputs только в явном сеансе;
+- не запрашивает микрофон и не начинает захват при открытии приложения;
+- запускает микрофон и шагомер после явного Play и прохождения проверок пакета;
+- последовательно управляет запуском/остановкой через SerialNativeOperations;
+- освобождает только действительно остановленные ресурсы;
+- прекращает захват при скрытии WebView, musicOnlyMode или закрытии сеанса;
+- обновляет выбор audio route при изменении пользовательских настроек.
+
+События микрофона проверяются по возрасту, доверенной атмосфере и confidence. Шаги/темп учитываются только при актуальном событии и нужном состоянии сеанса.
+
+### 3.5. Подготовка Fermata conditioning
+
+src/lib/sw/fermata-conditioning.ts:
+- превращает MusicRequest в проверенную строковую шапку Fermata;
+- валидирует жанр, ensemble, tempo, key/mode, размер, GM-программы и drums;
+- учитывает жёсткие исключения, GM-алиасы и выбранные инструменты;
+- запрещает choir и голосоподобные программы;
+- не подменяет домбру или неподдерживаемый инструмент случайным GM-инструментом;
+- формирует token strings, а не numeric ID, ноты, MIDI или PCM.
+
+Тесты находятся в src/test/fermata-conditioning.test.ts. Они проверяют формат шапки, точные позиции токенов, запрет вокала, соответствия General MIDI, исключения и выбор жанра.
+
+Эта часть является реальной подготовкой запроса, но сама по себе не является музыкальной генерацией.
+
+## 4. Fermata / MNN: фактический конвейер
+
+### 4.1. Закреплённая модель и словарь
+
+Выбранная модель: haster/Fermata-0.2B-v1. Не менять на другую модель без решения пользователя.
+
+Текущая закреплённая upstream revision:
+18b647098f579ee41db67c0ad4c7f7f39ce0eac1
+
+Контрольные значения:
+- Vocabulary size: 9507.
+- Original vocab.json SHA-256: 40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224.
+- Original tokenizer/bpe.json SHA-256: edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09.
+- BPE merge pairs: 7348.
+- Base tokens: 1981.
+- Boundary tokens: 174.
+- Codec: bar-major REMI+.
+- Ticks per quarter: 24.
+- Context limit: 4096 tokens.
+- Codec manifest помечает tokenizationForCheckpoint как atomic и bpeMergesAppliedDuringTraining как false.
+- В model card задокументирована особенность ударных: drum pitch offset +1 GM key. В текущем codec manifest исправление ещё не применено; оно должно попасть в проверенный MIDI decoder.
+
+scripts/fetch_fermata_vocabulary.py скачивает небольшие оригинальные tokenizer-файлы в developer-side CI, сравнивает ревизию, лицензионные метаданные и хеши. Это не runtime-загрузка на телефоне. Успешное скачивание словаря не означает, что полные веса или музыкальный decoder подключены.
+
+### 4.2. Экспорт модели
+
+scripts/prepare_fermata_mnn.py предназначен для конвертации реальных закреплённых весов через официальный MNN exporter версии 3.6.1.
+
+Он:
+1. Проверяет закреплённую ревизию модели и Apache-2.0 metadata.
+2. Проверяет исходные hashes vocabulary и BPE.
+3. Проверяет полный mapping token → исходный ID без перенумерации.
+4. Сохраняет исходные codec/BPE сведения в codec manifest.
+5. Создаёт compatibility WordLevel wrapper только для экспортного процесса; production numeric путь использует реальные исходные ID.
+6. Экспортирует MNN model/config и заменяет generic tokenizer table на точный числовой словарь.
+7. Проверяет все файлы и записывает SHA-256 inventory.
+
+Важно: manifest явно содержит decoderStatus = not-implemented. Экспортный tokenizer не заменяет музыкальный REMI+ decoder. Преобразование модели и inference должны быть подтверждены фактическим успешным CI.
+
+### 4.3. Web/native bridge
+
+src/lib/sw/fermata-native.ts регистрирует Capacitor plugin SoundWorldFermata и предоставляет операции:
+- inspect package;
+- encode original header strings to original token IDs;
+- decode numeric IDs back to exact original token strings;
+- prepare model in app-private storage;
+- generate raw Fermata token IDs via MNN;
+- create native MIDI renderer;
+- read rendered PCM blocks and release native PCM storage.
+
+Native calls ограничены timeout/deadline helper. JavaScript-side timeout не должен приводить к запуску второй параллельной модели, пока первая native операция ещё работает.
+
+### 4.4. Android plugin
+
+native/android/SoundWorldFermataPlugin.java:
+- проверяет model manifest и требуемые роли;
+- проверяет пути, размеры и SHA-256;
+- требует model files, tokenizer, MNN ARM64 JNI, synthesizer ARM64 JNI, soundbank и license evidence;
+- умеет проверять native libraries в обычном nativeLibraryDir и в APK/split APK;
+- хранит подготовленные файлы модели в app-private directory, а не на общем storage;
+- выполняет токенизацию по точному словарю;
+- вызывает native MNN raw-token inference;
+- ограничивает время/параметры запросов, число потоков, низкую память и термальный режим;
+- умеет отправить настоящий MIDI в нативный renderer и прочитать PCM блоками.
+
+Самое важное защитное условие: generationReady намеренно устанавливается в false. Одного наличия файлов, JNI или manifest недостаточно, чтобы разрешить Play/LIVE.
+
+### 4.5. MNN JNI
+
+native/android/fermata-mnn/fermata_mnn.cpp:
+- использует Alibaba MNN Transformer LLM API;
+- работает с оригинальными числовыми token ID;
+- ограничивает длину промпта и output внутри контекстного лимита 4096;
+- валидирует все token ID;
+- задаёт режимы temperature/top_k/repetition penalty;
+- проверяет реальный статус завершения MNN и диапазон выходных ID;
+- не синтезирует звук и не расшифровывает REMI+ в MIDI.
+
+В отдельном CI-run №13 Android ARM64 JNI и MNN 3.6.1 успешно скомпилированы. Это подтверждает компиляцию библиотеки, а не загрузку модели или её работу на телефоне.
+
+### 4.6. REMI+ decoder — ключевая отсутствующая часть
+
+src/lib/sw/fermata-session.ts объявляет интерфейс OriginalFermataDecoder, но не предоставляет полноценную реализацию декодера.
+
+scripts/prepare_fermata_mnn.py сохраняет оригинальную BPE/codec metadata, но указывает decoderStatus = not-implemented.
+
+До музыкального PCM надо реализовать точную трактовку выходных токенов:
+- завершение управляющего плана и переход к музыкальным тактам;
+- границы BAR, TRACK, DRUM_TRACK;
+- позиции нот в сетке 24 ticks per quarter;
+- pitch, duration и velocity;
+- tempo/program metadata;
+- CONTINUE для продолжения за контекстным окном;
+- ограничения длины/невалидных последовательностей;
+- документированную коррекцию drum pitch offset +1.
+
+Не писать собственный упрощённый parser по догадке. Сначала сверить точную грамматику и декодирование с исходным кодом/документацией Fermata. Добавить unit-тесты на известные token sequences, границы тактов, тайминг, треки и непрерывность. Пока decoder отсутствует, MIDI из token IDs не возникает.
+
+### 4.7. MIDI → PCM: Sonivox candidate
+
+native/android/sonivox/sonivox_pcm.cpp — JNI-адаптер кандидата Sonivox EAS:
+- принимает реальный MIDI файл;
+- требует композицию 60–120 секунд;
+- использует реальный stereo render Sonivox;
+- исходный формат движка — 22 050 Hz stereo;
+- постепенно пересэмплирует в stereo 48 000 Hz, не загружая целую композицию в память;
+- выдаёт ограниченные PCM блоки через Java plugin.
+
+В Fermata workflow №13 ARM64 Sonivox candidate был успешно скомпилирован и JNI symbol проверен. Это не подтверждает финальное качество звучания, законность каждого soundbank/sample, полное NOTICE и упаковку в APK. Sonivox должен оставаться candidate до завершения полного Apache-2.0 аудита и реальных аудиотестов.
+
+### 4.8. Непрерывный Android audio pipeline
+
+В проекте уже есть независимые инфраструктурные компоненты:
+- AdaptiveMidiSource и continuous-midi-scores — планирование последовательности музыкальных запросов;
+- verified-midi-pcm-bridge — преобразование проверенных MIDI scores в блоки PCM через renderer;
+- generated-pcm-session — жизненный цикл локальной сессии/записи;
+- native-pcm — Android audio sink, session ID, отправка PCM, проверка receipt/status, stop/drain;
+- WAV/history modules — сохранение настоящего аудио и экспорт.
+
+Наличие моста не заменяет модель и декодер. В правильной цепочке только настоящий output Fermata должен проходить decoder → MIDI → Sonivox → PCM 48 kHz stereo → Android audio sink → WAV/history.
+
+## 5. Сборки и CI: два независимых workflow
+
+### 5.1. Android APK
+
+Основной workflow: .github/workflows/android_build.yml.
+
+Подтверждённый последний успешный результат:
+- APK workflow run: 45766194602.
+- Номер запуска: 59.
+- Commit: 17b3a371c9954ff85c0959caef801306c732dfb0.
+- Статус: completed / success.
+- Release: soundworld-ar-build-45766194602-1.
+- APK size: 65 350 566 bytes.
+- APK SHA-256: 4a019c4dc59340fd1a1f01ebcb37f41ea7bab16b7c60db5dfa52b09dcd01bc8d.
+- Download: https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-45766194602-1/soundworld-ar-debug.apk
+
+В этом успешном workflow были skipped:
+- restore reviewed model conversion;
+- restore exact ARM64 MNN runtime;
+- restore exact ARM64 synthesizer;
+- assemble reviewed offline music package.
+
+Поэтому APK №59 не является собранным приложением с работающей Fermata. Это подтверждённая debug/diagnostic APK приложения.
+
+### 5.2. Отдельный Fermata MNN workflow
+
+Workflow: .github/workflows/fermata-mnn.yml. Это developer-side конвейер; он не должен скачивать модель на телефон.
+
+Последний запуск:
+- run ID 45766194600;
+- workflow run №13;
+- тот же commit 17b3a371c9954ff85c0959caef801306c732dfb0;
+- итог failure;
+- ссылка: https://github.com/BauRP/pixel-perfect-replica/actions/runs/45766194600
+
+Результаты:
+- original-tokenizer — success;
+- android-runtime — success, ARM64 MNN JNI compiled;
+- android-synth — success, ARM64 Sonivox candidate compiled;
+- report — success;
+- convert — failure.
+
+Точная ошибка convert:
+scripts/test_fermata_codec_manifest.py, test_rejects_changed_bpe_sizes_and_missing_symbols, строка 44 выполняет bpe["vocab_size"] -= 1 и получает KeyError: 'vocab_size'. Текущий build_codec_manifest не читает это поле. Он проверяет размеры/элементы исходного vocab mapping и фактические BPE arrays/maps: merges, symbols, base_tokens, boundary_tokens, rust_tokens.
+
+Из-за раннего падения не выполнены:
+- экспорт оригинальных весов в MNN;
+- сохранение verified conversion cache;
+- запись готовых MNN model files в asset package;
+- реальный host inference оригинальными token ID.
+
+Текущая точка остановки — исправление именно этого контрактного теста. Не начинай повторно аудит всего проекта. Не меняй формат исходных данных ради устаревшего теста.
+
+## 6. Текущее состояние 14 направлений
+
+Последняя записанная инженерная оценка в PROGRESS.md на текущем HEAD:
+
+| № | Направление | Готовность |
+|---:|---|---:|
+| 1 | Студия и интерфейс | 100% |
+| 2 | Android APK и сборка | 81% |
+| 3 | Android 12–17 | 56% |
+| 4 | Fermata / MNN | 29% |
+| 5 | YAMNet | 96,5% |
+| 6 | Микрофоны и маршрутизация | 96% |
+| 7 | Шаги и активность | 98,5% |
+| 8 | Музыкальный режиссёр | 99% |
+| 9 | Непрерывное PCM / MIDI | 99,2% |
+| 10 | WAV, история и экспорт | 100% |
+| 11 | Звонки, Bluetooth и фон | 85,7% |
+| 12 | Стабильность | 100% |
+| 13 | Батарея, память и нагрев | 96,4% |
+| 14 | Приватность и лицензии | 96% |
+
+Средняя оценка: 88,09%.
+
+Это инженерная оценка исходников, не измерение работоспособности функций на устройстве. Fermata 29% не означает, что музыка уже генерируется: generationReady=false, decoderStatus=not-implemented, текущая conversion job падает. APK №40 из прежнего отчёта и старые цифры 81,21% / 2% Fermata не являются текущей точкой репозитория.
+
+## 7. Точный план следующего рабочего цикла
+
+1. Прочитать AGENTS.md, AGENTS2.md, PROGRESS.md и этот файл. Не перечитывать весь репозиторий без причины.
+2. Открыть scripts/test_fermata_codec_manifest.py. Исправить обращение к отсутствующему bpe["vocab_size"]. Проверить, что тесты действительно проверяют:
+   - неверный/неполный исходный vocab mapping;
+   - отсутствующий BPE symbol;
+   - неправильное количество merges;
+   - неправильный rust token map.
+   Не добавлять ложное поле в production manifest.
+3. Запустить соответствующие Python tests локально/в доступной среде, затем push в main и повторить Fermata MNN workflow.
+4. Если convert job проходит, проверить, что экспортированы точные исходные файлы, hashes, MNN config и tokenizer, после чего подтвердить реальный host inference. Если появляется следующая ошибка, чинить её по журналу, не предполагать заранее.
+5. Реализовать и проверить оригинальный REMI+ decoder. Это главный функциональный блок после конвертации; одного списка токенов недостаточно для настоящей партитуры.
+6. Закончить review лицензий Sonivox и каждого soundbank/sample; создать проверяемый offline manifest для полного набора.
+7. Только после decoder, настоящего MNN inference, синтезатора, лицензий и package completeness связывать полный music bundle с Android workflow. Не включать music bundle в обычную сборку заранее.
+8. Только после фактического end-to-end audio output разрешать production MusicEngine и менять generationReady. До этого все недостающие capabilities должны возвращать UNAVAILABLE.
+9. После реального кода выполнить целевые автоматические тесты и одну сборку, которая подтверждает изменённый путь. Не выполнять бесконечный повтор одинаковых проверок.
+
+Проверку физического телефона/недоступного эмулятора не включать в программный backlog. Если понадобится, это отдельная ручная приёмка владельца устройства.
+
+## 8. Принципы безопасности и качества
+
+- Только офлайн-работа после установки приложения.
+- Никаких сетевых моделей, серверов, аккаунтов, скрытой телеметрии или обязательного интернета.
+- Никаких секретов/токенов в Git.
+- Все веса и model assets закреплять по revision, size и SHA-256.
+- Не распаковывать большие assets на UI thread. Не сканировать сотни мегабайт на главном потоке.
+- Не объявлять файл моделью только по имени: проверять manifest, роль, size, hash, ABI, JNI symbol и наличие внутри APK/splits.
+- Ограничивать native очереди, сроки ожидания, память, thermal/battery режим и возможность отмены.
+- Не запускать захват датчиков до явного Play и полного допуска.
+- Не возвращать LIVE до реального и непрерывного музыкального PCM.
+- Сохранять готовые UI и WAV/history без изменений, пока пользователь явно не расширит задачу.
+
+---
+
+## 9. Файлы, которые следующий помощник должен открыть первыми
+
+- AGENTS.md — ограничения Lovable и проекта.
+- AGENTS2.md — обязательные правила работы.
+- PROGRESS.md — история и все 14 направлений.
+- src/lib/sw/fermata-conditioning.ts — входные настройки и оригинальный Fermata header.
+- scripts/prepare_fermata_mnn.py — закреплённая модель, tokenizer export и codec manifest.
+- scripts/test_fermata_codec_manifest.py — текущий падающий тест.
+- .github/workflows/fermata-mnn.yml — порядок jobs и CI.
+- native/android/SoundWorldFermataPlugin.java — Android package gate и native methods.
+- native/android/fermata-mnn/fermata_mnn.cpp — MNN JNI.
+- native/android/sonivox/sonivox_pcm.cpp — Sonivox candidate.
+- src/lib/sw/fermata-session.ts — orchestration и незавершённый decoder interface.
+
+**Главная мысль для передачи:** проект не остановлен на создании управляющего заголовка Fermata. Инфраструктура продвинулась до оригинального словаря, Android ARM64 JNI и кандидата синтезатора. Остановка сейчас находится в конкретном тесте перед экспортом оригинальных весов. После его исправления следующая крупная задача — настоящий REMI+ decoder. До завершения всей цепочки генерация музыки должна оставаться выключенной.
