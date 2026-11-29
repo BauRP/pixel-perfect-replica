@@ -13,6 +13,10 @@ public final class SoundWorldStepTimeTest {
     equal("future event",-1,SoundWorldStepTime.eventEpochMillis(elapsed+10,elapsed,now));
     equal("too old",-1,SoundWorldStepTime.eventEpochMillis(1,17_000_000_000L,now));
     equal("zero",-1,SoundWorldStepTime.eventEpochMillis(0,elapsed,now));
+    equal("previous capture", -1, SoundWorldStepTime.currentEventEpochMillis(elapsed-100,elapsed,0,elapsed,now));
+    equal("duplicate", -1, SoundWorldStepTime.currentEventEpochMillis(elapsed,elapsed-1000,elapsed,elapsed,now));
+    equal("out of order", -1, SoundWorldStepTime.currentEventEpochMillis(elapsed-200,elapsed-1000,elapsed-100,elapsed,now));
+    equal("current capture", now, SoundWorldStepTime.currentEventEpochMillis(elapsed,elapsed-1000,elapsed-100,elapsed,now));
     System.out.println("PASS: hardware step timestamps preserve real cadence");
   }
 }

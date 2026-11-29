@@ -105,7 +105,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private SensorManager sensorManager;
   private Sensor stepDetector;
   private volatile long lastCounterValue=-1;
-  private boolean counterDiscontinuity=false;
+  private long stepSessionStartNanos=0;
+  private long lastStepEventNanos=0;
   private volatile boolean listeningSteps = false;
   private volatile String actualInput = "";
   private volatile String actualKind = "";
@@ -879,7 +880,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   }
 
   @PluginMethod
-  public void startSteps(PluginCall call) {
+  public synchronized void startSteps(PluginCall call) {
     if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) { call.reject("Разрешите физическую активность"); return; }
     if (sensorManager == null) sensorManager = (SensorManager)getContext().getSystemService(Context.SENSOR_SERVICE);
     if (sensorManager == null) {call.reject("Датчики недоступны");return;}
@@ -888,7 +889,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       if(stepDetector==null)stepDetector=sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
       if(stepDetector==null){call.reject("Датчик шагов отсутствует");return;}
       lastCounterValue=-1;
-      counterDiscontinuity=false;
+      stepSessionStartNanos=SystemClock.elapsedRealtimeNanos();
+      lastStepEventNanos=0;
       listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL);
       if(!listeningSteps&&stepDetector.getType()==Sensor.TYPE_STEP_DETECTOR){
         stepDetector=sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
@@ -906,35 +908,44 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     JSObject r = new JSObject();r.put("stopped", true);call.resolve(r);
   }
 
-  private void stopStepsInternal() {
+  private synchronized void stopStepsInternal() {
     if (sensorManager != null) sensorManager.unregisterListener(this);
     listeningSteps = false;
     stepDetector=null;
     lastCounterValue=-1;
-    counterDiscontinuity=false;
+    stepSessionStartNanos=0;
+    lastStepEventNanos=0;
   }
 
   @Override
-  public void onSensorChanged(SensorEvent event) {
+  public synchronized void onSensorChanged(SensorEvent event) {
     if (!listeningSteps || stepDetector==null || event.sensor!=stepDetector ||
         !granted(Manifest.permission.ACTIVITY_RECOGNITION)) return;
     int type=event.sensor.getType();
+    long when=SoundWorldStepTime.currentEventEpochMillis(event.timestamp,
+      stepSessionStartNanos,lastStepEventNanos,SystemClock.elapsedRealtimeNanos(),System.currentTimeMillis());
+    // Validate BEFORE changing the cumulative sensor baseline.
+    if(when<0)return;
+    boolean discontinuity=false;
     if(type==Sensor.TYPE_STEP_COUNTER){
-      if(event.values.length<1||!Float.isFinite(event.values[0])||event.values[0]<0)return;
+      if(event.values.length<1||!Float.isFinite(event.values[0])||event.values[0]<0||
+          event.values[0]!=(long)event.values[0])return;
       long value=(long)event.values[0];
       long previous=lastCounterValue;
       lastCounterValue=value;
-      if(previous<0)return;
-      if(value-previous!=1){counterDiscontinuity=true;return;}
-    }else if(type!=Sensor.TYPE_STEP_DETECTOR)return;
+      lastStepEventNanos=event.timestamp;
+      if(previous<0||value==previous)return;
+      discontinuity=value-previous!=1;
+    }else if(type==Sensor.TYPE_STEP_DETECTOR){
+      lastStepEventNanos=event.timestamp;
+    }else return;
     JSObject r = new JSObject();
-    long when=SoundWorldStepTime.eventEpochMillis(
-      event.timestamp, SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis());
-    if (when<0) return; // Reject stale or invalid hardware event clock.
     r.put("timestamp", when);
     r.put("sensor",type==Sensor.TYPE_STEP_COUNTER?"TYPE_STEP_COUNTER":"TYPE_STEP_DETECTOR");
-    r.put("discontinuity",counterDiscontinuity);
-    counterDiscontinuity=false;
+    // A cumulative jump/reset is evidence of a gap, not an individual step.
+    // Emit the invalidation immediately without inventing missing step times.
+    r.put("discontinuity",discontinuity);
+    r.put("stepObserved",!discontinuity);
     notifyListeners("step", r);
   }
 

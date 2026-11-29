@@ -112,6 +112,16 @@ describe("real event filtering (no simulated detections)",()=>{
     expect(s.ingest(3800).activity).toBe("walking");
     expect(s.ingest(13000).activity).toBe("unknown");
   });
+  it("requires a fresh independent cadence after a cumulative sensor reset",()=>{
+    const s=new StepPaceEstimator();
+    [1000,1600,2200,2800].forEach(t=>s.ingest(t));
+    expect(s.ingest(3400).activity).toBe("walking");
+    s.reset();
+    expect(s.ingest(4600).activity).toBe("unknown");
+    expect(s.ingest(5200).activity).toBe("unknown");
+    expect(s.ingest(5800).activity).toBe("unknown");
+    expect(s.ingest(6400).activity).toBe("walking");
+  });
   it("does not infer rest from absent steps",()=>{
     const s=new StepPaceEstimator();
     expect(s.ingest(1000).activity).toBe("unknown");

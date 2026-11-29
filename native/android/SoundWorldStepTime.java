@@ -8,6 +8,13 @@ package kz.soundworld.ar;
 public final class SoundWorldStepTime {
   private SoundWorldStepTime() {}
 
+  public static long currentEventEpochMillis(long eventNanos,long sessionStartNanos,
+      long lastEventNanos,long elapsedNanos,long wallMillis) {
+    if(sessionStartNanos<=0||eventNanos<sessionStartNanos||
+       eventNanos<=lastEventNanos)return -1;
+    return eventEpochMillis(eventNanos,elapsedNanos,wallMillis);
+  }
+
   public static long eventEpochMillis(long eventNanos, long elapsedNanos, long wallMillis) {
     if (eventNanos <= 0 || elapsedNanos <= 0 || wallMillis <= 0 ||
         eventNanos > elapsedNanos) return -1;

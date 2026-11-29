@@ -35,7 +35,7 @@ export interface RawSound {
   source: "headsetMic" | "phoneMic" | "bluetoothMic";
   routeGeneration?: number;
 }
-export interface RawStep { timestamp: number; sensor: string; discontinuity?:boolean }
+export interface RawStep { timestamp: number; sensor: string; discontinuity?:boolean; stepObserved?:boolean }
 interface SensorsPlugin {
   status(): Promise<SensorsStatus>;
   requestMicrophone(): Promise<{ granted: boolean }>;
@@ -360,19 +360,22 @@ export function installNativeSensorAdapters(): void {
       observeWalkingRunningTransportRest: cb => {
         const pace=new StepPaceEstimator();
         let seenEpoch=activityEpoch;
+        let latestEventAt=0;
         return observeRawSteps(e=>{
         if (!sensorsAllowed(getSettingsSnapshot())) {
-          activityEpoch++;pace.reset();return;
+          activityEpoch++;pace.reset();latestEventAt=0;return;
         }
-        if(seenEpoch!==activityEpoch){seenEpoch=activityEpoch;pace.reset();}
+        if(seenEpoch!==activityEpoch){seenEpoch=activityEpoch;pace.reset();latestEventAt=0;}
         const age=Date.now()-e.timestamp;
-        if(!Number.isSafeInteger(e.timestamp)||age< -1000||age>4500)return;
+        if(!Number.isSafeInteger(e.timestamp)||age< -1000||age>4500||e.timestamp<=latestEventAt)return;
+        latestEventAt=e.timestamp;
         if(e.discontinuity===true||pace.hasDiscontinuity(e.timestamp)){
           pace.reset();
           // Invalidate the director's previous cadence immediately. Unknown
           // is not a fabricated rest or transport classification.
           cb({activity:"unknown",confidence:0,timestamp:e.timestamp});
         }
+        if(e.stepObserved===false)return;
         const rate=pace.ingest(e.timestamp);
         if(rate.activity!=="unknown")cb({activity:rate.activity,confidence:rate.confidence,bpm:rate.bpm,timestamp:e.timestamp});
         });
