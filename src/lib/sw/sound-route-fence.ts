@@ -17,7 +17,7 @@ export class SoundRouteFence {
   private generation: number | null = null;
 
   observe(value: SoundRouteIdentity): SoundRouteDecision {
-    if (typeof value.source !== "string" || !value.source.length)
+    if (value.source!=="phoneMic" && value.source!=="headsetMic" && value.source!=="bluetoothMic")
       return "stale";
     const generation = value.routeGeneration;
     if (generation !== undefined &&
@@ -34,16 +34,17 @@ export class SoundRouteFence {
     // A late old-inference callback must not reset new confirmed evidence.
     if (generation !== undefined && this.generation !== null &&
         generation < this.generation) return "stale";
+    // A versioned generation represents one physical route. Conflicting
+    // source labels with that same generation cannot establish a new route.
+    if(generation!==undefined&&generation===this.generation&&value.source!==this.source)
+      return "stale";
     const changed = this.source !== value.source ||
-      (generation !== undefined && this.generation !== null &&
-        generation !== this.generation);
+      (generation !== undefined && generation !== this.generation);
     if (changed) {
       this.source=value.source;
       this.generation=generation ?? null;
       return "changed";
     }
-    if (generation !== undefined && this.generation === null)
-      this.generation=generation;
     return "same";
   }
 

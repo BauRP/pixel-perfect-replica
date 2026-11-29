@@ -81,6 +81,24 @@ describe("real event filtering (no simulated detections)",()=>{
     expect(s.update({label:"Rain",confidence:.95,timestamp:3000})).toBeNull();
     expect(s.stable).toBe("traffic");
   });
+  it("uses the weaker confirmed YAMNet window, not just the latest strong label",()=>{
+    const s=new AmbientStabilizer();
+    expect(s.update({label:"Rain",confidence:.55,timestamp:1000})).toBeNull();
+    expect(s.update({label:"Rain",confidence:.95,timestamp:2000})?.confidence).toBe(.55);
+    expect(s.update({label:"Rain",confidence:.9,timestamp:3000})?.confidence).toBe(.9);
+    expect(s.update({label:"Rain",confidence:.99,timestamp:4000.5})).toBeNull();
+  });
+  it("signals a genuine gap before rebuilding cadence but not duplicates or late steps",()=>{
+    const s=new StepPaceEstimator();
+    [1000,1600,2200,2800].forEach(t=>s.ingest(t));
+    expect(s.hasDiscontinuity(2800)).toBe(false);
+    expect(s.hasDiscontinuity(1500)).toBe(false);
+    expect(s.hasDiscontinuity(5000)).toBe(false);
+    expect(s.hasDiscontinuity(5001)).toBe(true);
+    expect(s.ingest(5001).activity).toBe("unknown");
+    expect(s.hasDiscontinuity(5200)).toBe(false);
+    expect(s.ingest(5500.5).activity).toBe("unknown");
+  });
   it("does not lose a valid step cadence after a delayed sensor callback",()=>{
     const s=new StepPaceEstimator();
     [1000,1600,2200,2800].forEach(t=>s.ingest(t));

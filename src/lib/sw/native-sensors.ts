@@ -367,7 +367,7 @@ export function installNativeSensorAdapters(): void {
         if(seenEpoch!==activityEpoch){seenEpoch=activityEpoch;pace.reset();}
         const age=Date.now()-e.timestamp;
         if(!Number.isSafeInteger(e.timestamp)||age< -1000||age>4500)return;
-        if(e.discontinuity===true){
+        if(e.discontinuity===true||pace.hasDiscontinuity(e.timestamp)){
           pace.reset();
           // Invalidate the director's previous cadence immediately. Unknown
           // is not a fabricated rest or transport classification.
@@ -380,23 +380,23 @@ export function installNativeSensorAdapters(): void {
     },
     performance: {
       snapshot: async () => {
-        try {const r=await native.performanceSnapshot();return {ok:true,value:{...(r.ramMb === undefined?{}:{ramMb:r.ramMb}),...(r.battery===undefined?{}:{battery:r.battery}),elapsedSec:r.elapsedSec}};}
+        try {const r=await withNativeDeadline(()=>native.performanceSnapshot(),4000);return {ok:true,value:{...(r.ramMb === undefined?{}:{ramMb:r.ramMb}),...(r.battery===undefined?{}:{battery:r.battery}),elapsedSec:r.elapsedSec}};}
         catch(e){return safeError(e);}
       },
       applyBatteryMode:async(mode)=>{
         try{
-          const configured=await native.setBatteryMode({mode});
-          return configured.configured?{ok:true,value:undefined}:unavailable("Режим нагрузки не подтверждён Android");
+          const configured=await withNativeDeadline(()=>native.setBatteryMode({mode}),5000);
+          return configured.configured&&configured.mode===mode?{ok:true,value:undefined}:unavailable("Режим нагрузки не подтверждён Android");
         }catch(e){return safeError(e);}
       },
     },
     router: {
       currentActualMicrophone:async()=>{
-        try {const r=await native.actualMicrophone();return r.active&&r.routeConfirmed===true?{ok:true,value:{name:r.name,kind:r.kind}}:unavailable("Фактический маршрут микрофона пока не подтверждён");}
+        try {const r=await withNativeDeadline(()=>native.actualMicrophone(),4000);return r.active&&r.routeConfirmed===true?{ok:true,value:{name:r.name,kind:r.kind}}:unavailable("Фактический маршрут микрофона пока не подтверждён");}
         catch(e){return safeError(e);}
       },
       verifyActualRoute:async()=>{
-        try {const r=await native.actualMicrophone();return r.active&&r.routeConfirmed===true?{ok:true,value:{input:r.name,output:r.output}}:unavailable("Фактический вход Android пока не подтверждён");}
+        try {const r=await withNativeDeadline(()=>native.actualMicrophone(),4000);return r.active&&r.routeConfirmed===true?{ok:true,value:{input:r.name,output:r.output}}:unavailable("Фактический вход Android пока не подтверждён");}
         catch(e){return safeError(e);}
       },
       chooseBestSupportedRoute:async()=>{

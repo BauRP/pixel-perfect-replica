@@ -23,7 +23,7 @@ export function classifyAtmosphere(label: string): Atmosphere {
 /** Require independent consecutive observations and a bounded hold time. */
 export class AmbientStabilizer {
   private candidate: Atmosphere = "unknown";
-  private hits = 0;
+  private confidenceWindow: number[] = [];
   private lastSeen = 0;
   private current: Atmosphere = "unknown";
   private lastTransition = 0;
@@ -32,8 +32,8 @@ export class AmbientStabilizer {
   private readonly maxConfirmationGapMs=12_000;
   constructor(private readonly minConfidence = 0.53, private readonly requiredHits = 2, private readonly minTransitionMs = 1500) {}
   update(p: AmbientPrediction): StableAmbientEvent | null {
-    if (!Number.isFinite(p.confidence) || !Number.isFinite(p.timestamp) ||
-        p.timestamp <= 0 || p.confidence > 1 || p.confidence < this.minConfidence) {
+    if (!Number.isFinite(p.confidence) || !Number.isSafeInteger(p.timestamp) ||
+        p.timestamp <= 0 || p.timestamp > 8.64e15 || p.confidence > 1 || p.confidence < this.minConfidence) {
       // Secondary low-confidence labels are common within one YAMNet window.
       // Ignore them instead of erasing a previously confirmed candidate.
       return null;
@@ -45,29 +45,43 @@ export class AmbientStabilizer {
     // Distinct YAMNet windows only. Several labels from one window are NOT repeat evidence.
     if (this.lastSeen > 0 && p.timestamp - this.lastSeen < 650 && p.timestamp >= this.lastSeen) return null;
     if (next !== this.candidate || p.timestamp - this.lastSeen > this.maxConfirmationGapMs || p.timestamp < this.lastSeen) {
-      this.candidate = next; this.hits = 1;
-    } else this.hits++;
+      this.candidate = next;
+      this.confidenceWindow = [];
+    }
+    this.confidenceWindow.push(p.confidence);
+    this.confidenceWindow = this.confidenceWindow.slice(-this.requiredHits);
     this.lastSeen = p.timestamp;
-    if (this.hits < this.requiredHits) return null;
+    if (this.confidenceWindow.length < this.requiredHits) return null;
+    // The director's configured threshold must apply to the confirmed
+    // evidence window, not only the strongest (latest) observation.
+    const confidence=Math.min(...this.confidenceWindow);
     // Repeated, independent real YAMNet windows are a heartbeat confirming
     // the SAME ongoing scene. Do not falsely expire uninterrupted rain after
     // 30s just because the category did not change.
     if (next === this.current)
-      return {atmosphere:next,confidence:p.confidence,timestamp:p.timestamp};
+      return {atmosphere:next,confidence,timestamp:p.timestamp};
     if (this.current !== "unknown" && p.timestamp - this.lastTransition < this.minTransitionMs) return null;
     this.current = next;
     this.lastTransition = p.timestamp;
-    return { atmosphere: next, confidence: p.confidence, timestamp: p.timestamp };
+    return { atmosphere: next, confidence, timestamp: p.timestamp };
   }
-  reset() { this.candidate = "unknown"; this.hits = 0; this.current = "unknown"; this.lastSeen = 0; this.lastTransition = 0; }
+  reset() { this.candidate = "unknown"; this.confidenceWindow = []; this.current = "unknown"; this.lastSeen = 0; this.lastTransition = 0; }
   get stable() { return this.current; }
 }
 
 /** Steps are separate from microphone YAMNet classes. Missing steps never means rest. */
 export class StepPaceEstimator {
   private times: number[] = [];
+  /** True only for an accepted, genuinely new hardware step after a gap.
+   * Call before ingest so the downstream cadence can be revoked immediately. */
+  hasDiscontinuity(timestamp:number):boolean {
+    const prev=this.times[this.times.length-1];
+    return Number.isSafeInteger(timestamp)&&timestamp>0&&timestamp<=8.64e15&&
+      prev!==undefined&&timestamp-prev>2200;
+  }
   ingest(timestamp: number): { activity: "walking" | "running" | "unknown"; bpm: number; confidence: number } {
-    if (!Number.isFinite(timestamp) || timestamp <= 0) return { activity: "unknown", bpm: 0, confidence: 0 };
+    if (!Number.isSafeInteger(timestamp) || timestamp <= 0 || timestamp>8.64e15)
+      return { activity: "unknown", bpm: 0, confidence: 0 };
     const prev = this.times.length ? this.times[this.times.length - 1] : undefined;
     // Hardware callbacks may arrive out of order after an Android pause.
     // Ignore delayed steps rather than replacing the valid cadence history.
