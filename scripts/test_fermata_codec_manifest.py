@@ -41,12 +41,29 @@ class FermataCodecManifestTests(unittest.TestCase):
 
     def test_rejects_changed_bpe_sizes_and_missing_symbols(self):
         vocab, bpe = fixture()
-        bpe["vocab_size"] -= 1
-        with self.assertRaisesRegex(ValueError, "vocabulary size"):
+        vocab.pop(next(reversed(vocab)))
+        with self.assertRaisesRegex(ValueError, "complete ID mapping"):
             build_codec_manifest(vocab, bpe)
         vocab, bpe = fixture()
-        bpe["symbols"][0] = "<NOT_IN_VOCAB>"
+        old_symbol = bpe["symbols"][0]
+        missing_symbol = "<NOT_IN_VOCAB>"
+        bpe["symbols"][0] = missing_symbol
+        # Keep the Rust map consistent so this reaches the vocabulary check.
+        bpe["rust_tokens"][missing_symbol] = bpe["rust_tokens"].pop(old_symbol)
         with self.assertRaisesRegex(ValueError, "missing from original"):
+            build_codec_manifest(vocab, bpe)
+
+    def test_rejects_noncontiguous_original_ids(self):
+        vocab, bpe = fixture()
+        vocab[next(reversed(vocab))] = VOCAB_SIZE
+        with self.assertRaisesRegex(ValueError, "complete ID mapping"):
+            build_codec_manifest(vocab, bpe)
+
+    def test_rejects_inconsistent_rust_symbol_map(self):
+        vocab, bpe = fixture()
+        symbol = bpe["symbols"][0]
+        bpe["rust_tokens"]["<WRONG_RUST_SYMBOL>"] = bpe["rust_tokens"].pop(symbol)
+        with self.assertRaisesRegex(ValueError, "Rust symbol map mismatch"):
             build_codec_manifest(vocab, bpe)
 
     def test_rejects_wrong_merge_and_rust_symbol_counts(self):
