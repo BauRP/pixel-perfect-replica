@@ -52,7 +52,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
     },new ThreadPoolExecutor.AbortPolicy());
   private File renderedPcm;
   private long renderedFrames;
-  private static native long renderSonivoxFile(String midiPath,String pcmPath,long targetFrames);
+  private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> renderCancellation = new java.util.concurrent.atomic.AtomicReference<>();
+  private static native long renderSonivoxFile(String midiPath,String pcmPath,long targetFrames,java.util.concurrent.atomic.AtomicBoolean cancelled);
   private void clearRenderedFile() {
     renderedFrames=0;
     if(renderedPcm!=null){renderedPcm.delete();renderedPcm=null;}
@@ -497,11 +498,15 @@ public final class SoundWorldFermataPlugin extends Plugin {
       call.reject("Некорректная партитура MIDI");return;
     }
     final Context context=getContext().getApplicationContext();
+    final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
+    if(!renderCancellation.compareAndSet(null,cancelled)){
+      call.reject("Синтезатор занят");return;
+    }
     try {
       synthWorker.execute(()->{
         File midi=null,output=null;
         try {
-          if(destroyed)throw new IllegalStateException("Destroyed renderer");
+          if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled renderer");
           if(!inspectPackage(context).optBoolean("packageComplete")||
              !nativeLibraryPresent(context,"libsoundworld_sonivox.so"))
             throw new IllegalStateException("Reviewed synthesizer missing");
@@ -524,7 +529,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
           output=File.createTempFile("render-",".pcm",dir);
           try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}
           System.loadLibrary("soundworld_sonivox");
-          long actual=renderSonivoxFile(midi.getAbsolutePath(),output.getAbsolutePath(),frames);
+          long actual=renderSonivoxFile(midi.getAbsolutePath(),output.getAbsolutePath(),frames,cancelled);
+          if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
           if(actual!=frames||output.length()!=frames*4L)
             throw new java.io.IOException("Incomplete real PCM");
           renderedPcm=output;renderedFrames=actual;output=null;
@@ -533,10 +539,21 @@ public final class SoundWorldFermataPlugin extends Plugin {
         finally{
           if(midi!=null)midi.delete();
           if(output!=null)output.delete();
-          if(destroyed)clearRenderedFile();
+          if(destroyed||cancelled.get())clearRenderedFile();
+          renderCancellation.compareAndSet(cancelled,null);
         }
       });
-    }catch(RejectedExecutionException e){call.reject("Музыкальный движок занят");}
+    }catch(RejectedExecutionException e){
+      renderCancellation.compareAndSet(cancelled,null);
+      call.reject("Музыкальный движок занят");
+    }
+  }
+
+  /** Signal the active render without waiting behind its serial worker. */
+  @PluginMethod public void cancelMidiRender(PluginCall call) {
+    java.util.concurrent.atomic.AtomicBoolean active=renderCancellation.get();
+    if(active!=null)active.set(true);
+    call.resolve();
   }
 
   @PluginMethod public void readMidiPcm(PluginCall call) {
@@ -588,6 +605,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
     // Let the serial worker finish its in-flight native operation and
     // remove the temporary PCM afterwards; never delete a file mid-read.
     destroyed=true;
+    java.util.concurrent.atomic.AtomicBoolean active=renderCancellation.get();
+    if(active!=null)active.set(true);
     try{synthWorker.execute(this::clearRenderedFile);}
     catch(RejectedExecutionException ignored){}
     synthWorker.shutdown();

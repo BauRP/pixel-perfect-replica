@@ -33,8 +33,14 @@ static std::string path(JNIEnv* env,jstring value){
 }
 extern "C" JNIEXPORT jlong JNICALL
 Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
-    JNIEnv* env,jclass,jstring midiPath,jstring pcmPath,jlong frames){
+    JNIEnv* env,jclass,jstring midiPath,jstring pcmPath,jlong frames,jobject cancelled){
     try{
+        if(!cancelled)throw std::runtime_error("Missing render cancellation");
+        jclass flagType=env->GetObjectClass(cancelled);
+        if(!flagType)throw std::runtime_error("Missing cancellation type");
+        jmethodID getFlag=env->GetMethodID(flagType,"get","()Z");
+        env->DeleteLocalRef(flagType);
+        if(!getFlag)throw std::runtime_error("Missing cancellation method");
         if(frames<60*48000LL||frames>120*48000LL)throw std::runtime_error("Invalid score duration");
         const auto midi=path(env,midiPath),pcm=path(env,pcmPath);
         using File=std::unique_ptr<FILE,decltype(&fclose)>;
@@ -56,6 +62,8 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
         int64_t sourceIndex=-1,nextOutput=0;
         int16_t previous[2]={0,0};
         while(nextOutput<frames){
+            if(env->CallBooleanMethod(cancelled,getFlag)||env->ExceptionCheck())
+                throw std::runtime_error("Cancelled synthesis");
             EAS_STATE state;
             if(EAS_State(e.data,e.stream,&state)!=EAS_SUCCESS||
                state==EAS_STATE_ERROR||state==EAS_STATE_STOPPED)
@@ -89,6 +97,7 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
         if(fflush(output.get())!=0)throw std::runtime_error("PCM flush failed");
         return static_cast<jlong>(nextOutput);
     }catch(const std::exception& error){
+        if(env->ExceptionCheck())return 0;
         jclass type=env->FindClass("java/lang/IllegalStateException");
         if(type)env->ThrowNew(type,error.what());
         return 0;

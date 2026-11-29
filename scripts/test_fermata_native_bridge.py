@@ -36,6 +36,16 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('["tokenizer/codec.json","tokenizer"]',validator)
         self.assertIn("original codec and vocabulary differ",validator)
 
+    def test_cancel_synthesis_without_waiting_for_render_queue(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("renderCancellation.compareAndSet(null,cancelled)",native)
+        self.assertIn("void cancelMidiRender(PluginCall call)",native)
+        self.assertIn("active.set(true)",native)
+        self.assertIn("CallBooleanMethod(cancelled,getFlag)",
+                      src("native/android/sonivox/sonivox_pcm.cpp"))
+        self.assertIn("if(rendering)await native.cancelMidiRender()",
+                      src("src/lib/sw/fermata-native.ts"))
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

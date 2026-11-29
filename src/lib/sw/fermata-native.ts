@@ -27,6 +27,7 @@ export type FermataPackageStatus = {
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel():Promise<unknown>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean}):Promise<unknown>;
   renderMidi(input:{midi:string;frames:number}):Promise<unknown>;
   readMidiPcm(input:{fromFrame:number;frameCount:number}):Promise<unknown>;
+  cancelMidiRender():Promise<void>;
   releaseMidiPcm():Promise<void>};
 const native=registerPlugin<NativeFermata>("SoundWorldFermata");
 const fields=[
@@ -141,6 +142,7 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
   let total=0;
   let pending:Promise<unknown>|null=null;
   let closing:Promise<void>|null=null;
+  let rendering=false;
   const track=<T>(work:Promise<T>):Promise<T>=>{
     pending=work;
     void work.finally(()=>{if(pending===work)pending=null;}).catch(()=>undefined);
@@ -159,7 +161,10 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
       let binary="";
       for(let i=0;i<midi.length;i+=8192)
         binary+=String.fromCharCode(...midi.subarray(i,i+8192));
-      const response=await track(native.renderMidi({midi:btoa(binary),frames}));
+      rendering=true;
+      let response:unknown;
+      try{response=await track(native.renderMidi({midi:btoa(binary),frames}));}
+      finally{rendering=false;}
       if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
       if((response as {frames?:unknown}|null)?.frames!==frames)
         throw new Error("Синтезатор не вернул полную композицию");
@@ -184,6 +189,7 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
       // A JS deadline does not cancel a native render. Keep exclusive ownership
       // until the pending call and release have actually completed.
       const work=(async()=>{
+        if(rendering)await native.cancelMidiRender().catch(()=>undefined);
         if(pending)await pending.catch(()=>undefined);
         await native.releaseMidiPcm();
         if(synthOwner===owner)synthOwner=null;
