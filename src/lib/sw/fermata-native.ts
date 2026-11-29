@@ -27,6 +27,7 @@ export type FermataPackageStatus = {
   generationReady:false;
 };
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel():Promise<unknown>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean}):Promise<unknown>;
+  cancelGeneration():Promise<void>;
   renderMidi(input:{midi:string;frames:number}):Promise<unknown>;
   readMidiPcm(input:{fromFrame:number;frameCount:number}):Promise<unknown>;
   cancelMidiRender():Promise<void>;
@@ -126,7 +127,19 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   // The native call remains occupied until MNN returns; do not create a
   // second model in response to a JavaScript timeout.
   const sampling=diversity==="familiar"?0:diversity==="experimental"?2:1;
-  const value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance});
+  let cancellation:Promise<void>|undefined;
+  const cancel=()=>{cancellation??=native.cancelGeneration().catch(()=>undefined);};
+  signal?.addEventListener("abort",cancel,{once:true});
+  let value:unknown;
+  try{
+    if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+    value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance});
+  }finally{
+    signal?.removeEventListener("abort",cancel);
+    // Keep the ownership guard until both native completion and cancellation
+    // delivery finish. A late cancel must not stop a subsequent generation.
+    if(cancellation)await cancellation;
+  }
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   const output=(value as {tokenIds?:unknown}|null)?.tokenIds;
   if(!Array.isArray(output)||output.length<1||output.length>maxTokens||

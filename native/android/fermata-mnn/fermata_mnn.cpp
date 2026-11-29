@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <stdexcept>
+#include <algorithm>
 
 using MNN::Transformer::Llm;
 
@@ -16,10 +17,21 @@ static void fail(JNIEnv* env, const char* text) {
 
 extern "C" JNIEXPORT jintArray JNICALL
 Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
-    JNIEnv* env,jclass,jstring configPath,jintArray input,jint maximum,jint threads,jint diversity) {
+    JNIEnv* env,jclass,jstring configPath,jintArray input,jint maximum,jint threads,jint diversity,jobject cancelled) {
     try {
         if(!configPath||!input||maximum<1||maximum>4096||threads<1||threads>4||diversity<0||diversity>2)
             throw std::runtime_error("Invalid model request");
+        if(!cancelled)throw std::runtime_error("Missing generation cancellation");
+        jclass flagType=env->GetObjectClass(cancelled);
+        if(!flagType)throw std::runtime_error("Missing cancellation type");
+        jmethodID getFlag=env->GetMethodID(flagType,"get","()Z");
+        env->DeleteLocalRef(flagType);
+        if(!getFlag)throw std::runtime_error("Missing cancellation method");
+        auto checkCancelled=[&](){
+            if(env->CallBooleanMethod(cancelled,getFlag)||env->ExceptionCheck())
+                throw std::runtime_error("Cancelled MNN generation");
+        };
+        checkCancelled();
         const jsize count=env->GetArrayLength(input);
         if(count<1||count>4095||count+maximum>4096)throw std::runtime_error("Invalid prompt length");
         std::vector<jint> javaIds(count);
@@ -44,14 +56,30 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
             ",\"repetition_penalty\":1.12,\"frequency_penalty\":0.0,\"timeout_ms\":110000}";
         if(!model->set_config(options)||
            !model->load())throw std::runtime_error("Cannot load actual weights");
+        checkCancelled();
         model->generate_init();
-        std::vector<int> result=model->generate(ids,maximum);
-        if(result.empty()||result.size()>static_cast<size_t>(maximum))
-            throw std::runtime_error("No valid MNN output");
-        const auto status=model->getContext()->status;
+        // MNN 3.6.1 generate(int) continues the same prefilled context;
+        // ArGeneration retains output_tokens and KV between calls.
+        // No additional prompt, re-sampling or invented tokens.
         using MNN::Transformer::LlmStatus;
-        if(status!=LlmStatus::NORMAL_FINISHED&&status!=LlmStatus::MAX_TOKENS_FINISHED)
-            throw std::runtime_error("MNN generation failed");
+        constexpr int chunk=16;
+        model->generate(ids,std::min(static_cast<int>(maximum),chunk));
+        for(;;){
+            checkCancelled();
+            const auto* context=model->getContext();
+            const auto size=context->output_tokens.size();
+            if(size==0||size>static_cast<size_t>(maximum))
+                throw std::runtime_error("No valid MNN output");
+            if(context->status==LlmStatus::NORMAL_FINISHED)break;
+            if(context->status!=LlmStatus::MAX_TOKENS_FINISHED)
+                throw std::runtime_error("MNN generation failed");
+            if(size==static_cast<size_t>(maximum))break;
+            model->generate(std::min(chunk,static_cast<int>(maximum-size)));
+            if(model->getContext()->output_tokens.size()<=size)
+                throw std::runtime_error("MNN continuation made no progress");
+        }
+        checkCancelled();
+        const auto& result=model->getContext()->output_tokens;
         std::vector<jint> output;
         output.reserve(result.size());
         for(int id:result){
@@ -62,7 +90,7 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
         if(array)env->SetIntArrayRegion(array,0,static_cast<jsize>(output.size()),output.data());
         return array;
     }catch(const std::exception& e){
-        fail(env,e.what());
+        if(!env->ExceptionCheck())fail(env,e.what());
     }catch(...){
         fail(env,"Native MNN exception");
     }

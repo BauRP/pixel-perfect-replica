@@ -606,13 +606,14 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
                 float[] windowCopy = soundWindow.clone();
                 final long scheduledGeneration = micRouteGeneration.get();
                 final int scheduledInputType = priorInputType;
+                final int scheduledInputDeviceId = priorInputDeviceId;
                 final long capturedAt = System.currentTimeMillis();
                 try { worker.execute(() -> {
                   try {
                     if (currentCapture(rec, epoch) &&
                         scheduledGeneration == micRouteGeneration.get())
                       classifyWindow(cls, windowCopy, rec, epoch, healthy,
-                        scheduledGeneration, scheduledInputType, capturedAt);
+                        scheduledGeneration, scheduledInputType, scheduledInputDeviceId, capturedAt);
                   } finally {
                     java.util.Arrays.fill(windowCopy, 0f);
                     busy.set(false);
@@ -659,21 +660,32 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     }
   }
 
+  private boolean currentInferenceRoute(AudioRecord rec,long epoch,long generation,int inputType,int inputId) {
+    if(!currentCapture(rec,epoch)||generation!=micRouteGeneration.get())return false;
+    try {
+      AudioDeviceInfo actual=rec.getRoutedDevice();
+      return actual!=null&&actual.getId()==inputId&&actual.getType()==inputType&&
+        currentCapture(rec,epoch)&&generation==micRouteGeneration.get();
+    }catch(RuntimeException ignored){return false;}
+  }
+
   private void classifyWindow(AudioClassifier cls, float[] samples,
                               AudioRecord rec, long epoch, AtomicBoolean healthy,
-                              long scheduledGeneration, int scheduledInputType, long capturedAt) {
+                              long scheduledGeneration, int scheduledInputType, int scheduledInputDeviceId, long capturedAt) {
     try {
-      if (!currentCapture(rec, epoch)) return;
+      if (!currentInferenceRoute(rec,epoch,scheduledGeneration,scheduledInputType,scheduledInputDeviceId)) return;
       AudioDataFormat format = AudioDataFormat.builder().setSampleRate(16000f).build();
       AudioData audioData = AudioData.create(format, samples.length);
       audioData.load(samples);
       AudioClassifierResult result = cls.classify(audioData);
-      if (!currentCapture(rec, epoch) || scheduledGeneration != micRouteGeneration.get()) return;
+      if (!currentInferenceRoute(rec,epoch,scheduledGeneration,scheduledInputType,scheduledInputDeviceId)) return;
+      if(System.currentTimeMillis()<capturedAt||System.currentTimeMillis()-capturedAt>12000)return;
       int sent = 0;
       for (ClassificationResult window : result.classificationResults()) {
         for (Classifications head : window.classifications()) {
           for (Category category : head.categories()) {
-            if (!currentCapture(rec, epoch) || scheduledGeneration != micRouteGeneration.get()) return;
+            if (!currentInferenceRoute(rec,epoch,scheduledGeneration,scheduledInputType,scheduledInputDeviceId)) return;
+      if(System.currentTimeMillis()<capturedAt||System.currentTimeMillis()-capturedAt>12000)return;
             if (sent >= 3) return;
             if (!Float.isFinite(category.score()) || category.score() < 0.18f ||
                 category.score()>1f) continue;

@@ -58,7 +58,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
     renderedFrames=0;
     if(renderedPcm!=null){renderedPcm.delete();renderedPcm=null;}
   }
-  private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity);
+  private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> generationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
+  private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, java.util.concurrent.atomic.AtomicBoolean cancelled);
   private final ThreadPoolExecutor inspector = new ThreadPoolExecutor(
     1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), r -> {
       Thread t = new Thread(r, "SoundWorld-Fermata-Package");
@@ -459,10 +460,14 @@ public final class SoundWorldFermataPlugin extends Plugin {
        diversity==null||diversity<0||diversity>2) {
       call.reject("Некорректный запрос MNN");return;
     }
+    final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
+    if(destroyed||!generationCancellation.compareAndSet(null,cancelled)){
+      call.reject("Музыкальная модель занята или остановлена");return;
+    }
     try {
       inspector.execute(()->{
         try {
-          if(destroyed)throw new IllegalStateException("Destroyed model");
+          if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
           File dir=preparedModelDirectory;
           if(dir==null)throw new IllegalStateException("Model not prepared");
           final int[] ids=new int[input.length()];
@@ -488,8 +493,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(power!=null&&power.getCurrentThermalStatus()>=4)
             throw new IllegalStateException("Device thermal status critical");
           if(power!=null&&(power.isPowerSaveMode()||power.getCurrentThermalStatus()>=3))threads=1;
-          int[] output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity);
-          if(destroyed)throw new IllegalStateException("Destroyed model");
+          int[] output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,cancelled);
+          if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
           if(output==null||output.length<1||output.length>maximum)
             throw new IllegalStateException("No actual model output");
           JSONArray resultIds=new JSONArray();
@@ -500,9 +505,20 @@ public final class SoundWorldFermataPlugin extends Plugin {
           JSObject result=new JSObject();
           result.put("tokenIds",resultIds);
           call.resolve(result);
-        }catch(Exception | LinkageError e){call.reject("MNN: локальные вычисления недоступны");}
+        }catch(Exception | LinkageError e){call.reject(cancelled.get()?"Музыкальная генерация остановлена":"MNN: локальные вычисления недоступны");}
+        finally{generationCancellation.compareAndSet(cancelled,null);}
       });
-    }catch(RejectedExecutionException e){call.reject("Музыкальный движок занят");}
+    }catch(RejectedExecutionException e){
+      generationCancellation.compareAndSet(cancelled,null);
+      call.reject("Музыкальный движок занят");
+    }
+  }
+
+  /** Signal without queuing behind the active MNN invocation. */
+  @PluginMethod public void cancelGeneration(PluginCall call) {
+    java.util.concurrent.atomic.AtomicBoolean active=generationCancellation.get();
+    if(active!=null)active.set(true);
+    call.resolve();
   }
 
   /** Render the authentic MIDI bytes supplied by the score adapter, only
@@ -622,6 +638,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
     // Let the serial worker finish its in-flight native operation and
     // remove the temporary PCM afterwards; never delete a file mid-read.
     destroyed=true;
+    java.util.concurrent.atomic.AtomicBoolean generation=generationCancellation.get();
+    if(generation!=null)generation.set(true);
     java.util.concurrent.atomic.AtomicBoolean active=renderCancellation.get();
     if(active!=null)active.set(true);
     try{synthWorker.execute(this::clearRenderedFile);}

@@ -66,6 +66,25 @@ class FermataNativeContract(unittest.TestCase):
                         prepare.index("preparedModelDirectory!=null"))
         self.assertIn("maximum>4096-input.length()",native)
 
+    def test_model_cancellation_keeps_single_native_owner(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("generationCancellation.compareAndSet(null,cancelled)",native)
+        self.assertIn("generationCancellation.compareAndSet(cancelled,null)",native)
+        self.assertIn("void cancelGeneration(PluginCall call)",native)
+        cpp=src("native/android/fermata-mnn/fermata_mnn.cpp")
+        self.assertIn("model->generate(std::min(chunk",cpp)
+        self.assertIn("checkCancelled();",cpp)
+        self.assertIn("MNN continuation made no progress",cpp)
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn('signal?.addEventListener("abort",cancel,{once:true})',adapter)
+        self.assertIn("if(cancellation)await cancellation",adapter)
+
+    def test_yamnet_checks_physical_route_before_returning_evidence(self):
+        native=src("native/android/SoundWorldSensorsPlugin.java")
+        self.assertIn("actual.getId()==inputId&&actual.getType()==inputType",native)
+        self.assertIn("scheduledGeneration, scheduledInputType, scheduledInputDeviceId, capturedAt",native)
+        self.assertIn("System.currentTimeMillis()-capturedAt>12000",native)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)
