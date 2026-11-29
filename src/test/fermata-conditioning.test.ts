@@ -74,6 +74,25 @@ describe("Fermata original conditioning tokens without fake notes",()=>{
     expect(second.ok&&second.value.genre).toBe("electronic");
     expect(familiar.ok&&familiar.value.genre).toBe("popular");
   });
+  it("rotates soft-disliked genres rarely without overriding hard exclusions",()=>{
+    const request={...mk({...DEFAULT_SETTINGS,chosenGenreIds:["g01-s01","g02-s01","g05-s01"],
+      dislikes:{"g01":"notPreferred" as const,"g05":"excluded" as const}}),diversity:"moderate" as const};
+    const genres=Array.from({length:8},(_,i)=>{
+      const result=buildFermataConditioning(request,i);
+      if(!result.ok)throw Error(result.reason);
+      return result.value.genre;
+    });
+    expect(genres).toEqual(["electronic","electronic","electronic","popular",
+      "electronic","electronic","electronic","popular"]);
+    const familiar=buildFermataConditioning({...request,diversity:"familiar"},3);
+    expect(familiar.ok&&familiar.value.genre).toBe("electronic");
+  });
+  it("still permits a soft-disliked genre if it is the only playable choice",()=>{
+    const request=mk({...DEFAULT_SETTINGS,chosenGenreIds:["g01-s01"],
+      dislikes:{"g01":"notPreferred" as const}});
+    const result=buildFermataConditioning(request,0);
+    expect(result.ok&&result.value.genre).toBe("popular");
+  });
   it("does not permanently discard the seventh supported favorite",()=>{
     const s={...active(),favoriteInstrumentIds:["i1-01","i1-03","i1-05","i3-01","i3-02","i3-03","i6-06"]};
     const first=buildFermataConditioning(mk(s),0);

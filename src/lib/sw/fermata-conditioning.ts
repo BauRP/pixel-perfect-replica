@@ -169,8 +169,8 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const notWeak=permitted.filter(id=>!weak.has(id) && !weak.has(id.slice(0,3)));
   // Rotate distinct model-supported genre families, not every UI subgenre
   // with the same coarse token. Familiar keeps favorite/history priority.
-  const pool=notWeak.length?notWeak:permitted;
-  const ranked=[...pool.filter(id=>emph.has(id)),...pool.filter(id=>!emph.has(id))];
+  const weakGenres=permitted.filter(id=>!notWeak.includes(id));
+  const rank=(pool:readonly string[])=>[...pool.filter(id=>emph.has(id)),...pool.filter(id=>!emph.has(id))];
   const defaultsFor=(id:string):readonly string[]=>{
     if(id.startsWith("g12-")&&id!=="g12-s04"&&id!=="g12-s03"&&id!=="g12-s06")return ["i3-01","i3-03","i4-07"];
     if(id==="g13-s04")return ["i8-05"]; // Japanese koto
@@ -224,13 +224,21 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
       (program==="drums"?!kitExcluded:!excludedPrograms.has(program));
   };
   const available=(id:string)=>request.preferredInstruments.length>0||defaultsFor(id).some(canUse);
-  const preferredPlayable=ranked.filter(available);
-  const playable=preferredPlayable.length?preferredPlayable:permitted.filter(available);
+  const preferredPlayable=rank(notWeak).filter(available);
+  const weakPlayable=rank(weakGenres).filter(available);
+  // A soft dislike reduces frequency instead of becoming an accidental ban.
+  // In rotating modes at most one of every four slots uses the weaker pool
+  // when both pools are playable. Familiar keeps the preferred arrangement.
+  const rotating=request.diversity!=="familiar";
+  const weakSlot=rotating&&sequenceIndex%4===3&&weakPlayable.length>0&&preferredPlayable.length>0;
+  const playable=weakSlot?weakPlayable:preferredPlayable.length?preferredPlayable:weakPlayable;
   const arrangementKey=(id:string)=>COARSE_GENRE[id.slice(0,3)]+":"+defaultsFor(id).join(",");
   const distinct=playable.filter((id,i)=>playable.findIndex(other=>
     arrangementKey(other)===arrangementKey(id))===i);
-  const preferred=request.diversity==="familiar"?playable[0]:
-    distinct[sequenceIndex%Math.max(1,distinct.length)];
+  const rotationIndex=weakSlot?Math.floor(sequenceIndex/4):
+    rotating&&preferredPlayable.length>0&&weakPlayable.length>0?
+      sequenceIndex-Math.floor(sequenceIndex/4):sequenceIndex;
+  const preferred=rotating?distinct[rotationIndex%Math.max(1,distinct.length)]:playable[0];
   if(!preferred)return {ok:false,reason:"Нет разрешённого жанра Fermata"};
   const genre=COARSE_GENRE[preferred.slice(0,3)];
   if(!genre)return {ok:false,reason:"Жанр не поддерживается оригинальной моделью"};

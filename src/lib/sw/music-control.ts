@@ -34,6 +34,7 @@ export class MusicControlPlanner {
   private locked = false;
   private lastMajorChangeAt = -Infinity;
   private lastAmbientEvidenceAt = -Infinity;
+  private lastAmbientObservationAt = -Infinity;
   private lastPace: ActivityEstimate | null = null;
   private lastPaceEventAt = -Infinity;
   private regenerationDue = false;
@@ -44,6 +45,7 @@ export class MusicControlPlanner {
    * An explicit atmosphere lock remains a user choice, not a fresh reading. */
   invalidateAmbient():void {
     this.lastAmbientEvidenceAt=-Infinity;
+    this.lastAmbientObservationAt=-Infinity;
     this.lastMajorChangeAt=-Infinity;
     this.birdVerifiedAt=0;
     this.regenerationDue=false;
@@ -58,6 +60,7 @@ export class MusicControlPlanner {
     this.lastPaceEventAt=-Infinity;
     this.lastMajorChangeAt=-Infinity;
     this.lastAmbientEvidenceAt=-Infinity;
+    this.lastAmbientObservationAt=-Infinity;
     this.regenerationDue=false;
     this.birdVerifiedAt=0;
   }
@@ -75,15 +78,17 @@ export class MusicControlPlanner {
       return false;
     }
     if (input.atmosphere === "unknown") return false;
-    if(this.locked){
-      if(input.atmosphere===this.atmosphere&&Number.isFinite(input.confidence)&&input.confidence>=.65&&input.confidence<=1&&Number.isSafeInteger(input.timestamp)&&input.timestamp>this.lastAmbientEvidenceAt)
-        this.lastAmbientEvidenceAt=input.timestamp;
-      return false;
-    }
     const threshold = settings.environmentReaction==="weak" ? .8 : settings.environmentReaction==="strong" ? .53 : .65;
     if (!Number.isFinite(input.confidence) || input.confidence > 1 || input.confidence < threshold ||
         !Number.isSafeInteger(input.timestamp) || input.timestamp <= 0 ||
-        input.timestamp <= this.lastAmbientEvidenceAt) return false;
+        input.timestamp > 8.64e15 || input.timestamp <= this.lastAmbientObservationAt) return false;
+    // Record a confirmed observation even when cooldown/lock prevents a
+    // scene change. An older callback must never refresh the previous scene.
+    this.lastAmbientObservationAt=input.timestamp;
+    if(this.locked){
+      if(input.atmosphere===this.atmosphere)this.lastAmbientEvidenceAt=input.timestamp;
+      return false;
+    }
     // A new CONFIRMED window from the same scene refreshes its validity,
     // but must never force a full AI recomposition.
     if (input.atmosphere === this.atmosphere) {
