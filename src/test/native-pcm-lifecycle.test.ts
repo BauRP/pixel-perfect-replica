@@ -9,6 +9,8 @@ const driver=vi.hoisted(()=>({
   holdPackets: false,
   hangStart: false,
   hangStatus: false,
+  rejectPacket: false,
+  backpressure: false,
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
@@ -22,6 +24,8 @@ vi.mock("@capacitor/core",()=>({
       Promise.resolve({readyForPcm:true,sessionId:91,lastAudioError:""}),
     appendPcm:({base64}:{base64:string})=>{
       driver.packetValues.push(base64);
+      if(driver.rejectPacket)return Promise.reject(new Error("native write rejected"));
+      if(driver.backpressure)return Promise.resolve({queued:false,backpressure:true});
       if(!driver.holdPackets)return Promise.resolve({queued:true});
       return new Promise<{queued:boolean}>(resolve=>{
         driver.receipts.push(()=>resolve({queued:true}));
@@ -43,6 +47,33 @@ async function waitForNativeStart(count:number):Promise<void>{
 }
 
 describe("Android real PCM lifecycle ordering",()=>{
+  it("revokes the current session when native PCM rejects a write",async()=>{
+    driver.events.length=0;
+    const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await start).ok).toBe(true);
+    driver.rejectPacket=true;
+    try{
+      expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
+      expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
+      for(let i=0;i<10;i++)await Promise.resolve();
+      expect(driver.events).toContain("stop");
+    }finally{driver.rejectPacket=false;await stopNativeAudioSink();}
+  });
+  it("stops rather than leaving an active session after exhausted backpressure",async()=>{
+    vi.useFakeTimers();
+    try{
+      driver.events.length=0;driver.packetValues.length=0;
+      const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+      expect((await start).ok).toBe(true);
+      driver.backpressure=true;
+      const writing=appendRealPcm(new Uint8Array(4));
+      await vi.advanceTimersByTimeAsync(3000);
+      expect((await writing).ok).toBe(false);
+      expect(driver.packetValues).toHaveLength(25);
+      expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
+      expect(driver.events).toContain("stop");
+    }finally{driver.backpressure=false;await stopNativeAudioSink();vi.useRealTimers();}
+  });
   it("STOP is not trapped behind an unresponsive Android start callback",async()=>{
     vi.useFakeTimers();
     try{
