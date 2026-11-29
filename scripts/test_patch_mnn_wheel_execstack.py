@@ -39,6 +39,18 @@ class MnnWheelExecStackTests(unittest.TestCase):
             self.assertEqual(run.call_args.args[0][0:2], ["patchelf", "--clear-execstack"])
             self.assertIn("_mnncengine", run.call_args.args[0][2])
 
+    def test_finds_top_level_tools_owned_by_mnn_distribution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tools = root / "_tools.cpython-311-x86_64-linux-gnu.so"
+            tools.write_bytes(b"mnn")
+            (root / "unrelated.so").write_bytes(b"other")
+            metadata = root / "mnn-3.6.1.dist-info"
+            metadata.mkdir()
+            (metadata / "METADATA").write_text("Name: MNN\nVersion: 3.6.1\n")
+            (metadata / "RECORD").write_text(tools.name + ",,\n")
+            self.assertEqual(patcher.find_mnn_shared_objects(root), [tools])
+
     def test_fails_if_patchelf_does_not_clear_the_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

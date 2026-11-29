@@ -8,6 +8,7 @@ application libraries or download model/runtime assets.
 """
 from pathlib import Path
 import argparse
+from importlib.metadata import distributions
 import subprocess
 
 
@@ -37,7 +38,16 @@ def find_mnn_shared_objects(site_packages: Path) -> list[Path]:
     package = root / "MNN"
     if package.is_dir():
         candidates.extend(package.rglob("*.so"))
-    return sorted({path.resolve() for path in candidates if path.is_file()})
+    # _tools is a top-level native extension. Only accept it and other
+    # libraries recorded in the installed MNN distribution metadata.
+    for dist in distributions(path=[str(root)]):
+        if (dist.metadata.get("Name") or "").lower() != "mnn":
+            continue
+        for entry in dist.files or ():
+            if str(entry).endswith(".so"):
+                candidates.append(Path(dist.locate_file(entry)))
+    return sorted({path.resolve() for path in candidates
+                   if path.is_file() and path.resolve().is_relative_to(root)})
 
 
 def patch_mnn_shared_objects(site_packages: Path, patchelf: str = "patchelf",
