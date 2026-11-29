@@ -48,7 +48,7 @@ interface SensorsPlugin {
   stopAnalysis(): Promise<NativeResult>;
   startSteps(): Promise<NativeResult>;
   stopSteps(): Promise<NativeResult>;
-  actualMicrophone(): Promise<{ name: string; kind: string; active: boolean; output: string; routeConfirmed?:boolean }>;
+  actualMicrophone(): Promise<{ name: string; kind: string; active: boolean; output: string; routeConfirmed?:boolean; inputCategory?:"phone"|"headset"|"unknown" }>;
   performanceSnapshot(): Promise<{ramMb?:number;battery?:number;elapsedSec:number;thermalStatus?:number;lowMemory?:boolean;inferenceSkipped:number;inferenceThrottled:number;analysisStride:number;analysisActive:boolean;captureRateHz:number;batteryMode:string;recording:boolean}>;
   addListener(event: "yamnet" | "step" | "analysisError" | "micLevel" | "audioRouteChanged", callback: (value: any) => void): Promise<PluginListenerHandle>;
 }
@@ -405,9 +405,13 @@ export function installNativeSensorAdapters(): void {
       chooseBestSupportedRoute:async()=>{
         try {
           if(!sensorsAllowed(getSettingsSnapshot()))return unavailable(SENSOR_MODE_BLOCKED);
-          await withNativeDeadline(()=>native.setInputPreference({preference:effectiveMicrophonePreference(getSettingsSnapshot())}),6000);
+          const preference=effectiveMicrophonePreference(getSettingsSnapshot());
+          const selected=await withNativeDeadline(()=>native.setInputPreference({preference}),6000);
           const actual=await withNativeDeadline(()=>native.actualMicrophone(),4000);
-          if(!sensorsAllowed(getSettingsSnapshot())||!actual.active||actual.routeConfirmed!==true)
+          if(!sensorsAllowed(getSettingsSnapshot())||
+             effectiveMicrophonePreference(getSettingsSnapshot())!==preference||
+             selected.selected!==preference||!actual.active||actual.routeConfirmed!==true||
+             (preference!=="auto"&&actual.inputCategory!==preference))
             return unavailable("Предпочтение сохранено, фактический маршрут ещё не подтверждён");
           return {ok:true,value:undefined};
         }

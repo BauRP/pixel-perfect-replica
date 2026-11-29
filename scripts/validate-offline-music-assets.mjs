@@ -55,7 +55,7 @@ if (manifest.schemaVersion !== 1 ||
     manifest.runtime !== "Alibaba/MNN" ||
     typeof manifest.reviewedBy !== "string" || !manifest.reviewedBy.trim() ||
     !/^\d{4}-\d{2}-\d{2}$/.test(manifest.reviewedAt) ||
-    !Array.isArray(manifest.files) || manifest.files.length < 6)
+    !Array.isArray(manifest.files) || manifest.files.length < 6 || manifest.files.length > 128)
   fail("missing pinned model/runtime, manifest review or complete asset inventory");
 
 const roleSet = new Set(), listed = new Set(), noticePaths = new Set();
@@ -112,7 +112,9 @@ for (const item of manifest.files) {
     fail("wrong SHA256 for " + item.path);
 }
 for (const role of requiredRoles) if (!roleSet.has(role)) fail("missing required role: " + role);
-if (requireComplete) {
+// Every bundle actually installed into an APK must satisfy the full runtime
+// contract. A missing optional bundle is still allowed for diagnostic APKs.
+if (requireComplete || targetIndex !== -1) {
   const expected = [
     ["model/config.json","model"],["model/llm_config.json","model"],
     ["model/llm.mnn","model"],["model/llm.mnn.weight","model"],

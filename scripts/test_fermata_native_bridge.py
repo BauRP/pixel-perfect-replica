@@ -56,6 +56,16 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('prepareFermataPrefix(header,previous,maxTokens)',
                       src("src/lib/sw/fermata-native.ts"))
 
+    def test_preparation_requires_complete_package_and_original_codec(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        start=native.index("public void prepareModel(")
+        end=native.index("private static String hexDigest",start)
+        prepare=native[start:end]
+        self.assertIn('inspectPackage(context).optBoolean("packageComplete",false)',prepare)
+        self.assertLess(prepare.index("loadAtomicVocabulary(context)"),
+                        prepare.index("preparedModelDirectory!=null"))
+        self.assertIn("maximum>4096-input.length()",native)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

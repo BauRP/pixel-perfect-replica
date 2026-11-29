@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -88,4 +88,25 @@ test("a generic fixture cannot be staged as a complete reviewed original codec",
     assert.notEqual(p.status,0);
     assert.match(p.stderr,/missing runtime-required artifact/);
   }finally{rmSync(f.folder,{recursive:true,force:true});}
+});
+
+test("optional staging never copies an incomplete bundle into an APK",()=>{
+  const f=fixture();
+  try{
+    const target=join(f.folder,"android-main");
+    const p=execute(f.folder,"--stage",target);
+    assert.notEqual(p.status,0);
+    assert.match(p.stderr,/missing runtime-required artifact/);
+    assert.equal(existsSync(target),false);
+  }finally{rmSync(f.folder,{recursive:true,force:true});}
+});
+test("a missing optional bundle still permits a diagnostic APK",()=>{
+  const folder=mkdtempSync(join(tmpdir(),"sw-no-music-"));
+  try{
+    const target=join(folder,"android-main");
+    const p=execute(folder,"--stage",target);
+    assert.equal(p.status,0,p.stderr);
+    assert.match(p.stdout,/SHELL_ONLY/);
+    assert.equal(existsSync(target),false);
+  }finally{rmSync(folder,{recursive:true,force:true});}
 });

@@ -149,7 +149,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
         String path=item.optString("path");
         if(!paths.add(path)){filesPresent=false;break;}
         if(!"Apache-2.0".equals(item.optString("license")) ||
-           !item.has("sha256") || item.optString("sha256").length()!=64) {
+           !item.optString("sha256").matches("[a-f0-9]{64}") ||
+           item.optLong("sizeBytes",0)<=0 || item.optLong("sizeBytes",0)>900000000L) {
           filesPresent=false;
           break;
         }
@@ -348,6 +349,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
         try {
           if(destroyed)throw new IllegalStateException("Destroyed model");
           if(!isArm64())throw new IllegalStateException("ARM64 required");
+          // Direct bridge calls must obey the same full package gate as Play.
+          if(!inspectPackage(context).optBoolean("packageComplete",false))
+            throw new IllegalStateException("Complete reviewed music package required");
+          loadAtomicVocabulary(context);
           if(preparedModelDirectory!=null&&preparedModelDirectory.isDirectory()){
             JSObject result=new JSObject();
             result.put("modelDirectory",preparedModelDirectory.getAbsolutePath());
@@ -450,7 +455,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
     final Integer diversity=call.getInt("diversity",1);
     final Boolean maxPerformance=call.getBoolean("maxPerformance",false);
     if(input==null||input.length()<1||input.length()>4095||
-       maximum==null||maximum<1||maximum+input.length()>4096||
+       maximum==null||maximum<1||maximum>4096-input.length()||
        diversity==null||diversity<0||diversity>2) {
       call.reject("Некорректный запрос MNN");return;
     }

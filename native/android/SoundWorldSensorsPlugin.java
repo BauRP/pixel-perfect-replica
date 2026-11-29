@@ -869,13 +869,29 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @PluginMethod
   public void actualMicrophone(PluginCall call) {
+    // Read the live AudioRecord route rather than a previous inference window.
+    // The requested preference is not evidence that Android switched devices.
     JSObject r = new JSObject();
-    r.put("active", capturing.get());
-    r.put("name", actualInput);
-    r.put("kind", actualKind);
-    r.put("output", "Не проверен");
-    r.put("inputType", actualInputType);
-    r.put("routeConfirmed", capturing.get() && actualInputType>=0 && granted(Manifest.permission.RECORD_AUDIO));
+    synchronized(captureLock) {
+      AudioRecord active=recorder;
+      boolean recording=active!=null&&capturing.get()&&granted(Manifest.permission.RECORD_AUDIO);
+      AudioDeviceInfo routed=null;
+      if(recording) {
+        try {routed=active.getRoutedDevice();} catch(RuntimeException ignored) {}
+      }
+      int type=routed==null?-1:routed.getType();
+      String category=type==AudioDeviceInfo.TYPE_BUILTIN_MIC?"phone":
+        (type==AudioDeviceInfo.TYPE_WIRED_HEADSET||type==AudioDeviceInfo.TYPE_USB_HEADSET||
+         type==AudioDeviceInfo.TYPE_USB_DEVICE||type==AudioDeviceInfo.TYPE_BLUETOOTH_SCO||
+         type==AudioDeviceInfo.TYPE_BLE_HEADSET)?"headset":"unknown";
+      r.put("active",recording);
+      r.put("name",routed==null?"":String.valueOf(routed.getProductName()));
+      r.put("kind",routed==null?"unknown":String.valueOf(type));
+      r.put("output","Не проверен");
+      r.put("inputType",type);
+      r.put("inputCategory",category);
+      r.put("routeConfirmed",recording&&routed!=null&&!"unknown".equals(category));
+    }
     call.resolve(r);
   }
 
