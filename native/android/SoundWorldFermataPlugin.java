@@ -659,6 +659,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(bytes.length<22||bytes.length>1_000_000||bytes[0]!=77||bytes[1]!=84||
                bytes[2]!=104||bytes[3]!=100)
               throw new IllegalArgumentException("Invalid MIDI file");
+            SoundWorldSynthMidiPolicy.validate(bytes,frames);
             midi=File.createTempFile("score-",".mid",dir);
             output=File.createTempFile("render-",".pcm",dir);
             try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}

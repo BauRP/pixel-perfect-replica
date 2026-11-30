@@ -220,6 +220,14 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("@Override protected void terminated()",native)
         self.assertIn("SYNTH_OWNER.compareAndSet(SoundWorldFermataPlugin.this,null)",native)
 
+    def test_native_synth_accepts_only_existing_instrumental_serializer(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertLess(native.index("SoundWorldSynthMidiPolicy.validate(bytes,frames)"),
+                        native.index('midi=File.createTempFile("score-",".mid",dir)'))
+        for path in ("codemagic.yaml",".github/workflows/android_build.yml",
+                     ".github/workflows/soundworld-android.yml"):
+            self.assertIn("cp native/android/SoundWorldSynthMidiPolicy.java",src(path))
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)
