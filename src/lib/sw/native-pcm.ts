@@ -10,11 +10,11 @@ import { pcmToBase64 } from "./pcm-base64";
 import { SerialNativeOperations } from "./serial-native-operations";
 
 interface PCMPlugin {
-  start(): Promise<{preparing:boolean}>;
+  start(): Promise<{preparing:boolean;startRequestId:number}>;
   appendPcm(args:{base64:string;sessionId:number}): Promise<{queued:boolean;backpressure?:boolean}>;
   pause(): Promise<{audible:boolean}>;
   stop(): Promise<{requested:boolean}>;
-  status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;drained?:boolean}>;
+  status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;drained?:boolean}>;
 }
 const native = registerPlugin<PCMPlugin>("SoundWorldPlayback");
 // A process-wide PCM bridge is allowed to write only to the foreground
@@ -62,7 +62,10 @@ export function requestNativeAudioSink():Promise<Result<"preparing">> {
     if(generation!==requestGeneration)
       return unavailable("Музыкальная сессия уже остановлена");
     try {
-    await boundedNativeCall(()=>native.start());
+    const receipt=await boundedNativeCall(()=>native.start());
+    if(receipt?.preparing!==true||!Number.isSafeInteger(receipt.startRequestId)||receipt.startRequestId<=0)
+      throw new Error("Android не подтвердил команду запуска");
+    const startRequestId=receipt.startRequestId;
     if(generation!==requestGeneration)
       return unavailable("Музыкальная сессия уже остановлена");
     // ContextCompat.startForegroundService only REQUESTS startup; Android
@@ -74,12 +77,12 @@ export function requestNativeAudioSink():Promise<Result<"preparing">> {
       const status=await boundedNativeCall(()=>native.status(),Math.min(1200,remaining));
       if(generation!==requestGeneration)
         return unavailable("Музыкальная сессия уже остановлена");
-      if(status.readyForPcm && Number.isSafeInteger(status.sessionId) &&
+      if(status.startRequestId===startRequestId && status.readyForPcm && Number.isSafeInteger(status.sessionId) &&
          status.sessionId > 0) {
         activeSessionId=status.sessionId;
         return {ok:true,value:"preparing"};
       }
-      if(status.lastAudioError) {
+      if(status.startRequestId===startRequestId&&status.lastAudioError) {
         if(generation===requestGeneration) await boundedNativeCall(()=>native.stop()).catch(()=>{});
         return {ok:false,code:"ERROR",message:status.lastAudioError};
       }

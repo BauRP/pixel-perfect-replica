@@ -247,6 +247,17 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("stopInterruptedSession(expectedSession);",service)
         self.assertIn("pcmSessionId = 0;\n    releaseSessionUnplug();",service)
 
+    def test_android_start_receipt_is_scoped_to_the_confirmed_service(self):
+        service=src("native/android/SoundWorldPlaybackService.java")
+        plugin=src("native/android/SoundWorldPlaybackPlugin.java")
+        bridge=src("src/lib/sw/native-pcm.ts")
+        self.assertIn("if(!currentStartRequest(requestedStart))",service)
+        self.assertIn("currentStartRequest(activeStartRequest)",service)
+        self.assertIn("ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK",service)
+        self.assertIn("public synchronized com.getcapacitor.JSObject statusSnapshot()",service)
+        self.assertEqual(plugin.count("SoundWorldPlaybackService.revokeStartRequests();"),2)
+        self.assertIn("status.startRequestId===startRequestId && status.readyForPcm",bridge)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

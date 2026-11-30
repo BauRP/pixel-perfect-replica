@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
@@ -41,6 +42,15 @@ public final class SoundWorldPlaybackService extends Service {
   public static final String ACTION_STOP = "kz.soundworld.ar.AUDIO_STOP";
   private static final String CHANNEL = "soundworld_music";
   private static final String EXTRA_SESSION = "soundworld.session";
+  public static final String EXTRA_START_REQUEST = "soundworld.start_request";
+  private static final AtomicInteger START_REQUEST = new AtomicInteger();
+  private volatile int activeStartRequest = 0;
+  public static int reserveStartRequest(){return START_REQUEST.incrementAndGet();}
+  public static void revokeStartRequests(){START_REQUEST.incrementAndGet();}
+  public int startRequestId(){return activeStartRequest;}
+  private static boolean currentStartRequest(int request){
+    return request>0&&request==START_REQUEST.get();
+  }
   private static final int NOTIFICATION_ID = 412;
   private static volatile SoundWorldPlaybackService active;
   // Session IDs are monotonically increasing for the lifetime of the process.
@@ -189,6 +199,22 @@ public final class SoundWorldPlaybackService extends Service {
       return START_NOT_STICKY;
     }
     if (!ACTION_START.equals(action)) { pauseAudio(); stopSelf(startId); return START_NOT_STICKY; }
+    final int requestedStart=intent.getIntExtra(EXTRA_START_REQUEST,0);
+    if(!currentStartRequest(requestedStart)){
+      if(!foregroundReady.get()){
+        // A revoked startForegroundService request still needs to satisfy
+        // Android's foreground promotion obligation before stopping.
+        // This notice does not claim music is playing.
+        try{
+          startForeground(NOTIFICATION_ID,new Notification.Builder(this,CHANNEL)
+            .setContentTitle("SoundWorld AR").setContentText("Запуск отменён")
+            .setSmallIcon(android.R.drawable.ic_media_pause).build(),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        }catch(RuntimeException ignored){}
+        stopSelf(startId);
+      }
+      return START_NOT_STICKY;
+    }
     // A second START request must never pause an already active PCM writer.
     if (SoundWorldPcmLifecyclePolicy.ignoreDuplicateStart(foregroundReady.get(),paused.get()))
       return START_NOT_STICKY;
@@ -203,8 +229,15 @@ public final class SoundWorldPlaybackService extends Service {
     pcmSessionId = NEXT_SESSION_ID.incrementAndGet();
     try {
       createMediaSession(pcmSessionId);
-      startForeground(NOTIFICATION_ID, notification("Ожидание настоящего аудио"));
+      startForeground(NOTIFICATION_ID, notification("Ожидание настоящего аудио"),
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
       registerSessionUnplug(pcmSessionId);
+      if(!currentStartRequest(requestedStart)){
+        pauseAudio();
+        stopSelf(startId);
+        return START_NOT_STICKY;
+      }
+      activeStartRequest=requestedStart;
       lastAudioError = "";
       lastUnderruns = -1;
       acceptedFrames.set(0);
@@ -446,6 +479,7 @@ public final class SoundWorldPlaybackService extends Service {
     // Invalidate all producer requests before releasing foreground audio.
     pcmSessionId = 0;
     releaseSessionUnplug();
+    activeStartRequest=0;
     idleHandler.removeCallbacks(noFirstPcm);
     foregroundReady.set(false);
     paused.set(true);
@@ -468,11 +502,21 @@ public final class SoundWorldPlaybackService extends Service {
   /** The native bridge may enqueue only while foreground playback is ready. */
   public boolean readyForPcm() {
     SoundWorldPlaybackService owner=WRITER_OWNER.get();
-    return (owner==null||owner==this)&&SoundWorldPcmLifecyclePolicy.canAccept(
+    return currentStartRequest(activeStartRequest)&&(owner==null||owner==this)&&SoundWorldPcmLifecyclePolicy.canAccept(
       foregroundReady.get(), paused.get(), running.get(), writerActive.get());
   }
 
-  public boolean isAudible() { return actualPlayback && running.get() && !paused.get(); }
+  public boolean isAudible() { return currentStartRequest(activeStartRequest)&&actualPlayback && running.get() && !paused.get(); }
+  public synchronized com.getcapacitor.JSObject statusSnapshot(){
+    com.getcapacitor.JSObject r=new com.getcapacitor.JSObject();
+    r.put("audible",isAudible());r.put("queuedChunks",bufferedChunks());
+    r.put("serviceActive",active==this);r.put("readyForPcm",active==this&&readyForPcm());
+    r.put("sessionId",pcmSessionId);r.put("startRequestId",activeStartRequest);
+    r.put("underruns",measuredUnderruns());r.put("acceptedFrames",acceptedFrameCount());
+    r.put("writtenFrames",writtenFrameCount());r.put("drained",drained(pcmSessionId));
+    r.put("lastAudioError",audioError());
+    return r;
+  }
   public int bufferedChunks() { return chunks.size(); }
   public long acceptedFrameCount(){return acceptedFrames.get();}
   public long writtenFrameCount(){return writtenFrames.get();}

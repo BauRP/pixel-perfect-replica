@@ -11,17 +11,20 @@ const driver=vi.hoisted(()=>({
   hangStatus: false,
   rejectPacket: false,
   backpressure: false,
+  startRequestId: 0,
+  statusRequestOverride: null as number|null,
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
   registerPlugin:()=>({
-    start:()=>new Promise<{preparing:boolean}>(resolve=>{
+    start:()=>new Promise<{preparing:boolean;startRequestId:number}>(resolve=>{
       driver.events.push("start");
-      driver.releaseStart=()=>resolve({preparing:true});
+      const request=++driver.startRequestId;
+      driver.releaseStart=()=>resolve({preparing:true,startRequestId:request});
       if(driver.hangStart)driver.releaseStart=null;
     }),
     status:()=>driver.hangStatus?new Promise<never>(()=>{}):
-      Promise.resolve({readyForPcm:true,sessionId:91,lastAudioError:""}),
+      Promise.resolve({readyForPcm:true,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:""}),
     appendPcm:({base64}:{base64:string})=>{
       driver.packetValues.push(base64);
       if(driver.rejectPacket)return Promise.reject(new Error("native write rejected"));
@@ -142,6 +145,20 @@ describe("Android real PCM lifecycle ordering",()=>{
     }
     expect((await Promise.all(tasks)).every(x=>x.ok)).toBe(true);
     driver.holdPackets=false;await stopNativeAudioSink();
+  });
+  it("never accepts a ready service from a previous Android start request",async()=>{
+    vi.useFakeTimers();
+    try{
+      driver.events.length=0;
+      driver.statusRequestOverride=driver.startRequestId;
+      const starting=requestNativeAudioSink();
+      await waitForNativeStart(1);
+      driver.releaseStart?.();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect((await starting).ok).toBe(false);
+      expect(driver.events).toContain("stop");
+      expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
+    }finally{driver.statusRequestOverride=null;await stopNativeAudioSink();vi.useRealTimers();}
   });
   it("a late START cannot resurrect audio after STOP",async()=>{
     driver.events.length=0;

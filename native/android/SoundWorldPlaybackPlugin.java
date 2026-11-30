@@ -15,14 +15,25 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  */
 @CapacitorPlugin(name = "SoundWorldPlayback")
 public class SoundWorldPlaybackPlugin extends Plugin {
+  private final android.os.Handler lifecycleHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+
   @PluginMethod public void start(PluginCall call) {
-    // Caller must have a real local generator and explicit user Play gesture.
-    Intent intent = new Intent(getContext(), SoundWorldPlaybackService.class)
-      .setAction(SoundWorldPlaybackService.ACTION_START);
-    try {
-      ContextCompat.startForegroundService(getContext(), intent);
-      JSObject r = new JSObject();r.put("preparing", true);call.resolve(r);
-    } catch (Exception ex) { call.reject("Не удалось открыть музыкальную службу: " + ex.getMessage()); }
+    lifecycleHandler.post(()->{
+      try {
+        SoundWorldPlaybackService existing=SoundWorldPlaybackService.current();
+        int request;
+        if(existing!=null&&existing.readyForPcm()){
+          request=existing.startRequestId();
+        }else{
+          request=SoundWorldPlaybackService.reserveStartRequest();
+          Intent intent = new Intent(getContext(), SoundWorldPlaybackService.class)
+            .setAction(SoundWorldPlaybackService.ACTION_START)
+            .putExtra(SoundWorldPlaybackService.EXTRA_START_REQUEST,request);
+          ContextCompat.startForegroundService(getContext(), intent);
+        }
+        JSObject r = new JSObject();r.put("preparing", true);r.put("startRequestId",request);call.resolve(r);
+      } catch (Exception ex) { call.reject("Не удалось открыть музыкальную службу: " + ex.getMessage()); }
+    });
   }
 
   @PluginMethod public void appendPcm(PluginCall call) {
@@ -55,6 +66,8 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   }
 
   @PluginMethod public void pause(PluginCall call) {
+    lifecycleHandler.post(()->{
+    SoundWorldPlaybackService.revokeStartRequests();
     SoundWorldPlaybackService s=SoundWorldPlaybackService.current();
     if(s!=null)s.pauseAudio();
     try {
@@ -65,9 +78,12 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     } catch (Exception ex) {
       call.reject("Не удалось остановить фоновую музыку: " + ex.getMessage());
     }
+    });
   }
 
   @PluginMethod public void stop(PluginCall call) {
+    lifecycleHandler.post(()->{
+    SoundWorldPlaybackService.revokeStartRequests();
     // Stopping a service must not attempt to START it (Android background-start limits).
     Intent intent = new Intent(getContext(), SoundWorldPlaybackService.class);
     SoundWorldPlaybackService service = SoundWorldPlaybackService.current();
@@ -85,20 +101,17 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     } catch (Exception ex) {
       call.reject("Не удалось остановить музыкальную службу: " + ex.getMessage());
     }
+    });
   }
 
   @PluginMethod public void status(PluginCall call) {
     SoundWorldPlaybackService s=SoundWorldPlaybackService.current();
-    JSObject r=new JSObject();r.put("audible",s!=null&&s.isAudible());
-    r.put("queuedChunks",s==null?0:s.bufferedChunks());
-    r.put("serviceActive",s!=null);
-    r.put("readyForPcm",s!=null&&s.readyForPcm());
-    r.put("sessionId",s==null?0:s.sessionId());
-    r.put("underruns",s==null?-1:s.measuredUnderruns());
-    r.put("acceptedFrames",s==null?0:s.acceptedFrameCount());
-    r.put("writtenFrames",s==null?0:s.writtenFrameCount());
-    r.put("drained",s!=null&&s.drained(s.sessionId()));
-    r.put("lastAudioError",s==null?"":s.audioError());
+    if(s!=null){call.resolve(s.statusSnapshot());return;}
+    JSObject r=new JSObject();
+    r.put("audible",false);r.put("queuedChunks",0);r.put("serviceActive",false);
+    r.put("readyForPcm",false);r.put("sessionId",0);r.put("startRequestId",0);
+    r.put("underruns",-1);r.put("acceptedFrames",0);r.put("writtenFrames",0);
+    r.put("drained",false);r.put("lastAudioError","");
     call.resolve(r);
   }
 }
