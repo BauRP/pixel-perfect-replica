@@ -9,7 +9,9 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import shutil
+import subprocess
 import tempfile
+import re
 
 def digest(path):
     h=hashlib.sha256()
@@ -18,13 +20,66 @@ def digest(path):
             h.update(chunk)
     return h.hexdigest()
 
+REQUIRED = {
+    "model/config.json":"model", "model/llm_config.json":"model",
+    "model/llm.mnn":"model", "model/llm.mnn.weight":"model",
+    "model/tokenizer.txt":"model", "tokenizer/vocab.json":"tokenizer",
+    "tokenizer/bpe.json":"tokenizer", "tokenizer/codec.json":"tokenizer",
+    "libsoundworld_fermata_mnn.so":"mnn-arm64",
+    "libsoundworld_sonivox.so":"synth-arm64",
+    "instruments/sonivox-embedded-bank.json":"soundbank",
+}
+
+def preflight(data):
+    """Check independent review BEFORE copying hundreds of MB."""
+    files=data.get("files")
+    if (data.get("schemaVersion")!=1 or data.get("model")!="haster/Fermata-0.2B-v1"
+        or data.get("runtime")!="Alibaba/MNN"
+        or not isinstance(data.get("reviewedBy"),str) or not data["reviewedBy"].strip()
+        or not isinstance(data.get("reviewedAt"),str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",data["reviewedAt"])
+        or not isinstance(files,list) or not 12<=len(files)<=128):
+        raise ValueError("An independent complete review manifest is required")
+    inventory={}
+    total=0
+    for item in files:
+        if not isinstance(item,dict):
+            raise ValueError("Invalid reviewed asset")
+        name=item.get("path")
+        role=item.get("role")
+        if (not isinstance(name,str) or not name or len(name)>240 or name.startswith("/")
+            or any(part in ("",".","..") for part in name.split("/"))
+            or "\\" in name or ":" in name or name=="manifest.json" or name in inventory):
+            raise ValueError("Invalid reviewed asset path")
+        if role not in ("model","tokenizer","mnn-arm64","synth-arm64","soundbank","notice"):
+            raise ValueError("Unknown reviewed role")
+        if (item.get("license")!="Apache-2.0"
+            or not isinstance(item.get("owner"),str) or not item["owner"].strip()
+            or not isinstance(item.get("sourceUrl"),str) or not item["sourceUrl"].startswith("https://")
+            or not isinstance(item.get("sha256"),str) or not re.fullmatch(r"[a-f0-9]{64}",item["sha256"])
+            or type(item.get("sizeBytes")) is not int or item["sizeBytes"]<1):
+            raise ValueError("Incomplete strict Apache-2.0 provenance: "+name)
+        if role=="notice" and item["sizeBytes"]>500_000:
+            raise ValueError("Oversized notice")
+        if role=="soundbank" and (name!="instruments/sonivox-embedded-bank.json" or item["sizeBytes"]>4096):
+            raise ValueError("Unexpected soundbank evidence")
+        total+=item["sizeBytes"]
+        if total>900_000_000:
+            raise ValueError("Music bundle exceeds 900 MB budget")
+        inventory[name]=item
+    for name,role in REQUIRED.items():
+        if name not in inventory or inventory[name]["role"]!=role:
+            raise ValueError("Missing runtime-required artifact: "+name)
+    for name,item in inventory.items():
+        if item["role"]!="notice":
+            notice=item.get("noticePath")
+            if not isinstance(notice,str) or notice not in inventory or inventory[notice]["role"]!="notice":
+                raise ValueError("License evidence not inventoried: "+name)
+    return inventory
+
 def assemble(args):
     review=args.review.resolve()
     data=json.loads(review.read_text(encoding="utf-8"))
-    if (data.get("schemaVersion")!=1 or data.get("model")!="haster/Fermata-0.2B-v1"
-        or data.get("runtime")!="Alibaba/MNN" or not data.get("reviewedBy")
-        or not data.get("reviewedAt") or not isinstance(data.get("files"),list)):
-        raise ValueError("An independent complete review manifest is required")
+    preflight(data)
     target=Path("offline-music").resolve()
     if target.exists():
         raise ValueError("Refusing to overwrite an existing music bundle")
@@ -64,7 +119,11 @@ def assemble(args):
             dest=root/name
             dest.parent.mkdir(parents=True,exist_ok=True)
             shutil.copyfile(source,dest)
+        # Use the SAME full gate as Android staging on the exact copied bytes.
+        # Publish no partial bundle even if the source changes while copying.
         shutil.copyfile(review,root/"manifest.json")
+        validator=Path(__file__).resolve().with_name("validate-offline-music-assets.mjs")
+        subprocess.run(["node",str(validator),"--require-complete"],cwd=temp,check=True)
         root.rename(target)
     print("Exact reviewed bundle assembled; runtime generation not verified.")
 

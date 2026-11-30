@@ -254,14 +254,19 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     routingManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
     if (routingManager != null) {
       audioDeviceObserver = new AudioDeviceCallback() {
-        private void changed() {
+        private void changed(AudioDeviceInfo[] devices) {
           JSObject event = new JSObject();
           event.put("changed", true);
+          // An input hotplug invalidates pending results immediately, before
+          // the capture loop observes the actual replacement device.
+          boolean inputChanged=false;
+          for(AudioDeviceInfo device:devices)if(device.isSource()){inputChanged=true;break;}
+          if(inputChanged)event.put("routeGeneration",micRouteGeneration.incrementAndGet());
           notifyListeners("audioRouteChanged", event);
           updateActiveInputRoute();
         }
-        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices) { changed(); }
-        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) { changed(); }
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices) { changed(devices); }
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) { changed(devices); }
       };
       routingManager.registerAudioDeviceCallback(audioDeviceObserver,
         new Handler(Looper.getMainLooper()));
@@ -755,8 +760,14 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     synchronized (captureLock) {
       capturing.set(false);
       activeCaptureEpoch = -1;
-      micRouteGeneration.incrementAndGet();
+      long stoppedGeneration=micRouteGeneration.incrementAndGet();
       AudioRecord rec = recorder; recorder = null;
+      if(rec!=null){
+        JSObject event=new JSObject();
+        event.put("changed",true);
+        event.put("routeGeneration",stoppedGeneration);
+        notifyListeners("audioRouteChanged",event);
+      }
       AudioClassifier cls = analyzer; analyzer = null;
       analysisActive = false;
       ExecutorService worker = inferenceWorker; inferenceWorker = null;

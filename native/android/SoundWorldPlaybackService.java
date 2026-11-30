@@ -94,13 +94,8 @@ public final class SoundWorldPlaybackService extends Service {
         CHANNEL, "SoundWorld AR музыка", NotificationManager.IMPORTANCE_LOW));
     }
     audioManager = (AudioManager)getSystemService(AUDIO_SERVICE);
-    session = new MediaSession(this, "SoundWorld AR");
-    session.setCallback(new MediaSession.Callback() {
-      @Override public void onPause() { pauseAudio(); stopSelf(); }
-      @Override public void onStop() { pauseAudio(); stopSelf(); }
-    });
-    session.setActive(true);
-    publishState(false);
+    // A MediaSession is created per actual playback session below. Old
+    // Bluetooth/lock-screen controller callbacks cannot stop a new session.
     unplug = new BroadcastReceiver() {
       @Override public void onReceive(Context context, Intent intent) {
         // Never switch from headphones to loudspeaker unexpectedly.
@@ -121,6 +116,25 @@ public final class SoundWorldPlaybackService extends Service {
         registerReceiver(unplug, filter, Context.RECEIVER_NOT_EXPORTED);
       else throw ex;
     }
+  }
+
+  private void releaseMediaSession(){
+    MediaSession old=session;
+    session=null;
+    if(old!=null){
+      try{old.setActive(false);}finally{old.release();}
+    }
+  }
+
+  private void createMediaSession(int expectedSession){
+    releaseMediaSession();
+    session=new MediaSession(this,"SoundWorld AR");
+    session.setCallback(new MediaSession.Callback(){
+      @Override public void onPause(){stopInterruptedSession(expectedSession);}
+      @Override public void onStop(){stopInterruptedSession(expectedSession);}
+    });
+    session.setActive(true);
+    publishState(false);
   }
 
   private Notification notification(String message) {
@@ -177,6 +191,7 @@ public final class SoundWorldPlaybackService extends Service {
     paused.set(true); // never accept PCM before the foreground notification exists
     pcmSessionId = NEXT_SESSION_ID.incrementAndGet();
     try {
+      createMediaSession(pcmSessionId);
       startForeground(NOTIFICATION_ID, notification("Ожидание настоящего аудио"));
       lastAudioError = "";
       lastUnderruns = -1;
@@ -451,8 +466,7 @@ public final class SoundWorldPlaybackService extends Service {
     idleHandler.removeCallbacks(noFirstPcm);
     pauseAudio();
     if (unplug != null) { try { unregisterReceiver(unplug); } catch(Exception ignored) {} }
-    MediaSession oldSession = session; session = null;
-    if (oldSession != null) {oldSession.setActive(false);oldSession.release();}
+    releaseMediaSession();
     if(active==this)active=null;
     super.onDestroy();
   }

@@ -171,6 +171,21 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("}finally{java.util.Arrays.fill(bytes,(byte)0);}",native)
         self.assertIn("}finally{java.util.Arrays.fill(data,(byte)0);}",native)
 
+    def test_input_hotplug_and_stop_revoke_queued_evidence(self):
+        sensors=src("native/android/SoundWorldSensorsPlugin.java")
+        adapter=src("src/lib/sw/native-sensors.ts")
+        self.assertIn('if(inputChanged)event.put("routeGeneration",micRouteGeneration.incrementAndGet())',sensors)
+        self.assertIn('event.put("routeGeneration",stoppedGeneration)',sensors)
+        self.assertIn("acceptMicEvidence(value,floor,Date.now(),maxAge)",adapter)
+        self.assertIn('observeMicEvidence<RawSound>("yamnet",12000',adapter)
+
+    def test_media_session_callbacks_are_bound_to_actual_session(self):
+        service=src("native/android/SoundWorldPlaybackService.java")
+        self.assertIn("createMediaSession(pcmSessionId)",service)
+        self.assertIn("onPause(){stopInterruptedSession(expectedSession);}",service)
+        self.assertIn("onStop(){stopInterruptedSession(expectedSession);}",service)
+        self.assertLess(service.index("createMediaSession(pcmSessionId)"),service.index("startForeground(NOTIFICATION_ID"))
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

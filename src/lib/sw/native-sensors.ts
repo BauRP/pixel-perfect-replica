@@ -217,8 +217,45 @@ function subscribe<T>(event: "yamnet"|"step"|"analysisError"|"micLevel"|"audioRo
   const unsubscribe = manageNativeListener(() => native.addListener(event, data=>{if(!closed) cb(data as T);}));
   return () => {closed=true;unsubscribe();};
 }
-export function observeRawSound(cb:(sound:RawSound)=>void):Unsubscribe { return subscribe("yamnet",cb); }
-export function observeMicrophoneLevel(cb:(level:{rms:number;timestamp:number;input:string})=>void):Unsubscribe {return subscribe("micLevel",cb);}
+/** Guard diagnostic and live consumers against already queued native events.
+ * All current Android builds stamp a physical-route generation. */
+export function acceptMicEvidence(value:{timestamp?:unknown;routeGeneration?:unknown},
+    floor:number,now:number,maxAge:number):boolean {
+  return typeof value.timestamp==="number"&&Number.isSafeInteger(value.timestamp)&&
+    value.timestamp<=now+1000&&now-value.timestamp<=maxAge&&
+    typeof value.routeGeneration==="number"&&Number.isSafeInteger(value.routeGeneration)&&
+    value.routeGeneration>=0&&value.routeGeneration>=floor;
+}
+function observeMicEvidence<T extends {timestamp:number;routeGeneration?:number}>(
+    event:"yamnet"|"micLevel",maxAge:number,cb:(value:T)=>void):Unsubscribe {
+  let floor=-1;
+  const route=subscribe<{routeGeneration?:number}>("audioRouteChanged",value=>{
+    const generation=value?.routeGeneration;
+    if(typeof generation==="number"&&Number.isSafeInteger(generation)&&generation>=0)
+      floor=Math.max(floor,generation);
+  });
+  const data=subscribe<T>(event,value=>{
+    if(!value||!sensorsAllowed(getSettingsSnapshot())||
+       !acceptMicEvidence(value,floor,Date.now(),maxAge))return;
+    floor=Math.max(floor,value.routeGeneration!);
+    cb(value);
+  });
+  return ()=>{try{data();}finally{route();}};
+}
+export function observeRawSound(cb:(sound:RawSound)=>void):Unsubscribe {
+  return observeMicEvidence<RawSound>("yamnet",12000,value=>{
+    if(typeof value.label!=="string"||!value.label.trim()||
+       !Number.isFinite(value.confidence)||value.confidence<0||value.confidence>1||
+       !["headsetMic","phoneMic","bluetoothMic"].includes(value.source))return;
+    cb(value);
+  });
+}
+export function observeMicrophoneLevel(cb:(level:{rms:number;timestamp:number;input:string})=>void):Unsubscribe {
+  return observeMicEvidence<{rms:number;timestamp:number;input:string;routeGeneration?:number}>("micLevel",2000,value=>{
+    if(Number.isFinite(value.rms)&&value.rms>=0&&value.rms<=1&&
+       typeof value.input==="string"&&value.input.trim())cb(value);
+  });
+}
 export function observeRawSteps(cb:(step:RawStep)=>void):Unsubscribe { return subscribe("step",cb); }
 export function observeActualRouteChanges(cb:()=>void):Unsubscribe { return subscribe("audioRouteChanged",()=>cb()); }
 export function observeSensorErrors(cb:(message:string)=>void):Unsubscribe {
