@@ -36,6 +36,12 @@ import org.json.JSONObject;
  */
 @CapacitorPlugin(name = "SoundWorldFermata")
 public final class SoundWorldFermataPlugin extends Plugin {
+  // A recreated Activity has a new plugin instance, but both instances
+  // use the same private model directory and native runtime.
+  private static final java.util.concurrent.locks.ReentrantLock MODEL_OWNER =
+    new java.util.concurrent.locks.ReentrantLock();
+  private static final java.util.concurrent.atomic.AtomicReference<SoundWorldFermataPlugin> SYNTH_OWNER =
+    new java.util.concurrent.atomic.AtomicReference<>();
   private File preparedModelDirectory;
   private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> preparationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   private void checkPreparation(java.util.concurrent.atomic.AtomicBoolean cancelled) throws java.io.IOException {
@@ -50,7 +56,12 @@ public final class SoundWorldFermataPlugin extends Plugin {
       Thread t=new Thread(r,"SoundWorld-Sonivox-PCM");
       t.setDaemon(true);
       return t;
-    },new ThreadPoolExecutor.AbortPolicy());
+    },new ThreadPoolExecutor.AbortPolicy()){
+      @Override protected void terminated(){
+        try{if(SYNTH_OWNER.get()==SoundWorldFermataPlugin.this)clearRenderedFile();}
+        finally{SYNTH_OWNER.compareAndSet(SoundWorldFermataPlugin.this,null);}
+      }
+    };
   private final ThreadPoolExecutor packageWorker = new ThreadPoolExecutor(
     1,1,0L,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(1), r -> {
       Thread t=new Thread(r,"SoundWorld-Package-Status");t.setDaemon(true);return t;
@@ -385,8 +396,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
     }
     try {
       inspector.execute(()->{
+        boolean ownsModel=false;
         try {
           checkPreparation(cancelled);
+          ownsModel=MODEL_OWNER.tryLock();
+          if(!ownsModel)throw new IllegalStateException("Previous model operation still owns the runtime");
           if(!isArm64())throw new IllegalStateException("ARM64 required");
           // Direct bridge calls must obey the same full package gate as Play.
           if(!inspectPackage(context).optBoolean("packageComplete",false))
@@ -468,7 +482,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
           result.put("generationReady",false);
           call.resolve(result);
         }catch(Exception e){call.reject(cancelled.get()?"Подготовка модели остановлена":"Не удалось подготовить локальные файлы MNN");}
-        finally{preparationCancellation.compareAndSet(cancelled,null);}
+        finally{
+          if(ownsModel)MODEL_OWNER.unlock();
+          preparationCancellation.compareAndSet(cancelled,null);
+        }
       });
     }catch(RejectedExecutionException e){
       preparationCancellation.compareAndSet(cancelled,null);
@@ -519,8 +536,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
     }
     try {
       inspector.execute(()->{
+        boolean ownsModel=false;
         try {
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
+          ownsModel=MODEL_OWNER.tryLock();
+          if(!ownsModel)throw new IllegalStateException("Previous model operation still owns the runtime");
           File dir=preparedModelDirectory;
           if(dir==null)throw new IllegalStateException("Model not prepared");
           final int[] ids=new int[input.length()];
@@ -577,7 +597,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
           result.put("tokenIds",resultIds);
           call.resolve(result);
         }catch(Exception | LinkageError e){call.reject(cancelled.get()?"Музыкальная генерация остановлена":"MNN: локальные вычисления недоступны");}
-        finally{generationCancellation.compareAndSet(cancelled,null);}
+        finally{
+          if(ownsModel)MODEL_OWNER.unlock();
+          generationCancellation.compareAndSet(cancelled,null);
+        }
       });
     }catch(RejectedExecutionException e){
       generationCancellation.compareAndSet(cancelled,null);
@@ -603,7 +626,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
     }
     final Context context=getContext().getApplicationContext();
     final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
-    if(!renderCancellation.compareAndSet(null,cancelled)){
+    if(destroyed||!renderCancellation.compareAndSet(null,cancelled)){
       call.reject("Синтезатор занят");return;
     }
     try {
@@ -611,6 +634,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
         File midi=null,output=null;
         try {
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled renderer");
+          // Keep ownership through render, PCM reads and confirmed deletion.
+          // A new Activity must not sweep files still used by its predecessor.
+          if(SYNTH_OWNER.get()!=this&&!SYNTH_OWNER.compareAndSet(null,this))
+            throw new IllegalStateException("Previous synthesizer still owns PCM");
           if(!inspectPackage(context).optBoolean("packageComplete")||
              !nativeLibraryPresent(context,"libsoundworld_sonivox.so"))
             throw new IllegalStateException("Reviewed synthesizer missing");
@@ -665,7 +692,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
         finally{
           if(midi!=null)midi.delete();
           if(output!=null)output.delete();
-          if(destroyed||cancelled.get())clearRenderedFile();
+          if(SYNTH_OWNER.get()==this){
+            if(destroyed||cancelled.get())clearRenderedFile();
+            if(renderedPcm==null)SYNTH_OWNER.compareAndSet(this,null);
+          }
           renderCancellation.compareAndSet(cancelled,null);
         }
       });
@@ -690,7 +720,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
     try {
       synthWorker.execute(()->{
         try {
-          if(destroyed||renderedPcm==null||(long)from+count>renderedFrames)
+          if(destroyed||SYNTH_OWNER.get()!=this||renderedPcm==null||(long)from+count>renderedFrames)
             throw new java.io.IOException("No rendered audio");
           byte[] data=new byte[count*4];
           try{
@@ -702,7 +732,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
             call.resolve(result);
           }finally{java.util.Arrays.fill(data,(byte)0);}
         }catch(Exception e){call.reject("Не удалось прочитать реальные PCM");}
-        finally{if(destroyed)clearRenderedFile();}
+        finally{
+          if(destroyed&&SYNTH_OWNER.get()==this&&clearRenderedFile())
+            SYNTH_OWNER.compareAndSet(this,null);
+        }
       });
     }catch(RejectedExecutionException e){call.reject("Музыкальный движок занят");}
   }
@@ -711,8 +744,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
     try {
       synthWorker.execute(()->{
         try{
-          if(clearRenderedFile())call.resolve();
-          else call.reject("Не удалось удалить временный PCM");
+          if(SYNTH_OWNER.get()!=this){call.resolve();return;}
+          if(clearRenderedFile()){
+            SYNTH_OWNER.compareAndSet(this,null);
+            call.resolve();
+          }else call.reject("Не удалось удалить временный PCM");
         }catch(RuntimeException error){call.reject("Не удалось удалить временный PCM");}
       });
     }catch(RejectedExecutionException e){call.reject("Музыкальный движок занят");}
@@ -743,8 +779,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
     if(generation!=null)generation.set(true);
     java.util.concurrent.atomic.AtomicBoolean active=renderCancellation.get();
     if(active!=null)active.set(true);
-    try{synthWorker.execute(this::clearRenderedFile);}
-    catch(RejectedExecutionException ignored){}
+    // terminated() runs after every accepted render/read, even if the
+    // bounded queue was full when Activity destruction began.
     synthWorker.shutdown();
     inspector.shutdown();
     packageWorker.shutdownNow();

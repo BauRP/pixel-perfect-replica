@@ -12,6 +12,8 @@ on:
       - 'scripts/test_run_fermata_mnn.py'
       - 'scripts/report_fermata_vocabulary.py'
       - 'scripts/fetch_fermata_vocabulary.py'
+      - 'scripts/create_music_review_candidate.py'
+      - 'scripts/test_create_music_review_candidate.py'
       - 'native/android/fermata-mnn/**'
       - 'native/android/sonivox/**'
       - '.github/workflows/fermata-mnn.yml'
@@ -201,9 +203,60 @@ jobs:
             ${{ runner.temp }}/sonivox-arm64/sonivox-embedded-bank.json
           key: sonivox-candidate-d07f6b3-${{ hashFiles('native/android/sonivox/**') }}
 
+  review-inventory:
+    needs: [convert, android-runtime, android-synth]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore exact verified conversion
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            fermata-conversion/mnn
+            fermata-conversion/conversion.json
+            fermata-conversion/FERMATA_UPSTREAM_README.md
+            fermata-conversion/MNN_LICENSE
+          key: fermata-int8-18b6470-mnn-3.6.1-${{ hashFiles('scripts/prepare_fermata_mnn.py') }}
+          fail-on-cache-miss: true
+      - name: Restore exact ARM64 runtime
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/fermata-arm64/libsoundworld_fermata_mnn.so
+          key: fermata-arm64-mnn-3.6.1-${{ hashFiles('native/android/fermata-mnn/**') }}
+          fail-on-cache-miss: true
+      - name: Restore exact Sonivox candidate
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/sonivox-arm64/libsoundworld_sonivox.so
+            ${{ runner.temp }}/sonivox-arm64/sonivox-embedded-bank.json
+          key: sonivox-candidate-d07f6b3-${{ hashFiles('native/android/sonivox/**') }}
+          fail-on-cache-miss: true
+      - name: Generate actual unapproved review inventory
+        run: |
+          set -euo pipefail
+          python3 -m unittest scripts.test_create_music_review_candidate
+          python3 scripts/create_music_review_candidate.py \
+            --conversion fermata-conversion/mnn \
+            --mnn "$RUNNER_TEMP/fermata-arm64/libsoundworld_fermata_mnn.so" \
+            --synth "$RUNNER_TEMP/sonivox-arm64/libsoundworld_sonivox.so" \
+            --bank "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json" \
+            --output "$RUNNER_TEMP/review-candidate.json"
+          {
+            echo '## Exact music inventory — UNAPPROVED'
+            echo 'Independent license and notice review is still required. This is not a packaging manifest.'
+            echo '```json'
+            cat "$RUNNER_TEMP/review-candidate.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   report:
     if: ${{ always() }}
-    needs: [original-tokenizer, convert, android-runtime, android-synth]
+    needs: [original-tokenizer, convert, android-runtime, android-synth, review-inventory]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:

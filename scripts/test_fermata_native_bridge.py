@@ -143,7 +143,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("power.addThermalStatusListener(Runnable::run,renderThermal)",native)
         self.assertIn("power.removeThermalStatusListener(renderThermal)",native)
         self.assertIn("if(renderedPcm.exists()&&!renderedPcm.delete())return false;",native)
-        self.assertIn("if(clearRenderedFile())call.resolve();",native)
+        self.assertIn("if(clearRenderedFile()){",native)
+        self.assertIn("SYNTH_OWNER.compareAndSet(this,null);",native)
         self.assertIn("Temporary MIDI could not be deleted",native)
 
     def test_model_preparation_is_cancellable_and_exclusive(self):
@@ -153,7 +154,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("preparationCancellation.compareAndSet(null,cancelled)",native)
         self.assertIn("public void cancelPreparation(PluginCall call)",native)
         self.assertIn("hashFile(dest,cancelled)",native)
-        self.assertIn("finally{preparationCancellation.compareAndSet(cancelled,null);}",native)
+        self.assertIn("preparationCancellation.compareAndSet(cancelled,null);",native)
+        self.assertIn("if(ownsModel)MODEL_OWNER.unlock();",native)
         self.assertIn("native.cancelPreparation()",adapter)
         self.assertIn("prepareNativeFermataModel(preparationController.signal)",session)
         self.assertIn("abortPreparation();",session)
@@ -208,6 +210,15 @@ class FermataNativeContract(unittest.TestCase):
         sensors=src("native/android/SoundWorldSensorsPlugin.java")
         self.assertIn("windowGeneration!=readGeneration||generationBefore!=readGeneration",sensors)
         self.assertIn("final long scheduledGeneration = readGeneration;",sensors)
+
+    def test_recreated_activity_cannot_share_model_or_temporary_pcm(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertEqual(native.count("ownsModel=MODEL_OWNER.tryLock();"),2)
+        self.assertEqual(native.count("if(ownsModel)MODEL_OWNER.unlock();"),2)
+        self.assertIn("SYNTH_OWNER.compareAndSet(null,this)",native)
+        self.assertIn("SYNTH_OWNER.get()!=this||renderedPcm==null",native)
+        self.assertIn("@Override protected void terminated()",native)
+        self.assertIn("SYNTH_OWNER.compareAndSet(SoundWorldFermataPlugin.this,null)",native)
 
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")

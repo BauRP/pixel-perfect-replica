@@ -50,6 +50,10 @@ export function parseFermataPackageStatus(value:unknown):FermataPackageStatus|nu
     if(typeof data[field]!=="boolean")return null;
     status[field]=data[field];
   }
+  // Do not allow a contradictory native capability response to authorize
+  // preparation or rendering through the typed bridge.
+  if(status.packageComplete===true&&fields.some(field=>field!=="arm64Supported"&&status[field]!==true))
+    return null;
   // A malicious/broken bridge claiming "generationReady" must never
   // enable AI until genuine model inference and PCM are integrated.
   return status as FermataPackageStatus;

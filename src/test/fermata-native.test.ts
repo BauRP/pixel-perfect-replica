@@ -15,6 +15,11 @@ describe("real Fermata package gate (no invented music)",()=>{
     expect(parseFermataPackageStatus({...status,model:"fake-model"})).toBeNull();
     expect(parseFermataPackageStatus({...status,tokenizerPackaged:"yes"})).toBeNull();
   });
+  it("rejects a contradictory complete package response",()=>{
+    for(const field of ["manifestPresent","modelPackaged","tokenizerPackaged","mnnPackaged","synthPackaged","soundbankPackaged","licenseEvidencePackaged"])
+      expect(parseFermataPackageStatus({...status,[field]:false})).toBeNull();
+    expect(parseFermataPackageStatus({...status,arm64Supported:false})?.arm64Supported).toBe(false);
+  });
   it("never reports generation ready just because the APK has model files",()=>{
     const parsed=parseFermataPackageStatus(status);
     expect(parsed).not.toBeNull();
