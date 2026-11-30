@@ -39,6 +39,14 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("at+=written;",src)
         self.assertIn("!currentStartRequest(activeStartRequest)",src)
 
+    def test_music_notification_reflects_only_current_real_writer(self):
+        src = MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")
+        self.assertIn("public synchronized void pauseAudio()",src)
+        self.assertIn("actualPlayback!=playing||paused.get()",src)
+        self.assertIn("pcmSessionId!=expectedSession||session!=currentSession",src)
+        self.assertIn('manager.notify(NOTIFICATION_ID,notification(playing?',src)
+        self.assertIn('"Воспроизведение музыки":"Ожидание настоящего аудио"',src)
+
     def test_webview_geometry_is_measured_not_guessed(self):
         src = MAIN.read_text(encoding="utf-8")
         self.assertIn("web.getLocationOnScreen(origin);", src)

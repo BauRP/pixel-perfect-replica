@@ -512,7 +512,7 @@ public final class SoundWorldPlaybackService extends Service {
     }
   }
 
-  private void publishState(boolean playing) {
+  private synchronized void publishState(boolean playing) {
     MediaSession currentSession = session;
     if (currentSession == null) return;
     PlaybackState state = new PlaybackState.Builder()
@@ -520,6 +520,24 @@ public final class SoundWorldPlaybackService extends Service {
       .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
         PlaybackState.PLAYBACK_POSITION_UNKNOWN, playing ? 1f : 0f).build();
     try { currentSession.setPlaybackState(state); } catch (IllegalStateException ignored) {}
+    final int expectedSession=pcmSessionId;
+    if(expectedSession<=0||!foregroundReady.get()||!currentStartRequest(activeStartRequest))return;
+    // Media notification starts in PREPARING. Update it only after the
+    // real writer changes state, and never resurrect a stopped session.
+    idleHandler.post(()->{
+      synchronized(this){
+        if(active!=this||pcmSessionId!=expectedSession||session!=currentSession||
+           !foregroundReady.get()||!currentStartRequest(activeStartRequest)||
+           actualPlayback!=playing||paused.get())return;
+        NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if(manager!=null){
+          try{
+            manager.notify(NOTIFICATION_ID,notification(playing?
+              "Воспроизведение музыки":"Ожидание настоящего аудио"));
+          }catch(RuntimeException ignored){/* Audio ownership is unchanged. */}
+        }
+      }
+    });
   }
 
   public synchronized void pauseAudio() {

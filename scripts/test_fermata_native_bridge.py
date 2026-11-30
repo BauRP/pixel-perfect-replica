@@ -38,12 +38,13 @@ class FermataNativeContract(unittest.TestCase):
 
     def test_cancel_synthesis_without_waiting_for_render_queue(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
-        self.assertIn("renderCancellation.compareAndSet(null,cancelled)",native)
+        self.assertIn("renderCancellation.compareAndSet(null,request)",native)
+        self.assertIn("final java.util.concurrent.atomic.AtomicBoolean cancelled=request.cancelled;",native)
         self.assertIn("void cancelMidiRender(PluginCall call)",native)
         self.assertIn("active.set(true)",native)
         self.assertIn("CallBooleanMethod(cancelled,getFlag)",
                       src("native/android/sonivox/sonivox_pcm.cpp"))
-        self.assertIn("if(rendering)await native.cancelMidiRender()",
+        self.assertIn("if(rendering)await native.cancelMidiRender({operationId:request})",
                       src("src/lib/sw/fermata-native.ts"))
 
     def test_raw_prefix_uses_exact_original_ids_and_context_bound(self):
@@ -289,6 +290,19 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('native.readMidiPcm({fromFrame,frameCount,renderId:requestedId})',adapter)
         self.assertIn('receipt?.renderId!==requestedId',adapter)
         self.assertLess(adapter.index('const midi=encodeDecodedMidiFile(score)'),adapter.index('synthOwner=owner;'))
+
+    def test_native_cancel_release_and_pcm_offsets_are_scoped_to_score(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn("active.id.equals(operationId)",native)
+        self.assertIn("!operationId.equals(renderOwnerId)",native)
+        self.assertIn("if(ownsRender&&SYNTH_OWNER.get()==this)",native)
+        self.assertIn("Previous score has not been released",native)
+        self.assertIn('result.put("fromFrame",from)',native)
+        self.assertIn('result.put("frameCount",count)',native)
+        self.assertIn("receipt.operationId!==requestedOperation",adapter)
+        self.assertIn("receipt.fromFrame!==fromFrame||receipt.frameCount!==frameCount",adapter)
+        self.assertIn("native.releaseMidiPcm({operationId:request})",adapter)
 
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")

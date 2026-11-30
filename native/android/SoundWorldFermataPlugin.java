@@ -73,7 +73,16 @@ public final class SoundWorldFermataPlugin extends Plugin {
   private long renderedFrames;
   // A queued read must name the exact completed score, not just a frame range.
   private String renderedId;
-  private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> renderCancellation = new java.util.concurrent.atomic.AtomicReference<>();
+  // The caller identifies an operation before rendering starts. A late
+  // cancel/release must not affect a subsequent score in this same plugin.
+  private static final class RenderRequest {
+    final String id;
+    final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
+    RenderRequest(String id){this.id=id;}
+  }
+  private final java.util.concurrent.atomic.AtomicReference<RenderRequest> renderCancellation = new java.util.concurrent.atomic.AtomicReference<>();
+  // Accessed only on the serial synth worker, including its termination.
+  private String renderOwnerId;
   private static native long renderSonivoxFile(String midiPath,String pcmPath,long targetFrames,java.util.concurrent.atomic.AtomicBoolean cancelled);
   private boolean clearRenderedFile() {
     renderedFrames=0;
@@ -728,24 +737,31 @@ public final class SoundWorldFermataPlugin extends Plugin {
   @PluginMethod public void renderMidi(PluginCall call) {
     final String encoded=call.getString("midi");
     final Integer frames=call.getInt("frames");
-    if(encoded==null||encoded.length()>1_500_000||frames==null||
+    final String operationId=call.getString("operationId");
+    if(operationId==null||!operationId.matches("[a-f0-9]{32}")||
+       encoded==null||encoded.length()>1_500_000||frames==null||
        frames<60*48000||frames>120*48000){
       call.reject("Некорректная партитура MIDI");return;
     }
     final Context context=getContext().getApplicationContext();
-    final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
-    if(destroyed||!renderCancellation.compareAndSet(null,cancelled)){
+    final RenderRequest request=new RenderRequest(operationId);
+    final java.util.concurrent.atomic.AtomicBoolean cancelled=request.cancelled;
+    if(destroyed||!renderCancellation.compareAndSet(null,request)){
       call.reject("Синтезатор занят");return;
     }
     try {
       synthWorker.execute(()->{
         File midi=null,output=null;
+        boolean ownsRender=false;
         try {
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled renderer");
           // Keep ownership through render, PCM reads and confirmed deletion.
           // A new Activity must not sweep files still used by its predecessor.
           if(SYNTH_OWNER.get()!=this&&!SYNTH_OWNER.compareAndSet(null,this))
             throw new IllegalStateException("Previous synthesizer still owns PCM");
+          if(renderOwnerId!=null)throw new IllegalStateException("Previous score has not been released");
+          renderOwnerId=operationId;
+          ownsRender=true;
           if(!inspectPackage(context).optBoolean("packageComplete")||
              !nativeLibraryPresent(context,"libsoundworld_sonivox.so"))
             throw new IllegalStateException("Reviewed synthesizer missing");
@@ -802,28 +818,33 @@ public final class SoundWorldFermataPlugin extends Plugin {
           midi=null;
           String completedId=java.util.UUID.randomUUID().toString();
           renderedPcm=output;renderedFrames=actual;renderedId=completedId;output=null;
-          JSObject result=new JSObject();result.put("frames",actual);result.put("renderId",completedId);call.resolve(result);
+          JSObject result=new JSObject();result.put("frames",actual);result.put("renderId",completedId);
+          result.put("operationId",operationId);call.resolve(result);
         }catch(Exception | LinkageError e){call.reject("Локальный синтез MIDI недоступен");}
         finally{
           if(midi!=null)midi.delete();
           if(output!=null)output.delete();
-          if(SYNTH_OWNER.get()==this){
+          if(ownsRender&&SYNTH_OWNER.get()==this){
             if(destroyed||cancelled.get())clearRenderedFile();
-            if(renderedPcm==null)SYNTH_OWNER.compareAndSet(this,null);
+            if(renderedPcm==null){
+              renderOwnerId=null;
+              SYNTH_OWNER.compareAndSet(this,null);
+            }
           }
-          renderCancellation.compareAndSet(cancelled,null);
+          renderCancellation.compareAndSet(request,null);
         }
       });
     }catch(RejectedExecutionException e){
-      renderCancellation.compareAndSet(cancelled,null);
+      renderCancellation.compareAndSet(request,null);
       call.reject("Музыкальный движок занят");
     }
   }
 
   /** Signal the active render without waiting behind its serial worker. */
   @PluginMethod public void cancelMidiRender(PluginCall call) {
-    java.util.concurrent.atomic.AtomicBoolean active=renderCancellation.get();
-    if(active!=null)active.set(true);
+    String operationId=call.getString("operationId");
+    RenderRequest active=renderCancellation.get();
+    if(active!=null&&active.id.equals(operationId))active.cancelled.set(true);
     call.resolve();
   }
 
@@ -849,6 +870,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
             JSObject result=new JSObject();
             result.put("pcm",android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP));
             result.put("renderId",requestId);
+            result.put("fromFrame",from);
+            result.put("frameCount",count);
             call.resolve(result);
           }finally{java.util.Arrays.fill(data,(byte)0);}
         }catch(Exception e){call.reject("Не удалось прочитать реальные PCM");}
@@ -861,11 +884,16 @@ public final class SoundWorldFermataPlugin extends Plugin {
   }
 
   @PluginMethod public void releaseMidiPcm(PluginCall call) {
+    final String operationId=call.getString("operationId");
+    if(operationId==null||!operationId.matches("[a-f0-9]{32}")){
+      call.reject("Не подтверждён сеанс синтеза");return;
+    }
     try {
       synthWorker.execute(()->{
         try{
-          if(SYNTH_OWNER.get()!=this){call.resolve();return;}
+          if(SYNTH_OWNER.get()!=this||!operationId.equals(renderOwnerId)){call.resolve();return;}
           if(clearRenderedFile()){
+            renderOwnerId=null;
             SYNTH_OWNER.compareAndSet(this,null);
             call.resolve();
           }else call.reject("Не удалось удалить временный PCM");
@@ -897,8 +925,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
     if(preparation!=null)preparation.set(true);
     java.util.concurrent.atomic.AtomicBoolean generation=generationCancellation.get();
     if(generation!=null)generation.set(true);
-    java.util.concurrent.atomic.AtomicBoolean active=renderCancellation.get();
-    if(active!=null)active.set(true);
+    RenderRequest active=renderCancellation.get();
+    if(active!=null)active.cancelled.set(true);
     // terminated() runs after every accepted render/read, even if the
     // bounded queue was full when Activity destruction began.
     synthWorker.shutdown();

@@ -28,10 +28,10 @@ export type FermataPackageStatus = {
 };
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel():Promise<unknown>;cancelPreparation():Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean}):Promise<unknown>;
   cancelGeneration():Promise<void>;
-  renderMidi(input:{midi:string;frames:number}):Promise<unknown>;
+  renderMidi(input:{midi:string;frames:number;operationId:string}):Promise<unknown>;
   readMidiPcm(input:{fromFrame:number;frameCount:number;renderId:string}):Promise<unknown>;
-  cancelMidiRender():Promise<void>;
-  releaseMidiPcm():Promise<void>};
+  cancelMidiRender(input:{operationId:string}):Promise<void>;
+  releaseMidiPcm(input:{operationId:string}):Promise<void>};
 const native=registerPlugin<NativeFermata>("SoundWorldFermata");
 const fields=[
   "manifestPresent","modelPackaged","tokenizerPackaged","mnnPackaged",
@@ -177,6 +177,7 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
   const owner=Symbol("Sonivox session");
   let total=0;
   let renderId:string|null=null;
+  let operationId:string|null=null;
   let pending:Promise<unknown>|null=null;
   let closing:Promise<void>|null=null;
   let rendering=false;
@@ -198,16 +199,20 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
       let binary="";
       for(let i=0;i<midi.length;i+=8192)
         binary+=String.fromCharCode(...midi.subarray(i,i+8192));
+      const encoded=btoa(binary);
+      const requestedOperation=Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte=>byte.toString(16).padStart(2,"0")).join("");
       synthOwner=owner;
+      operationId=requestedOperation;
       total=0;
       renderId=null;
       rendering=true;
       let response:unknown;
-      try{response=await track(native.renderMidi({midi:btoa(binary),frames}));}
+      try{response=await track(native.renderMidi({midi:encoded,frames,operationId:requestedOperation}));}
       finally{rendering=false;}
       if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
-      const receipt=response as {frames?:unknown;renderId?:unknown}|null;
-      if(receipt?.frames!==frames||typeof receipt.renderId!=="string"||
+      const receipt=response as {frames?:unknown;renderId?:unknown;operationId?:unknown}|null;
+      if(receipt?.frames!==frames||receipt.operationId!==requestedOperation||typeof receipt.renderId!=="string"||
          !/^[a-f0-9-]{36}$/.test(receipt.renderId))
         throw new Error("Синтезатор не вернул полную композицию");
       renderId=receipt.renderId;
@@ -219,8 +224,10 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
       const requestedId=renderId;
       const response=await track(native.readMidiPcm({fromFrame,frameCount,renderId:requestedId}));
       if(closing||synthOwner!==owner||renderId!==requestedId)throw new Error("Синтезатор остановлен");
-      const receipt=response as {pcm?:unknown;renderId?:unknown}|null;
+      const receipt=response as {pcm?:unknown;renderId?:unknown;fromFrame?:unknown;frameCount?:unknown}|null;
       if(receipt?.renderId!==requestedId)throw new Error("Получена порция другой композиции");
+      if(receipt.fromFrame!==fromFrame||receipt.frameCount!==frameCount)
+        throw new Error("Получена неверная порция композиции");
       const encoded=receipt.pcm;
       if(typeof encoded!=="string"||encoded.length>Math.ceil(frameCount*4/3)*4)
         throw new Error("Некорректные данные синтезатора");
@@ -233,13 +240,18 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
       renderId=null;
       if(synthOwner!==owner)return;
       if(closing)return closing;
+      const request=operationId;
+      if(!request)throw new Error("Не подтверждён сеанс синтеза");
       // A JS deadline does not cancel a native render. Keep exclusive ownership
       // until the pending call and release have actually completed.
       const work=(async()=>{
-        if(rendering)await native.cancelMidiRender().catch(()=>undefined);
+        if(rendering)await native.cancelMidiRender({operationId:request}).catch(()=>undefined);
         if(pending)await pending.catch(()=>undefined);
-        await native.releaseMidiPcm();
-        if(synthOwner===owner)synthOwner=null;
+        await native.releaseMidiPcm({operationId:request});
+        if(synthOwner===owner&&operationId===request){
+          operationId=null;
+          synthOwner=null;
+        }
       })();
       closing=work;
       try{await work;}finally{if(closing===work)closing=null;}
