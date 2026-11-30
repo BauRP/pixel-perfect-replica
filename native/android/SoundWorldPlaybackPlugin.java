@@ -35,10 +35,13 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     if (data == null || data.length() > 275000) {call.reject("Недопустимый PCM фрагмент");return;}
     SoundWorldPlaybackService service = SoundWorldPlaybackService.current();
     if (service == null) {call.reject("Музыкальная служба не запущена");return;}
+    byte[] pcm=null;
+    boolean transferred=false;
     try {
-      byte[] pcm = Base64.decode(data, Base64.DEFAULT);
+      pcm = Base64.decode(data, Base64.DEFAULT);
       SoundWorldPlaybackService.EnqueueResult result =
         service.offerPcm(pcm, requestedSessionId);
+      transferred=result==SoundWorldPlaybackService.EnqueueResult.ACCEPTED;
       if (result == SoundWorldPlaybackService.EnqueueResult.UNAVAILABLE) {
         call.reject("Аудиослужба остановлена или PCM недопустим");
         return;
@@ -48,6 +51,7 @@ public class SoundWorldPlaybackPlugin extends Plugin {
       r.put("backpressure", result == SoundWorldPlaybackService.EnqueueResult.BACKPRESSURE);
       call.resolve(r);
     } catch(Exception ex) {call.reject("Ошибка PCM: "+ex.getMessage());}
+    finally{if(!transferred&&pcm!=null)java.util.Arrays.fill(pcm,(byte)0);}
   }
 
   @PluginMethod public void pause(PluginCall call) {

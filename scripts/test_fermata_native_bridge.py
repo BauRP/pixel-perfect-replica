@@ -186,6 +186,29 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("onStop(){stopInterruptedSession(expectedSession);}",service)
         self.assertLess(service.index("createMediaSession(pcmSessionId)"),service.index("startForeground(NOTIFICATION_ID"))
 
+    def test_original_vocab_bytes_are_pinned_at_export_staging_and_runtime(self):
+        exporter=src("scripts/prepare_fermata_mnn.py")
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        validator=src("scripts/validate-offline-music-assets.mjs")
+        self.assertIn('shutil.copy2(original_vocab,mnn/"tokenizer/vocab.json")',exporter)
+        self.assertIn("original vocabulary revision differs",validator)
+        self.assertIn("Wrong original vocabulary revision",native)
+
+    def test_generated_pcm_hardware_owner_and_wake_lock(self):
+        service=src("native/android/SoundWorldPlaybackService.java")
+        plugin=src("native/android/SoundWorldPlaybackPlugin.java")
+        self.assertIn("WRITER_OWNER.compareAndSet(null,this)",service)
+        self.assertIn("WRITER_OWNER.compareAndSet(this,null)",service)
+        self.assertIn("PowerManager.PARTIAL_WAKE_LOCK",service)
+        self.assertIn("outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS)",service)
+        self.assertIn("outputWake.isHeld())outputWake.release()",service)
+        self.assertIn("if(!transferred&&pcm!=null)java.util.Arrays.fill",plugin)
+
+    def test_yamnet_window_retains_capture_generation(self):
+        sensors=src("native/android/SoundWorldSensorsPlugin.java")
+        self.assertIn("windowGeneration!=readGeneration||generationBefore!=readGeneration",sensors)
+        self.assertIn("final long scheduledGeneration = readGeneration;",sensors)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

@@ -145,7 +145,11 @@ if (requireComplete || targetIndex !== -1) {
   if(bpe.sha256!=="edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09")
     fail("original BPE revision differs");
   const codec=JSON.parse(readFileSync(join(root,"tokenizer/codec.json"),"utf8"));
-  const vocab=JSON.parse(readFileSync(join(root,"tokenizer/vocab.json"),"utf8"));
+  const originalVocab=manifest.files.find(item=>item.path==="tokenizer/vocab.json");
+  if(originalVocab.sha256!=="40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224")
+    fail("original vocabulary revision differs");
+  const vocabDocument=JSON.parse(readFileSync(join(root,"tokenizer/vocab.json"),"utf8"));
+  const vocab=vocabDocument.model?.vocab??vocabDocument.vocab??vocabDocument;
   if(codec.schemaVersion!==1||codec.model!==manifest.model||
      codec.revision!=="18b647098f579ee41db67c0ad4c7f7f39ce0eac1"||
      codec.originalVocabularySha256!=="40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224"||

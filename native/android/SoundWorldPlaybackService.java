@@ -23,6 +23,7 @@ import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.PowerManager;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -45,6 +46,11 @@ public final class SoundWorldPlaybackService extends Service {
   // Session IDs are monotonically increasing for the lifetime of the process.
   // A late PCM packet from an interrupted session cannot play after restart.
   private static final AtomicInteger NEXT_SESSION_ID = new AtomicInteger();
+  // Android can create a new Service before the previous writer has fully
+  // returned from AudioTrack.release(). Own the hardware process-wide.
+  private static final java.util.concurrent.atomic.AtomicReference<SoundWorldPlaybackService> WRITER_OWNER=
+    new java.util.concurrent.atomic.AtomicReference<>();
+  private static final long OUTPUT_WAKE_TIMEOUT_MS=180_000L;
   private volatile int pcmSessionId = 0;
   private final AtomicLong acceptedFrames = new AtomicLong();
   private final AtomicLong writtenFrames = new AtomicLong();
@@ -220,14 +226,28 @@ public final class SoundWorldPlaybackService extends Service {
     if (!running.get() && writerActive.get())
       return EnqueueResult.UNAVAILABLE; // old writer releasing its AudioTrack
     if (writerActive.compareAndSet(false, true)) {
+      if(!WRITER_OWNER.compareAndSet(null,this)){
+        writerActive.set(false);
+        return EnqueueResult.UNAVAILABLE;
+      }
       if (!chunks.offer(pcm)) {
         writerActive.set(false);
+        WRITER_OWNER.compareAndSet(this,null);
         return EnqueueResult.BACKPRESSURE;
       }
       running.set(true);
-      writer = new Thread(this::writeAudio, "SoundWorld-PCM-Output");
-      writer.setDaemon(true);
-      writer.start();
+      try{
+        writer = new Thread(this::writeAudio, "SoundWorld-PCM-Output");
+        writer.setDaemon(true);
+        writer.start();
+      }catch(RuntimeException|OutOfMemoryError ex){
+        lastAudioError="Не удалось запустить вывод звука";
+        pauseAudio();
+        writerActive.set(false);
+        WRITER_OWNER.compareAndSet(this,null);
+        stopSelf();
+        return EnqueueResult.UNAVAILABLE;
+      }
     } else {
       if (!running.get()) return EnqueueResult.UNAVAILABLE;
       if (!chunks.offer(pcm)) return SoundWorldPcmLifecyclePolicy.canRetryFullQueue(
@@ -262,6 +282,8 @@ public final class SoundWorldPlaybackService extends Service {
   private void writeAudio() {
     AudioTrack observedTrack=null;
     AudioRouting.OnRoutingChangedListener routingListener=null;
+    PowerManager.WakeLock outputWake=null;
+    long wakeRenewedAt=0;
     final int expectedSession=pcmSessionId;
     try {
       // Stop may have happened between spawning the writer and this callback.
@@ -269,6 +291,15 @@ public final class SoundWorldPlaybackService extends Service {
           foregroundReady.get(), paused.get(), running.get())) return;
       if (audioManager == null) { lastAudioError = "Аудиосистема Android недоступна"; return; }
       long lastRealPcmAt = SystemClock.elapsedRealtime();
+      // Only a writer with genuine queued PCM may keep the CPU awake while
+      // the screen is off. A timeout bounds a broken driver's resource use.
+      PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);
+      if(power!=null){
+        outputWake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"SoundWorld:GeneratedPCM");
+        outputWake.setReferenceCounted(false);
+        outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS);
+        wakeRenewedAt=SystemClock.elapsedRealtime();
+      }
       focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
           .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -330,6 +361,10 @@ public final class SoundWorldPlaybackService extends Service {
         }
         try {
         lastRealPcmAt = SystemClock.elapsedRealtime();
+        if(outputWake!=null&&lastRealPcmAt-wakeRenewedAt>=60_000L){
+          outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS);
+          wakeRenewedAt=lastRealPcmAt;
+        }
         // Same lock as pauseAudio: late writer must not call play AFTER stop.
         synchronized (this) {
           if (!SoundWorldPcmLifecyclePolicy.mayPrepareOutput(
@@ -372,8 +407,11 @@ public final class SoundWorldPlaybackService extends Service {
         try{observedTrack.removeOnRoutingChangedListener(routingListener);}
         catch(RuntimeException ignored){}
       }
-      releaseAudio();
-      synchronized(this){
+      try{releaseAudio();}
+      finally{
+        try{if(outputWake!=null&&outputWake.isHeld())outputWake.release();}
+        catch(RuntimeException ignored){}
+        synchronized(this){
         running.set(false);
         // A failed writer must revoke the session and wipe its queue before
         // another producer can submit or a new writer can take ownership.
@@ -382,6 +420,8 @@ public final class SoundWorldPlaybackService extends Service {
           stopSelf();
         }
         writerActive.set(false);
+        WRITER_OWNER.compareAndSet(this,null);
+        }
       }
     }
   }
@@ -420,7 +460,8 @@ public final class SoundWorldPlaybackService extends Service {
 
   /** The native bridge may enqueue only while foreground playback is ready. */
   public boolean readyForPcm() {
-    return SoundWorldPcmLifecyclePolicy.canAccept(
+    SoundWorldPlaybackService owner=WRITER_OWNER.get();
+    return (owner==null||owner==this)&&SoundWorldPcmLifecyclePolicy.canAccept(
       foregroundReady.get(), paused.get(), running.get(), writerActive.get());
   }
 

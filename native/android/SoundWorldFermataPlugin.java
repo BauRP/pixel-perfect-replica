@@ -242,6 +242,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
       throw new IllegalArgumentException("Wrong Fermata manifest");
     JSONArray files=manifest.getJSONArray("files");
     byte[] bytes=readVerifiedTokenizer(context,files,"tokenizer/vocab.json",2*1024*1024);
+    if(!"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224".equals(
+        hexDigest(MessageDigest.getInstance("SHA-256").digest(bytes))))
+      throw new IllegalArgumentException("Wrong original vocabulary revision");
     byte[] bpe=readVerifiedTokenizer(context,files,"tokenizer/bpe.json",2*1024*1024);
     if(!"edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09".equals(
         hexDigest(MessageDigest.getInstance("SHA-256").digest(bpe))))
@@ -257,7 +260,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
        !"atomic".equals(codec.optString("tokenizationForCheckpoint"))||
        !Boolean.FALSE.equals(codec.opt("bpeMergesAppliedDuringTraining")))
       throw new IllegalArgumentException("Wrong original Fermata codec");
-    JSONObject map=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
+    JSONObject document=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
+    JSONObject map=document;
+    if(document.optJSONObject("model")!=null)map=document.getJSONObject("model").getJSONObject("vocab");
+    else if(document.optJSONObject("vocab")!=null)map=document.getJSONObject("vocab");
     JSONArray table=codec.getJSONArray("tokensById");
     if(map.length()!=9507||table.length()!=9507)
       throw new IllegalArgumentException("Unsupported Fermata vocabulary format");

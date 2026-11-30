@@ -155,10 +155,12 @@ CONVERSION_REQUIRED_FILES = (
     "tokenizer/vocab.json", "tokenizer/bpe.json", "tokenizer/codec.json",
 )
 
-def finish_conversion_files(mnn, vocab, original_bpe, codec_manifest):
+def finish_conversion_files(mnn, vocab, original_bpe, codec_manifest, original_vocab):
     """Write the original codec files BEFORE validating the complete export."""
     (mnn/"tokenizer").mkdir(exist_ok=True)
-    (mnn/"tokenizer/vocab.json").write_text(json.dumps(vocab,ensure_ascii=False),encoding="utf-8")
+    if sha256(original_vocab)!=ORIGINAL_VOCAB_SHA256 or original_vocabulary(original_vocab)!=vocab:
+        raise ValueError("Wrong original vocabulary bytes")
+    shutil.copy2(original_vocab,mnn/"tokenizer/vocab.json")
     shutil.copy2(original_bpe,mnn/"tokenizer/bpe.json")
     (mnn/"tokenizer/codec.json").write_text(
         json.dumps(codec_manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
@@ -166,7 +168,8 @@ def finish_conversion_files(mnn, vocab, original_bpe, codec_manifest):
         file=mnn/name
         if not file.is_file() or not file.stat().st_size:
             raise ValueError("Missing MNN conversion output: "+name)
-    if original_vocabulary(mnn/"tokenizer/vocab.json") != vocab:
+    if (sha256(mnn/"tokenizer/vocab.json")!=ORIGINAL_VOCAB_SHA256 or
+        original_vocabulary(mnn/"tokenizer/vocab.json") != vocab):
         raise ValueError("Exported musical vocabulary changed")
     if sha256(mnn/"tokenizer/bpe.json") != ORIGINAL_BPE_SHA256:
         raise ValueError("Exported original BPE checksum differs")
@@ -191,7 +194,8 @@ def verify_conversion_files(mnn, manifest):
             entry["sizeBytes"]<=0 or path.stat().st_size!=entry["sizeBytes"] or
             sha256(path)!=entry.get("sha256")):
             raise ValueError("Conversion file integrity mismatch: "+name)
-    if (sha256(mnn/"tokenizer/bpe.json")!=ORIGINAL_BPE_SHA256 or
+    if (sha256(mnn/"tokenizer/vocab.json")!=ORIGINAL_VOCAB_SHA256 or
+        sha256(mnn/"tokenizer/bpe.json")!=ORIGINAL_BPE_SHA256 or
         sha256(mnn/"tokenizer/codec.json")!=manifest.get("codecManifestSha256")):
         raise ValueError("Original codec integrity mismatch")
     vocab=original_vocabulary(mnn/"tokenizer/vocab.json")
@@ -287,7 +291,7 @@ def run(args):
     alternate=mnn/"tokenizer.mtok"
     if alternate.is_file():
         alternate.unlink()
-    inventory=finish_conversion_files(mnn,vocab,original_bpe,codec_manifest)
+    inventory=finish_conversion_files(mnn,vocab,original_bpe,codec_manifest,original)
     shutil.copy2(checkpoint/"README.md",output/"FERMATA_UPSTREAM_README.md")
     shutil.copy2(license_path,output/"MNN_LICENSE")
     (output/"conversion.json").write_text(json.dumps({"model":MODEL,"revision":info.sha,

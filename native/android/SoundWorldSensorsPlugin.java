@@ -568,9 +568,11 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     int soundFilled = 0;
     int priorInputType = -1;
     int priorInputDeviceId = -1;
+    long windowGeneration=-1;
     try {
       while (currentCapture(rec, epoch)) {
         if(!granted(Manifest.permission.RECORD_AUDIO))break;
+        long generationBefore=micRouteGeneration.get();
         AudioDeviceInfo inputBefore=rec.getRoutedDevice();
         int n = rec.read(samples, 0, samples.length);
         if (!currentCapture(rec, epoch)||!granted(Manifest.permission.RECORD_AUDIO)) break;
@@ -599,9 +601,17 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
             changed.put("routeGeneration",changedGeneration);
             notifyListeners("audioRouteChanged",changed);
           }
-          soundFilled = 0;
-          java.util.Arrays.fill(soundWindow, 0f);
-          if (resampler != null) resampler.reset();
+        }
+        // A hotplug callback can increment the generation even when Android
+        // reports the same device ID again. Never relabel an old partial
+        // classifier window as new evidence.
+        final long readGeneration=micRouteGeneration.get();
+        if(routeChanged||windowGeneration!=readGeneration||generationBefore!=readGeneration){
+          soundFilled=0;
+          java.util.Arrays.fill(soundWindow,0f);
+          if(resampler!=null)resampler.reset();
+          windowGeneration=readGeneration;
+          routeChanged=true;
         }
         priorInputType = newInputType;
         priorInputDeviceId = newInputDeviceId;
@@ -627,7 +637,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
               ExecutorService worker = inferenceWorker;
               if (worker != null && busy.compareAndSet(false, true)) {
                 float[] windowCopy = soundWindow.clone();
-                final long scheduledGeneration = micRouteGeneration.get();
+                final long scheduledGeneration = readGeneration;
                 final int scheduledInputType = priorInputType;
                 final int scheduledInputDeviceId = priorInputDeviceId;
                 final long capturedAt = System.currentTimeMillis();
@@ -653,7 +663,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         if(routeChanged||newInputDeviceId<0)continue;
         if (now - lastReport < 250) continue;
         if (!currentCapture(rec, epoch)) break;
-        final long levelGeneration=micRouteGeneration.get();
+        final long levelGeneration=readGeneration;
         if(!currentInferenceRoute(rec,epoch,levelGeneration,newInputType,newInputDeviceId))continue;
         double squares = 0;
         for (int i = 0; i < n; i++) squares += (double)samples[i] * samples[i];
