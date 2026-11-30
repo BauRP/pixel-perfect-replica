@@ -90,8 +90,18 @@ public final class SoundWorldFermataPlugin extends Plugin {
   // cancel/release must not affect a subsequent score in this same plugin.
   private static final class RenderRequest {
     final String id;
+    final int audioSessionId;
     final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
-    RenderRequest(String id){this.id=id;}
+    RenderRequest(String id,int audioSessionId){this.id=id;this.audioSessionId=audioSessionId;}
+    boolean audioSessionAvailable(){
+      // First score is prepared before any foreground PCM service exists.
+      if(audioSessionId==0)return true;
+      SoundWorldPlaybackService service=SoundWorldPlaybackService.current();
+      return service!=null&&service.sessionId()==audioSessionId&&service.readyForPcm();
+    }
+    void checkAudioSession(){
+      if(!audioSessionAvailable())cancelled.set(true);
+    }
   }
   private final java.util.concurrent.atomic.AtomicReference<RenderRequest> renderCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   // Accessed only on the serial synth worker, including its termination.
@@ -519,15 +529,24 @@ public final class SoundWorldFermataPlugin extends Plugin {
     if(operationId==null||!operationId.matches("[a-f0-9]{32}")){
       call.reject("Не подтверждена музыкальная операция");return;
     }
-    final RenderRequest request=new RenderRequest(operationId);
+    final Integer audioSessionId=call.getInt("audioSessionId",0);
+    if(audioSessionId==null||audioSessionId<0){
+      call.reject("Некорректный аудиосеанс");return;
+    }
+    final RenderRequest request=new RenderRequest(operationId,audioSessionId);
+    if(!request.audioSessionAvailable()){
+      call.reject("Аудиосеанс завершён");return;
+    }
     final java.util.concurrent.atomic.AtomicBoolean cancelled=request.cancelled;
     if(destroyed||!preparationCancellation.compareAndSet(null,request)){
       call.reject("Подготовка музыкальной модели уже выполняется");return;
     }
+    request.checkAudioSession();
     try {
       inspector.execute(()->{
         boolean ownsModel=false;
         try {
+          request.checkAudioSession();
           checkPreparation(cancelled);
           ownsModel=MODEL_OWNER.tryLock();
           if(!ownsModel)throw new IllegalStateException("Previous model operation still owns the runtime");
@@ -673,15 +692,24 @@ public final class SoundWorldFermataPlugin extends Plugin {
     if(operationId==null||!operationId.matches("[a-f0-9]{32}")){
       call.reject("Не подтверждена музыкальная операция");return;
     }
-    final RenderRequest request=new RenderRequest(operationId);
+    final Integer audioSessionId=call.getInt("audioSessionId",0);
+    if(audioSessionId==null||audioSessionId<0){
+      call.reject("Некорректный аудиосеанс");return;
+    }
+    final RenderRequest request=new RenderRequest(operationId,audioSessionId);
+    if(!request.audioSessionAvailable()){
+      call.reject("Аудиосеанс завершён");return;
+    }
     final java.util.concurrent.atomic.AtomicBoolean cancelled=request.cancelled;
     if(destroyed||!generationCancellation.compareAndSet(null,request)){
       call.reject("Музыкальная модель занята или остановлена");return;
     }
+    request.checkAudioSession();
     try {
       inspector.execute(()->{
         boolean ownsModel=false;
         try {
+          request.checkAudioSession();
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
           ownsModel=MODEL_OWNER.tryLock();
           if(!ownsModel)throw new IllegalStateException("Previous model operation still owns the runtime");
@@ -732,12 +760,14 @@ public final class SoundWorldFermataPlugin extends Plugin {
               thermalRegistered=true;
               thermalListener.onThermalStatusChanged(power.getCurrentThermalStatus());
             }
+            request.checkAudioSession();
             if(cancelled.get())throw new IllegalStateException("Cancelled model");
             output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,cancelled);
           }finally{
             if(thermalRegistered)power.removeThermalStatusListener(thermalListener);
             // The flag is also checked by JNI between decode batches.
           }
+          request.checkAudioSession();
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
           if(output==null||output.length<1||output.length>maximum)
             throw new IllegalStateException("No actual model output");
@@ -782,16 +812,25 @@ public final class SoundWorldFermataPlugin extends Plugin {
       call.reject("Некорректная партитура MIDI");return;
     }
     final Context context=getContext().getApplicationContext();
-    final RenderRequest request=new RenderRequest(operationId);
+    final Integer audioSessionId=call.getInt("audioSessionId",0);
+    if(audioSessionId==null||audioSessionId<0){
+      call.reject("Некорректный аудиосеанс");return;
+    }
+    final RenderRequest request=new RenderRequest(operationId,audioSessionId);
+    if(!request.audioSessionAvailable()){
+      call.reject("Аудиосеанс завершён");return;
+    }
     final java.util.concurrent.atomic.AtomicBoolean cancelled=request.cancelled;
     if(destroyed||!renderCancellation.compareAndSet(null,request)){
       call.reject("Синтезатор занят");return;
     }
+    request.checkAudioSession();
     try {
       synthWorker.execute(()->{
         File midi=null,output=null;
         boolean ownsRender=false;
         try {
+          request.checkAudioSession();
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled renderer");
           // Keep ownership through render, PCM reads and confirmed deletion.
           // A new Activity must not sweep files still used by its predecessor.
@@ -845,10 +884,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
               renderThermal.onThermalStatusChanged(power.getCurrentThermalStatus());
             }
             if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
+            request.checkAudioSession();
+            if(cancelled.get())throw new java.io.IOException("Cancelled synthesis");
             actual=renderSonivoxFile(midi.getAbsolutePath(),output.getAbsolutePath(),frames,cancelled);
           }finally{
             if(thermalRegistered)power.removeThermalStatusListener(renderThermal);
           }
+          request.checkAudioSession();
           if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
           if(actual!=frames||output.length()!=frames*4L)
             throw new java.io.IOException("Incomplete real PCM");
@@ -955,7 +997,21 @@ public final class SoundWorldFermataPlugin extends Plugin {
     }
   }
 
+  private static void cancelForStoppedAudio(RenderRequest request,int sessionId){
+    if(request!=null&&sessionId>0&&request.audioSessionId==sessionId)
+      request.cancelled.set(true);
+  }
+  private final SoundWorldPlaybackService.StopObserver audioStopped=sessionId->{
+    cancelForStoppedAudio(preparationCancellation.get(),sessionId);
+    cancelForStoppedAudio(generationCancellation.get(),sessionId);
+    cancelForStoppedAudio(renderCancellation.get(),sessionId);
+  };
+  @Override public void load(){
+    SoundWorldPlaybackService.addStopObserver(audioStopped);
+  }
+
   @Override protected void handleOnDestroy() {
+    SoundWorldPlaybackService.removeStopObserver(audioStopped);
     // Let the serial worker finish its in-flight native operation and
     // remove the temporary PCM afterwards; never delete a file mid-read.
     destroyed=true;

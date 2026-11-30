@@ -317,7 +317,7 @@ class FermataNativeContract(unittest.TestCase):
             self.assertIn(f"native.cancel{method}({{operationId}})",adapter)
         self.assertGreaterEqual(native.count("active.id.equals(operationId)"),3)
         self.assertGreaterEqual(adapter.count("receipt?.operationId!==operationId"),2)
-        self.assertIn("native.prepareModel({operationId})",adapter)
+        self.assertIn("native.prepareModel({operationId,audioSessionId})",adapter)
         self.assertIn("diversity:sampling,maxPerformance,operationId",adapter)
 
     def test_stop_events_and_model_cache_keep_actual_session_boundaries(self):
@@ -339,6 +339,22 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(dir==null||!preparedFilesUnchanged())",model)
         self.assertIn("file.lastModified()!=stamp[1]",model)
         self.assertIn("hashFile(dest,cancelled)",model)
+
+    def test_native_music_operations_cancel_when_bound_audio_session_ends(self):
+        model=src("native/android/SoundWorldFermataPlugin.java")
+        adapter=src("src/lib/sw/fermata-native.ts")
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertIn("request.audioSessionId==sessionId",model)
+        self.assertIn("SoundWorldPlaybackService.addStopObserver(audioStopped)",model)
+        self.assertIn("SoundWorldPlaybackService.removeStopObserver(audioStopped)",model)
+        for kind in ("preparation","generation","render"):
+            self.assertIn(f"cancelForStoppedAudio({kind}Cancellation.get(),sessionId)",model)
+        self.assertGreaterEqual(model.count("request.checkAudioSession();"),8)
+        self.assertIn("if(audioSessionId==0)return true;",model)
+        self.assertIn("service.sessionId()==audioSessionId&&service.readyForPcm()",model)
+        self.assertIn("operationId:requestedOperation,audioSessionId:currentSession()",adapter)
+        self.assertIn("createNativeSonivoxRenderer(()=>nativeSessionId??0)",session)
+        self.assertIn('maxPerformance",[],nativeSessionId??0)',session)
 
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")

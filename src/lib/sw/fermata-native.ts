@@ -26,9 +26,9 @@ export type FermataPackageStatus = {
   arm64Supported:boolean;
   generationReady:false;
 };
-type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string}):Promise<unknown>;
+type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string;audioSessionId:number}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string;audioSessionId:number}):Promise<unknown>;
   cancelGeneration(input:{operationId:string}):Promise<void>;
-  renderMidi(input:{midi:string;frames:number;operationId:string}):Promise<unknown>;
+  renderMidi(input:{midi:string;frames:number;operationId:string;audioSessionId:number}):Promise<unknown>;
   readMidiPcm(input:{fromFrame:number;frameCount:number;renderId:string}):Promise<unknown>;
   cancelMidiRender(input:{operationId:string}):Promise<void>;
   releaseMidiPcm(input:{operationId:string}):Promise<void>};
@@ -100,17 +100,17 @@ export async function decodeNativeFermataTokens(ids:readonly number[]):Promise<r
 
 /** Explicit developer/runtime preparation, never invoked during UI startup. */
 let preparing:Promise<string>|null=null;
-export function prepareNativeFermataModel(signal?:AbortSignal):Promise<string> {
+export function prepareNativeFermataModel(signal?:AbortSignal,audioSessionId=0):Promise<string> {
   if(Capacitor.getPlatform()!=="android")return Promise.reject(new Error("MNN доступен только в Android"));
   if(signal?.aborted)return Promise.reject(new Error("Подготовка модели остановлена"));
   // A timed-out caller must not attach to or cancel a different native owner.
   if(preparing)return Promise.reject(new Error("Предыдущая подготовка модели ещё завершается"));
-  const work=prepareNativeModelOnce(signal);
+  const work=prepareNativeModelOnce(signal,audioSessionId);
   preparing=work;
   void work.finally(()=>{if(preparing===work)preparing=null;}).catch(()=>undefined);
   return work;
 }
-async function prepareNativeModelOnce(signal?:AbortSignal):Promise<string>{
+async function prepareNativeModelOnce(signal:AbortSignal|undefined,audioSessionId:number):Promise<string>{
   const operationId=newOperationId();
   let cancellation:Promise<void>|undefined;
   const cancel=()=>{cancellation??=native.cancelPreparation({operationId}).catch(()=>undefined);};
@@ -118,7 +118,7 @@ async function prepareNativeModelOnce(signal?:AbortSignal):Promise<string>{
   let value:unknown;
   try{
     if(signal?.aborted)throw new Error("Подготовка модели остановлена");
-    value=await native.prepareModel({operationId});
+    value=await native.prepareModel({operationId,audioSessionId});
   }finally{
     signal?.removeEventListener("abort",cancel);
     if(cancellation)await cancellation;
@@ -137,13 +137,13 @@ async function prepareNativeModelOnce(signal?:AbortSignal):Promise<string>{
 let nativeGenerationBusy=false;
 export async function generateNativeFermataTokens(header:Readonly<FermataHeader>,
     maxTokens=2048,diversity:"familiar"|"moderate"|"experimental"="moderate",
-    signal?:AbortSignal,maxPerformance=false,previous:readonly string[]=[]):Promise<readonly string[]> {
+    signal?:AbortSignal,maxPerformance=false,previous:readonly string[]=[],audioSessionId=0):Promise<readonly string[]> {
   const prefix=prepareFermataPrefix(header,previous,maxTokens);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   if(nativeGenerationBusy)throw new Error("Музыкальная модель ещё занята");
   nativeGenerationBusy=true;
   try{
-  await prepareNativeFermataModel(signal);
+  await prepareNativeFermataModel(signal,audioSessionId);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   const ids=await encodeNativeFermataHeader(header,prefix);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
@@ -157,7 +157,7 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   let value:unknown;
   try{
     if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
-    value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance,operationId});
+    value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance,operationId,audioSessionId});
   }finally{
     signal?.removeEventListener("abort",cancel);
     // Keep the ownership guard until both native completion and cancellation
@@ -181,7 +181,7 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
 /** Actual native file-rendering adapter. It is not installed as the
  * production engine until real model decoding and licensed assets exist. */
 let synthOwner:symbol|null=null;
-export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
+export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):VerifiedMidiRenderer {
   const owner=Symbol("Sonivox session");
   let total=0;
   let renderId:string|null=null;
@@ -215,7 +215,7 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
       renderId=null;
       rendering=true;
       let response:unknown;
-      try{response=await track(native.renderMidi({midi:encoded,frames,operationId:requestedOperation}));}
+      try{response=await track(native.renderMidi({midi:encoded,frames,operationId:requestedOperation,audioSessionId:currentSession()}));}
       finally{rendering=false;}
       if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
       const receipt=response as {frames?:unknown;renderId?:unknown;operationId?:unknown}|null;

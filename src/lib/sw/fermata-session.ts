@@ -76,14 +76,14 @@ export async function runNativeFermataSession(
     const source=new AdaptiveMidiSource({
       generate:async(request,signal,header)=>{
         if(signal.aborted)throw new Error("Генерация остановлена");
-        const tokens=await generateNativeFermataTokens(header,4096-header.tokens.length,request.diversity,signal,inputs.currentSettings().batteryMode==="maxPerformance");
+        const tokens=await generateNativeFermataTokens(header,4096-header.tokens.length,request.diversity,signal,inputs.currentSettings().batteryMode==="maxPerformance",[],nativeSessionId??0);
         if(signal.aborted)throw new Error("Генерация остановлена");
         const structure=splitFermataAtomicBars(tokens);
         const notes=decodeFermataAtomicNotes(tokens);
         return decoder.decode(tokens,header,structure,notes);
       },
     },inputs,options.maxScoreWaitMs??120_000);
-    const renderer=createNativeSonivoxRenderer();
+    const renderer=createNativeSonivoxRenderer(()=>nativeSessionId??0);
     // Do not start a foreground audio service while the first composition
     // is still being generated. Start only when genuine PCM is ready.
     const result=await renderContinuousVerifiedMidiToPcm(source,renderer,{

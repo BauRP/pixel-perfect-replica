@@ -71,6 +71,16 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
                 self.assertLess(source.index("source_apk="), publishing)
                 self.assertNotIn("continue-on-error: true", source[publishing:publishing + 250])
 
+    def test_release_format_is_opt_in_diagnostic_only(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("build_release_format:",source)
+        self.assertEqual(source.count("inputs.build_release_format && !inputs.require_music_bundle"),2)
+        self.assertIn("bash ./gradlew bundleRelease --no-daemon",source)
+        self.assertIn("scripts/verify_diagnostic_aab.py",source)
+        self.assertNotIn("gh release upload",source)
+        self.assertNotIn("jarsigner",source)
+        self.assertNotIn("install -m 0644 app/build/outputs/bundle",source)
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)
