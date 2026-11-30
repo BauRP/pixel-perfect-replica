@@ -13,10 +13,15 @@ const driver=vi.hoisted(()=>({
   backpressure: false,
   startRequestId: 0,
   statusRequestOverride: null as number|null,
+  stopListener: null as null|((event:{sessionId:number})=>void),
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
   registerPlugin:()=>({
+    addListener:async(_event:string,listener:(event:{sessionId:number})=>void)=>{
+      driver.stopListener=listener;
+      return {remove:async()=>{if(driver.stopListener===listener)driver.stopListener=null;}};
+    },
     start:()=>new Promise<{preparing:boolean;startRequestId:number}>(resolve=>{
       driver.events.push("start");
       const request=++driver.startRequestId;
@@ -38,7 +43,7 @@ vi.mock("@capacitor/core",()=>({
     pause:async()=>{driver.events.push("pause");return {audible:false};},
   }),
 }));
-import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm} from "../lib/sw/native-pcm";
+import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm,observeNativeAudioStop} from "../lib/sw/native-pcm";
 
 // The real bridge serializes lifecycle calls across multiple microtasks.
 // Wait until the native mock actually receives START, not a fixed one-tick guess.
@@ -50,6 +55,24 @@ async function waitForNativeStart(count:number):Promise<void>{
 }
 
 describe("Android real PCM lifecycle ordering",()=>{
+  it("revokes the producer on its own native stop event, not stale or repeated events",async()=>{
+    driver.events.length=0;
+    const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await start).ok).toBe(true);
+    const stopped=vi.fn();
+    const remove=await observeNativeAudioStop(stopped);
+    try{
+      driver.stopListener?.({sessionId:90});
+      expect(stopped).not.toHaveBeenCalled();
+      expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(true);
+      driver.stopListener?.({sessionId:91});
+      driver.stopListener?.({sessionId:91});
+      expect(stopped).toHaveBeenCalledTimes(1);
+      expect(stopped).toHaveBeenCalledWith(91);
+      expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
+    }finally{await remove();await stopNativeAudioSink();}
+    expect(driver.stopListener).toBeNull();
+  });
   it("revokes the current session when native PCM rejects a write",async()=>{
     driver.events.length=0;
     const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();

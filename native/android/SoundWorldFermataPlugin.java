@@ -43,6 +43,19 @@ public final class SoundWorldFermataPlugin extends Plugin {
   private static final java.util.concurrent.atomic.AtomicReference<SoundWorldFermataPlugin> SYNTH_OWNER =
     new java.util.concurrent.atomic.AtomicReference<>();
   private File preparedModelDirectory;
+  // Cache only the metadata of files whose full SHA-256 was checked by
+  // this inspector. Missing/changed files force real re-verification.
+  private final java.util.Map<String,long[]> preparedFileStamps=new java.util.HashMap<>();
+  private boolean preparedFilesUnchanged(){
+    if(preparedModelDirectory==null||preparedFileStamps.isEmpty())return false;
+    File[] entries=preparedModelDirectory.listFiles();
+    if(entries==null||entries.length!=preparedFileStamps.size())return false;
+    for(File file:entries){
+      long[] stamp=preparedFileStamps.get(file.getName());
+      if(stamp==null||!file.isFile()||file.length()!=stamp[0]||file.lastModified()!=stamp[1])return false;
+    }
+    return true;
+  }
   // Each flag belongs to its own serial native worker. A newly installed
   // package starts a new process, and must be verified again.
   private boolean mnnLibraryVerified=false,synthLibraryVerified=false;
@@ -524,7 +537,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new IllegalStateException("Complete reviewed music package required");
           loadAtomicVocabulary(context);
           checkPreparation(cancelled);
-          if(preparedModelDirectory!=null&&preparedModelDirectory.isDirectory()){
+          if(preparedModelDirectory!=null&&preparedFilesUnchanged()){
             JSObject result=new JSObject();
             result.put("modelDirectory",preparedModelDirectory.getAbsolutePath());
           result.put("operationId",operationId);
@@ -532,6 +545,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             call.resolve(result);return;
           }
           preparedModelDirectory=null;
+          preparedFileStamps.clear();
           JSONObject manifest=new JSONObject(new String(
             readBounded(context,"manifest.json",256*1024),StandardCharsets.UTF_8));
           if(manifest.optInt("schemaVersion")!=1 ||
@@ -594,6 +608,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
           for(File file:installed)if(!names.contains(file.getName())&&
              (!file.isFile()||!file.delete()))throw new java.io.IOException("Stale model asset");
           checkPreparation(cancelled);
+          for(String name:names){
+            File file=new File(dir,name);
+            if(!file.isFile())throw new java.io.IOException("Verified model file missing");
+            preparedFileStamps.put(name,new long[]{file.length(),file.lastModified()});
+          }
           preparedModelDirectory=dir;
           JSObject result=new JSObject();
           result.put("modelDirectory",dir.getAbsolutePath());
@@ -667,7 +686,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
           ownsModel=MODEL_OWNER.tryLock();
           if(!ownsModel)throw new IllegalStateException("Previous model operation still owns the runtime");
           File dir=preparedModelDirectory;
-          if(dir==null)throw new IllegalStateException("Model not prepared");
+          if(dir==null||!preparedFilesUnchanged()){
+            preparedModelDirectory=null;
+            preparedFileStamps.clear();
+            throw new IllegalStateException("Model must be verified again");
+          }
           final int[] ids=new int[input.length()];
           for(int i=0;i<ids.length;i++){
             Object value=input.get(i);

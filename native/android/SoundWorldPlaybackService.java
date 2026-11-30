@@ -98,6 +98,22 @@ public final class SoundWorldPlaybackService extends Service {
 
   public static SoundWorldPlaybackService current() { return active; }
 
+  // Report actual native termination with the old session ID, never the
+  // next session. Deliver outside the service's synchronization lock.
+  interface StopObserver { void stopped(int sessionId); }
+  private static final java.util.concurrent.CopyOnWriteArraySet<StopObserver> STOP_OBSERVERS=
+    new java.util.concurrent.CopyOnWriteArraySet<>();
+  static void addStopObserver(StopObserver observer){STOP_OBSERVERS.add(observer);}
+  static void removeStopObserver(StopObserver observer){STOP_OBSERVERS.remove(observer);}
+  private void announceStopped(int stoppedSession){
+    if(stoppedSession<=0)return;
+    idleHandler.post(()->{
+      for(StopObserver observer:STOP_OBSERVERS){
+        try{observer.stopped(stoppedSession);}catch(RuntimeException ignored){}
+      }
+    });
+  }
+
   public enum EnqueueResult { ACCEPTED, BACKPRESSURE, UNAVAILABLE }
 
   public int sessionId() { return pcmSessionId; }
@@ -547,6 +563,7 @@ public final class SoundWorldPlaybackService extends Service {
 
   public synchronized void pauseAudio() {
     // Invalidate all producer requests before releasing foreground audio.
+    int stoppedSession=pcmSessionId;
     pcmSessionId = 0;
     releaseSessionUnplug();
     activeStartRequest=0;
@@ -566,6 +583,7 @@ public final class SoundWorldPlaybackService extends Service {
     }
     publishState(false);
     actualPlayback = false;
+    announceStopped(stoppedSession);
     // Never resume automatically after focus loss or an unplug event.
   }
 

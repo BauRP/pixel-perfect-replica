@@ -41,7 +41,11 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("renderCancellation.compareAndSet(null,request)",native)
         self.assertIn("final java.util.concurrent.atomic.AtomicBoolean cancelled=request.cancelled;",native)
         self.assertIn("void cancelMidiRender(PluginCall call)",native)
-        self.assertIn("active.set(true)",native)
+        start=native.index("void cancelMidiRender(PluginCall call)")
+        end=native.index("@PluginMethod public void readMidiPcm",start)
+        cancel=native[start:end]
+        self.assertIn("if(active!=null&&active.id.equals(operationId))active.cancelled.set(true);",cancel)
+        self.assertNotIn("synthWorker.execute",cancel)
         self.assertIn("CallBooleanMethod(cancelled,getFlag)",
                       src("native/android/sonivox/sonivox_pcm.cpp"))
         self.assertIn("if(rendering)await native.cancelMidiRender({operationId:request})",
@@ -315,6 +319,26 @@ class FermataNativeContract(unittest.TestCase):
         self.assertGreaterEqual(adapter.count("receipt?.operationId!==operationId"),2)
         self.assertIn("native.prepareModel({operationId})",adapter)
         self.assertIn("diversity:sampling,maxPerformance,operationId",adapter)
+
+    def test_stop_events_and_model_cache_keep_actual_session_boundaries(self):
+        service=src("native/android/SoundWorldPlaybackService.java")
+        plugin=src("native/android/SoundWorldPlaybackPlugin.java")
+        adapter=src("src/lib/sw/native-pcm.ts")
+        session=src("src/lib/sw/fermata-session.ts")
+        model=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("int stoppedSession=pcmSessionId;",service)
+        self.assertIn("announceStopped(stoppedSession)",service)
+        self.assertIn('notifyListeners("sessionStopped",event)',plugin)
+        self.assertIn("removeStopObserver(stopObserver)",plugin)
+        self.assertIn("generation!==requestGeneration",adapter)
+        self.assertIn("matchingPcmSession(id,event?.sessionId)",adapter)
+        self.assertIn("observeNativeAudioStop(interrupt)",session)
+        self.assertIn("sessionAbort.abort()",session)
+        self.assertIn("if(removeStopObserver)await removeStopObserver()",session)
+        self.assertIn("preparedModelDirectory!=null&&preparedFilesUnchanged()",model)
+        self.assertIn("if(dir==null||!preparedFilesUnchanged())",model)
+        self.assertIn("file.lastModified()!=stamp[1]",model)
+        self.assertIn("hashFile(dest,cancelled)",model)
 
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")

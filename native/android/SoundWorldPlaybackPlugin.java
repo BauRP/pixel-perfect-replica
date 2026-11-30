@@ -17,6 +17,23 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class SoundWorldPlaybackPlugin extends Plugin {
   private final android.os.Handler lifecycleHandler=new android.os.Handler(android.os.Looper.getMainLooper());
 
+  private volatile boolean observingStops=false;
+  private final SoundWorldPlaybackService.StopObserver stopObserver=sessionId->{
+    if(!observingStops)return;
+    JSObject event=new JSObject();
+    event.put("sessionId",sessionId);
+    notifyListeners("sessionStopped",event);
+  };
+  @Override public void load(){
+    observingStops=true;
+    SoundWorldPlaybackService.addStopObserver(stopObserver);
+  }
+  @Override protected void handleOnDestroy(){
+    observingStops=false;
+    SoundWorldPlaybackService.removeStopObserver(stopObserver);
+    super.handleOnDestroy();
+  }
+
   @PluginMethod public void start(PluginCall call) {
     lifecycleHandler.post(()->{
       try {

@@ -4,12 +4,13 @@
  * The existing MusicEngine remains UNAVAILABLE until the approved Fermata
  * model and a genuine licensed synthesizer stream real samples.
  */
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import type { Result } from "./engine";
 import { pcmToBase64 } from "./pcm-base64";
 import { SerialNativeOperations } from "./serial-native-operations";
 
 interface PCMPlugin {
+  addListener(event:"sessionStopped",listener:(event:{sessionId:number})=>void):Promise<PluginListenerHandle>;
   start(): Promise<{preparing:boolean;startRequestId:number}>;
   appendPcm(args:{base64:string;sessionId:number}): Promise<{queued:boolean;backpressure?:boolean}>;
   pause(): Promise<{audible:boolean}>;
@@ -45,6 +46,29 @@ export function matchingPcmSession(active:number|null,requested:number):boolean 
     requested > 0 && active === requested;
 }
 const unavailable = (msg:string):{ok:false;code:"UNAVAILABLE";message:string} => ({ok:false,code:"UNAVAILABLE",message:msg});
+/** Subscribe only to the currently authorized native session. */
+export async function observeNativeAudioStop(onStop:(id:number)=>void):Promise<()=>Promise<void>>{
+  const id=activeSessionId;
+  if(id===null||Capacitor.getPlatform()!=="android")throw new Error("Нет аудиосеанса");
+  let closed=false;
+  let delivered=false;
+  const generation=requestGeneration;
+  const pending=native.addListener("sessionStopped",event=>{
+    if(closed||delivered||generation!==requestGeneration||
+       !matchingPcmSession(id,event?.sessionId)||activeSessionId!==id)return;
+    delivered=true;
+    activeSessionId=null;
+    onStop(id);
+  });
+  let handle:PluginListenerHandle;
+  try{handle=await boundedNativeCall(()=>pending,1500);}
+  catch(error){
+    closed=true;
+    void pending.then(late=>late.remove()).catch(()=>undefined);
+    throw error;
+  }
+  return async()=>{closed=true;await boundedNativeCall(()=>handle.remove(),1500);};
+}
 export async function currentAudioSinkStatus() {
   if(Capacitor.getPlatform()!=="android") return null;
   try {return await boundedNativeCall(()=>native.status(),1500);}catch{return null;}

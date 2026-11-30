@@ -9,7 +9,7 @@ import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermat
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
-import { requestNativeAudioSink, stopNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus } from "./native-pcm";
+import { requestNativeAudioSink, stopNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop } from "./native-pcm";
 
 /** Integration point for the actual original codec, NOT an implemented codec.
  * Only called from an explicitly authorized Play after package and decoder
@@ -34,9 +34,15 @@ export async function runNativeFermataSession(
   let checking=false,missed=0;
   let nativeSessionId:number|null=null;
   let interrupted=false;
+  let removeStopObserver:(()=>Promise<void>)|undefined;
+  const sessionAbort=new AbortController();
+  const interrupt=()=>{interrupted=true;sessionAbort.abort();};
+  const externalAbort=()=>sessionAbort.abort();
+  options.signal?.addEventListener("abort",externalAbort,{once:true});
+  if(options.signal?.aborted)externalAbort();
   const externalCancelled=options.isCancelled;
-  const cancelled=()=>interrupted||options.signal?.aborted===true||externalCancelled?.()===true;
-  const sessionOptions:SequenceOptions={...options,isCancelled:cancelled};
+  const cancelled=()=>interrupted||sessionAbort.signal.aborted||externalCancelled?.()===true;
+  const sessionOptions:SequenceOptions={...options,signal:sessionAbort.signal,isCancelled:cancelled};
   try{
     const packageState=await inspectFermataPackage();
     if(!packageState?.packageComplete||!packageState.arm64Supported)
@@ -88,9 +94,13 @@ export async function runNativeFermataSession(
           const ready=await requestNativeAudioSink();
           if(!ready.ok)return ready;
           opened=true;
+          // Native event delivery complements polling when a WebView timer
+          // is delayed. Polling still detects lost callbacks and stale service.
+          try{removeStopObserver=await observeNativeAudioStop(interrupt);}
+          catch{/* Keep the existing status polling fallback. */}
           const first=await currentAudioSinkStatus();
           if(!first?.readyForPcm||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0){
-            interrupted=true;
+            interrupt();
             return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};
           }
           nativeSessionId=first.sessionId;
@@ -100,13 +110,13 @@ export async function runNativeFermataSession(
             if(checking||interrupted)return;
             checking=true;
             void currentAudioSinkStatus().then(status=>{
-              if(!status){if(++missed>=2)interrupted=true;return;}
+              if(!status){if(++missed>=2)interrupt();return;}
               missed=0;
               if(!status.serviceActive||!status.readyForPcm||status.lastAudioError||
                  !Number.isSafeInteger(status.sessionId)||status.sessionId<=0||
-                 (nativeSessionId!==null&&nativeSessionId!==status.sessionId))interrupted=true;
+                 (nativeSessionId!==null&&nativeSessionId!==status.sessionId))interrupt();
               else nativeSessionId=status.sessionId;
-            }).catch(()=>{if(++missed>=2)interrupted=true;}).finally(()=>{checking=false;});
+            }).catch(()=>{if(++missed>=2)interrupt();}).finally(()=>{checking=false;});
           },1000);
           if(cancelled()){
             await stopNativeAudioSink();
@@ -129,7 +139,12 @@ export async function runNativeFermataSession(
     return result;
   }finally{
     if(monitor!==undefined)clearInterval(monitor);
-    try{if(opened)await session.stop();}finally{active=false;}
+    options.signal?.removeEventListener("abort",externalAbort);
+    sessionAbort.abort();
+    try{
+      if(removeStopObserver)await removeStopObserver().catch(()=>undefined);
+      if(opened)await session.stop();
+    }finally{active=false;}
   }
 }
 
