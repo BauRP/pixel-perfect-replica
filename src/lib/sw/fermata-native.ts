@@ -29,7 +29,7 @@ export type FermataPackageStatus = {
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel():Promise<unknown>;cancelPreparation():Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean}):Promise<unknown>;
   cancelGeneration():Promise<void>;
   renderMidi(input:{midi:string;frames:number}):Promise<unknown>;
-  readMidiPcm(input:{fromFrame:number;frameCount:number}):Promise<unknown>;
+  readMidiPcm(input:{fromFrame:number;frameCount:number;renderId:string}):Promise<unknown>;
   cancelMidiRender():Promise<void>;
   releaseMidiPcm():Promise<void>};
 const native=registerPlugin<NativeFermata>("SoundWorldFermata");
@@ -176,6 +176,7 @@ let synthOwner:symbol|null=null;
 export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
   const owner=Symbol("Sonivox session");
   let total=0;
+  let renderId:string|null=null;
   let pending:Promise<unknown>|null=null;
   let closing:Promise<void>|null=null;
   let rendering=false;
@@ -191,27 +192,36 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
     },
     beginScore:async(score,frames)=>{
       if(synthOwner!==null||closing)throw new Error("Синтезатор занят другой партитурой");
-      synthOwner=owner;
-      total=0;
+      // Serialization is synchronous and can reject an invalid score.
+      // Do not acquire a native owner until we have valid bytes to render.
       const midi=encodeDecodedMidiFile(score);
       let binary="";
       for(let i=0;i<midi.length;i+=8192)
         binary+=String.fromCharCode(...midi.subarray(i,i+8192));
+      synthOwner=owner;
+      total=0;
+      renderId=null;
       rendering=true;
       let response:unknown;
       try{response=await track(native.renderMidi({midi:btoa(binary),frames}));}
       finally{rendering=false;}
       if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
-      if((response as {frames?:unknown}|null)?.frames!==frames)
+      const receipt=response as {frames?:unknown;renderId?:unknown}|null;
+      if(receipt?.frames!==frames||typeof receipt.renderId!=="string"||
+         !/^[a-f0-9-]{36}$/.test(receipt.renderId))
         throw new Error("Синтезатор не вернул полную композицию");
+      renderId=receipt.renderId;
       total=frames;
     },
     render:async({fromFrame,frameCount})=>{
-      if(synthOwner!==owner||closing||pending||total<1||!Number.isSafeInteger(fromFrame)||!Number.isSafeInteger(frameCount)||fromFrame<0||frameCount<1||fromFrame+frameCount>total)
+      if(synthOwner!==owner||closing||pending||!renderId||total<1||!Number.isSafeInteger(fromFrame)||!Number.isSafeInteger(frameCount)||fromFrame<0||frameCount<1||fromFrame+frameCount>total)
         throw new Error("Некорректный диапазон готового PCM");
-      const response=await track(native.readMidiPcm({fromFrame,frameCount}));
-      if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
-      const encoded=(response as {pcm?:unknown}|null)?.pcm;
+      const requestedId=renderId;
+      const response=await track(native.readMidiPcm({fromFrame,frameCount,renderId:requestedId}));
+      if(closing||synthOwner!==owner||renderId!==requestedId)throw new Error("Синтезатор остановлен");
+      const receipt=response as {pcm?:unknown;renderId?:unknown}|null;
+      if(receipt?.renderId!==requestedId)throw new Error("Получена порция другой композиции");
+      const encoded=receipt.pcm;
       if(typeof encoded!=="string"||encoded.length>Math.ceil(frameCount*4/3)*4)
         throw new Error("Некорректные данные синтезатора");
       const raw=atob(encoded);
@@ -220,6 +230,7 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
     },
     endScore:async()=>{
       total=0;
+      renderId=null;
       if(synthOwner!==owner)return;
       if(closing)return closing;
       // A JS deadline does not cancel a native render. Keep exclusive ownership

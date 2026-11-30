@@ -83,6 +83,8 @@ public final class SoundWorldPlaybackService extends Service {
   // not consume power and display an indefinite "waiting for audio" notice.
   private static final long NEVER_FED_TIMEOUT_MS = 120_000L;
   private static final long STALLED_STREAM_TIMEOUT_MS = 120_000L;
+  private static final long STALLED_HARDWARE_WRITE_MS = 5_000L;
+  private static final long HARDWARE_RETRY_MS = 10L;
   private final Handler idleHandler = new Handler(Looper.getMainLooper());
   private final Runnable noFirstPcm = () -> {
     synchronized(this){
@@ -435,15 +437,36 @@ public final class SoundWorldPlaybackService extends Service {
         checkPrivateOutputRoute(routeTrack,hadPrivateOutput,expectedSession);
         if(!running.get()||paused.get())break;
         int at = 0;
+        long lastHardwareProgress=SystemClock.elapsedRealtime();
         while (at < pcm.length && running.get() && !paused.get()) {
-          int written = audioTrack.write(pcm, at, pcm.length - at, AudioTrack.WRITE_BLOCKING);
-          if (written <= 0) {
-            lastAudioError = "AudioTrack не принял PCM: код " + written;
-            running.set(false); break;
+          checkPrivateOutputRoute(routeTrack,hadPrivateOutput,expectedSession);
+          final int written;
+          final int remaining=pcm.length-at;
+          // A blocking driver write can hold ownership indefinitely. A
+          // nonblocking write and a bounded wait preserve exact packet order
+          // while allowing Pause/Stop to revoke output between writes.
+          synchronized(this){
+            if(pcmSessionId!=expectedSession||audioTrack!=routeTrack||
+               !currentStartRequest(activeStartRequest)||
+               !SoundWorldPcmLifecyclePolicy.mayPrepareOutput(foregroundReady.get(),paused.get(),running.get()))break;
+            written=routeTrack.write(pcm,at,remaining,AudioTrack.WRITE_NON_BLOCKING);
+            if(written>0&&written%4==0&&written<=remaining){
+              writtenFrames.addAndGet(written/4);
+              at+=written;
+            }
           }
-          if(written%4!=0){lastAudioError="Неполный стереокадр AudioTrack";running.set(false);break;}
-          writtenFrames.addAndGet(written/4);
-          at += written;
+          if(written<0||written%4!=0||written>remaining){
+            lastAudioError="Некорректная запись AudioTrack: код "+written;
+            running.set(false);break;
+          }
+          if(written==0){
+            if(SoundWorldPcmLifecyclePolicy.idleExpired(lastHardwareProgress,
+               SystemClock.elapsedRealtime(),STALLED_HARDWARE_WRITE_MS)){
+              lastAudioError="Android не принимает PCM более пяти секунд";
+              running.set(false);break;
+            }
+            Thread.sleep(HARDWARE_RETRY_MS);
+          }else lastHardwareProgress=SystemClock.elapsedRealtime();
         }
         lastUnderruns = audioTrack.getUnderrunCount();
         // A pause/stop may race the final AudioTrack.write return. Never

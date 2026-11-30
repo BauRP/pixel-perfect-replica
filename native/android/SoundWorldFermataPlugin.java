@@ -71,10 +71,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
     },new ThreadPoolExecutor.AbortPolicy());
   private File renderedPcm;
   private long renderedFrames;
+  // A queued read must name the exact completed score, not just a frame range.
+  private String renderedId;
   private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> renderCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   private static native long renderSonivoxFile(String midiPath,String pcmPath,long targetFrames,java.util.concurrent.atomic.AtomicBoolean cancelled);
   private boolean clearRenderedFile() {
     renderedFrames=0;
+    renderedId=null;
     if(renderedPcm==null)return true;
     if(renderedPcm.exists()&&!renderedPcm.delete())return false;
     renderedPcm=null;
@@ -797,8 +800,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new java.io.IOException("Incomplete real PCM");
           if(!midi.delete()&&midi.exists())throw new java.io.IOException("Temporary MIDI could not be deleted");
           midi=null;
-          renderedPcm=output;renderedFrames=actual;output=null;
-          JSObject result=new JSObject();result.put("frames",actual);call.resolve(result);
+          String completedId=java.util.UUID.randomUUID().toString();
+          renderedPcm=output;renderedFrames=actual;renderedId=completedId;output=null;
+          JSObject result=new JSObject();result.put("frames",actual);result.put("renderId",completedId);call.resolve(result);
         }catch(Exception | LinkageError e){call.reject("Локальный синтез MIDI недоступен");}
         finally{
           if(midi!=null)midi.delete();
@@ -825,21 +829,26 @@ public final class SoundWorldFermataPlugin extends Plugin {
 
   @PluginMethod public void readMidiPcm(PluginCall call) {
     final Integer from=call.getInt("fromFrame"),count=call.getInt("frameCount");
-    if(from==null||count==null||from<0||count<1||count>12000){
+    final String requestId=call.getString("renderId");
+    if(requestId==null||!requestId.matches("[a-f0-9-]{36}")||
+       from==null||count==null||from<0||count<1||count>12000){
       call.reject("Некорректная порция PCM");return;
     }
     try {
       synthWorker.execute(()->{
         try {
-          if(destroyed||SYNTH_OWNER.get()!=this||renderedPcm==null||(long)from+count>renderedFrames)
+          if(destroyed||SYNTH_OWNER.get()!=this||renderedPcm==null||
+             !requestId.equals(renderedId)||(long)from+count>renderedFrames)
             throw new java.io.IOException("No rendered audio");
           byte[] data=new byte[count*4];
           try{
             try(java.io.RandomAccessFile stream=new java.io.RandomAccessFile(renderedPcm,"r")){
               stream.seek(from*4L);stream.readFully(data);
             }
+            if(destroyed||!requestId.equals(renderedId))throw new java.io.IOException("Expired render");
             JSObject result=new JSObject();
             result.put("pcm",android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP));
+            result.put("renderId",requestId);
             call.resolve(result);
           }finally{java.util.Arrays.fill(data,(byte)0);}
         }catch(Exception e){call.reject("Не удалось прочитать реальные PCM");}

@@ -279,6 +279,17 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("Native library integrity mismatch",native)
         self.assertIn("total!=size||!expected.equals(hexDigest(digest.digest()))",native)
 
+    def test_rendered_pcm_read_requires_exact_completed_score(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn('renderedId=completedId',native)
+        self.assertIn('!requestId.equals(renderedId)',native)
+        self.assertIn('result.put("renderId",requestId)',native)
+        self.assertIn('renderedId=null;',native)
+        self.assertIn('native.readMidiPcm({fromFrame,frameCount,renderId:requestedId})',adapter)
+        self.assertIn('receipt?.renderId!==requestedId',adapter)
+        self.assertLess(adapter.index('const midi=encodeDecodedMidiFile(score)'),adapter.index('synthOwner=owner;'))
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

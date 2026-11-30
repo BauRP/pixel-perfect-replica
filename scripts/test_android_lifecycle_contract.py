@@ -29,6 +29,16 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("observedTrack.addOnRoutingChangedListener",src)
         self.assertIn("observedTrack.removeOnRoutingChangedListener",src)
 
+    def test_pcm_hardware_wait_is_bounded_and_stop_revokes_writes(self):
+        src = MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")
+        self.assertIn("AudioTrack.WRITE_NON_BLOCKING",src)
+        self.assertNotIn("AudioTrack.WRITE_BLOCKING",src)
+        self.assertIn("STALLED_HARDWARE_WRITE_MS = 5_000L",src)
+        self.assertIn("if(written==0)",src)
+        self.assertIn("Thread.sleep(HARDWARE_RETRY_MS)",src)
+        self.assertIn("at+=written;",src)
+        self.assertIn("!currentStartRequest(activeStartRequest)",src)
+
     def test_webview_geometry_is_measured_not_guessed(self):
         src = MAIN.read_text(encoding="utf-8")
         self.assertIn("web.getLocationOnScreen(origin);", src)

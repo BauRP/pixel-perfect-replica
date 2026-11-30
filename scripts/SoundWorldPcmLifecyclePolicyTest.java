@@ -70,6 +70,12 @@ public final class SoundWorldPcmLifecyclePolicyTest {
     check("headset disconnected to speaker",true,SoundWorldPcmLifecyclePolicy.mustStopForOutputRoute(true,false,true));
     check("Android 16 simultaneous headset and speaker",true,SoundWorldPcmLifecyclePolicy.mustStopForOutputRoute(false,true,true));
     check("unknown route is not proof of speaker",false,SoundWorldPcmLifecyclePolicy.mustStopForOutputRoute(true,false,false));
+    check("hardware may temporarily return zero",false,
+      SoundWorldPcmLifecyclePolicy.idleExpired(1000,5999,5000));
+    check("five-second hardware stall terminates output",true,
+      SoundWorldPcmLifecyclePolicy.idleExpired(1000,6000,5000));
+    check("successful partial write refreshes the stall deadline",false,
+      SoundWorldPcmLifecyclePolicy.idleExpired(5900,6000,5000));
     System.out.println("PASS: PCM lifecycle rejects early, stopped and stale audio");
   }
 }
