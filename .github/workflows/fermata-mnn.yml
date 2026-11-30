@@ -190,11 +190,15 @@ jobs:
           test -s "$lib"
           "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$lib" | grep -F AArch64
           "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$lib" | grep Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile
+          python3 native/android/sonivox/embedded_bank_evidence.py --source "$RUNNER_TEMP/sonivox" --library "$lib" --output "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json"
+          cat "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json" >> "$GITHUB_STEP_SUMMARY"
           echo 'Sonivox candidate compiled. Full license review and real audio verification still required; not shipped.' >> "$GITHUB_STEP_SUMMARY"
       - name: Cache the candidate native library for development
         uses: actions/cache/save@v4
         with:
-          path: ${{ runner.temp }}/sonivox-arm64/libsoundworld_sonivox.so
+          path: |
+            ${{ runner.temp }}/sonivox-arm64/libsoundworld_sonivox.so
+            ${{ runner.temp }}/sonivox-arm64/sonivox-embedded-bank.json
           key: sonivox-candidate-d07f6b3-${{ hashFiles('native/android/sonivox/**') }}
 
   report:

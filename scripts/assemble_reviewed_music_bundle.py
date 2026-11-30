@@ -51,7 +51,11 @@ def assemble(args):
                 source=args.mnn
             elif role=="synth-arm64" and name=="libsoundworld_sonivox.so":
                 source=args.synth
-            elif role in ("notice","soundbank"):
+            elif role=="soundbank" and name=="instruments/sonivox-embedded-bank.json":
+                if args.bank_evidence is None:
+                    raise ValueError("Exact embedded bank build evidence required")
+                source=args.bank_evidence
+            elif role=="notice":
                 source=review.parent/name
             else:
                 raise ValueError("Unknown reviewed asset role/path: "+name)
@@ -68,6 +72,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for flag in ("review","conversion","mnn","synth"):
         p.add_argument("--"+flag,type=Path,required=True)
+    p.add_argument("--bank-evidence",type=Path)
     assemble(p.parse_args())
 
 if __name__=="__main__":

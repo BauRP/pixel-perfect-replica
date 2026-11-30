@@ -143,6 +143,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
       Set<String> paths=new HashSet<>();
       Set<String> rolePaths=new HashSet<>();
       boolean filesPresent=true;
+      JSONObject bankEvidence=null,synthEntry=null;
+      int soundbankCount=0;
       for(int i=0;i<files.length();i++) {
         JSONObject item=files.optJSONObject(i);
         if(item==null){filesPresent=false;break;}
@@ -163,6 +165,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
           exists=assetPresent(context,path);
         }
         if(!exists){filesPresent=false;break;}
+        if("soundbank".equals(role)){
+          soundbankCount++;
+          if("instruments/sonivox-embedded-bank.json".equals(path))bankEvidence=item;
+        }
+        if("synth-arm64".equals(role)&&"libsoundworld_sonivox.so".equals(path))synthEntry=item;
         roles.add(role);
         rolePaths.add(role+":"+path);
       }
@@ -170,7 +177,20 @@ public final class SoundWorldFermataPlugin extends Plugin {
       out.put("tokenizerPackaged", roles.contains("tokenizer"));
       out.put("mnnPackaged", roles.contains("mnn-arm64"));
       out.put("synthPackaged", roles.contains("synth-arm64"));
-      out.put("soundbankPackaged", roles.contains("soundbank"));
+      boolean embeddedBank=false;
+      if(filesPresent&&soundbankCount==1&&bankEvidence!=null&&synthEntry!=null&&bankEvidence.optLong("sizeBytes")<=4096){
+        byte[] proof=readBounded(context,"instruments/sonivox-embedded-bank.json",4096);
+        JSONObject bank=new JSONObject(new String(proof,StandardCharsets.UTF_8));
+        embeddedBank=proof.length==bankEvidence.optLong("sizeBytes")&&
+          hexDigest(MessageDigest.getInstance("SHA-256").digest(proof)).equals(bankEvidence.optString("sha256"))&&
+          bank.optInt("schemaVersion")==1&&Boolean.TRUE.equals(bank.opt("embedded"))&&
+          "d07f6b355fbdfe79d60f0cb9192cbd8a317737e7".equals(bank.optString("revision"))&&
+          "arm-wt-22k/lib_src/wt_22khz.c".equals(bank.optString("sourcePath"))&&
+          "785f4f25f13d050e998ed746e5c8fb4b9eaa3135907032e6a43ba48e70e2e64f".equals(bank.optString("sourceSha256"))&&
+          synthEntry.optString("sha256").equals(bank.optString("librarySha256"))&&
+          "Apache-2.0".equals(bank.optString("license"));
+      }
+      out.put("soundbankPackaged", embeddedBank);
       out.put("licenseEvidencePackaged", roles.contains("notice"));
       out.put("packageComplete", filesPresent &&
         rolePaths.contains("model:model/config.json") && rolePaths.contains("model:model/llm_config.json") &&
@@ -180,7 +200,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         rolePaths.contains("mnn-arm64:libsoundworld_fermata_mnn.so") && rolePaths.contains("synth-arm64:libsoundworld_sonivox.so") &&
         roles.contains("model") &&
         roles.contains("tokenizer") && roles.contains("mnn-arm64") &&
-        roles.contains("synth-arm64") && roles.contains("soundbank") &&
+        roles.contains("synth-arm64") && embeddedBank &&
         roles.contains("notice"));
     }catch(Exception ignored) {
       // Missing or corrupt package: fail closed; never claim that Fermata ran.

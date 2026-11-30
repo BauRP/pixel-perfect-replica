@@ -583,7 +583,13 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         boolean routeChanged = newInputDeviceId != priorInputDeviceId ||
             newInputType != priorInputType;
         if (routeChanged) {
-          micRouteGeneration.incrementAndGet();
+          long changedGeneration=micRouteGeneration.incrementAndGet();
+          if(currentCapture(rec,epoch)){
+            JSObject changed=new JSObject();
+            changed.put("changed",true);
+            changed.put("routeGeneration",changedGeneration);
+            notifyListeners("audioRouteChanged",changed);
+          }
           soundFilled = 0;
           java.util.Arrays.fill(soundWindow, 0f);
           if (resampler != null) resampler.reset();
@@ -669,7 +675,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   }
 
   private boolean currentInferenceRoute(AudioRecord rec,long epoch,long generation,int inputType,int inputId) {
-    if(!currentCapture(rec,epoch)||generation!=micRouteGeneration.get())return false;
+    if(!currentCapture(rec,epoch)||generation!=micRouteGeneration.get()||
+        !granted(Manifest.permission.RECORD_AUDIO))return false;
     try {
       AudioDeviceInfo actual=rec.getRoutedDevice();
       return actual!=null&&actual.getId()==inputId&&actual.getType()==inputType&&

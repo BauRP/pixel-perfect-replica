@@ -123,10 +123,24 @@ if (requireComplete || targetIndex !== -1) {
     ["tokenizer/bpe.json","tokenizer"],["tokenizer/codec.json","tokenizer"],
     ["libsoundworld_fermata_mnn.so","mnn-arm64"],
     ["libsoundworld_sonivox.so","synth-arm64"],
+    ["instruments/sonivox-embedded-bank.json","soundbank"],
   ];
   for (const [path,role] of expected)
     if(!manifest.files.some(item=>item.path===path && item.role===role))
       fail("missing runtime-required artifact "+path);
+  // Actual wavetable is compiled into Sonivox, not a separate runtime bank.
+  // Evidence binds its source revision to the independently reviewed library.
+  const bank=manifest.files.find(item=>item.path==="instruments/sonivox-embedded-bank.json");
+  const synth=manifest.files.find(item=>item.path==="libsoundworld_sonivox.so");
+  if(bank.sizeBytes>4096||manifest.files.filter(item=>item.role==="soundbank").length!==1)
+    fail("unexpected embedded bank evidence inventory");
+  const embedded=JSON.parse(readFileSync(join(root,bank.path),"utf8"));
+  if(embedded.schemaVersion!==1||embedded.embedded!==true||
+     embedded.revision!=="d07f6b355fbdfe79d60f0cb9192cbd8a317737e7"||
+     embedded.sourcePath!=="arm-wt-22k/lib_src/wt_22khz.c"||
+     embedded.sourceSha256!=="785f4f25f13d050e998ed746e5c8fb4b9eaa3135907032e6a43ba48e70e2e64f"||
+     embedded.librarySha256!==synth.sha256||embedded.license!=="Apache-2.0")
+    fail("embedded Sonivox bank evidence differs from reviewed library");
   const bpe=manifest.files.find(item=>item.path==="tokenizer/bpe.json");
   if(bpe.sha256!=="edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09")
     fail("original BPE revision differs");

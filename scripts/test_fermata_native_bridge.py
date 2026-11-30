@@ -98,6 +98,22 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("revision!=powerModeRevision.get()",native)
         self.assertIn("powerModeRevision.incrementAndGet()",native)
 
+    def test_embedded_bank_is_bound_to_reviewed_synth(self):
+        validator=src("scripts/validate-offline-music-assets.mjs")
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("instruments/sonivox-embedded-bank.json",validator)
+        self.assertIn("embedded.librarySha256!==synth.sha256",validator)
+        self.assertIn('synthEntry.optString("sha256").equals(bank.optString("librarySha256"))',native)
+        self.assertIn('roles.contains("synth-arm64") && embeddedBank',native)
+        self.assertIn("embedded_bank_evidence.py",src(".github/workflows/fermata-mnn.yml"))
+        self.assertIn("--bank-evidence",src(".github/workflows/android_build.yml"))
+
+    def test_actual_route_revokes_old_environment(self):
+        native=src("native/android/SoundWorldSensorsPlugin.java")
+        self.assertIn('changed.put("routeGeneration",changedGeneration)',native)
+        self.assertIn('notifyListeners("audioRouteChanged",changed)',native)
+        self.assertIn('!granted(Manifest.permission.RECORD_AUDIO))return false;',native)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)
