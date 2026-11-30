@@ -45,15 +45,23 @@ export async function runNativeFermataSession(
     // score's inference deadline. Never start sensors while unpacking.
     let prepareTimer:ReturnType<typeof setTimeout>|undefined;
     let preparePoll:ReturnType<typeof setInterval>|undefined;
+    const preparationController=new AbortController();
+    const abortPreparation=()=>preparationController.abort();
+    options.signal?.addEventListener("abort",abortPreparation,{once:true});
     try{
-      await Promise.race([prepareNativeFermataModel(),new Promise<never>((_,reject)=>{
-        prepareTimer=setTimeout(()=>reject(new Error("Подготовка модели не завершилась вовремя")),120_000);
-        preparePoll=setInterval(()=>{if(cancelled())reject(new Error("Музыка остановлена"));},100);
+      if(cancelled())throw new Error("Музыка остановлена");
+      await Promise.race([prepareNativeFermataModel(preparationController.signal),new Promise<never>((_,reject)=>{
+        prepareTimer=setTimeout(()=>{
+          abortPreparation();
+          reject(new Error("Подготовка модели не завершилась вовремя"));
+        },120_000);
+        preparePoll=setInterval(()=>{if(cancelled()){abortPreparation();reject(new Error("Музыка остановлена"));}},100);
       })]);
     }catch(error){
       return {ok:false,code:cancelled()?"UNAVAILABLE":"ERROR",
         message:error instanceof Error?error.message:"Ошибка подготовки Fermata",completedScores:0,totalFrames:0};
     }finally{
+      options.signal?.removeEventListener("abort",abortPreparation);
       if(prepareTimer!==undefined)clearTimeout(prepareTimer);
       if(preparePoll!==undefined)clearInterval(preparePoll);
     }

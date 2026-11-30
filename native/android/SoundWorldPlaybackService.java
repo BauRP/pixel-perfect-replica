@@ -69,10 +69,12 @@ public final class SoundWorldPlaybackService extends Service {
   private static final long STALLED_STREAM_TIMEOUT_MS = 120_000L;
   private final Handler idleHandler = new Handler(Looper.getMainLooper());
   private final Runnable noFirstPcm = () -> {
-    if (foregroundReady.get() && !writerActive.get()) {
-      lastAudioError = "Генератор не передал настоящие PCM за две минуты";
-      pauseAudio();
-      stopSelf();
+    synchronized(this){
+      if (foregroundReady.get() && !writerActive.get()) {
+        lastAudioError = "Генератор не передал настоящие PCM за две минуты";
+        pauseAudio();
+        stopSelf();
+      }
     }
   };
 
@@ -333,8 +335,11 @@ public final class SoundWorldPlaybackService extends Service {
         lastUnderruns = audioTrack.getUnderrunCount();
         // A pause/stop may race the final AudioTrack.write return. Never
         // publish PLAYING after the user or Android already stopped output.
-        if (at == pcm.length && running.get() && !paused.get() && !actualPlayback) {
-          actualPlayback = true; publishState(true);
+        synchronized(this){
+          if (at == pcm.length && pcmSessionId==expectedSession &&
+              foregroundReady.get() && running.get() && !paused.get() && !actualPlayback) {
+            actualPlayback = true; publishState(true);
+          }
         }
         }finally{java.util.Arrays.fill(pcm,(byte)0);}
       }
@@ -353,15 +358,15 @@ public final class SoundWorldPlaybackService extends Service {
         catch(RuntimeException ignored){}
       }
       releaseAudio();
-      running.set(false);
-      writerActive.set(false);
-      // A failed AudioFocus/AudioTrack initialization occurs AFTER first
-      // PCM was accepted and the no-first-audio watchdog was removed.
-      // Tear down this foreground service immediately instead of leaving
-      // a silent, immortal notification and consuming resources.
-      if (!lastAudioError.isEmpty()) {
-        foregroundReady.set(false);
-        stopSelf();
+      synchronized(this){
+        running.set(false);
+        // A failed writer must revoke the session and wipe its queue before
+        // another producer can submit or a new writer can take ownership.
+        if (!lastAudioError.isEmpty()) {
+          pauseAudio();
+          stopSelf();
+        }
+        writerActive.set(false);
       }
     }
   }

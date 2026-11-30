@@ -37,6 +37,11 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "SoundWorldFermata")
 public final class SoundWorldFermataPlugin extends Plugin {
   private File preparedModelDirectory;
+  private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> preparationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
+  private void checkPreparation(java.util.concurrent.atomic.AtomicBoolean cancelled) throws java.io.IOException {
+    if(destroyed||cancelled.get()||Thread.currentThread().isInterrupted())
+      throw new java.io.IOException("Cancelled model preparation");
+  }
   private JSONObject cachedVocabulary;
   private String[] cachedTokensById;
   private volatile boolean destroyed=false;
@@ -368,15 +373,20 @@ public final class SoundWorldFermataPlugin extends Plugin {
    * Never run on startup/UI thread; no network or shared storage. */
   @PluginMethod public void prepareModel(PluginCall call) {
     final Context context=getContext().getApplicationContext();
+    final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
+    if(destroyed||!preparationCancellation.compareAndSet(null,cancelled)){
+      call.reject("Подготовка музыкальной модели уже выполняется");return;
+    }
     try {
       inspector.execute(()->{
         try {
-          if(destroyed)throw new IllegalStateException("Destroyed model");
+          checkPreparation(cancelled);
           if(!isArm64())throw new IllegalStateException("ARM64 required");
           // Direct bridge calls must obey the same full package gate as Play.
           if(!inspectPackage(context).optBoolean("packageComplete",false))
             throw new IllegalStateException("Complete reviewed music package required");
           loadAtomicVocabulary(context);
+          checkPreparation(cancelled);
           if(preparedModelDirectory!=null&&preparedModelDirectory.isDirectory()){
             JSObject result=new JSObject();
             result.put("modelDirectory",preparedModelDirectory.getAbsolutePath());
@@ -396,6 +406,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException("Model directory unavailable");
           Set<String> names=new HashSet<>();
           for(int i=0;i<entries.length();i++) {
+            checkPreparation(cancelled);
             JSONObject item=entries.getJSONObject(i);
             if(!"model".equals(item.optString("role")))continue;
             String path=item.getString("path");
@@ -410,7 +421,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(size<1||size>900000000L||!expected.matches("[a-f0-9]{64}"))
               throw new IllegalArgumentException("Invalid MNN asset inventory");
             File dest=new File(dir,name);
-            if(dest.isFile()&&dest.length()==size&&expected.equals(hashFile(dest)))continue;
+            if(dest.isFile()&&dest.length()==size&&expected.equals(hashFile(dest,cancelled)))continue;
             if(dir.getUsableSpace()<size+16L*1024*1024)
               throw new java.io.IOException("Not enough local storage for Fermata");
             File temp=new File(dir,name+".tmp");
@@ -422,7 +433,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
                   FileOutputStream out=new FileOutputStream(temp)) {
                 int n;
                 while((n=in.read(buffer))!=-1) {
-                  if(destroyed||Thread.currentThread().isInterrupted())throw new java.io.IOException("Cancelled");
+                  checkPreparation(cancelled);
                   copied+=n;
                   if(copied>size)throw new java.io.IOException("Unexpected model size");
                   out.write(buffer,0,n);
@@ -431,6 +442,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
               }
               if(copied!=size||!expected.equals(hexDigest(digest.digest())))
                 throw new java.io.IOException("MNN asset checksum mismatch");
+              checkPreparation(cancelled);
               if(!temp.renameTo(dest))throw new java.io.IOException("Cannot install verified model file");
             }finally {if(temp.exists())temp.delete();}
           }
@@ -443,14 +455,26 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(installed==null)throw new java.io.IOException("Cannot list model directory");
           for(File file:installed)if(!names.contains(file.getName())&&
              (!file.isFile()||!file.delete()))throw new java.io.IOException("Stale model asset");
+          checkPreparation(cancelled);
           preparedModelDirectory=dir;
           JSObject result=new JSObject();
           result.put("modelDirectory",dir.getAbsolutePath());
           result.put("generationReady",false);
           call.resolve(result);
-        }catch(Exception e){call.reject("Не удалось подготовить локальные файлы MNN");}
+        }catch(Exception e){call.reject(cancelled.get()?"Подготовка модели остановлена":"Не удалось подготовить локальные файлы MNN");}
+        finally{preparationCancellation.compareAndSet(cancelled,null);}
       });
-    }catch(RejectedExecutionException e){call.reject("Музыкальный движок занят");}
+    }catch(RejectedExecutionException e){
+      preparationCancellation.compareAndSet(cancelled,null);
+      call.reject("Музыкальный движок занят");
+    }
+  }
+
+  /** Cancel extraction/hash work without waiting behind the inspector queue. */
+  @PluginMethod public void cancelPreparation(PluginCall call) {
+    java.util.concurrent.atomic.AtomicBoolean active=preparationCancellation.get();
+    if(active!=null)active.set(true);
+    call.resolve();
   }
 
   private static String hexDigest(byte[] bytes) {
@@ -458,13 +482,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
     for(byte b:bytes)result.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
     return result.toString();
   }
-  private static String hashFile(File file) throws Exception {
+  private String hashFile(File file,java.util.concurrent.atomic.AtomicBoolean cancelled) throws Exception {
     MessageDigest hash=MessageDigest.getInstance("SHA-256");
     try(InputStream in=new FileInputStream(file)) {
       byte[] buffer=new byte[65536];
       int n;
       while((n=in.read(buffer))!=-1) {
-        if(Thread.currentThread().isInterrupted())throw new java.io.IOException("Cancelled");
+        checkPreparation(cancelled);
         hash.update(buffer,0,n);
       }
     }
@@ -598,13 +622,14 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(dir.getUsableSpace()<frames*4L+8L*1024*1024)
             throw new java.io.IOException("Insufficient audio storage");
           byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP);
-          if(bytes.length<22||bytes.length>1_000_000||bytes[0]!=77||bytes[1]!=84||
-             bytes[2]!=104||bytes[3]!=100)
-            throw new IllegalArgumentException("Invalid MIDI file");
-          midi=File.createTempFile("score-",".mid",dir);
-          output=File.createTempFile("render-",".pcm",dir);
-          try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}
-          finally{java.util.Arrays.fill(bytes,(byte)0);}
+          try{
+            if(bytes.length<22||bytes.length>1_000_000||bytes[0]!=77||bytes[1]!=84||
+               bytes[2]!=104||bytes[3]!=100)
+              throw new IllegalArgumentException("Invalid MIDI file");
+            midi=File.createTempFile("score-",".mid",dir);
+            output=File.createTempFile("render-",".pcm",dir);
+            try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}
+          }finally{java.util.Arrays.fill(bytes,(byte)0);}
           System.loadLibrary("soundworld_sonivox");
           android.os.PowerManager power=(android.os.PowerManager)context.getSystemService(Context.POWER_SERVICE);
           android.os.PowerManager.OnThermalStatusChangedListener renderThermal=status->{
@@ -662,13 +687,14 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(destroyed||renderedPcm==null||(long)from+count>renderedFrames)
             throw new java.io.IOException("No rendered audio");
           byte[] data=new byte[count*4];
-          try(java.io.RandomAccessFile stream=new java.io.RandomAccessFile(renderedPcm,"r")){
-            stream.seek(from*4L);stream.readFully(data);
-          }
-          JSObject result=new JSObject();
-          result.put("pcm",android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP));
-          java.util.Arrays.fill(data,(byte)0);
-          call.resolve(result);
+          try{
+            try(java.io.RandomAccessFile stream=new java.io.RandomAccessFile(renderedPcm,"r")){
+              stream.seek(from*4L);stream.readFully(data);
+            }
+            JSObject result=new JSObject();
+            result.put("pcm",android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP));
+            call.resolve(result);
+          }finally{java.util.Arrays.fill(data,(byte)0);}
         }catch(Exception e){call.reject("Не удалось прочитать реальные PCM");}
         finally{if(destroyed)clearRenderedFile();}
       });
@@ -705,6 +731,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
     // Let the serial worker finish its in-flight native operation and
     // remove the temporary PCM afterwards; never delete a file mid-read.
     destroyed=true;
+    java.util.concurrent.atomic.AtomicBoolean preparation=preparationCancellation.get();
+    if(preparation!=null)preparation.set(true);
     java.util.concurrent.atomic.AtomicBoolean generation=generationCancellation.get();
     if(generation!=null)generation.set(true);
     java.util.concurrent.atomic.AtomicBoolean active=renderCancellation.get();

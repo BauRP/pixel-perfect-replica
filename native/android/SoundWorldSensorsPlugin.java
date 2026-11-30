@@ -648,11 +648,14 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         if(routeChanged||newInputDeviceId<0)continue;
         if (now - lastReport < 250) continue;
         if (!currentCapture(rec, epoch)) break;
-        lastReport = now;
+        final long levelGeneration=micRouteGeneration.get();
+        if(!currentInferenceRoute(rec,epoch,levelGeneration,newInputType,newInputDeviceId))continue;
         double squares = 0;
         for (int i = 0; i < n; i++) squares += (double)samples[i] * samples[i];
         float rms = (float)(Math.sqrt(squares / n) / 32768.0);
         AudioDeviceInfo routed = rec.getRoutedDevice();
+        if(routed==null||routed.getId()!=newInputDeviceId||routed.getType()!=newInputType||
+           !currentInferenceRoute(rec,epoch,levelGeneration,newInputType,newInputDeviceId))continue;
         if (routed != null) {
           actualInput = String.valueOf(routed.getProductName());
           actualKind = String.valueOf(routed.getType());
@@ -665,6 +668,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         JSObject data = new JSObject();
         data.put("rms", rms); data.put("timestamp", System.currentTimeMillis());
         data.put("input", actualInput);
+        data.put("routeGeneration",levelGeneration);
+        if(!currentInferenceRoute(rec,epoch,levelGeneration,newInputType,newInputDeviceId))continue;
+        lastReport = now;
         notifyListeners("micLevel", data);
       }
     } catch (Exception ex) {

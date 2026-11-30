@@ -26,7 +26,7 @@ export type FermataPackageStatus = {
   arm64Supported:boolean;
   generationReady:false;
 };
-type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel():Promise<unknown>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean}):Promise<unknown>;
+type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel():Promise<unknown>;cancelPreparation():Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean}):Promise<unknown>;
   cancelGeneration():Promise<void>;
   renderMidi(input:{midi:string;frames:number}):Promise<unknown>;
   readMidiPcm(input:{fromFrame:number;frameCount:number}):Promise<unknown>;
@@ -92,16 +92,29 @@ export async function decodeNativeFermataTokens(ids:readonly number[]):Promise<r
 
 /** Explicit developer/runtime preparation, never invoked during UI startup. */
 let preparing:Promise<string>|null=null;
-export function prepareNativeFermataModel():Promise<string> {
+export function prepareNativeFermataModel(signal?:AbortSignal):Promise<string> {
   if(Capacitor.getPlatform()!=="android")return Promise.reject(new Error("MNN доступен только в Android"));
-  if(preparing)return preparing;
-  const work=prepareNativeModelOnce();
+  if(signal?.aborted)return Promise.reject(new Error("Подготовка модели остановлена"));
+  // A timed-out caller must not attach to or cancel a different native owner.
+  if(preparing)return Promise.reject(new Error("Предыдущая подготовка модели ещё завершается"));
+  const work=prepareNativeModelOnce(signal);
   preparing=work;
   void work.finally(()=>{if(preparing===work)preparing=null;}).catch(()=>undefined);
   return work;
 }
-async function prepareNativeModelOnce():Promise<string>{
-  const value=await native.prepareModel();
+async function prepareNativeModelOnce(signal?:AbortSignal):Promise<string>{
+  let cancellation:Promise<void>|undefined;
+  const cancel=()=>{cancellation??=native.cancelPreparation().catch(()=>undefined);};
+  signal?.addEventListener("abort",cancel,{once:true});
+  let value:unknown;
+  try{
+    if(signal?.aborted)throw new Error("Подготовка модели остановлена");
+    value=await native.prepareModel();
+  }finally{
+    signal?.removeEventListener("abort",cancel);
+    if(cancellation)await cancellation;
+  }
+  if(signal?.aborted)throw new Error("Подготовка модели остановлена");
   const directory=(value as {modelDirectory?:unknown}|null)?.modelDirectory;
   if(typeof directory!=="string"||!directory.startsWith("/")||
      !directory.endsWith("/fermata-mnn-v1"))
@@ -120,7 +133,7 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   if(nativeGenerationBusy)throw new Error("Музыкальная модель ещё занята");
   nativeGenerationBusy=true;
   try{
-  await prepareNativeFermataModel();
+  await prepareNativeFermataModel(signal);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   const ids=await encodeNativeFermataHeader(header,prefix);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");

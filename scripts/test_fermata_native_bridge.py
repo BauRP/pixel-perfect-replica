@@ -146,6 +146,31 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(clearRenderedFile())call.resolve();",native)
         self.assertIn("Temporary MIDI could not be deleted",native)
 
+    def test_model_preparation_is_cancellable_and_exclusive(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        adapter=src("src/lib/sw/fermata-native.ts")
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertIn("preparationCancellation.compareAndSet(null,cancelled)",native)
+        self.assertIn("public void cancelPreparation(PluginCall call)",native)
+        self.assertIn("hashFile(dest,cancelled)",native)
+        self.assertIn("finally{preparationCancellation.compareAndSet(cancelled,null);}",native)
+        self.assertIn("native.cancelPreparation()",adapter)
+        self.assertIn("prepareNativeFermataModel(preparationController.signal)",session)
+        self.assertIn("abortPreparation();",session)
+
+    def test_microphone_level_and_playback_state_are_session_scoped(self):
+        sensors=src("native/android/SoundWorldSensorsPlugin.java")
+        service=src("native/android/SoundWorldPlaybackService.java")
+        self.assertIn('data.put("routeGeneration",levelGeneration)',sensors)
+        self.assertGreaterEqual(sensors.count("currentInferenceRoute(rec,epoch,levelGeneration,newInputType,newInputDeviceId)"),3)
+        self.assertIn("at == pcm.length && pcmSessionId==expectedSession",service)
+        self.assertIn("if (!lastAudioError.isEmpty()) {\n          pauseAudio();",service)
+
+    def test_temporary_audio_buffers_are_wiped_on_failure(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("}finally{java.util.Arrays.fill(bytes,(byte)0);}",native)
+        self.assertIn("}finally{java.util.Arrays.fill(data,(byte)0);}",native)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)
