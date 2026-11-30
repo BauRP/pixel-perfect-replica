@@ -14,6 +14,8 @@ import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.media.AudioDeviceInfo;
+import android.media.AudioRouting;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
@@ -204,7 +206,30 @@ public final class SoundWorldPlaybackService extends Service {
     return EnqueueResult.ACCEPTED; // queued, NOT necessarily audible
   }
 
+  private static boolean isPrivateOutput(AudioDeviceInfo device) {
+    if(device==null)return false;
+    int type=device.getType();
+    return type==AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+      type==AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+      type==AudioDeviceInfo.TYPE_USB_HEADSET ||
+      type==AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+      type==AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+      type==AudioDeviceInfo.TYPE_BLE_HEADSET ||
+      type==AudioDeviceInfo.TYPE_HEARING_AID;
+  }
+
+  private synchronized void stopInterruptedSession(int expectedSession) {
+    // Delayed callbacks from an old focus request or AudioTrack must never
+    // stop a subsequently started session.
+    if(expectedSession<=0||pcmSessionId!=expectedSession||!foregroundReady.get())return;
+    pauseAudio();
+    stopSelf();
+  }
+
   private void writeAudio() {
+    AudioTrack observedTrack=null;
+    AudioRouting.OnRoutingChangedListener routingListener=null;
+    final int expectedSession=pcmSessionId;
     try {
       // Stop may have happened between spawning the writer and this callback.
       if (!SoundWorldPcmLifecyclePolicy.mayPrepareOutput(
@@ -217,10 +242,8 @@ public final class SoundWorldPlaybackService extends Service {
         .setOnAudioFocusChangeListener(change -> {
           if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
               change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            pauseAudio();
-            // A phone call or another app wins focus; no silent background
-            // notification, no automatic restart after the interruption.
-            stopSelf();
+            // A phone call or another app wins focus. Ignore obsolete callbacks.
+            stopInterruptedSession(expectedSession);
           }
         }).build();
       if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -241,6 +264,17 @@ public final class SoundWorldPlaybackService extends Service {
       }
       if (!SoundWorldPcmLifecyclePolicy.mayPrepareOutput(
           foregroundReady.get(), paused.get(), running.get())) return;
+      observedTrack=audioTrack;
+      final AudioTrack routeTrack=observedTrack;
+      final AtomicBoolean hadPrivateOutput=new AtomicBoolean(isPrivateOutput(routeTrack.getRoutedDevice()));
+      routingListener=router->{
+        if(router!=routeTrack||audioTrack!=routeTrack||pcmSessionId!=expectedSession)return;
+        AudioDeviceInfo device=routeTrack.getRoutedDevice();
+        if(device==null)return; // Android has not confirmed the replacement yet.
+        if(isPrivateOutput(device))hadPrivateOutput.set(true);
+        else if(hadPrivateOutput.get())stopInterruptedSession(expectedSession);
+      };
+      observedTrack.addOnRoutingChangedListener(routingListener,idleHandler);
       while (running.get() && !paused.get()) {
         byte[] pcm = chunks.poll(500, TimeUnit.MILLISECONDS);
         if (pcm == null) {
@@ -298,6 +332,10 @@ public final class SoundWorldPlaybackService extends Service {
       actualPlayback = false;
       publishState(false);
       if (!lastAudioError.isEmpty()) foregroundReady.set(false);
+      if(observedTrack!=null&&routingListener!=null){
+        try{observedTrack.removeOnRoutingChangedListener(routingListener);}
+        catch(RuntimeException ignored){}
+      }
       releaseAudio();
       running.set(false);
       writerActive.set(false);

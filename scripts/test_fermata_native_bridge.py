@@ -85,6 +85,19 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("scheduledGeneration, scheduledInputType, scheduledInputDeviceId, capturedAt",native)
         self.assertIn("System.currentTimeMillis()-capturedAt>12000",native)
 
+    def test_thermal_protection_remains_active_during_real_inference(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("THERMAL_STATUS_CRITICAL)cancelled.set(true)",native)
+        self.assertIn("power.addThermalStatusListener(Runnable::run,thermalListener)",native)
+        self.assertIn("power.removeThermalStatusListener(thermalListener)",native)
+        self.assertLess(native.index("power.addThermalStatusListener"),native.index("output=generateMnnIds"))
+
+    def test_power_mode_update_is_not_lost_during_refresh(self):
+        native=src("native/android/SoundWorldSensorsPlugin.java")
+        self.assertIn("revision==powerModeRevision.get()",native)
+        self.assertIn("revision!=powerModeRevision.get()",native)
+        self.assertIn("powerModeRevision.incrementAndGet()",native)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

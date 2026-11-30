@@ -493,7 +493,25 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(power!=null&&power.getCurrentThermalStatus()>=4)
             throw new IllegalStateException("Device thermal status critical");
           if(power!=null&&(power.isPowerSaveMode()||power.getCurrentThermalStatus()>=3))threads=1;
-          int[] output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,cancelled);
+          // Thermal protection applies throughout the same native invocation,
+          // not only before loading the model. No cross-thread MNN access.
+          android.os.PowerManager.OnThermalStatusChangedListener thermalListener=status->{
+            if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL)cancelled.set(true);
+          };
+          boolean thermalRegistered=false;
+          int[] output;
+          try {
+            if(power!=null){
+              power.addThermalStatusListener(Runnable::run,thermalListener);
+              thermalRegistered=true;
+              thermalListener.onThermalStatusChanged(power.getCurrentThermalStatus());
+            }
+            if(cancelled.get())throw new IllegalStateException("Cancelled model");
+            output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,cancelled);
+          }finally{
+            if(thermalRegistered)power.removeThermalStatusListener(thermalListener);
+            // The flag is also checked by JNI between decode batches.
+          }
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
           if(output==null||output.length<1||output.length>maximum)
             throw new IllegalStateException("No actual model output");

@@ -112,6 +112,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private volatile String actualKind = "";
   private volatile String inputPreference = "auto";
   private volatile String batteryMode = "auto";
+  private final java.util.concurrent.atomic.AtomicLong powerModeRevision=new java.util.concurrent.atomic.AtomicLong();
   private volatile int analysisStride = 1;
   private volatile int scheduledWindows = 0;
   private volatile int batteryThrottledWindows = 0;
@@ -210,15 +211,21 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     if (worker == null || !busy.compareAndSet(false,true)) return;
     try {
       worker.execute(() -> {
+        long revision=powerModeRevision.get();
         try {
           int next = calculateAnalysisStride();
           if (SoundWorldPowerEpochGuard.mayApply(
-              epoch, activeCaptureEpoch, capturing.get()))
+              epoch, activeCaptureEpoch, capturing.get())&&revision==powerModeRevision.get())
             analysisStride = next;
         } catch (RuntimeException ex) {
-          // Keep previous safe policy until the next refresh; do not block
-          // microphone capture or disable thermal/battery protections.
-        } finally { busy.set(false); }
+          // Keep previous safe policy until the next refresh.
+        } finally {
+          busy.set(false);
+          // A setting change while the worker was busy must not disappear.
+          if(revision!=powerModeRevision.get()&&
+              SoundWorldPowerEpochGuard.mayApply(epoch,activeCaptureEpoch,capturing.get()))
+            schedulePowerRefresh(epoch);
+        }
       });
     } catch (java.util.concurrent.RejectedExecutionException ex) {
       busy.set(false);
@@ -232,6 +239,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       call.reject("Неизвестный режим нагрузки"); return;
     }
     batteryMode = requested;
+    powerModeRevision.incrementAndGet();
     // Apply the newly chosen mode to an ALREADY RUNNING YAMNet session,
     // not only after the next six analysis windows.
     if (capturing.get() && analysisActive) schedulePowerRefresh(activeCaptureEpoch);

@@ -18,6 +18,13 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertRegex(src, r"@Override\s+public\s+void\s+onResume\s*\(\s*\)")
         self.assertIn("super.onResume();", src)
 
+    def test_actual_output_route_and_focus_are_session_scoped(self):
+        src = MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")
+        self.assertIn("expectedSession<=0||pcmSessionId!=expectedSession",src)
+        self.assertIn("else if(hadPrivateOutput.get())stopInterruptedSession(expectedSession)",src)
+        self.assertIn("observedTrack.addOnRoutingChangedListener",src)
+        self.assertIn("observedTrack.removeOnRoutingChangedListener",src)
+
     def test_webview_geometry_is_measured_not_guessed(self):
         src = MAIN.read_text(encoding="utf-8")
         self.assertIn("web.getLocationOnScreen(origin);", src)
