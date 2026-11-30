@@ -46,7 +46,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
   // Each flag belongs to its own serial native worker. A newly installed
   // package starts a new process, and must be verified again.
   private boolean mnnLibraryVerified=false,synthLibraryVerified=false;
-  private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> preparationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
+  private final java.util.concurrent.atomic.AtomicReference<RenderRequest> preparationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   private void checkPreparation(java.util.concurrent.atomic.AtomicBoolean cancelled) throws java.io.IOException {
     if(destroyed||cancelled.get()||Thread.currentThread().isInterrupted())
       throw new java.io.IOException("Cancelled model preparation");
@@ -92,7 +92,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
     renderedPcm=null;
     return true;
   }
-  private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> generationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
+  private final java.util.concurrent.atomic.AtomicReference<RenderRequest> generationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, java.util.concurrent.atomic.AtomicBoolean cancelled);
   private final ThreadPoolExecutor inspector = new ThreadPoolExecutor(
     1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), r -> {
@@ -502,8 +502,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
    * Never run on startup/UI thread; no network or shared storage. */
   @PluginMethod public void prepareModel(PluginCall call) {
     final Context context=getContext().getApplicationContext();
-    final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
-    if(destroyed||!preparationCancellation.compareAndSet(null,cancelled)){
+    final String operationId=call.getString("operationId");
+    if(operationId==null||!operationId.matches("[a-f0-9]{32}")){
+      call.reject("Не подтверждена музыкальная операция");return;
+    }
+    final RenderRequest request=new RenderRequest(operationId);
+    final java.util.concurrent.atomic.AtomicBoolean cancelled=request.cancelled;
+    if(destroyed||!preparationCancellation.compareAndSet(null,request)){
       call.reject("Подготовка музыкальной модели уже выполняется");return;
     }
     try {
@@ -522,6 +527,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(preparedModelDirectory!=null&&preparedModelDirectory.isDirectory()){
             JSObject result=new JSObject();
             result.put("modelDirectory",preparedModelDirectory.getAbsolutePath());
+          result.put("operationId",operationId);
             result.put("generationReady",false);
             call.resolve(result);return;
           }
@@ -591,24 +597,26 @@ public final class SoundWorldFermataPlugin extends Plugin {
           preparedModelDirectory=dir;
           JSObject result=new JSObject();
           result.put("modelDirectory",dir.getAbsolutePath());
+          result.put("operationId",operationId);
           result.put("generationReady",false);
           call.resolve(result);
         }catch(Exception e){call.reject(cancelled.get()?"Подготовка модели остановлена":"Не удалось подготовить локальные файлы MNN");}
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
-          preparationCancellation.compareAndSet(cancelled,null);
+          preparationCancellation.compareAndSet(request,null);
         }
       });
     }catch(RejectedExecutionException e){
-      preparationCancellation.compareAndSet(cancelled,null);
+      preparationCancellation.compareAndSet(request,null);
       call.reject("Музыкальный движок занят");
     }
   }
 
   /** Cancel extraction/hash work without waiting behind the inspector queue. */
   @PluginMethod public void cancelPreparation(PluginCall call) {
-    java.util.concurrent.atomic.AtomicBoolean active=preparationCancellation.get();
-    if(active!=null)active.set(true);
+    String operationId=call.getString("operationId");
+    RenderRequest active=preparationCancellation.get();
+    if(active!=null&&active.id.equals(operationId))active.cancelled.set(true);
     call.resolve();
   }
 
@@ -642,8 +650,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
        diversity==null||diversity<0||diversity>2) {
       call.reject("Некорректный запрос MNN");return;
     }
-    final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
-    if(destroyed||!generationCancellation.compareAndSet(null,cancelled)){
+    final String operationId=call.getString("operationId");
+    if(operationId==null||!operationId.matches("[a-f0-9]{32}")){
+      call.reject("Не подтверждена музыкальная операция");return;
+    }
+    final RenderRequest request=new RenderRequest(operationId);
+    final java.util.concurrent.atomic.AtomicBoolean cancelled=request.cancelled;
+    if(destroyed||!generationCancellation.compareAndSet(null,request)){
       call.reject("Музыкальная модель занята или остановлена");return;
     }
     try {
@@ -712,23 +725,25 @@ public final class SoundWorldFermataPlugin extends Plugin {
           }
           JSObject result=new JSObject();
           result.put("tokenIds",resultIds);
+          result.put("operationId",operationId);
           call.resolve(result);
         }catch(Exception | LinkageError e){call.reject(cancelled.get()?"Музыкальная генерация остановлена":"MNN: локальные вычисления недоступны");}
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
-          generationCancellation.compareAndSet(cancelled,null);
+          generationCancellation.compareAndSet(request,null);
         }
       });
     }catch(RejectedExecutionException e){
-      generationCancellation.compareAndSet(cancelled,null);
+      generationCancellation.compareAndSet(request,null);
       call.reject("Музыкальный движок занят");
     }
   }
 
   /** Signal without queuing behind the active MNN invocation. */
   @PluginMethod public void cancelGeneration(PluginCall call) {
-    java.util.concurrent.atomic.AtomicBoolean active=generationCancellation.get();
-    if(active!=null)active.set(true);
+    String operationId=call.getString("operationId");
+    RenderRequest active=generationCancellation.get();
+    if(active!=null&&active.id.equals(operationId))active.cancelled.set(true);
     call.resolve();
   }
 
@@ -921,10 +936,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
     // Let the serial worker finish its in-flight native operation and
     // remove the temporary PCM afterwards; never delete a file mid-read.
     destroyed=true;
-    java.util.concurrent.atomic.AtomicBoolean preparation=preparationCancellation.get();
-    if(preparation!=null)preparation.set(true);
-    java.util.concurrent.atomic.AtomicBoolean generation=generationCancellation.get();
-    if(generation!=null)generation.set(true);
+    RenderRequest preparation=preparationCancellation.get();
+    if(preparation!=null)preparation.cancelled.set(true);
+    RenderRequest generation=generationCancellation.get();
+    if(generation!=null)generation.cancelled.set(true);
     RenderRequest active=renderCancellation.get();
     if(active!=null)active.cancelled.set(true);
     // terminated() runs after every accepted render/read, even if the

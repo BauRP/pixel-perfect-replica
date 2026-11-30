@@ -47,6 +47,13 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn('manager.notify(NOTIFICATION_ID,notification(playing?',src)
         self.assertIn('"Воспроизведение музыки":"Ожидание настоящего аудио"',src)
 
+    def test_playing_requires_hardware_head_progress(self):
+        src = MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")
+        self.assertIn("head.observe(written,track.getPlaybackHeadPosition(),now)",src)
+        self.assertIn("head.playing(written,now)&&track.getPlayState()==AudioTrack.PLAYSTATE_PLAYING",src)
+        self.assertIn("if(head.stalled(now))",src)
+        self.assertIn("actualPlayback=playing;publishState(playing)",src)
+
     def test_webview_geometry_is_measured_not_guessed(self):
         src = MAIN.read_text(encoding="utf-8")
         self.assertIn("web.getLocationOnScreen(origin);", src)

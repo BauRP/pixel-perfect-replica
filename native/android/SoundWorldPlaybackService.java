@@ -402,8 +402,9 @@ public final class SoundWorldPlaybackService extends Service {
         catch(RuntimeException unavailable){stopInterruptedSession(expectedSession);}
       };
       observedTrack.addOnRoutingChangedListener(routingListener,idleHandler);
+      SoundWorldPlaybackHead head=new SoundWorldPlaybackHead();
       while (running.get() && !paused.get()) {
-        byte[] pcm = chunks.poll(500, TimeUnit.MILLISECONDS);
+        byte[] pcm = chunks.poll(actualPlayback||pendingHardwareFrames()>0?100:500, TimeUnit.MILLISECONDS);
         if (pcm == null) {
           if (SoundWorldPcmLifecyclePolicy.idleExpired(
               lastRealPcmAt, SystemClock.elapsedRealtime(), STALLED_STREAM_TIMEOUT_MS)) {
@@ -413,13 +414,8 @@ public final class SoundWorldPlaybackService extends Service {
             stopSelf();
             break;
           }
-          // Do not claim real music when no generated samples exist.
-          if (actualPlayback && pendingHardwareFrames()==0) {
-            actualPlayback = false; publishState(false);
-            lastUnderruns = audioTrack.getUnderrunCount();
-            // Never flush an active track on temporary producer starvation.
-            // Keep its playback-head counter continuous until explicit Stop.
-          }
+          refreshPlaybackHead(routeTrack,head,expectedSession);
+          lastUnderruns = routeTrack.getUnderrunCount();
           continue;
         }
         try {
@@ -459,6 +455,7 @@ public final class SoundWorldPlaybackService extends Service {
             lastAudioError="Некорректная запись AudioTrack: код "+written;
             running.set(false);break;
           }
+          refreshPlaybackHead(routeTrack,head,expectedSession);
           if(written==0){
             if(SoundWorldPcmLifecyclePolicy.idleExpired(lastHardwareProgress,
                SystemClock.elapsedRealtime(),STALLED_HARDWARE_WRITE_MS)){
@@ -469,14 +466,7 @@ public final class SoundWorldPlaybackService extends Service {
           }else lastHardwareProgress=SystemClock.elapsedRealtime();
         }
         lastUnderruns = audioTrack.getUnderrunCount();
-        // A pause/stop may race the final AudioTrack.write return. Never
-        // publish PLAYING after the user or Android already stopped output.
-        synchronized(this){
-          if (at == pcm.length && pcmSessionId==expectedSession &&
-              foregroundReady.get() && running.get() && !paused.get() && !actualPlayback) {
-            actualPlayback = true; publishState(true);
-          }
-        }
+        refreshPlaybackHead(routeTrack,head,expectedSession);
         }finally{java.util.Arrays.fill(pcm,(byte)0);}
       }
     } catch (Exception ex) {
@@ -510,6 +500,21 @@ public final class SoundWorldPlaybackService extends Service {
         }
       }
     }
+  }
+
+  private synchronized void refreshPlaybackHead(AudioTrack track,SoundWorldPlaybackHead head,int expectedSession){
+    if(pcmSessionId!=expectedSession||audioTrack!=track||
+       !currentStartRequest(activeStartRequest)||!foregroundReady.get()||!running.get()||paused.get())return;
+    long now=SystemClock.elapsedRealtime(),written=writtenFrames.get();
+    head.observe(written,track.getPlaybackHeadPosition(),now);
+    if(head.stalled(now)){
+      lastAudioError="Android не воспроизводит принятый PCM более пяти секунд";
+      pauseAudio();
+      stopSelf();
+      return;
+    }
+    boolean playing=head.playing(written,now)&&track.getPlayState()==AudioTrack.PLAYSTATE_PLAYING;
+    if(actualPlayback!=playing){actualPlayback=playing;publishState(playing);}
   }
 
   private synchronized void publishState(boolean playing) {

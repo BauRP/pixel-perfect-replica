@@ -26,13 +26,17 @@ export type FermataPackageStatus = {
   arm64Supported:boolean;
   generationReady:false;
 };
-type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel():Promise<unknown>;cancelPreparation():Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean}):Promise<unknown>;
-  cancelGeneration():Promise<void>;
+type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string}):Promise<unknown>;
+  cancelGeneration(input:{operationId:string}):Promise<void>;
   renderMidi(input:{midi:string;frames:number;operationId:string}):Promise<unknown>;
   readMidiPcm(input:{fromFrame:number;frameCount:number;renderId:string}):Promise<unknown>;
   cancelMidiRender(input:{operationId:string}):Promise<void>;
   releaseMidiPcm(input:{operationId:string}):Promise<void>};
 const native=registerPlugin<NativeFermata>("SoundWorldFermata");
+function newOperationId():string{
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte=>byte.toString(16).padStart(2,"0")).join("");
+}
 const fields=[
   "manifestPresent","modelPackaged","tokenizerPackaged","mnnPackaged",
   "synthPackaged","soundbankPackaged","licenseEvidencePackaged",
@@ -107,20 +111,22 @@ export function prepareNativeFermataModel(signal?:AbortSignal):Promise<string> {
   return work;
 }
 async function prepareNativeModelOnce(signal?:AbortSignal):Promise<string>{
+  const operationId=newOperationId();
   let cancellation:Promise<void>|undefined;
-  const cancel=()=>{cancellation??=native.cancelPreparation().catch(()=>undefined);};
+  const cancel=()=>{cancellation??=native.cancelPreparation({operationId}).catch(()=>undefined);};
   signal?.addEventListener("abort",cancel,{once:true});
   let value:unknown;
   try{
     if(signal?.aborted)throw new Error("Подготовка модели остановлена");
-    value=await native.prepareModel();
+    value=await native.prepareModel({operationId});
   }finally{
     signal?.removeEventListener("abort",cancel);
     if(cancellation)await cancellation;
   }
   if(signal?.aborted)throw new Error("Подготовка модели остановлена");
-  const directory=(value as {modelDirectory?:unknown}|null)?.modelDirectory;
-  if(typeof directory!=="string"||!directory.startsWith("/")||
+  const receipt=value as {modelDirectory?:unknown;operationId?:unknown}|null;
+  const directory=receipt?.modelDirectory;
+  if(receipt?.operationId!==operationId||typeof directory!=="string"||!directory.startsWith("/")||
      !directory.endsWith("/fermata-mnn-v1"))
     throw new Error("Не подготовлены локальные файлы MNN");
   return directory;
@@ -145,12 +151,13 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   // second model in response to a JavaScript timeout.
   const sampling=diversity==="familiar"?0:diversity==="experimental"?2:1;
   let cancellation:Promise<void>|undefined;
-  const cancel=()=>{cancellation??=native.cancelGeneration().catch(()=>undefined);};
+  const operationId=newOperationId();
+  const cancel=()=>{cancellation??=native.cancelGeneration({operationId}).catch(()=>undefined);};
   signal?.addEventListener("abort",cancel,{once:true});
   let value:unknown;
   try{
     if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
-    value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance});
+    value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance,operationId});
   }finally{
     signal?.removeEventListener("abort",cancel);
     // Keep the ownership guard until both native completion and cancellation
@@ -158,8 +165,9 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
     if(cancellation)await cancellation;
   }
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
-  const output=(value as {tokenIds?:unknown}|null)?.tokenIds;
-  if(!Array.isArray(output)||output.length<1||output.length>maxTokens||
+  const receipt=value as {tokenIds?:unknown;operationId?:unknown}|null;
+  const output=receipt?.tokenIds;
+  if(receipt?.operationId!==operationId||!Array.isArray(output)||output.length<1||output.length>maxTokens||
      output.some(id=>typeof id!=="number"||!Number.isSafeInteger(id)||id<0||id>=9507))
     throw new Error("MNN не вернула настоящие музыкальные токены");
   const decoded=await decodeNativeFermataTokens(output as number[]);
@@ -200,8 +208,7 @@ export function createNativeSonivoxRenderer():VerifiedMidiRenderer {
       for(let i=0;i<midi.length;i+=8192)
         binary+=String.fromCharCode(...midi.subarray(i,i+8192));
       const encoded=btoa(binary);
-      const requestedOperation=Array.from(crypto.getRandomValues(new Uint8Array(16)),
-        byte=>byte.toString(16).padStart(2,"0")).join("");
+      const requestedOperation=newOperationId();
       synthOwner=owner;
       operationId=requestedOperation;
       total=0;

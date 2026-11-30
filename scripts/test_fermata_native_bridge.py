@@ -69,8 +69,8 @@ class FermataNativeContract(unittest.TestCase):
 
     def test_model_cancellation_keeps_single_native_owner(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
-        self.assertIn("generationCancellation.compareAndSet(null,cancelled)",native)
-        self.assertIn("generationCancellation.compareAndSet(cancelled,null)",native)
+        self.assertIn("generationCancellation.compareAndSet(null,request)",native)
+        self.assertIn("generationCancellation.compareAndSet(request,null)",native)
         self.assertIn("void cancelGeneration(PluginCall call)",native)
         cpp=src("native/android/fermata-mnn/fermata_mnn.cpp")
         self.assertIn("model->generate(std::min(chunk",cpp)
@@ -152,12 +152,12 @@ class FermataNativeContract(unittest.TestCase):
         native=src("native/android/SoundWorldFermataPlugin.java")
         adapter=src("src/lib/sw/fermata-native.ts")
         session=src("src/lib/sw/fermata-session.ts")
-        self.assertIn("preparationCancellation.compareAndSet(null,cancelled)",native)
+        self.assertIn("preparationCancellation.compareAndSet(null,request)",native)
         self.assertIn("public void cancelPreparation(PluginCall call)",native)
         self.assertIn("hashFile(dest,cancelled)",native)
-        self.assertIn("preparationCancellation.compareAndSet(cancelled,null);",native)
+        self.assertIn("preparationCancellation.compareAndSet(request,null);",native)
         self.assertIn("if(ownsModel)MODEL_OWNER.unlock();",native)
-        self.assertIn("native.cancelPreparation()",adapter)
+        self.assertIn("native.cancelPreparation({operationId})",adapter)
         self.assertIn("prepareNativeFermataModel(preparationController.signal)",session)
         self.assertIn("abortPreparation();",session)
 
@@ -166,7 +166,8 @@ class FermataNativeContract(unittest.TestCase):
         service=src("native/android/SoundWorldPlaybackService.java")
         self.assertIn('data.put("routeGeneration",levelGeneration)',sensors)
         self.assertGreaterEqual(sensors.count("currentInferenceRoute(rec,epoch,levelGeneration,newInputType,newInputDeviceId)"),3)
-        self.assertIn("at == pcm.length && pcmSessionId==expectedSession",service)
+        self.assertIn("if(pcmSessionId!=expectedSession||audioTrack!=track||",service)
+        self.assertIn("head.observe(written,track.getPlaybackHeadPosition(),now)",service)
         self.assertIn("if (!lastAudioError.isEmpty()) {\n          pauseAudio();",service)
 
     def test_temporary_audio_buffers_are_wiped_on_failure(self):
@@ -303,6 +304,17 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("receipt.operationId!==requestedOperation",adapter)
         self.assertIn("receipt.fromFrame!==fromFrame||receipt.frameCount!==frameCount",adapter)
         self.assertIn("native.releaseMidiPcm({operationId:request})",adapter)
+
+    def test_preparation_and_generation_cancel_and_receipts_are_scoped(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        adapter=src("src/lib/sw/fermata-native.ts")
+        for kind,method in (("preparation","Preparation"),("generation","Generation")):
+            self.assertIn(f"RenderRequest active={kind}Cancellation.get();",native)
+            self.assertIn(f"native.cancel{method}({{operationId}})",adapter)
+        self.assertGreaterEqual(native.count("active.id.equals(operationId)"),3)
+        self.assertGreaterEqual(adapter.count("receipt?.operationId!==operationId"),2)
+        self.assertIn("native.prepareModel({operationId})",adapter)
+        self.assertIn("diversity:sampling,maxPerformance,operationId",adapter)
 
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
