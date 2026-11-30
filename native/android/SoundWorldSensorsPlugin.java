@@ -721,38 +721,42 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       AudioClassifierResult result = cls.classify(audioData);
       if (!currentInferenceRoute(rec,epoch,scheduledGeneration,scheduledInputType,scheduledInputDeviceId)) return;
       if(System.currentTimeMillis()<capturedAt||System.currentTimeMillis()-capturedAt>12000)return;
-      int sent = 0;
+      // MediaPipe may expose multiple windows/heads. Select the strongest
+      // actual distinct labels globally, not the first three encountered.
+      java.util.Map<String,Float> strongest=new java.util.TreeMap<>();
       for (ClassificationResult window : result.classificationResults()) {
         for (Classifications head : window.classifications()) {
           for (Category category : head.categories()) {
-            if (!currentInferenceRoute(rec,epoch,scheduledGeneration,scheduledInputType,scheduledInputDeviceId)) return;
-      if(System.currentTimeMillis()<capturedAt||System.currentTimeMillis()-capturedAt>12000)return;
-            if (sent >= 3) return;
-            if (!Float.isFinite(category.score()) || category.score() < 0.18f ||
-                category.score()>1f) continue;
-            String label = category.categoryName();
-            if (label == null || label.isEmpty()) continue;
-            JSObject data = new JSObject();
-            data.put("label", label);
-            data.put("confidence", category.score());
-            data.put("timestamp", capturedAt);
-            if (!granted(Manifest.permission.RECORD_AUDIO)) return;
-            String source = (scheduledInputType == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-              scheduledInputType == AudioDeviceInfo.TYPE_BLE_HEADSET)
-              ? "bluetoothMic" : (scheduledInputType == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-              scheduledInputType == AudioDeviceInfo.TYPE_USB_HEADSET ||
-              scheduledInputType == AudioDeviceInfo.TYPE_USB_DEVICE)
-              ? "headsetMic" : scheduledInputType == AudioDeviceInfo.TYPE_BUILTIN_MIC
-              ? "phoneMic" : "unknown";
-            if ("unknown".equals(source)) continue;
-            data.put("source", source);
-            data.put("routeGeneration", scheduledGeneration);
-            // Native callback reflects the exact physical input at inference
-            // scheduling, never the latest device selected after classification.
-            notifyListeners("yamnet", data);
-            sent++;
+            float score=category.score();
+            String label=category.categoryName();
+            if(!Float.isFinite(score)||score<0.18f||score>1f||label==null||label.trim().isEmpty())continue;
+            Float previous=strongest.get(label);
+            if(previous==null||score>previous)strongest.put(label,score);
           }
         }
+      }
+      java.util.List<java.util.Map.Entry<String,Float>> ranked=new java.util.ArrayList<>(strongest.entrySet());
+      ranked.sort((a,b)->Float.compare(b.getValue(),a.getValue()));
+      String source = (scheduledInputType == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+        scheduledInputType == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        ? "bluetoothMic" : (scheduledInputType == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+        scheduledInputType == AudioDeviceInfo.TYPE_USB_HEADSET ||
+        scheduledInputType == AudioDeviceInfo.TYPE_USB_DEVICE)
+        ? "headsetMic" : scheduledInputType == AudioDeviceInfo.TYPE_BUILTIN_MIC
+        ? "phoneMic" : "unknown";
+      if("unknown".equals(source))return;
+      for(int i=0;i<Math.min(3,ranked.size());i++){
+        if(!currentInferenceRoute(rec,epoch,scheduledGeneration,scheduledInputType,scheduledInputDeviceId))return;
+        if(System.currentTimeMillis()<capturedAt||System.currentTimeMillis()-capturedAt>12000)return;
+        java.util.Map.Entry<String,Float> prediction=ranked.get(i);
+        JSObject data=new JSObject();
+        data.put("label",prediction.getKey());
+        data.put("confidence",prediction.getValue());
+        data.put("timestamp",capturedAt);
+        data.put("source",source);
+        data.put("routeGeneration",scheduledGeneration);
+        if(!currentInferenceRoute(rec,epoch,scheduledGeneration,scheduledInputType,scheduledInputDeviceId))return;
+        notifyListeners("yamnet",data);
       }
     } catch (Exception ex) {
       if (currentCapture(rec, epoch) && healthy.getAndSet(false))

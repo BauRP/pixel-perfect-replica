@@ -228,6 +228,25 @@ class FermataNativeContract(unittest.TestCase):
                      ".github/workflows/soundworld-android.yml"):
             self.assertIn("cp native/android/SoundWorldSynthMidiPolicy.java",src(path))
 
+    def test_runtime_requires_real_review_and_hash_verified_notice_coverage(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn('manifest.optString("reviewedBy").trim().isEmpty()',native)
+        self.assertIn("noticePaths.containsAll(referencedNotices)",native)
+        self.assertIn('digest(evidence)).equals(item.optString("sha256"))',native)
+        self.assertIn('out.put("packageComplete", reviewedEvidence && filesPresent',native)
+
+    def test_yamnet_emits_strongest_distinct_labels(self):
+        native=src("native/android/SoundWorldSensorsPlugin.java")
+        self.assertIn("if(previous==null||score>previous)strongest.put(label,score)",native)
+        self.assertIn("ranked.sort((a,b)->Float.compare(b.getValue(),a.getValue()))",native)
+        self.assertIn("Math.min(3,ranked.size())",native)
+
+    def test_noisy_receiver_is_owned_by_pcm_session(self):
+        service=src("native/android/SoundWorldPlaybackService.java")
+        self.assertIn("registerSessionUnplug(pcmSessionId)",service)
+        self.assertIn("stopInterruptedSession(expectedSession);",service)
+        self.assertIn("pcmSessionId = 0;\n    releaseSessionUnplug();",service)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

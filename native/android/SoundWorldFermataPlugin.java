@@ -157,7 +157,12 @@ public final class SoundWorldFermataPlugin extends Plugin {
          !"Alibaba/MNN".equals(manifest.optString("runtime")))return out;
       out.put("manifestPresent",true);
       JSONArray files=manifest.optJSONArray("files");
-      if(files==null || files.length()<6 || files.length()>128)return out;
+      if(files==null || files.length()<12 || files.length()>128||
+         !(manifest.opt("reviewedBy") instanceof String)||manifest.optString("reviewedBy").trim().isEmpty()||
+         !manifest.optString("reviewedAt").matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))return out;
+      Set<String> noticePaths=new HashSet<>();
+      Set<String> referencedNotices=new HashSet<>();
+      long totalBytes=0;
       Set<String> roles=new HashSet<>();
       Set<String> paths=new HashSet<>();
       Set<String> rolePaths=new HashSet<>();
@@ -169,12 +174,33 @@ public final class SoundWorldFermataPlugin extends Plugin {
         if(item==null){filesPresent=false;break;}
         String role=item.optString("role");
         String path=item.optString("path");
-        if(!paths.add(path)){filesPresent=false;break;}
+        if(!safeInventoryPath(path)||!paths.add(path)){filesPresent=false;break;}
         if(!"Apache-2.0".equals(item.optString("license")) ||
+           !(item.opt("owner") instanceof String)||item.optString("owner").trim().isEmpty()||
+           !(item.opt("sourceUrl") instanceof String)||!item.optString("sourceUrl").startsWith("https://")||
            !item.optString("sha256").matches("[a-f0-9]{64}") ||
            item.optLong("sizeBytes",0)<=0 || item.optLong("sizeBytes",0)>900000000L) {
           filesPresent=false;
           break;
+        }
+        totalBytes+=item.optLong("sizeBytes");
+        if(totalBytes>900000000L){filesPresent=false;break;}
+        if("notice".equals(role)){
+          if(item.optLong("sizeBytes")>500000L){filesPresent=false;break;}
+          byte[] evidence=readBounded(context,path,500000);
+          String licenseText=new String(evidence,StandardCharsets.UTF_8);
+          if(evidence.length!=item.optLong("sizeBytes")||
+             !hexDigest(MessageDigest.getInstance("SHA-256").digest(evidence)).equals(item.optString("sha256"))||
+             !java.util.regex.Pattern.compile("Apache License\\s*Version 2\\.0|SPDX-License-Identifier:\\s*Apache-2\\.0",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(licenseText).find()){
+            filesPresent=false;break;
+          }
+          noticePaths.add(path);
+        }else{
+          if(!("model".equals(role)||"tokenizer".equals(role)||"mnn-arm64".equals(role)||
+               "synth-arm64".equals(role)||"soundbank".equals(role))||
+             !safeInventoryPath(item.optString("noticePath"))){filesPresent=false;break;}
+          referencedNotices.add(item.optString("noticePath"));
         }
         final boolean exists;
         if("mnn-arm64".equals(role) || "synth-arm64".equals(role)) {
@@ -210,8 +236,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
           "Apache-2.0".equals(bank.optString("license"));
       }
       out.put("soundbankPackaged", embeddedBank);
-      out.put("licenseEvidencePackaged", roles.contains("notice"));
-      out.put("packageComplete", filesPresent &&
+      boolean reviewedEvidence=filesPresent&&!noticePaths.isEmpty()&&noticePaths.containsAll(referencedNotices);
+      out.put("licenseEvidencePackaged", reviewedEvidence);
+      out.put("packageComplete", reviewedEvidence && filesPresent &&
         rolePaths.contains("model:model/config.json") && rolePaths.contains("model:model/llm_config.json") &&
         rolePaths.contains("model:model/llm.mnn") && rolePaths.contains("model:model/llm.mnn.weight") &&
         rolePaths.contains("model:model/tokenizer.txt") && rolePaths.contains("tokenizer:tokenizer/vocab.json") &&
@@ -225,6 +252,12 @@ public final class SoundWorldFermataPlugin extends Plugin {
       // Missing or corrupt package: fail closed; never claim that Fermata ran.
     }
     return out;
+  }
+
+  private static boolean safeInventoryPath(String path){
+    if(path.isEmpty()||path.length()>240||path.startsWith("/")||path.contains("\\")||path.contains(":"))return false;
+    for(String part:path.split("/",-1))if(part.isEmpty()||part.equals(".")||part.equals(".."))return false;
+    return !path.equals("manifest.json");
   }
 
   private static byte[] readBounded(Context context,String path,int maximum) throws Exception {

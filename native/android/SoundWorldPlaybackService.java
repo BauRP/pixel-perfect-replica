@@ -100,16 +100,15 @@ public final class SoundWorldPlaybackService extends Service {
         CHANNEL, "SoundWorld AR музыка", NotificationManager.IMPORTANCE_LOW));
     }
     audioManager = (AudioManager)getSystemService(AUDIO_SERVICE);
-    // A MediaSession is created per actual playback session below. Old
-    // Bluetooth/lock-screen controller callbacks cannot stop a new session.
+    // MediaSession and noisy receiver belong to each actual PCM session.
+  }
+
+  private void registerSessionUnplug(int expectedSession){
+    releaseSessionUnplug();
     unplug = new BroadcastReceiver() {
       @Override public void onReceive(Context context, Intent intent) {
-        // Never switch from headphones to loudspeaker unexpectedly.
-        if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
-          pauseAudio();
-          // A disconnected headset must not leave a silent foreground service.
-          stopSelf();
-        }
+        if(AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction()))
+          stopInterruptedSession(expectedSession);
       }
     };
     IntentFilter filter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
@@ -122,6 +121,12 @@ public final class SoundWorldPlaybackService extends Service {
         registerReceiver(unplug, filter, Context.RECEIVER_NOT_EXPORTED);
       else throw ex;
     }
+  }
+
+  private void releaseSessionUnplug(){
+    BroadcastReceiver old=unplug;
+    unplug=null;
+    if(old!=null){try{unregisterReceiver(old);}catch(IllegalArgumentException ignored){}}
   }
 
   private void releaseMediaSession(){
@@ -199,6 +204,7 @@ public final class SoundWorldPlaybackService extends Service {
     try {
       createMediaSession(pcmSessionId);
       startForeground(NOTIFICATION_ID, notification("Ожидание настоящего аудио"));
+      registerSessionUnplug(pcmSessionId);
       lastAudioError = "";
       lastUnderruns = -1;
       acceptedFrames.set(0);
@@ -439,6 +445,7 @@ public final class SoundWorldPlaybackService extends Service {
   public synchronized void pauseAudio() {
     // Invalidate all producer requests before releasing foreground audio.
     pcmSessionId = 0;
+    releaseSessionUnplug();
     idleHandler.removeCallbacks(noFirstPcm);
     foregroundReady.set(false);
     paused.set(true);
@@ -506,7 +513,7 @@ public final class SoundWorldPlaybackService extends Service {
   @Override public void onDestroy() {
     idleHandler.removeCallbacks(noFirstPcm);
     pauseAudio();
-    if (unplug != null) { try { unregisterReceiver(unplug); } catch(Exception ignored) {} }
+    releaseSessionUnplug();
     releaseMediaSession();
     if(active==this)active=null;
     super.onDestroy();
