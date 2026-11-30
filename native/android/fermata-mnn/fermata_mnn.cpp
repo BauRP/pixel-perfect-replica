@@ -7,6 +7,7 @@
 #include <vector>
 #include <stdexcept>
 #include <algorithm>
+#include <chrono>
 
 using MNN::Transformer::Llm;
 
@@ -27,7 +28,13 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
         jmethodID getFlag=env->GetMethodID(flagType,"get","()Z");
         env->DeleteLocalRef(flagType);
         if(!getFlag)throw std::runtime_error("Missing cancellation method");
+        // One monotonic deadline covers model load and ALL decode batches.
+        // The native library may block within one call; reject late results
+        // immediately once control returns instead of granting another budget.
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(110);
         auto checkCancelled=[&](){
+            if(std::chrono::steady_clock::now()>=deadline)
+                throw std::runtime_error("MNN invocation exceeded total deadline");
             if(env->CallBooleanMethod(cancelled,getFlag)||env->ExceptionCheck())
                 throw std::runtime_error("Cancelled MNN generation");
         };
@@ -54,8 +61,10 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
             ",\"reuse_kv\":false,\"sampler_type\":\"mixed\",\"mixed_samplers\":[\"penalty\",\"topK\",\"temperature\"],"+
             "\"top_k\":"+topK+",\"temperature\":"+temperature+
             ",\"repetition_penalty\":1.12,\"frequency_penalty\":0.0,\"timeout_ms\":110000}";
-        if(!model->set_config(options)||
-           !model->load())throw std::runtime_error("Cannot load actual weights");
+        if(!model->set_config(options))
+            throw std::runtime_error("Cannot configure actual weights");
+        checkCancelled();
+        if(!model->load())throw std::runtime_error("Cannot load actual weights");
         checkCancelled();
         model->generate_init();
         // MNN 3.6.1 generate(int) continues the same prefilled context;
@@ -67,6 +76,7 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
         for(;;){
             checkCancelled();
             const auto* context=model->getContext();
+            if(!context)throw std::runtime_error("Missing MNN context");
             const auto size=context->output_tokens.size();
             if(size==0||size>static_cast<size_t>(maximum))
                 throw std::runtime_error("No valid MNN output");
@@ -75,11 +85,15 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
                 throw std::runtime_error("MNN generation failed");
             if(size==static_cast<size_t>(maximum))break;
             model->generate(std::min(chunk,static_cast<int>(maximum-size)));
-            if(model->getContext()->output_tokens.size()<=size)
+            checkCancelled();
+            const auto* continued=model->getContext();
+            if(!continued||continued->output_tokens.size()<=size)
                 throw std::runtime_error("MNN continuation made no progress");
         }
         checkCancelled();
-        const auto& result=model->getContext()->output_tokens;
+        const auto* finished=model->getContext();
+        if(!finished)throw std::runtime_error("Missing final MNN context");
+        const auto& result=finished->output_tokens;
         std::vector<jint> output;
         output.reserve(result.size());
         for(int id:result){

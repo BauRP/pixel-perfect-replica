@@ -186,7 +186,10 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("createMediaSession(pcmSessionId)",service)
         self.assertIn("onPause(){stopInterruptedSession(expectedSession);}",service)
         self.assertIn("onStop(){stopInterruptedSession(expectedSession);}",service)
-        self.assertLess(service.index("createMediaSession(pcmSessionId)"),service.index("startForeground(NOTIFICATION_ID"))
+        # The revoked-START branch has a separate neutral foreground
+        # notification. The real media notification still requires MediaSession.
+        self.assertLess(service.index("createMediaSession(pcmSessionId)"),
+                        service.index('startForeground(NOTIFICATION_ID, notification("Ожидание настоящего аудио")'))
 
     def test_original_vocab_bytes_are_pinned_at_export_staging_and_runtime(self):
         exporter=src("scripts/prepare_fermata_mnn.py")
@@ -257,6 +260,14 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("public synchronized com.getcapacitor.JSObject statusSnapshot()",service)
         self.assertEqual(plugin.count("SoundWorldPlaybackService.revokeStartRequests();"),2)
         self.assertIn("status.startRequestId===startRequestId && status.readyForPcm",bridge)
+
+    def test_synth_requires_real_variable_pcm_and_mnn_total_deadline(self):
+        synth=src("native/android/sonivox/sonivox_pcm.cpp")
+        mnn=src("native/android/fermata-mnn/fermata_mnn.cpp")
+        self.assertIn("signal.observe(out[out.size()-2],out.back())",synth)
+        self.assertIn("if(!signal.complete(frames))",synth)
+        self.assertIn("std::chrono::steady_clock::now()>=deadline",mnn)
+        self.assertIn("if(!continued||continued->output_tokens.size()<=size)",mnn)
 
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")

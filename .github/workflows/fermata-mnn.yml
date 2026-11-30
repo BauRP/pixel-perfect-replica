@@ -163,6 +163,10 @@ jobs:
           yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses >/dev/null || true
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "ndk;27.2.12479018" "cmake;3.22.1"
           test -f "$sdk/ndk/27.2.12479018/build/cmake/android.toolchain.cmake"
+      - name: Verify the actual PCM signal admission contract
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror native/android/sonivox/pcm_signal_test.cpp -o "$RUNNER_TEMP/pcm-signal-test"
+          "$RUNNER_TEMP/pcm-signal-test"
       - name: Compile the actual Sonivox candidate for Android ARM64
         run: |
           set -euo pipefail

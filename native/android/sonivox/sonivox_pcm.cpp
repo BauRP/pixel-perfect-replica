@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <memory>
 #include <string>
+#include "pcm_signal.hpp"
 
 static int readAt(void* handle,void* bytes,int offset,int size){
     FILE* file=static_cast<FILE*>(handle);
@@ -60,6 +61,7 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
         std::vector<EAS_PCM> block(config->mixBufferSize*2);
         std::vector<int16_t> out;out.reserve(8192);
         int64_t sourceIndex=-1,nextOutput=0;
+        PcmSignal signal;
         int16_t previous[2]={0,0};
         while(nextOutput<frames){
             if(env->CallBooleanMethod(cancelled,getFlag)||env->ExceptionCheck())
@@ -82,6 +84,7 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
                         const int64_t sample=(previous[c]*(48000-fraction)+current[c]*fraction)/48000;
                         out.push_back(static_cast<int16_t>(sample));
                     }
+                    signal.observe(out[out.size()-2],out.back());
                     ++nextOutput;
                     if(out.size()>=8192){
                         if(fwrite(out.data(),sizeof(int16_t),out.size(),output.get())!=out.size())
@@ -92,6 +95,10 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
                 previous[0]=current[0];previous[1]=current[1];
             }
         }
+        if(!signal.complete(frames))
+            throw std::runtime_error("Synth returned silent or constant PCM");
+        if(env->CallBooleanMethod(cancelled,getFlag)||env->ExceptionCheck())
+            throw std::runtime_error("Cancelled synthesis");
         if(!out.empty()&&fwrite(out.data(),sizeof(int16_t),out.size(),output.get())!=out.size())
             throw std::runtime_error("PCM write failed");
         if(fflush(output.get())!=0)throw std::runtime_error("PCM flush failed");
