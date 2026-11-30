@@ -9,6 +9,10 @@ public final class SoundWorldPcmLifecyclePolicy {
   public static boolean ignoreDuplicateStart(boolean foregroundReady, boolean paused) {
     return foregroundReady && !paused;
   }
+  /** Do not publish a fresh session while the previous writer owns AudioTrack. */
+  public static boolean canStartFresh(boolean writerActive) {
+    return !writerActive;
+  }
   public static boolean canAccept(boolean foregroundReady, boolean paused,
       boolean running, boolean writerActive) {
     return foregroundReady && !paused && (running || !writerActive);

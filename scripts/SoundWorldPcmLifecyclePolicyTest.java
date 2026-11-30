@@ -11,6 +11,10 @@ public final class SoundWorldPcmLifecyclePolicyTest {
       SoundWorldPcmLifecyclePolicy.ignoreDuplicateStart(false,true));
     check("foreground not yet ready",false,
       SoundWorldPcmLifecyclePolicy.ignoreDuplicateStart(false,false));
+    check("fresh session waits for old writer release",false,
+      SoundWorldPcmLifecyclePolicy.canStartFresh(true));
+    check("fresh session after release",true,
+      SoundWorldPcmLifecyclePolicy.canStartFresh(false));
     check("service created before foreground",false,
       SoundWorldPcmLifecyclePolicy.canAccept(false,false,false,false));
     check("successful foreground startup",true,

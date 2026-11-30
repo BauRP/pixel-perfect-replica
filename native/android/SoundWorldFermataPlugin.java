@@ -54,9 +54,12 @@ public final class SoundWorldFermataPlugin extends Plugin {
   private long renderedFrames;
   private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> renderCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   private static native long renderSonivoxFile(String midiPath,String pcmPath,long targetFrames,java.util.concurrent.atomic.AtomicBoolean cancelled);
-  private void clearRenderedFile() {
+  private boolean clearRenderedFile() {
     renderedFrames=0;
-    if(renderedPcm!=null){renderedPcm.delete();renderedPcm=null;}
+    if(renderedPcm==null)return true;
+    if(renderedPcm.exists()&&!renderedPcm.delete())return false;
+    renderedPcm=null;
+    return true;
   }
   private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> generationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, java.util.concurrent.atomic.AtomicBoolean cancelled);
@@ -581,15 +584,17 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(!inspectPackage(context).optBoolean("packageComplete")||
              !nativeLibraryPresent(context,"libsoundworld_sonivox.so"))
             throw new IllegalStateException("Reviewed synthesizer missing");
-          clearRenderedFile();
+          if(!clearRenderedFile())throw new java.io.IOException("Previous temporary audio could not be deleted");
           File dir=new File(context.getNoBackupFilesDir(),"fermata-audio");
           if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException("Cannot create audio directory");
           // A process kill can leave a temporary score or PCM behind. Only
           // remove files owned by this dedicated renderer directory.
           File[] old=dir.listFiles();
-          if(old!=null)for(File file:old)
+          if(old==null)throw new java.io.IOException("Cannot inspect temporary audio directory");
+          for(File file:old)
             if(file.isFile()&&(file.getName().matches("score-.*\\.mid")||
-               file.getName().matches("render-.*\\.pcm")))file.delete();
+               file.getName().matches("render-.*\\.pcm"))&&!file.delete()&&file.exists())
+              throw new java.io.IOException("Cannot remove abandoned temporary audio");
           if(dir.getUsableSpace()<frames*4L+8L*1024*1024)
             throw new java.io.IOException("Insufficient audio storage");
           byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP);
@@ -599,11 +604,30 @@ public final class SoundWorldFermataPlugin extends Plugin {
           midi=File.createTempFile("score-",".mid",dir);
           output=File.createTempFile("render-",".pcm",dir);
           try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}
+          finally{java.util.Arrays.fill(bytes,(byte)0);}
           System.loadLibrary("soundworld_sonivox");
-          long actual=renderSonivoxFile(midi.getAbsolutePath(),output.getAbsolutePath(),frames,cancelled);
+          android.os.PowerManager power=(android.os.PowerManager)context.getSystemService(Context.POWER_SERVICE);
+          android.os.PowerManager.OnThermalStatusChangedListener renderThermal=status->{
+            if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL)cancelled.set(true);
+          };
+          boolean thermalRegistered=false;
+          long actual;
+          try{
+            if(power!=null){
+              power.addThermalStatusListener(Runnable::run,renderThermal);
+              thermalRegistered=true;
+              renderThermal.onThermalStatusChanged(power.getCurrentThermalStatus());
+            }
+            if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
+            actual=renderSonivoxFile(midi.getAbsolutePath(),output.getAbsolutePath(),frames,cancelled);
+          }finally{
+            if(thermalRegistered)power.removeThermalStatusListener(renderThermal);
+          }
           if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
           if(actual!=frames||output.length()!=frames*4L)
             throw new java.io.IOException("Incomplete real PCM");
+          if(!midi.delete()&&midi.exists())throw new java.io.IOException("Temporary MIDI could not be deleted");
+          midi=null;
           renderedPcm=output;renderedFrames=actual;output=null;
           JSObject result=new JSObject();result.put("frames",actual);call.resolve(result);
         }catch(Exception | LinkageError e){call.reject("Локальный синтез MIDI недоступен");}
@@ -653,7 +677,12 @@ public final class SoundWorldFermataPlugin extends Plugin {
 
   @PluginMethod public void releaseMidiPcm(PluginCall call) {
     try {
-      synthWorker.execute(()->{clearRenderedFile();call.resolve();});
+      synthWorker.execute(()->{
+        try{
+          if(clearRenderedFile())call.resolve();
+          else call.reject("Не удалось удалить временный PCM");
+        }catch(RuntimeException error){call.reject("Не удалось удалить временный PCM");}
+      });
     }catch(RejectedExecutionException e){call.reject("Музыкальный движок занят");}
   }
 

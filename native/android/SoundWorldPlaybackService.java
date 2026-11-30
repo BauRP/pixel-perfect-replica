@@ -39,6 +39,7 @@ public final class SoundWorldPlaybackService extends Service {
   public static final String ACTION_PAUSE = "kz.soundworld.ar.AUDIO_PAUSE";
   public static final String ACTION_STOP = "kz.soundworld.ar.AUDIO_STOP";
   private static final String CHANNEL = "soundworld_music";
+  private static final String EXTRA_SESSION = "soundworld.session";
   private static final int NOTIFICATION_ID = 412;
   private static volatile SoundWorldPlaybackService active;
   // Session IDs are monotonically increasing for the lifetime of the process.
@@ -121,12 +122,14 @@ public final class SoundWorldPlaybackService extends Service {
   }
 
   private Notification notification(String message) {
-    Intent pause = new Intent(this, SoundWorldPlaybackService.class).setAction(ACTION_PAUSE);
+    Intent pause = new Intent(this, SoundWorldPlaybackService.class).setAction(ACTION_PAUSE)
+      .putExtra(EXTRA_SESSION,pcmSessionId);
     PendingIntent pauseIntent = PendingIntent.getService(
-      this, 7, pause, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    Intent stop = new Intent(this, SoundWorldPlaybackService.class).setAction(ACTION_STOP);
+      this, pcmSessionId, pause, PendingIntent.FLAG_IMMUTABLE);
+    Intent stop = new Intent(this, SoundWorldPlaybackService.class).setAction(ACTION_STOP)
+      .putExtra(EXTRA_SESSION,pcmSessionId);
     PendingIntent stopIntent = PendingIntent.getService(
-      this, 8, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+      this, pcmSessionId, stop, PendingIntent.FLAG_IMMUTABLE);
     return new Notification.Builder(this, CHANNEL)
       .setContentTitle("SoundWorld AR")
       .setContentText(message)
@@ -139,8 +142,15 @@ public final class SoundWorldPlaybackService extends Service {
       .build();
   }
 
-  @Override public int onStartCommand(Intent intent, int flags, int startId) {
+  @Override public synchronized int onStartCommand(Intent intent, int flags, int startId) {
     String action = intent == null ? ACTION_STOP : intent.getAction();
+    if(intent!=null&&intent.hasExtra(EXTRA_SESSION)&&
+       !SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,intent.getIntExtra(EXTRA_SESSION,0))){
+      // A notification from an old session must not stop a new one, or
+      // leave a newly-created but idle service alive.
+      if(!foregroundReady.get())stopSelf(startId);
+      return START_NOT_STICKY;
+    }
     if (ACTION_STOP.equals(action)) {
       pauseAudio();
       stopSelf(startId);
@@ -155,15 +165,21 @@ public final class SoundWorldPlaybackService extends Service {
     // A second START request must never pause an already active PCM writer.
     if (SoundWorldPcmLifecyclePolicy.ignoreDuplicateStart(foregroundReady.get(),paused.get()))
       return START_NOT_STICKY;
+    if(!SoundWorldPcmLifecyclePolicy.canStartFresh(writerActive.get())){
+      lastAudioError="Предыдущий аудиовыход ещё освобождается";
+      pauseAudio();
+      stopSelf(startId);
+      return START_NOT_STICKY;
+    }
     foregroundReady.set(false);
     paused.set(true); // never accept PCM before the foreground notification exists
+    pcmSessionId = NEXT_SESSION_ID.incrementAndGet();
     try {
       startForeground(NOTIFICATION_ID, notification("Ожидание настоящего аудио"));
       lastAudioError = "";
       lastUnderruns = -1;
       acceptedFrames.set(0);
       writtenFrames.set(0);
-      pcmSessionId = NEXT_SESSION_ID.incrementAndGet();
       paused.set(false);
       foregroundReady.set(true);
       idleHandler.removeCallbacks(noFirstPcm);

@@ -131,6 +131,21 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if manifest_name in z.namelist() and unaligned:",verify)
         self.assertIn("Music APK ARM64 ZIP payload is not 16 KiB aligned",verify)
 
+    def test_background_notifications_and_restart_are_session_scoped(self):
+        service=src("native/android/SoundWorldPlaybackService.java")
+        self.assertIn(".putExtra(EXTRA_SESSION,pcmSessionId)",service)
+        self.assertIn("intent.getIntExtra(EXTRA_SESSION,0)",service)
+        self.assertIn("canStartFresh(writerActive.get())",service)
+        self.assertIn("public synchronized int onStartCommand",service)
+
+    def test_render_thermal_cancel_and_cleanup_fail_closed(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("power.addThermalStatusListener(Runnable::run,renderThermal)",native)
+        self.assertIn("power.removeThermalStatusListener(renderThermal)",native)
+        self.assertIn("if(renderedPcm.exists()&&!renderedPcm.delete())return false;",native)
+        self.assertIn("if(clearRenderedFile())call.resolve();",native)
+        self.assertIn("Temporary MIDI could not be deleted",native)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)
