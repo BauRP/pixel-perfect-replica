@@ -30,6 +30,11 @@ public final class SoundWorldPcmLifecyclePolicy {
       boolean running, boolean queueFull) {
     return foregroundReady && !paused && running && queueFull;
   }
+  /** Never move a private session onto public outputs, including simultaneous
+   * routing on API 36+. An unknown route alone does not imply a loudspeaker. */
+  public static boolean mustStopForOutputRoute(boolean hadPrivate,boolean hasPrivate,boolean hasPublic){
+    return hasPublic&&(hadPrivate||hasPrivate);
+  }
   /** Real PCM starvation is bounded without making up samples or music. */
   public static boolean idleExpired(long lastRealPcmMs, long nowMs, long limitMs) {
     return lastRealPcmMs > 0 && nowMs >= lastRealPcmMs && limitMs > 0 &&

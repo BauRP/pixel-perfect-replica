@@ -21,7 +21,11 @@ class AndroidLifecycleContractTests(unittest.TestCase):
     def test_actual_output_route_and_focus_are_session_scoped(self):
         src = MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")
         self.assertIn("expectedSession<=0||pcmSessionId!=expectedSession",src)
-        self.assertIn("else if(hadPrivateOutput.get())stopInterruptedSession(expectedSession)",src)
+        self.assertIn("mustStopForOutputRoute(hadPrivateOutput.get(),hasPrivate,hasPublic)",src)
+        self.assertIn("if(Build.VERSION.SDK_INT>=36)",src)
+        self.assertIn("track.getRoutedDevices()",src)
+        self.assertIn(".setWillPauseWhenDucked(true)",src)
+        self.assertIn("},idleHandler).build()",src)
         self.assertIn("observedTrack.addOnRoutingChangedListener",src)
         self.assertIn("observedTrack.removeOnRoutingChangedListener",src)
 

@@ -65,6 +65,11 @@ public final class SoundWorldPcmLifecyclePolicyTest {
       SoundWorldPcmLifecyclePolicy.matchesSession(0,0));
     check("negative session does not authorize audio",false,
       SoundWorldPcmLifecyclePolicy.matchesSession(12,-1));
+    check("ordinary speaker-only session",false,SoundWorldPcmLifecyclePolicy.mustStopForOutputRoute(false,false,true));
+    check("headset-only session",false,SoundWorldPcmLifecyclePolicy.mustStopForOutputRoute(true,true,false));
+    check("headset disconnected to speaker",true,SoundWorldPcmLifecyclePolicy.mustStopForOutputRoute(true,false,true));
+    check("Android 16 simultaneous headset and speaker",true,SoundWorldPcmLifecyclePolicy.mustStopForOutputRoute(false,true,true));
+    check("unknown route is not proof of speaker",false,SoundWorldPcmLifecyclePolicy.mustStopForOutputRoute(true,false,false));
     System.out.println("PASS: PCM lifecycle rejects early, stopped and stale audio");
   }
 }

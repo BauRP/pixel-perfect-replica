@@ -269,6 +269,16 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("std::chrono::steady_clock::now()>=deadline",mnn)
         self.assertIn("if(!continued||continued->output_tokens.size()<=size)",mnn)
 
+    def test_native_runtime_verifies_installed_library_bytes_before_loading(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        for name,role in (("fermata_mnn","mnn-arm64"),("sonivox","synth-arm64")):
+            self.assertLess(native.index('"libsoundworld_'+name+'.so","'+role+'",cancelled)'),
+                            native.index('System.loadLibrary("soundworld_'+name+'")'))
+        self.assertIn("verifyLibraryStream(in,size,expected,cancelled)",native)
+        self.assertIn('apk.getEntry("lib/arm64-v8a/"+name)',native)
+        self.assertIn("Native library integrity mismatch",native)
+        self.assertIn("total!=size||!expected.equals(hexDigest(digest.digest()))",native)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

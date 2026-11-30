@@ -43,6 +43,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
   private static final java.util.concurrent.atomic.AtomicReference<SoundWorldFermataPlugin> SYNTH_OWNER =
     new java.util.concurrent.atomic.AtomicReference<>();
   private File preparedModelDirectory;
+  // Each flag belongs to its own serial native worker. A newly installed
+  // package starts a new process, and must be verified again.
+  private boolean mnnLibraryVerified=false,synthLibraryVerified=false;
   private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.atomic.AtomicBoolean> preparationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   private void checkPreparation(java.util.concurrent.atomic.AtomicBoolean cancelled) throws java.io.IOException {
     if(destroyed||cancelled.get()||Thread.currentThread().isInterrupted())
@@ -111,6 +114,70 @@ public final class SoundWorldFermataPlugin extends Plugin {
       }catch(Exception ignored){}
     }
     return false;
+  }
+
+  /** Verify real installed bytes, not just a .so name or manifest claim.
+   * Check extracted and APK/split candidates; reject contradictory copies.
+   * Runs only on the native worker, never on the UI/inspection path. */
+  private static void verifyLibraryStream(InputStream in,long size,String expected,
+      java.util.concurrent.atomic.AtomicBoolean cancelled) throws Exception {
+    MessageDigest digest=MessageDigest.getInstance("SHA-256");
+    byte[] buffer=new byte[65536];
+    long total=0;
+    int n;
+    while((n=in.read(buffer))!=-1){
+      if(cancelled.get()||Thread.currentThread().isInterrupted())throw new java.io.IOException("Cancelled native verification");
+      total+=n;
+      if(total>size)throw new java.io.IOException("Unexpected native library size");
+      digest.update(buffer,0,n);
+    }
+    if(cancelled.get()||total!=size||!expected.equals(hexDigest(digest.digest())))
+      throw new java.io.IOException("Native library integrity mismatch");
+  }
+
+  private static void verifyNativeLibrary(Context context,String name,String role,
+      java.util.concurrent.atomic.AtomicBoolean cancelled) throws Exception{
+    if(!isArm64()||cancelled.get())throw new java.io.IOException("Native runtime unavailable");
+    JSONObject manifest=new JSONObject(new String(readBounded(context,"manifest.json",256*1024),StandardCharsets.UTF_8));
+    JSONArray files=manifest.getJSONArray("files");
+    JSONObject selected=null;
+    for(int i=0;i<files.length();i++){
+      JSONObject item=files.getJSONObject(i);
+      if(name.equals(item.optString("path"))){
+        if(selected!=null||!role.equals(item.optString("role")))throw new java.io.IOException("Ambiguous native library");
+        selected=item;
+      }
+    }
+    if(selected==null||!"Apache-2.0".equals(selected.optString("license")))
+      throw new java.io.IOException("Reviewed native library missing");
+    long size=selected.getLong("sizeBytes");
+    String expected=selected.getString("sha256");
+    if(size<1||size>900000000L||!expected.matches("[a-f0-9]{64}"))
+      throw new java.io.IOException("Invalid native inventory");
+    android.content.pm.ApplicationInfo app=context.getApplicationInfo();
+    boolean found=false;
+    if(app.nativeLibraryDir!=null){
+      File extracted=new File(app.nativeLibraryDir,name);
+      if(extracted.exists()){
+        if(!extracted.isFile()||extracted.length()!=size)throw new java.io.IOException("Extracted library size mismatch");
+        try(InputStream in=new FileInputStream(extracted)){verifyLibraryStream(in,size,expected,cancelled);}
+        found=true;
+      }
+    }
+    java.util.List<String> archives=new java.util.ArrayList<>();
+    archives.add(app.sourceDir);
+    if(app.splitSourceDirs!=null)java.util.Collections.addAll(archives,app.splitSourceDirs);
+    for(String archive:archives){
+      if(cancelled.get())throw new java.io.IOException("Cancelled native verification");
+      try(ZipFile apk=new ZipFile(archive)){
+        java.util.zip.ZipEntry entry=apk.getEntry("lib/arm64-v8a/"+name);
+        if(entry==null)continue;
+        if(entry.getSize()!=size)throw new java.io.IOException("Packaged library size mismatch");
+        try(InputStream in=apk.getInputStream(entry)){verifyLibraryStream(in,size,expected,cancelled);}
+        found=true;
+      }
+    }
+    if(!found||cancelled.get())throw new java.io.IOException("Native library missing or cancelled");
   }
 
   private static boolean isArm64() {
@@ -583,7 +650,12 @@ public final class SoundWorldFermataPlugin extends Plugin {
               throw new IllegalArgumentException("Invalid token ID");
             ids[i]=(Integer)value;
           }
-          System.loadLibrary("soundworld_fermata_mnn");
+          if(!mnnLibraryVerified){
+            verifyNativeLibrary(getContext().getApplicationContext(),"libsoundworld_fermata_mnn.so","mnn-arm64",cancelled);
+            if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled model");
+            System.loadLibrary("soundworld_fermata_mnn");
+            mnnLibraryVerified=true;
+          }
           android.os.PowerManager power=(android.os.PowerManager)getContext().getSystemService(Context.POWER_SERVICE);
           android.app.ActivityManager memory=(android.app.ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);
           if(memory!=null){
@@ -697,7 +769,12 @@ public final class SoundWorldFermataPlugin extends Plugin {
             output=File.createTempFile("render-",".pcm",dir);
             try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}
           }finally{java.util.Arrays.fill(bytes,(byte)0);}
-          System.loadLibrary("soundworld_sonivox");
+          if(!synthLibraryVerified){
+            verifyNativeLibrary(context,"libsoundworld_sonivox.so","synth-arm64",cancelled);
+            if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
+            System.loadLibrary("soundworld_sonivox");
+            synthLibraryVerified=true;
+          }
           android.os.PowerManager power=(android.os.PowerManager)context.getSystemService(Context.POWER_SERVICE);
           android.os.PowerManager.OnThermalStatusChangedListener renderThermal=status->{
             if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL)cancelled.set(true);

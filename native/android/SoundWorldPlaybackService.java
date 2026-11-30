@@ -310,6 +310,28 @@ public final class SoundWorldPlaybackService extends Service {
       type==AudioDeviceInfo.TYPE_HEARING_AID;
   }
 
+  // Android 16+ may route a track to multiple outputs simultaneously.
+  // Older Android versions retain the original single-route API.
+  private void checkPrivateOutputRoute(AudioTrack track,AtomicBoolean hadPrivateOutput,int expectedSession){
+    if(audioTrack!=track||pcmSessionId!=expectedSession||!foregroundReady.get())return;
+    boolean hasPrivate=false,hasPublic=false;
+    if(Build.VERSION.SDK_INT>=36){
+      for(AudioDeviceInfo device:track.getRoutedDevices()){
+        if(device==null)continue;
+        if(isPrivateOutput(device))hasPrivate=true;
+        else hasPublic=true;
+      }
+    }else{
+      AudioDeviceInfo device=track.getRoutedDevice();
+      if(device==null)return;
+      hasPrivate=isPrivateOutput(device);
+      hasPublic=!hasPrivate;
+    }
+    if(hasPrivate)hadPrivateOutput.set(true);
+    if(SoundWorldPcmLifecyclePolicy.mustStopForOutputRoute(hadPrivateOutput.get(),hasPrivate,hasPublic))
+      stopInterruptedSession(expectedSession);
+  }
+
   private synchronized void stopInterruptedSession(int expectedSession) {
     // Delayed callbacks from an old focus request or AudioTrack must never
     // stop a subsequently started session.
@@ -342,13 +364,14 @@ public final class SoundWorldPlaybackService extends Service {
       focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
           .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+        .setWillPauseWhenDucked(true)
         .setOnAudioFocusChangeListener(change -> {
           if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
               change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
             // A phone call or another app wins focus. Ignore obsolete callbacks.
             stopInterruptedSession(expectedSession);
           }
-        }).build();
+        },idleHandler).build();
       if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
         lastAudioError = "Android не предоставил аудиофокус";return;
       }
@@ -369,13 +392,12 @@ public final class SoundWorldPlaybackService extends Service {
           foregroundReady.get(), paused.get(), running.get())) return;
       observedTrack=audioTrack;
       final AudioTrack routeTrack=observedTrack;
-      final AtomicBoolean hadPrivateOutput=new AtomicBoolean(isPrivateOutput(routeTrack.getRoutedDevice()));
+      final AtomicBoolean hadPrivateOutput=new AtomicBoolean(false);
+      checkPrivateOutputRoute(routeTrack,hadPrivateOutput,expectedSession);
       routingListener=router->{
         if(router!=routeTrack||audioTrack!=routeTrack||pcmSessionId!=expectedSession)return;
-        AudioDeviceInfo device=routeTrack.getRoutedDevice();
-        if(device==null)return; // Android has not confirmed the replacement yet.
-        if(isPrivateOutput(device))hadPrivateOutput.set(true);
-        else if(hadPrivateOutput.get())stopInterruptedSession(expectedSession);
+        try{checkPrivateOutputRoute(routeTrack,hadPrivateOutput,expectedSession);}
+        catch(RuntimeException unavailable){stopInterruptedSession(expectedSession);}
       };
       observedTrack.addOnRoutingChangedListener(routingListener,idleHandler);
       while (running.get() && !paused.get()) {
@@ -410,6 +432,8 @@ public final class SoundWorldPlaybackService extends Service {
               foregroundReady.get(), paused.get(), running.get())) break;
           if (audioTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) audioTrack.play();
         }
+        checkPrivateOutputRoute(routeTrack,hadPrivateOutput,expectedSession);
+        if(!running.get()||paused.get())break;
         int at = 0;
         while (at < pcm.length && running.get() && !paused.get()) {
           int written = audioTrack.write(pcm, at, pcm.length - at, AudioTrack.WRITE_BLOCKING);
