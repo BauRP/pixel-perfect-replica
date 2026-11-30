@@ -33,6 +33,9 @@ class CandidateTests(TestCase):
                 verify.assert_called_once()
                 self.assertIsNone(data["reviewedBy"])
                 self.assertEqual(data["reviewStatus"],"UNAPPROVED")
+                self.assertEqual(data["distributionPolicy"]["status"],"BLOCKED")
+                self.assertTrue(any(b["component"]=="RapidJSON" and b["license"]=="MIT"
+                                    for b in data["distributionPolicy"]["blockers"]))
                 self.assertEqual(len(data["files"]),len(candidate.REQUIRED))
                 self.assertEqual(next(f["sha256"] for f in data["files"] if f["role"]=="synth-arm64"),candidate.digest(synth))
                 with self.assertRaises(ValueError):preflight(data)

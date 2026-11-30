@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, mkdirSync, copyFileSync, createReadStream, openSync, readSync, closeSync } from "node:fs";
 import { join, resolve, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const root = resolve("offline-music");
 const manifestFile = join(root, "manifest.json");
@@ -166,6 +167,16 @@ const inventory = walk(root);
 if (inventory.length !== listed.size + 1 ||
     inventory.some(path => path !== "manifest.json" && !listed.has(path)))
   fail("bundle includes unknown/unreviewed files");
+
+// Never allow a locally provided manifest to override an independently
+// documented incompatible dependency in the selected pinned runtime.
+if (requireComplete || targetIndex !== -1) {
+  const policy = JSON.parse(readFileSync(fileURLToPath(new URL("./music_license_policy.json", import.meta.url)), "utf8"));
+  if (policy.schemaVersion!==1 || policy.runtime!=="Alibaba/MNN" ||
+      policy.runtimeVersion!=="3.6.1" || policy.requiredLicense!=="Apache-2.0" ||
+      policy.status!=="CLEARED" || !Array.isArray(policy.blockers) || policy.blockers.length!==0)
+    fail("distribution blocked by strict Apache-2.0 policy (see music_license_policy.json)");
+}
 
 if (targetIndex !== -1) {
   const androidMain = resolve(args[1]);

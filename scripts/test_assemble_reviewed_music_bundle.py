@@ -1,6 +1,6 @@
 """Pure developer-side preflight tests; fixtures are metadata, not music."""
 import unittest
-from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED
+from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance
 
 def reviewed_fixture():
     paths={**REQUIRED,"licenses/source.txt":"notice"}
@@ -14,6 +14,11 @@ def reviewed_fixture():
 class BundlePreflight(unittest.TestCase):
     def test_complete_metadata_is_only_preflight(self):
         self.assertEqual(len(preflight(reviewed_fixture())),len(REQUIRED)+1)
+
+    def test_valid_metadata_cannot_override_known_incompatible_dependency(self):
+        preflight(reviewed_fixture())
+        with self.assertRaisesRegex(ValueError,r"RapidJSON \(MIT\)"):
+            require_music_license_clearance()
 
     def test_required_artifact_and_license_are_mandatory(self):
         data=reviewed_fixture()

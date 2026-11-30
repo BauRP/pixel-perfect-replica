@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "requiredLicense": "Apache-2.0",
+  "runtime": "Alibaba/MNN",
+  "runtimeVersion": "3.6.1",
+  "status": "BLOCKED",
+  "blockers": [
+    {
+      "component": "RapidJSON",
+      "license": "MIT",
+      "reason": "MNN 3.6.1 Llm::createLLM loads LlmConfig, which uses ujson.hpp with RapidJSON enabled by default. The bundled RapidJSON license explicitly identifies MIT. Current Apache-only policy cannot approve this runtime.",
+      "sources": [
+        "https://github.com/alibaba/MNN/blob/3.6.1/transformers/llm/engine/src/llm.cpp",
+        "https://github.com/alibaba/MNN/blob/3.6.1/transformers/llm/engine/src/llmconfig.hpp",
+        "https://github.com/alibaba/MNN/blob/3.6.1/transformers/llm/engine/src/ujson.hpp",
+        "https://github.com/alibaba/MNN/blob/3.6.1/3rd_party/rapidjson/license.txt"
+      ]
+    }
+  ],
+  "additionalReview": [
+    {
+      "component": "half",
+      "license": "MIT",
+      "reason": "Present in MNN 3.6.1 and in the include search paths; actual inclusion in the linked ARM64 build needs confirmation.",
+      "source": "https://github.com/alibaba/MNN/blob/3.6.1/3rd_party/half/LICENSE.txt"
+    },
+    {
+      "component": "Sonivox",
+      "license": "Apache-2.0",
+      "reason": "Pinned upstream NOTICE explicitly identifies Apache-2.0; this does not independently establish rights to every linked dependency.",
+      "source": "https://github.com/M-HT/sonivox/blob/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7/NOTICE"
+    }
+  ]
+}

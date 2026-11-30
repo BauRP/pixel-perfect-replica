@@ -76,10 +76,26 @@ def preflight(data):
                 raise ValueError("License evidence not inventoried: "+name)
     return inventory
 
+def read_music_license_policy():
+    policy=json.loads(Path(__file__).with_name("music_license_policy.json").read_text(encoding="utf-8"))
+    if (policy.get("schemaVersion")!=1 or policy.get("runtime")!="Alibaba/MNN"
+        or policy.get("runtimeVersion")!="3.6.1" or policy.get("requiredLicense")!="Apache-2.0"
+        or not isinstance(policy.get("blockers"),list)):
+        raise ValueError("Invalid pinned music license policy")
+    return policy
+
+def require_music_license_clearance():
+    """A claimed manifest cannot override a known incompatible dependency."""
+    policy=read_music_license_policy()
+    if policy.get("status")!="CLEARED" or policy["blockers"]:
+        raise ValueError("Music distribution blocked by strict Apache-2.0 policy: "
+                         +", ".join(b["component"]+" ("+b["license"]+")" for b in policy["blockers"]))
+
 def assemble(args):
     review=args.review.resolve()
     data=json.loads(review.read_text(encoding="utf-8"))
     preflight(data)
+    require_music_license_clearance()
     target=Path("offline-music").resolve()
     if target.exists():
         raise ValueError("Refusing to overwrite an existing music bundle")

@@ -8,10 +8,10 @@ import argparse
 import json
 from pathlib import Path
 if __package__:
-    from .assemble_reviewed_music_bundle import REQUIRED, digest
+    from .assemble_reviewed_music_bundle import REQUIRED, digest, read_music_license_policy
     from .prepare_fermata_mnn import MODEL, REVISION, verify_conversion_files, read_json
 else:
-    from assemble_reviewed_music_bundle import REQUIRED, digest
+    from assemble_reviewed_music_bundle import REQUIRED, digest, read_music_license_policy
     from prepare_fermata_mnn import MODEL, REVISION, verify_conversion_files, read_json
 
 SONIVOX_REVISION="d07f6b355fbdfe79d60f0cb9192cbd8a317737e7"
@@ -70,7 +70,8 @@ def build_candidate(conversion, mnn, synth, bank):
         "sourceWeightsSha256":metadata.get("sourceWeightsSha256"),
         "sourceVocabularySha256":metadata.get("sourceVocabSha256"),
         "mnnRevision":metadata.get("mnnRevision"),"bankEvidence":proof,
-        "upstreamEvidence":evidence,"totalBytesBeforeNotices":total,"files":files}
+        "upstreamEvidence":evidence,"totalBytesBeforeNotices":total,"files":files,
+        "distributionPolicy":read_music_license_policy()}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

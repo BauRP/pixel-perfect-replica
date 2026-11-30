@@ -9,6 +9,10 @@ import hashlib
 import json
 import sys
 import zipfile
+try:
+    from .assemble_reviewed_music_bundle import require_music_license_clearance
+except ImportError:
+    from assemble_reviewed_music_bundle import require_music_license_clearance
 
 def u16(b,p): return struct.unpack_from("<H",b,p)[0]
 def u32(b,p): return struct.unpack_from("<I",b,p)[0]
@@ -65,6 +69,14 @@ def verify(path):
         assert not missing_arm64, f"Native libraries absent for physical arm64 phones: {missing_arm64}"
         print(f"VERIFIED: {len(libs_by_abi['arm64-v8a'])} arm64 phone libraries and {len(libs_by_abi['x86_64'])} x86_64 emulator libraries")
         manifest_name="assets/offline-music/manifest.json"
+        # Also detect orphaned runtime libraries or assets. Missing manifest
+        # must never make an accidentally staged music engine distributable.
+        music_entries=[n for n in z.namelist() if n.startswith("assets/offline-music/") or
+                       (n.startswith("lib/") and n.rsplit("/",1)[-1] in
+                        ("libsoundworld_fermata_mnn.so","libsoundworld_sonivox.so"))]
+        if music_entries:
+            require_music_license_clearance()
+            assert manifest_name in z.namelist(), "Music runtime packaged without reviewed manifest"
         if manifest_name in z.namelist():
             manifest=json.loads(z.read(manifest_name))
             assert manifest.get("model")=="haster/Fermata-0.2B-v1"
