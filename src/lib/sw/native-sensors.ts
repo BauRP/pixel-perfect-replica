@@ -301,13 +301,20 @@ export function installNativeSensorAdapters(): void {
         const stability=new AmbientStabilizer();
         const routeFence=new SoundRouteFence();
         let seenEpoch=ambientEpoch;
-        return observeRawSound(e=>{
+        const syncEpoch=()=>{
+          if(seenEpoch!==ambientEpoch){
+            seenEpoch=ambientEpoch;stability.reset();routeFence.reset();
+          }
+        };
+        const unsubscribeRoute=subscribe<{routeGeneration?:number}>("audioRouteChanged",event=>{
+          syncEpoch();
+          if(routeFence.advanceGeneration(event.routeGeneration))stability.reset();
+        });
+        const unsubscribeSound=observeRawSound(e=>{
         if (!sensorsAllowed(getSettingsSnapshot())) {
           stability.reset();routeFence.reset();return;
         }
-        if(seenEpoch!==ambientEpoch){
-          seenEpoch=ambientEpoch;stability.reset();routeFence.reset();
-        }
+        syncEpoch();
         const age=Date.now()-e.timestamp;
         if(!Number.isSafeInteger(e.timestamp)||age< -1000||age>12000)return;
         // One physical Android mic route = one evidence stream. Different
@@ -320,6 +327,7 @@ export function installNativeSensorAdapters(): void {
         const mapped:EnvironmentEvent={label:stable.atmosphere,rawLabel:e.label,confidence:stable.confidence,timestamp:stable.timestamp,source:e.source};
         cb(mapped);
         });
+        return ()=>{try{unsubscribeSound();}finally{unsubscribeRoute();}};
       },
     },
     activity: {

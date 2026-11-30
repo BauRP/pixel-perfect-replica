@@ -37,6 +37,17 @@ describe("real microphone-route generations in YAMNet observations",()=>{
     expect(gate.observe({source:"phoneMic",routeGeneration:3})).toBe("same");
     expect(gate.observe({source:"headsetMic",routeGeneration:4})).toBe("changed");
   });
+  it("revokes previous microphone evidence even before the new route emits a label",()=>{
+    const gate=new SoundRouteFence();
+    expect(gate.observe({source:"phoneMic",routeGeneration:20})).toBe("first");
+    expect(gate.advanceGeneration(21)).toBe(true);
+    expect(gate.observe({source:"phoneMic",routeGeneration:20})).toBe("stale");
+    expect(gate.observe({source:"phoneMic"})).toBe("stale");
+    expect(gate.advanceGeneration(20)).toBe(false);
+    expect(gate.observe({source:"headsetMic",routeGeneration:21})).toBe("first");
+    expect(gate.advanceGeneration(21)).toBe(false);
+    expect(gate.observe({source:"headsetMic",routeGeneration:21})).toBe("same");
+  });
   it("rejects impossible generations and supports earlier Android metadata",()=>{
     const gate=new SoundRouteFence();
     expect(gate.observe({source:"phoneMic",routeGeneration:NaN})).toBe("stale");

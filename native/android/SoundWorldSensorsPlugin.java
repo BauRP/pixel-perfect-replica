@@ -565,8 +565,10 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     int priorInputDeviceId = -1;
     try {
       while (currentCapture(rec, epoch)) {
+        if(!granted(Manifest.permission.RECORD_AUDIO))break;
+        AudioDeviceInfo inputBefore=rec.getRoutedDevice();
         int n = rec.read(samples, 0, samples.length);
-        if (!currentCapture(rec, epoch)) break;
+        if (!currentCapture(rec, epoch)||!granted(Manifest.permission.RECORD_AUDIO)) break;
         if (n <= 0) {
           if (n < 0) sendError("Ошибка чтения микрофона: " + n);
           if (n < 0) break;
@@ -581,7 +583,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         int newInputType = inputNow != null ? inputNow.getType() : -1;
         int newInputDeviceId = inputNow != null ? inputNow.getId() : -1;
         boolean routeChanged = newInputDeviceId != priorInputDeviceId ||
-            newInputType != priorInputType;
+            newInputType != priorInputType ||
+            (inputBefore==null?inputNow!=null:inputNow==null||
+              inputBefore.getId()!=newInputDeviceId||inputBefore.getType()!=newInputType);
         if (routeChanged) {
           long changedGeneration=micRouteGeneration.incrementAndGet();
           if(currentCapture(rec,epoch)){
@@ -641,6 +645,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
             }
           }
         }
+        if(routeChanged||newInputDeviceId<0)continue;
         if (now - lastReport < 250) continue;
         if (!currentCapture(rec, epoch)) break;
         lastReport = now;

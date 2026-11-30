@@ -114,6 +114,23 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('notifyListeners("audioRouteChanged",changed)',native)
         self.assertIn('!granted(Manifest.permission.RECORD_AUDIO))return false;',native)
 
+    def test_read_loop_discards_mixed_route_samples_and_revoked_permission(self):
+        native=src("native/android/SoundWorldSensorsPlugin.java")
+        self.assertIn("AudioDeviceInfo inputBefore=rec.getRoutedDevice()",native)
+        self.assertIn("inputBefore.getId()!=newInputDeviceId",native)
+        self.assertIn("if(!granted(Manifest.permission.RECORD_AUDIO))break;",native)
+        self.assertIn("if(routeChanged||newInputDeviceId<0)continue;",native)
+        adapter=src("src/lib/sw/native-sensors.ts")
+        self.assertIn("routeFence.advanceGeneration(event.routeGeneration)",adapter)
+        self.assertIn("finally{unsubscribeRoute();}",adapter)
+
+    def test_packaged_yamnet_and_all_music_apk_arm64_libraries_are_verified(self):
+        verify=src("scripts/verify_android_apk.py")
+        self.assertIn("4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf",verify)
+        self.assertIn("with z.open(name) as model:",verify)
+        self.assertIn("if manifest_name in z.namelist() and unaligned:",verify)
+        self.assertIn("Music APK ARM64 ZIP payload is not 16 KiB aligned",verify)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)

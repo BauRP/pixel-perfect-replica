@@ -26,6 +26,7 @@ export class SoundRouteFence {
     // Once native route generations are observed, a generation-less late
     // callback must not downgrade the gate or reset confirmed YAMNet evidence.
     if (this.generation !== null && generation === undefined) return "stale";
+    if(generation!==undefined&&this.generation!==null&&generation<this.generation)return "stale";
     if (this.source === null) {
       this.source=value.source;
       this.generation=generation ?? null;
@@ -46,6 +47,16 @@ export class SoundRouteFence {
       return "changed";
     }
     return "same";
+  }
+
+  /** Advance the physical-route fence immediately, before another YAMNet
+   * result arrives. Preserve the generation floor when no source is known. */
+  advanceGeneration(generation:unknown):boolean {
+    if(typeof generation!=="number"||!Number.isSafeInteger(generation)||generation<0||
+       (this.generation!==null&&generation<=this.generation))return false;
+    this.source=null;
+    this.generation=generation;
+    return true;
   }
 
   reset():void {

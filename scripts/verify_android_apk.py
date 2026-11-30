@@ -45,6 +45,11 @@ def verify(path):
         name="assets/yamnet.tflite"
         assert name in z.namelist(), "YAMNet model missing from final APK"
         assert z.getinfo(name).file_size >= 1000000, "YAMNet asset abnormally small"
+        digest=hashlib.sha256()
+        with z.open(name) as model:
+            for chunk in iter(lambda:model.read(1024*1024),b""):
+                digest.update(chunk)
+        assert digest.hexdigest()=="4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf", "Packaged YAMNet model differs from the pinned original"
         # Emulator testing uses x86_64. Actual Android phones typically use
         # arm64-v8a. Ensure MediaPipe native libraries are packaged for both.
         native_entries = [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
@@ -85,6 +90,8 @@ def verify(path):
                 with z.open(entry) as file:
                     if elf_load_alignment(file)<16384: unaligned.append(entry)
         print("ARM64 16 KiB page alignment:", "all ELF LOAD segments aligned" if not unaligned else ", ".join(unaligned))
+        if manifest_name in z.namelist() and unaligned:
+            raise ValueError("Music APK contains incompatible ARM64 libraries: "+", ".join(unaligned))
         with open(path,"rb") as apk_file:
             for entry in native_entries:
                 info=z.getinfo(entry)
@@ -98,8 +105,8 @@ def verify(path):
                 offset=info.header_offset+30+name_len+extra_len
                 if offset%16384:
                     print("16 KiB ZIP alignment warning:",entry)
-                    if manifest_name in z.namelist() and entry.endswith(("/libsoundworld_fermata_mnn.so","/libsoundworld_sonivox.so")):
-                        raise ValueError("Music JNI ZIP payload is not 16 KiB aligned")
+                    if manifest_name in z.namelist():
+                        raise ValueError("Music APK ARM64 ZIP payload is not 16 KiB aligned: "+entry)
         data=z.read("AndroidManifest.xml")
     assert u16(data,0)==3, "Not an Android binary manifest"
     strings=[]
