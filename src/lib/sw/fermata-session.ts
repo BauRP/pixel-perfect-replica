@@ -104,6 +104,14 @@ export async function runNativeFermataSession(
             return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};
           }
           nativeSessionId=first.sessionId;
+          // Bind the first already-rendered score before any PCM reaches
+          // Android. Stop now revokes that file even if the WebView sleeps.
+          try{await renderer.bindAudioSession(nativeSessionId);}
+          catch{
+            interrupt();
+            await stopNativeAudioSink();
+            return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён аудиосеанс партитуры"};
+          }
           // Once sound is active, native focus loss/headphone disconnect
           // must cancel the producer even during a long model calculation.
           monitor=setInterval(()=>{

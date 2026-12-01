@@ -47,14 +47,20 @@ public final class SoundWorldFermataPlugin extends Plugin {
   // this inspector. Missing/changed files force real re-verification.
   private final java.util.Map<String,long[]> preparedFileStamps=new java.util.HashMap<>();
   private boolean preparedFilesUnchanged(){
-    if(preparedModelDirectory==null||preparedFileStamps.isEmpty())return false;
+    if(preparedModelDirectory==null||preparedFileStamps.isEmpty()||
+       java.nio.file.Files.isSymbolicLink(preparedModelDirectory.toPath()))return false;
     File[] entries=preparedModelDirectory.listFiles();
     if(entries==null||entries.length!=preparedFileStamps.size())return false;
-    for(File file:entries){
-      long[] stamp=preparedFileStamps.get(file.getName());
-      if(stamp==null||!file.isFile()||file.length()!=stamp[0]||file.lastModified()!=stamp[1])return false;
-    }
-    return true;
+    try{
+      for(File file:entries){
+        long[] stamp=preparedFileStamps.get(file.getName());
+        if(stamp==null||!file.isFile()||java.nio.file.Files.isSymbolicLink(file.toPath())||
+           file.length()!=stamp[0]||file.lastModified()!=stamp[1])return false;
+        android.system.StructStat identity=android.system.Os.lstat(file.getAbsolutePath());
+        if(identity.st_dev!=stamp[2]||identity.st_ino!=stamp[3]||identity.st_ctime!=stamp[4])return false;
+      }
+      return true;
+    }catch(android.system.ErrnoException|SecurityException error){return false;}
   }
   // Each flag belongs to its own serial native worker. A newly installed
   // package starts a new process, and must be verified again.
@@ -86,11 +92,14 @@ public final class SoundWorldFermataPlugin extends Plugin {
   private long renderedFrames;
   // A queued read must name the exact completed score, not just a frame range.
   private String renderedId;
+  // A completed score remains owned by its Android audio session, even
+  // after the in-flight render request has left renderCancellation.
+  private volatile RenderRequest renderedRequest;
   // The caller identifies an operation before rendering starts. A late
   // cancel/release must not affect a subsequent score in this same plugin.
   private static final class RenderRequest {
     final String id;
-    final int audioSessionId;
+    volatile int audioSessionId;
     final java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
     RenderRequest(String id,int audioSessionId){this.id=id;this.audioSessionId=audioSessionId;}
     boolean audioSessionAvailable(){
@@ -110,10 +119,21 @@ public final class SoundWorldFermataPlugin extends Plugin {
   private boolean clearRenderedFile() {
     renderedFrames=0;
     renderedId=null;
-    if(renderedPcm==null)return true;
-    if(renderedPcm.exists()&&!renderedPcm.delete())return false;
+    if(renderedPcm!=null&&renderedPcm.exists()&&!renderedPcm.delete())return false;
     renderedPcm=null;
+    renderedRequest=null;
     return true;
+  }
+  // Called only by the serial synth worker. A delayed stop of an old
+  // session cannot delete a new score; unsuccessful deletion keeps ownership.
+  private void discardStoppedRenderedScore(){
+    RenderRequest request=renderedRequest;
+    if(request==null||SYNTH_OWNER.get()!=this)return;
+    request.checkAudioSession();
+    if(request.cancelled.get()&&clearRenderedFile()){
+      renderOwnerId=null;
+      SYNTH_OWNER.compareAndSet(this,null);
+    }
   }
   private final java.util.concurrent.atomic.AtomicReference<RenderRequest> generationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, java.util.concurrent.atomic.AtomicBoolean cancelled);
@@ -557,6 +577,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
           loadAtomicVocabulary(context);
           checkPreparation(cancelled);
           if(preparedModelDirectory!=null&&preparedFilesUnchanged()){
+            request.checkAudioSession();
+            checkPreparation(cancelled);
             JSObject result=new JSObject();
             result.put("modelDirectory",preparedModelDirectory.getAbsolutePath());
           result.put("operationId",operationId);
@@ -574,7 +596,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
           JSONArray entries=manifest.getJSONArray("files");
           if(entries.length()>128)throw new IllegalArgumentException("Too many assets");
           File dir=new File(context.getNoBackupFilesDir(),"fermata-mnn-v1");
-          if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException("Model directory unavailable");
+          if(java.nio.file.Files.isSymbolicLink(dir.toPath())||
+             (!dir.isDirectory()&&!dir.mkdirs()))throw new java.io.IOException("Model directory unavailable");
           Set<String> names=new HashSet<>();
           for(int i=0;i<entries.length();i++) {
             checkPreparation(cancelled);
@@ -592,10 +615,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(size<1||size>900000000L||!expected.matches("[a-f0-9]{64}"))
               throw new IllegalArgumentException("Invalid MNN asset inventory");
             File dest=new File(dir,name);
+            if(java.nio.file.Files.isSymbolicLink(dest.toPath()))throw new java.io.IOException("Invalid model file link");
             if(dest.isFile()&&dest.length()==size&&expected.equals(hashFile(dest,cancelled)))continue;
             if(dir.getUsableSpace()<size+16L*1024*1024)
               throw new java.io.IOException("Not enough local storage for Fermata");
-            File temp=new File(dir,name+".tmp");
+            File temp=File.createTempFile("asset-",".tmp",dir);
             try {
               MessageDigest digest=MessageDigest.getInstance("SHA-256");
               long copied=0;
@@ -629,9 +653,14 @@ public final class SoundWorldFermataPlugin extends Plugin {
           checkPreparation(cancelled);
           for(String name:names){
             File file=new File(dir,name);
-            if(!file.isFile())throw new java.io.IOException("Verified model file missing");
-            preparedFileStamps.put(name,new long[]{file.length(),file.lastModified()});
+            if(!file.isFile()||java.nio.file.Files.isSymbolicLink(file.toPath()))
+              throw new java.io.IOException("Verified model file missing");
+            android.system.StructStat identity=android.system.Os.lstat(file.getAbsolutePath());
+            preparedFileStamps.put(name,new long[]{file.length(),file.lastModified(),
+              identity.st_dev,identity.st_ino,identity.st_ctime});
           }
+          request.checkAudioSession();
+          checkPreparation(cancelled);
           preparedModelDirectory=dir;
           JSObject result=new JSObject();
           result.put("modelDirectory",dir.getAbsolutePath());
@@ -898,6 +927,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
           midi=null;
           String completedId=java.util.UUID.randomUUID().toString();
           renderedPcm=output;renderedFrames=actual;renderedId=completedId;output=null;
+          renderedRequest=request;
+          request.checkAudioSession();
+          if(cancelled.get()||destroyed)throw new java.io.IOException("Expired render");
           JSObject result=new JSObject();result.put("frames",actual);result.put("renderId",completedId);
           result.put("operationId",operationId);call.resolve(result);
         }catch(Exception | LinkageError e){call.reject("Локальный синтез MIDI недоступен");}
@@ -912,6 +944,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             }
           }
           renderCancellation.compareAndSet(request,null);
+          discardStoppedRenderedScore();
         }
       });
     }catch(RejectedExecutionException e){
@@ -928,6 +961,32 @@ public final class SoundWorldFermataPlugin extends Plugin {
     call.resolve();
   }
 
+  // The first genuine chunk is rendered before Android foreground audio
+  // opens. Bind that exact score before submitting the first chunk.
+  @PluginMethod public void bindMidiPcm(PluginCall call) {
+    final String id=call.getString("renderId");
+    final Integer session=call.getInt("audioSessionId");
+    if(id==null||!id.matches("[a-f0-9-]{36}")||session==null||session<=0){
+      call.reject("Некорректный аудиосеанс");return;
+    }
+    try{
+      synthWorker.execute(()->{
+        try{
+          RenderRequest request=renderedRequest;
+          if(destroyed||SYNTH_OWNER.get()!=this||request==null||renderedPcm==null||
+             !id.equals(renderedId)||request.cancelled.get()||
+             (request.audioSessionId!=0&&request.audioSessionId!=session))
+            throw new java.io.IOException("Expired score");
+          request.audioSessionId=session;
+          request.checkAudioSession();
+          if(request.cancelled.get())throw new java.io.IOException("Expired session");
+          call.resolve();
+        }catch(Exception e){call.reject("Аудиосеанс завершён");}
+        finally{discardStoppedRenderedScore();}
+      });
+    }catch(RejectedExecutionException e){call.reject("Музыкальный движок занят");}
+  }
+
   @PluginMethod public void readMidiPcm(PluginCall call) {
     final Integer from=call.getInt("fromFrame"),count=call.getInt("frameCount");
     final String requestId=call.getString("renderId");
@@ -938,15 +997,20 @@ public final class SoundWorldFermataPlugin extends Plugin {
     try {
       synthWorker.execute(()->{
         try {
-          if(destroyed||SYNTH_OWNER.get()!=this||renderedPcm==null||
+          RenderRequest request=renderedRequest;
+          if(destroyed||SYNTH_OWNER.get()!=this||renderedPcm==null||request==null||
              !requestId.equals(renderedId)||(long)from+count>renderedFrames)
             throw new java.io.IOException("No rendered audio");
+          request.checkAudioSession();
+          if(request.cancelled.get())throw new java.io.IOException("Expired session");
           byte[] data=new byte[count*4];
           try{
             try(java.io.RandomAccessFile stream=new java.io.RandomAccessFile(renderedPcm,"r")){
               stream.seek(from*4L);stream.readFully(data);
             }
-            if(destroyed||!requestId.equals(renderedId))throw new java.io.IOException("Expired render");
+            request.checkAudioSession();
+            if(destroyed||request.cancelled.get()||!requestId.equals(renderedId))
+              throw new java.io.IOException("Expired render");
             JSObject result=new JSObject();
             result.put("pcm",android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP));
             result.put("renderId",requestId);
@@ -958,6 +1022,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         finally{
           if(destroyed&&SYNTH_OWNER.get()==this&&clearRenderedFile())
             SYNTH_OWNER.compareAndSet(this,null);
+          discardStoppedRenderedScore();
         }
       });
     }catch(RejectedExecutionException e){call.reject("Музыкальный движок занят");}
@@ -978,6 +1043,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             call.resolve();
           }else call.reject("Не удалось удалить временный PCM");
         }catch(RuntimeException error){call.reject("Не удалось удалить временный PCM");}
+        finally{discardStoppedRenderedScore();}
       });
     }catch(RejectedExecutionException e){call.reject("Музыкальный движок занят");}
   }
@@ -1005,6 +1071,15 @@ public final class SoundWorldFermataPlugin extends Plugin {
     cancelForStoppedAudio(preparationCancellation.get(),sessionId);
     cancelForStoppedAudio(generationCancellation.get(),sessionId);
     cancelForStoppedAudio(renderCancellation.get(),sessionId);
+    RenderRequest completed=renderedRequest;
+    if(completed!=null&&sessionId>0&&completed.audioSessionId==sessionId){
+      completed.cancelled.set(true);
+      try{synthWorker.execute(this::discardStoppedRenderedScore);}
+      catch(RejectedExecutionException ignored){
+        // Full queue: every accepted synth task checks for expired PCM in
+        // its finally block. Shutdown also clears it in terminated().
+      }
+    }
   };
   @Override public void load(){
     SoundWorldPlaybackService.addStopObserver(audioStopped);

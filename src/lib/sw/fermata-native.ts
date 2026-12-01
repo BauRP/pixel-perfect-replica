@@ -29,6 +29,7 @@ export type FermataPackageStatus = {
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string;audioSessionId:number}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string;audioSessionId:number}):Promise<unknown>;
   cancelGeneration(input:{operationId:string}):Promise<void>;
   renderMidi(input:{midi:string;frames:number;operationId:string;audioSessionId:number}):Promise<unknown>;
+  bindMidiPcm(input:{renderId:string;audioSessionId:number}):Promise<void>;
   readMidiPcm(input:{fromFrame:number;frameCount:number;renderId:string}):Promise<unknown>;
   cancelMidiRender(input:{operationId:string}):Promise<void>;
   releaseMidiPcm(input:{operationId:string}):Promise<void>};
@@ -181,7 +182,7 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
 /** Actual native file-rendering adapter. It is not installed as the
  * production engine until real model decoding and licensed assets exist. */
 let synthOwner:symbol|null=null;
-export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):VerifiedMidiRenderer {
+export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):VerifiedMidiRenderer&{bindAudioSession(id:number):Promise<void>} {
   const owner=Symbol("Sonivox session");
   let total=0;
   let renderId:string|null=null;
@@ -224,6 +225,14 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
         throw new Error("Синтезатор не вернул полную композицию");
       renderId=receipt.renderId;
       total=frames;
+    },
+    bindAudioSession:async(id)=>{
+      if(synthOwner!==owner||closing||pending||!renderId||!Number.isSafeInteger(id)||id<=0)
+        throw new Error("Не подтверждён аудиосеанс партитуры");
+      const requestedId=renderId;
+      await track(native.bindMidiPcm({renderId:requestedId,audioSessionId:id}));
+      if(closing||synthOwner!==owner||renderId!==requestedId)
+        throw new Error("Синтезатор остановлен");
     },
     render:async({fromFrame,frameCount})=>{
       if(synthOwner!==owner||closing||pending||!renderId||total<1||!Number.isSafeInteger(fromFrame)||!Number.isSafeInteger(frameCount)||fromFrame<0||frameCount<1||fromFrame+frameCount>total)

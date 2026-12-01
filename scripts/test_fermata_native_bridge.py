@@ -356,6 +356,35 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("createNativeSonivoxRenderer(()=>nativeSessionId??0)",session)
         self.assertIn('maxPerformance",[],nativeSessionId??0)',session)
 
+    def test_completed_pcm_is_revoked_by_native_session_stop(self):
+        model=src("native/android/SoundWorldFermataPlugin.java")
+        adapter=src("src/lib/sw/fermata-native.ts")
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertIn("private volatile RenderRequest renderedRequest",model)
+        self.assertIn("renderedRequest=request;",model)
+        self.assertIn("completed.audioSessionId==sessionId",model)
+        self.assertIn("synthWorker.execute(this::discardStoppedRenderedScore)",model)
+        bind=model.split("public void bindMidiPcm",1)[1].split("public void readMidiPcm",1)[0]
+        self.assertIn("request.audioSessionId!=0&&request.audioSessionId!=session",bind)
+        self.assertLess(bind.index("request.audioSessionId=session"),bind.index("request.checkAudioSession()"))
+        read=model.split("public void readMidiPcm",1)[1].split("public void releaseMidiPcm",1)[0]
+        self.assertGreaterEqual(read.count("request.checkAudioSession()"),2)
+        self.assertIn("request.cancelled.get()",read)
+        self.assertIn("discardStoppedRenderedScore()",read)
+        self.assertIn("native.bindMidiPcm({renderId:requestedId,audioSessionId:id})",adapter)
+        self.assertLess(session.index("await renderer.bindAudioSession(nativeSessionId)"),session.index("return session.submit(bytes)"))
+
+    def test_model_cache_rejects_replaced_files_and_symbolic_links(self):
+        model=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("identity.st_ino!=stamp[3]",model)
+        self.assertIn("identity.st_dev!=stamp[2]",model)
+        self.assertIn("identity.st_ctime!=stamp[4]",model)
+        self.assertIn("Files.isSymbolicLink(dest.toPath())",model)
+        self.assertIn('File.createTempFile("asset-",".tmp",dir)',model)
+        self.assertIn("identity.st_dev,identity.st_ino,identity.st_ctime",model)
+        prepare=model.split("public void prepareModel",1)[1].split("public void cancelPreparation",1)[0]
+        self.assertIn("request.checkAudioSession();\n          checkPreparation(cancelled);\n          preparedModelDirectory=dir",prepare)
+
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("registerAdapters({engine:",adapter)
