@@ -3194,3 +3194,32 @@
 | 3 | Android 12–17 | 57% | 57% | 0 |
 
 **Предварительная инженерная оценка: 93.29%, без начисления за изменение политики.**
+
+---
+
+# 2026-12-01 — фактические лицензии и исходники сборки музыкального комплекта
+
+- Этап 1 (80/20), main. APK №112 run 46646000766 success на 48661ca: Python 108/108, Vitest 267/267, Java helper, TypeScript, Gradle, 16 KiB ARM64, minSdk=31 targetSdk=36, 8 тестов публикации; APK 65400386 bytes SHA256 e86a6f8e6542e71cb286651f1097f3dbd672aefc968b427ae6eaf881cf59431d https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46646000766-1/soundworld-ar-debug.apk. Fermata №28 run 46646000782 success: все 6 jobs; фактический host inference 512 original IDs за 5.408 s, ARM64 MNN и Sonivox собраны, UNAPPROVED inventory сформирован. В логе исходный bank wt_22khz.c содержит copyright 2009 Sonic Network Inc. и Apache-2.0, hash 785f4f25f13d050e998ed746e5c8fb4b9eaa3135907032e6a43ba48e70e2e64f.
+- scripts/collect_native_music_evidence.py: добавлен рабочий путь сохранения точных исходных LICENSE/NOTICE MNN, RapidJSON, half, Sonivox и инвентаря реально прочитанных компилятором upstream исходников/headers из .o.d; привязка к sha256 конкретной ARM64 библиотеки, revision, хешам каждого notice и каждого source input. Проверка clean tracked checkout и обязательного bank input. Источники BSD msinttypes/JSON jsonchecker отмечаются для отдельной проверки, не утверждается их фактическая линковка или разрешение. Это evidence, не независимое одобрение.
+- .github/workflows/fermata-mnn.yml, android_build.yml и scripts/create_music_review_candidate.py: отдельные версионированные кэши библиотека+доказательства, одинаковые keys/paths в сборке и восстановлении; кандидат требует оба точных evidence receipt и совпадение MNN source revision с conversion.json, проверяет неизменность текстов и бинарников, сохраняет их метаданные. Не создавать manifest или автоматически менять BLOCKED на CLEARED. Добавлен тест привязки к конкретным bytes, ревизии и оригинальному notice; CI нового кода не подтверждён. Сохранено Apache-2.0 + MIT, другие лицензии не разрешены.
+- По REMI+: журнал original-tokenizer №28 подтверждает в закреплённом каталоге ровно два непосредственно перечисленных файла vocab.json (193100 bytes), bpe.json (626449 bytes), а README https://huggingface.co/haster/Fermata-0.2B-v1 описывает собственный pipeline. Отдельный исходный decoder не найден; не угадывать TRK/velocity/tempo semantics. Сохранять generationReady=false и require_music_bundle=false. Следующий шаг: получить исходный decoder/spec автора и рассмотреть результаты evidence нового Fermata CI. Никакого повторного запроса разрешения MIT. Телефон/эмулятор вне программных задач.
+- Оценка без изменения: новый сбор доказательств не считать завершённой функциональностью либо независимым review. Готовые 10 направлений не изменены, AGENTS2.md действует в новой редакции.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 87.5% | 87.5% | 0 |
+| 4 | Fermata / MNN | 61.7% | 61.7% | 0 |
+| 3 | Android 12–17 | 57% | 57% | 0 |
+
+**Предварительная инженерная оценка: 93.29%, без прироста до подтверждения функциональности.**

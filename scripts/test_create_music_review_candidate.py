@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 from scripts import create_music_review_candidate as candidate
+from scripts import collect_native_music_evidence as evidence
 from scripts.assemble_reviewed_music_bundle import preflight
 
 class CandidateTests(TestCase):
@@ -18,7 +19,7 @@ class CandidateTests(TestCase):
                 path=model/name
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_bytes(name.encode())
-            (root/"conversion.json").write_text(json.dumps({"files":{n:{} for n in names}}))
+            (root/"conversion.json").write_text(json.dumps({"files":{n:{} for n in names},"mnnRevision":"a"*40}))
             for name in ("FERMATA_UPSTREAM_README.md","MNN_LICENSE"):
                 (root/name).write_text("fixture")
             mnn=root/"mnn.so";mnn.write_bytes(b"runtime-fixture")
@@ -28,9 +29,13 @@ class CandidateTests(TestCase):
                 "sourcePath":"arm-wt-22k/lib_src/wt_22khz.c","sourceSha256":candidate.BANK_SHA,
                 "librarySha256":candidate.digest(synth)}
             bank.write_text(json.dumps(proof))
-            with patch.object(candidate,"verify_conversion_files") as verify:
-                data=candidate.build_candidate(model,mnn,synth,bank)
+            with patch.object(candidate,"verify_conversion_files") as verify, \
+                 patch.object(candidate,"verify_evidence",return_value={"scope":"compiler-inputs-not-final-link-inclusion"}) as native:
+                
+                data=candidate.build_candidate(model,mnn,synth,bank,root/'mnn-evidence',root/'synth-evidence')
                 verify.assert_called_once()
+                self.assertEqual(native.call_count,2)
+                self.assertEqual(set(data['nativeBuildEvidence']),{'mnn','sonivox'})
                 self.assertIsNone(data["reviewedBy"])
                 self.assertEqual(data["reviewStatus"],"UNAPPROVED")
                 self.assertEqual(data["distributionPolicy"]["status"],"BLOCKED")
@@ -43,4 +48,32 @@ class CandidateTests(TestCase):
                 self.assertEqual(next(f["sha256"] for f in data["files"] if f["role"]=="synth-arm64"),candidate.digest(synth))
                 with self.assertRaises(ValueError):preflight(data)
                 synth.write_bytes(b"different")
-                with self.assertRaisesRegex(ValueError,"does not match"):candidate.build_candidate(model,mnn,synth,bank)
+                with self.assertRaisesRegex(ValueError,"does not match"):candidate.build_candidate(model,mnn,synth,bank,root/'mnn-evidence',root/'synth-evidence')
+
+    def test_capture_original_notice_and_bind_to_library(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            source=root/"source";source.mkdir()
+            build=root/"build";build.mkdir()
+            for relative in evidence.REQUIRED["mnn"].values():
+                p=source/relative;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(relative.encode())
+            header=source/"3rd_party/rapidjson/include/msinttypes/test.h"
+            header.parent.mkdir(parents=True);header.write_text("fixture header")
+            (build/"test.o.d").write_text("test.o: "+str(header)+"\n")
+            lib=build/"lib.so";lib.write_bytes(b"native fixture")
+            folder=root/"evidence"
+            with patch.object(evidence.subprocess,"check_output",side_effect=["a"*40,"a"*40,""]):
+                evidence.capture("mnn",source,build,lib,folder)
+            report=evidence.verify_evidence("mnn",folder,lib,"a"*40)
+            self.assertEqual(report["compiledInputCount"],1)
+            self.assertEqual(report["additionalLicenseReviewPaths"],["3rd_party/rapidjson/include/msinttypes/test.h"])
+            self.assertEqual((folder/"RAPIDJSON_LICENSE").read_bytes(),(source/evidence.REQUIRED["mnn"]["RAPIDJSON_LICENSE"]).read_bytes())
+            with self.assertRaisesRegex(ValueError,"does not match"):
+                evidence.verify_evidence("mnn",folder,lib,"b"*40)
+            lib.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError,"does not match"):
+                evidence.verify_evidence("mnn",folder,lib)
+            lib.write_bytes(b"native fixture")
+            (folder/"RAPIDJSON_LICENSE").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError,"evidence changed"):
+                evidence.verify_evidence("mnn",folder,lib)

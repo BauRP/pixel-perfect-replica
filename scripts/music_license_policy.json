@@ -14,7 +14,7 @@
     {
       "component": "RapidJSON",
       "license": "MIT",
-      "reason": "MIT permitted by user 2026-12-01; preserve actual RapidJSON copyright and license terms.",
+      "reason": "MIT permitted by user 2026-12-01. Original license also lists BSD msinttypes and JSON-licensed jsonchecker; determine actual compilation/link inclusion, do not assume those parts are used or permitted. Preserve original license and copyright terms.",
       "sources": [
         "https://github.com/alibaba/MNN/blob/3.6.1/transformers/llm/engine/src/llm.cpp",
         "https://github.com/alibaba/MNN/blob/3.6.1/transformers/llm/engine/src/llmconfig.hpp",

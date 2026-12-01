@@ -10,16 +10,24 @@ from pathlib import Path
 if __package__:
     from .assemble_reviewed_music_bundle import REQUIRED, digest, read_music_license_policy
     from .prepare_fermata_mnn import MODEL, REVISION, verify_conversion_files, read_json
+    from .collect_native_music_evidence import verify_evidence
 else:
     from assemble_reviewed_music_bundle import REQUIRED, digest, read_music_license_policy
     from prepare_fermata_mnn import MODEL, REVISION, verify_conversion_files, read_json
+    from collect_native_music_evidence import verify_evidence
 
 SONIVOX_REVISION="d07f6b355fbdfe79d60f0cb9192cbd8a317737e7"
 BANK_SHA="785f4f25f13d050e998ed746e5c8fb4b9eaa3135907032e6a43ba48e70e2e64f"
 
-def build_candidate(conversion, mnn, synth, bank):
+def build_candidate(conversion, mnn, synth, bank, mnn_evidence, synth_evidence):
     metadata=read_json(conversion.parent/"conversion.json")
     verify_conversion_files(conversion,metadata)
+    if not isinstance(metadata.get('mnnRevision'),str) or len(metadata['mnnRevision'])!=40:
+        raise ValueError('Conversion source revision missing')
+    native_evidence={
+        'mnn':verify_evidence('mnn',mnn_evidence,mnn,metadata['mnnRevision']),
+        'sonivox':verify_evidence('sonivox',synth_evidence,synth,SONIVOX_REVISION),
+    }
     proof=read_json(bank)
     if (proof.get("schemaVersion")!=1 or proof.get("embedded") is not True or
         proof.get("revision")!=SONIVOX_REVISION or
@@ -70,17 +78,18 @@ def build_candidate(conversion, mnn, synth, bank):
         "sourceWeightsSha256":metadata.get("sourceWeightsSha256"),
         "sourceVocabularySha256":metadata.get("sourceVocabSha256"),
         "mnnRevision":metadata.get("mnnRevision"),"bankEvidence":proof,
-        "upstreamEvidence":evidence,"totalBytesBeforeNotices":total,"files":files,
+        "upstreamEvidence":evidence,"nativeBuildEvidence":native_evidence,
+        "totalBytesBeforeNotices":total,"files":files,
         "distributionPolicy":read_music_license_policy()}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    for flag in ("conversion","mnn","synth","bank","output"):
+    for flag in ("conversion","mnn","synth","bank","mnn-evidence","synth-evidence","output"):
         parser.add_argument("--"+flag,type=Path,required=True)
     a=parser.parse_args()
     if a.output.name=="manifest.json":
         raise ValueError("Unapproved candidate must not be named manifest.json")
-    data=build_candidate(a.conversion,a.mnn,a.synth,a.bank)
+    data=build_candidate(a.conversion,a.mnn,a.synth,a.bank,a.mnn_evidence,a.synth_evidence)
     with a.output.open("x",encoding="utf-8") as stream:
         json.dump(data,stream,indent=2)
         stream.write("\n")

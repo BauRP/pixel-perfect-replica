@@ -123,8 +123,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/fermata-arm64/libsoundworld_fermata_mnn.so
-          key: fermata-arm64-mnn-3.6.1-${{ hashFiles('native/android/fermata-mnn/**') }}
+          path: |
+            ${{ runner.temp }}/fermata-arm64/libsoundworld_fermata_mnn.so
+            ${{ runner.temp }}/fermata-arm64/evidence
+          key: fermata-arm64-mnn-3.6.1-evidence-v1-${{ hashFiles('native/android/fermata-mnn/**', 'scripts/collect_native_music_evidence.py') }}
       - name: Restore exact ARM64 synthesizer candidate
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
         uses: actions/cache/restore@v4
@@ -132,7 +134,8 @@ jobs:
           path: |
             ${{ runner.temp }}/sonivox-arm64/libsoundworld_sonivox.so
             ${{ runner.temp }}/sonivox-arm64/sonivox-embedded-bank.json
-          key: sonivox-candidate-d07f6b3-${{ hashFiles('native/android/sonivox/**') }}
+            ${{ runner.temp }}/sonivox-arm64/evidence
+          key: sonivox-candidate-d07f6b3-evidence-v1-${{ hashFiles('native/android/sonivox/**', 'scripts/collect_native_music_evidence.py') }}
       - name: Assemble reviewed offline package from matching build outputs
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
         run: |
