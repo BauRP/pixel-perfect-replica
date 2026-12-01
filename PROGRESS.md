@@ -3703,3 +3703,35 @@
 | 3 | Android 12–17 | 57.5% | 57.5% | 0 |
 
 **Предварительная инженерная оценка: 93.89%, прирост +0.11 п.п. по неокруглённому среднему (предварительно; новый CI не подтверждён)**
+
+---
+
+# 2026-12-02 — настоящий saved-context → MIDI → общий Sonivox renderer
+
+- Этап 1, 80/20, main, базовый HEAD 8cc096c736a0dd6bfe00a333d738fa30a4bc5f50. Правила AGENTS2.md §12 соблюдены, готовые независимые направления, модель, управление жанрами и SkyTNT не менялись.
+- Предыдущий пакет подтверждён: [Android APK №127](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46761627613), job 143051440898 success, TypeScript и 51 Vitest файла/299 тестов (включая новые 10), Python 119 + 9 tests success. Release API: диагностическая APK 65416770 bytes SHA256 3cec03aa592ab604e86829545759d74cd22bd5f3dd0cf47a38714fcb8597d13f, https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46761627613-1/soundworld-ar-debug.apk. Fermata №37 6/6 — предыдущий успешный run.
+- Реализован полный replay исходного открытого 3/4 потока из №37 (768 реальных ID, 32 s закрытых тактов): continue_saved_context в scripts/fermata_decoder_evidence.py сверяет все сохранённые ID и строки с оригинальным hash-verified vocab, exact header, запрет EOS в префиксе, контекст 4096; передаёт header + весь настоящий prefix в MNN, до 4 passes ≤1024, прекращает при EOS/empty/context или 33 BAR markers. Сохраняет все полученные ID/строки и receipts каждого вызова; не чинит или обрезает поток и не продлевает естественный EOS. scripts/run_fermata_mnn.py --continue-evidence запускает на реальном runtime; прежний сбор 3 проб оставлен опциональным, CI не повторяет их без необходимости.
+- scripts/fermata-host-diagnostic.ts экспортирует существующий fixture без дублирования, проверяет идентичность исходного префикса в результате, запускает существующий TS prepareFermataDiagnosticSegment/score gate/MIDI serializer на настоящем полном потоке. Только ready 60–120 s создаёт реальный MIDI; rejected/needs-more сохраняет причину без звука. Явная диагностическая шкала 4+8*i не является подтверждённой исходной velocity calibration, productionApproved=false.
+- native/android/sonivox/sonivox_pcm.cpp: настоящий EAS renderer/resampling/PCM signal check вынесен в общую функцию в том же translation unit. JNI продолжает использовать её с текущим cancellation callback и прежними 60–120s, stereo, 48 kHz, nonconstant PCM guards. Новый developer-only executable scripts/sonivox-host/CMakeLists.txt компилирует тот же код с pinned Sonivox source d07f6b355fbdfe79d60f0cb9192cbd8a317737e7 и hash-verified embedded bank; не входит в Android APK. Host workflow рендерит только если реальная партитура прошла существующий gate, проверяет точное число PCM bytes, SHA256, переменную waveform, ограничение времени; не публикует PCM, не заявляет production Android ready. Никаких substitute notes/loops/synth или разрешения на дистрибуцию.
+- Добавлены 3 новых Python scenarios replay (полный prefix, tampering/EOS, context/empty) с test double. Они не являются inference. Новый CI и фактический результат replay/MIDI/PCM ещё не подтверждены, полная локальная сборка не выполнялась. Не выдавать этот код за готовую музыку. Прежние тесты подтверждены только для предыдущего HEAD.
+- #14: реальные compiled input records №37 содержат 23 RapidJSON paths, среди них нет msinttypes/jsonchecker по имени; это не доказательство отсутствия их кода/условий. NDK link evidence перечисляет libc++_static, libc++abi, libunwind, clang builtins, но исходные exact notices и независимый per-artifact review не завершены. BLOCKED/allowed licenses не изменены. #2/#3 без повышения, APK diagnostic. #4 предварительно +1.5 п.п. за replay и общий renderer/реальное MIDI соединение, не за успешную сборку. 
+- Следующая точка: проверить новый CI, фактические FERMATA_SAVED_CONTEXT_EXTENSION/FERMATA_HOST_MIDI_RECEIPT/SONIVOX_HOST_REAL_PCM. Если rejection, исправить точную причину без изменения original output. Независимая velocity calibration и лицензионный допуск остаются обязательны. После реального verified score + PCM и exact review подключать production decoder и полный ARM64 bundle, не включать generationReady/LIVE/require_music_bundle раньше. Телефон/эмулятор вне программных задач. AGENTS2.md не менялся (нет новых правил).
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 67.7% | 69.2% | +1.5 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 94.00%, прирост +0.11 п.п. (предварительно; новый CI не подтверждён)**

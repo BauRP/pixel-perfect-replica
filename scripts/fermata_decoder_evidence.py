@@ -61,3 +61,61 @@ def collect_decoder_evidence(runtime, vocab):
         print("FERMATA_DECODER_EVIDENCE", json.dumps(receipt, ensure_ascii=False, separators=(",", ":")))
         evidence.append(receipt)
     return evidence
+
+def continue_saved_context(runtime, vocab, trace):
+    """Extend exactly the saved real 3/4 context from run 37, not a new score.
+
+    All prefix IDs and strings must match the pinned vocabulary. Stop at EOS,
+    an empty receipt, or the bounded context. Keep every returned ID even if
+    its musical grammar is bad; the existing TS decoder is the acceptance gate.
+    """
+    header = list(CASES[1][1])
+    if trace.get("name") != CASES[1][0] or trace.get("header") != header:
+        raise ValueError("Saved continuation header mismatch")
+    original = trace.get("ids")
+    tokens = trace.get("tokens")
+    by_id = {value: key for key, value in vocab.items()}
+    if len(by_id) != len(vocab):
+        raise ValueError("Original vocabulary contains duplicate IDs")
+    if (not isinstance(original, list) or not original or not isinstance(tokens, list)
+            or len(original) != len(tokens)
+            or any(type(i) is not int or i not in by_id for i in original)
+            or [by_id[i] for i in original] != tokens
+            or tokens[0] != "<BAR>" or "<EOS>" in tokens
+            or len(header) + len(original) >= 4096):
+        raise ValueError("Invalid saved original open context")
+    header_ids = [vocab[token] for token in header]
+    combined = list(original)
+    passes = []
+    for _ in range(4):
+        budget = min(1024, 4096 - len(header_ids) - len(combined))
+        if budget < 1:
+            break
+        prompt = header_ids + combined
+        if not runtime.set_config({"max_new_tokens": budget, "timeout_ms": 110000,
+                                   "reuse_kv": False}):
+            raise RuntimeError("MNN refused saved-context continuation")
+        runtime.generate_init()
+        raw = list(runtime._c_obj.generate(prompt, budget))
+        echoed = raw[:len(prompt)] == prompt
+        suffix = raw[len(prompt):] if echoed else raw
+        if len(suffix) > budget or any(type(i) is not int or i not in by_id for i in suffix):
+            raise ValueError("Invalid saved-context continuation IDs")
+        suffix_tokens = [by_id[i] for i in suffix]
+        passes.append({"previousCount": len(combined), "maxNewTokens": budget,
+                       "promptEchoRemoved": echoed, "suffixIds": suffix,
+                       "suffixTokens": suffix_tokens})
+        combined.extend(suffix)
+        # A natural EOS anywhere is terminal; tokens after EOS remain visible
+        # so the strict decoder can reject them. Do not trim/repair the sample.
+        if not suffix or "<EOS>" in suffix_tokens:
+            break
+        # For the pinned 90 BPM 3/4 header, 33 BAR markers cover at least
+        # 64 seconds of closed bars. The actual TS score gate decides validity.
+        if sum(by_id[i] == "<BAR>" for i in combined) >= 33:
+            break
+    receipt = {"header": header, "prefixCount": len(original),
+               "ids": combined, "tokens": [by_id[i] for i in combined],
+               "passes": passes, "decoderVerified": False, "audioGenerated": False}
+    print("FERMATA_SAVED_CONTEXT_EXTENSION", json.dumps(receipt, ensure_ascii=False, separators=(",", ":")))
+    return receipt

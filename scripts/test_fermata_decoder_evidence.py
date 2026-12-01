@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from scripts.fermata_decoder_evidence import CASES, collect_decoder_evidence
+from scripts.fermata_decoder_evidence import CASES, collect_decoder_evidence, continue_saved_context
 
 
 class StubRuntime:
@@ -63,6 +63,44 @@ class DecoderEvidenceTests(unittest.TestCase):
         for output in ([999999], [True], [self.vocab["<BAR>"]] * 3073):
             with self.assertRaisesRegex(ValueError, "Invalid original IDs"):
                 collect_decoder_evidence(StubRuntime([(output, False)]), self.vocab)
+
+
+class SavedContextTests(DecoderEvidenceTests):
+    # Inherit the vocabulary setup; these additional cases use test doubles.
+    def trace(self, tokens):
+        return {"name": CASES[1][0], "header": list(CASES[1][1]),
+                "tokens": tokens, "ids": [self.vocab[t] for t in tokens]}
+
+    @patch("builtins.print")
+    def test_continues_exact_prefix_and_preserves_natural_eos(self, _):
+        v = self.vocab
+        trace = self.trace(["<BAR>", "<PITCH_60>"])
+        runtime = StubRuntime([([v["<VELOCITY_9>"]], True), ([v["<EOS>"]], False)])
+        result = continue_saved_context(runtime, v, trace)
+        header_ids = [v[t] for t in trace["header"]]
+        self.assertEqual(runtime.calls[0][0], header_ids + trace["ids"])
+        self.assertEqual(runtime.calls[1][0], header_ids + trace["ids"] + [v["<VELOCITY_9>"]])
+        self.assertEqual(result["tokens"], ["<BAR>", "<PITCH_60>", "<VELOCITY_9>", "<EOS>"])
+        self.assertEqual(result["prefixCount"], 2)
+        self.assertEqual(len(result["passes"]), 2)
+
+    @patch("builtins.print")
+    def test_rejects_tampered_ids_and_never_extends_eos(self, _):
+        for trace in (self.trace(["<BAR>", "<EOS>"]), self.trace(["<PITCH_60>"]),
+                      {**self.trace(["<BAR>"]), "ids": [self.vocab["<PITCH_60>"]]}):
+            runtime = StubRuntime([])
+            with self.assertRaisesRegex(ValueError, "Invalid saved original open context"):
+                continue_saved_context(runtime, self.vocab, trace)
+            self.assertEqual(runtime.calls, [])
+
+    @patch("builtins.print")
+    def test_context_limit_and_empty_output(self, _):
+        header_len = len(CASES[1][1])
+        trace = self.trace(["<BAR>"] + ["<PITCH_60>"] * (4096 - header_len - 2))
+        runtime = StubRuntime([([], False)])
+        result = continue_saved_context(runtime, self.vocab, trace)
+        self.assertEqual(runtime.calls[0][1], 1)
+        self.assertEqual(result["ids"], trace["ids"])
 
 
 if __name__ == "__main__":

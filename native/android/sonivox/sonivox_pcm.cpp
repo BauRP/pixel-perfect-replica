@@ -1,6 +1,10 @@
 // Own SoundWorld adapter for Sonivox EAS, using its real PCM output.
 // Native library is not part of production APK until reviewed and packaged.
+#ifndef SOUNDWORLD_SONIVOX_HOST_DIAGNOSTIC
 #include <jni.h>
+#else
+#include <iostream>
+#endif
 #include <eas.h>
 #include <cstdio>
 #include <cstdint>
@@ -26,24 +30,11 @@ struct Engine {
     EAS_HANDLE stream=nullptr;
     ~Engine(){if(stream&&data)EAS_CloseFile(data,stream);if(data)EAS_Shutdown(data);}
 };
-static std::string path(JNIEnv* env,jstring value){
-    if(!value)throw std::runtime_error("Missing private file path");
-    const char* chars=env->GetStringUTFChars(value,nullptr);
-    if(!chars)throw std::runtime_error("Invalid path");
-    std::string result(chars);env->ReleaseStringUTFChars(value,chars);return result;
-}
-extern "C" JNIEXPORT jlong JNICALL
-Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
-    JNIEnv* env,jclass,jstring midiPath,jstring pcmPath,jlong frames,jobject cancelled){
-    try{
-        if(!cancelled)throw std::runtime_error("Missing render cancellation");
-        jclass flagType=env->GetObjectClass(cancelled);
-        if(!flagType)throw std::runtime_error("Missing cancellation type");
-        jmethodID getFlag=env->GetMethodID(flagType,"get","()Z");
-        env->DeleteLocalRef(flagType);
-        if(!getFlag)throw std::runtime_error("Missing cancellation method");
+// Shared renderer: developer-side host target is never linked into the APK.
+template <class Cancelled>
+static int64_t renderRealSonivox(const std::string& midi,const std::string& pcm,int64_t frames,Cancelled isCancelled){
         if(frames<60*48000LL||frames>120*48000LL)throw std::runtime_error("Invalid score duration");
-        const auto midi=path(env,midiPath),pcm=path(env,pcmPath);
+        if(isCancelled())throw std::runtime_error("Cancelled synthesis");
         using File=std::unique_ptr<FILE,decltype(&fclose)>;
         File input(fopen(midi.c_str(),"rb"),&fclose),output(fopen(pcm.c_str(),"wb"),&fclose);
         if(!input||!output)throw std::runtime_error("Cannot open local score");
@@ -64,7 +55,7 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
         PcmSignal signal;
         int16_t previous[2]={0,0};
         while(nextOutput<frames){
-            if(env->CallBooleanMethod(cancelled,getFlag)||env->ExceptionCheck())
+            if(isCancelled())
                 throw std::runtime_error("Cancelled synthesis");
             EAS_STATE state;
             if(EAS_State(e.data,e.stream,&state)!=EAS_SUCCESS||
@@ -97,12 +88,34 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
         }
         if(!signal.complete(frames))
             throw std::runtime_error("Synth returned silent or constant PCM");
-        if(env->CallBooleanMethod(cancelled,getFlag)||env->ExceptionCheck())
+        if(isCancelled())
             throw std::runtime_error("Cancelled synthesis");
         if(!out.empty()&&fwrite(out.data(),sizeof(int16_t),out.size(),output.get())!=out.size())
             throw std::runtime_error("PCM write failed");
         if(fflush(output.get())!=0)throw std::runtime_error("PCM flush failed");
-        return static_cast<jlong>(nextOutput);
+        return nextOutput;
+}
+#ifndef SOUNDWORLD_SONIVOX_HOST_DIAGNOSTIC
+static std::string path(JNIEnv* env,jstring value){
+    if(!value)throw std::runtime_error("Missing private file path");
+    const char* chars=env->GetStringUTFChars(value,nullptr);
+    if(!chars)throw std::runtime_error("Invalid path");
+    std::string result(chars);env->ReleaseStringUTFChars(value,chars);return result;
+}
+extern "C" JNIEXPORT jlong JNICALL
+Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
+    JNIEnv* env,jclass,jstring midiPath,jstring pcmPath,jlong frames,jobject cancelled){
+    try{
+        if(!cancelled)throw std::runtime_error("Missing render cancellation");
+        jclass flagType=env->GetObjectClass(cancelled);
+        if(!flagType)throw std::runtime_error("Missing cancellation type");
+        jmethodID getFlag=env->GetMethodID(flagType,"get","()Z");
+        env->DeleteLocalRef(flagType);
+        if(!getFlag)throw std::runtime_error("Missing cancellation method");
+        const auto midi=path(env,midiPath),pcm=path(env,pcmPath);
+        return static_cast<jlong>(renderRealSonivox(midi,pcm,frames,[&](){
+            return env->CallBooleanMethod(cancelled,getFlag)||env->ExceptionCheck();
+        }));
     }catch(const std::exception& error){
         if(env->ExceptionCheck())return 0;
         jclass type=env->FindClass("java/lang/IllegalStateException");
@@ -110,3 +123,26 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_renderSonivoxFile(
         return 0;
     }
 }
+
+#else
+// Explicit build-host smoke test only. The input is the strictly accepted
+// MIDI exported from an actual Fermata trace, never a fabricated test score.
+int main(int argc,char** argv){
+    if(argc!=4)return 2;
+    try{
+        std::size_t used=0;
+        const std::string raw=argv[3];
+        const auto frames=std::stoll(raw,&used);
+        if(used!=raw.size()||std::string(argv[1])==argv[2])
+            throw std::runtime_error("Invalid host diagnostic paths or frames");
+        const auto count=renderRealSonivox(argv[1],argv[2],frames,[](){return false;});
+        std::cout<<"SONIVOX_HOST_REAL_PCM "<<count<<" frames, stereo 48000 Hz"<<std::endl;
+        return 0;
+    }catch(const std::exception& error){
+        // The workflow uses a new private temp output; never publish partial audio.
+        if(std::string(argv[1])!=argv[2])std::remove(argv[2]);
+        std::cerr<<error.what()<<std::endl;
+        return 1;
+    }
+}
+#endif
