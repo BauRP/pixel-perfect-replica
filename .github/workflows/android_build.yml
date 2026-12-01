@@ -209,6 +209,21 @@ jobs:
               }
           }
           GRADLE
+          # The genuine music JNI exists only for ARM64. Select the supported
+          # ABI for both APK and AAB when the verified assets were staged.
+          # Diagnostic builds keep their existing ABI coverage.
+          if [[ -f android/app/src/main/assets/offline-music/manifest.json ]]; then
+            cat >> android/app/build.gradle <<'GRADLE'
+          android {
+              defaultConfig {
+                  ndk {
+                      abiFilters.clear()
+                      abiFilters.add('arm64-v8a')
+                  }
+              }
+          }
+          GRADLE
+          fi
           python3 - <<'PY'
           from pathlib import Path
           path=Path('android/app/src/main/AndroidManifest.xml')

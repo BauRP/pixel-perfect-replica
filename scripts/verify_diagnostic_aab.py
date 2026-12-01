@@ -4,9 +4,9 @@ import hashlib
 import sys
 import zipfile
 try:
-    from .verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music
+    from .verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music, native_abi_inventory, verify_native_abis
 except ImportError:
-    from verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music
+    from verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music, native_abi_inventory, verify_native_abis
 
 def verify(path,require_music=False):
     with zipfile.ZipFile(path) as bundle:
@@ -24,19 +24,14 @@ def verify(path,require_music=False):
             verify_packaged_music(bundle,music_entries,root="base/")
         elif music_entries:
             raise ValueError("Unapproved music runtime in diagnostic bundle")
-        libraries={}
+        libraries=native_abi_inventory(names,app_bundle=True)
+        verify_native_abis(libraries,require_music)
         for name in names:
             parts=name.split("/")
-            if len(parts)==4 and parts[:2]==["base","lib"] and parts[3].endswith(".so"):
-                libraries.setdefault(parts[2],set()).add(parts[3])
-                if parts[2]=="arm64-v8a":
-                    with bundle.open(name) as library:
-                        if elf_load_alignment(library)<16384:
-                            raise ValueError("ARM64 library lacks 16 KiB ELF alignment: "+name)
-        if not libraries.get("arm64-v8a") or not libraries.get("x86_64"):
-            raise ValueError("Missing ARM64 or x86_64 native runtime")
-        if libraries["x86_64"]-libraries["arm64-v8a"]:
-            raise ValueError("Missing ARM64 counterparts for packaged x86_64 libraries")
+            if len(parts)==4 and parts[1:3]==["lib","arm64-v8a"] and parts[3].endswith(".so"):
+                with bundle.open(name) as library:
+                    if elf_load_alignment(library)<16384:
+                        raise ValueError("ARM64 library lacks 16 KiB ELF alignment: "+name)
         digest=hashlib.sha256()
         with bundle.open("base/assets/yamnet.tflite") as model:
             for chunk in iter(lambda:model.read(1024*1024),b""):

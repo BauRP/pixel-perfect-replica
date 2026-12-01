@@ -103,6 +103,30 @@ def verify_packaged_music(z,music_entries,root=""):
                     raise ValueError("Native music library is not 16 KiB page aligned: "+name)
     print("VERIFIED: actual staged music files preserved; inference not verified")
 
+def native_abi_inventory(names, app_bundle=False):
+    """Index native libraries in every packaged module, not just base."""
+    result={}
+    for name in names:
+        parts=name.split("/")
+        if app_bundle:
+            parts=parts[1:]
+        if len(parts)==3 and parts[0]=="lib" and parts[2].endswith(".so"):
+            result.setdefault(parts[1],set()).add(parts[2])
+    return result
+
+def verify_native_abis(libraries, music):
+    if music:
+        if set(libraries)!={"arm64-v8a"} or not libraries["arm64-v8a"]:
+            raise ValueError("Complete music distribution must contain only ARM64 native libraries")
+        required={"libsoundworld_fermata_mnn.so","libsoundworld_sonivox.so"}
+        if not required<=libraries["arm64-v8a"]:
+            raise ValueError("Complete ARM64 music runtime is missing")
+    else:
+        if not libraries.get("arm64-v8a") or not libraries.get("x86_64"):
+            raise ValueError("Missing ARM64 or x86_64 diagnostic native runtime")
+        if libraries["x86_64"]-libraries["arm64-v8a"]:
+            raise ValueError("Missing ARM64 counterparts for packaged x86_64 libraries")
+
 def verify(path,require_music=False):
     with zipfile.ZipFile(path) as z:
         names=z.namelist()
@@ -117,26 +141,18 @@ def verify(path,require_music=False):
             for chunk in iter(lambda:model.read(1024*1024),b""):
                 digest.update(chunk)
         assert digest.hexdigest()=="4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf", "Packaged YAMNet model differs from the pinned original"
-        # Emulator testing uses x86_64. Actual Android phones typically use
-        # arm64-v8a. Ensure MediaPipe native libraries are packaged for both.
-        native_entries = [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
-        assert native_entries, "APK contains no native libraries: MediaPipe runtime not packaged"
-        libs_by_abi = {}
-        for name in native_entries:
-            parts = name.split("/")
-            if len(parts) == 3:
-                libs_by_abi.setdefault(parts[1], set()).add(parts[2])
-        for abi in ("arm64-v8a", "x86_64"):
-            assert abi in libs_by_abi, f"No native libraries for {abi} in APK"
-        missing_arm64 = sorted(libs_by_abi["x86_64"] - libs_by_abi["arm64-v8a"])
-        assert not missing_arm64, f"Native libraries absent for physical arm64 phones: {missing_arm64}"
-        print(f"VERIFIED: {len(libs_by_abi['arm64-v8a'])} arm64 phone libraries and {len(libs_by_abi['x86_64'])} x86_64 emulator libraries")
+        native_entries = [n for n in names if n.startswith("lib/") and n.endswith(".so")]
         manifest_name="assets/offline-music/manifest.json"
-        # Also detect orphaned runtime libraries or assets. Missing manifest
-        # must never make an accidentally staged music engine distributable.
+        # Orphaned or unexpected music resources still fail the license and
+        # exact inventory gates. An explicitly requested complete bundle
+        # must never be distributed to an unsupported processor.
         music_entries=packaged_music_entries(names)
         if music_entries:
             verify_packaged_music(z,music_entries)
+        libs_by_abi=native_abi_inventory(names)
+        verify_native_abis(libs_by_abi,bool(music_entries) or require_music)
+        print("VERIFIED: native ABI inventory:",", ".join(
+            f"{abi}={len(libs)}" for abi,libs in sorted(libs_by_abi.items())))
         # Report the compatibility of all ARM64 libraries without claiming
         # an Android 16/17 device test or breaking the diagnostic APK.
         unaligned=[]

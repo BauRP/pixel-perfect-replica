@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 import zipfile
 from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance
-from scripts.verify_android_apk import verify_music_inventory, require_packaged_music_manifest, packaged_music_entries
+from scripts.verify_android_apk import verify_music_inventory, require_packaged_music_manifest, packaged_music_entries, native_abi_inventory, verify_native_abis
 from scripts.verify_diagnostic_aab import verify as verify_aab
 
 def reviewed_fixture():
@@ -108,6 +108,28 @@ class BundlePreflight(unittest.TestCase):
                 verify_aab(path)
             with self.assertRaisesRegex(ValueError,"Exact distribution evidence"):
                 verify_aab(path,require_music=True)
+
+    def test_complete_music_requires_arm64_only_across_all_modules(self):
+        names=["lib/arm64-v8a/"+name for name in
+               ("libsoundworld_fermata_mnn.so","libsoundworld_sonivox.so","libmediapipe.so")]
+        verify_native_abis(native_abi_inventory(names),True)
+        verify_native_abis(native_abi_inventory(["base/"+name for name in names],True),True)
+        for abi in ("x86_64","armeabi-v7a","x86"):
+            extra="lib/"+abi+"/libmediapipe.so"
+            with self.assertRaisesRegex(ValueError,"only ARM64"):
+                verify_native_abis(native_abi_inventory(names+[extra]),True)
+            with self.assertRaisesRegex(ValueError,"only ARM64"):
+                verify_native_abis(native_abi_inventory(["base/"+name for name in names]+["feature/"+extra],True),True)
+        with self.assertRaisesRegex(ValueError,"music runtime is missing"):
+            verify_native_abis(native_abi_inventory(names[1:]),True)
+
+    def test_diagnostic_preserves_existing_abi_coverage(self):
+        names=["lib/arm64-v8a/libmediapipe.so","lib/x86_64/libmediapipe.so"]
+        verify_native_abis(native_abi_inventory(names),False)
+        with self.assertRaisesRegex(ValueError,"Missing ARM64 or x86_64"):
+            verify_native_abis(native_abi_inventory(names[:1]),False)
+        with self.assertRaisesRegex(ValueError,"Missing ARM64 counterparts"):
+            verify_native_abis(native_abi_inventory(names+["lib/x86_64/extra.so"]),False)
 
     def test_paths_and_duplicate_entries_fail(self):
         for bad in ("model/../weights","model//weights","model/config.json"):

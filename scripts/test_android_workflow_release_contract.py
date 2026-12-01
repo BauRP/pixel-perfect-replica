@@ -95,6 +95,16 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertIn('python3 scripts/verify_android_apk.py "${verify_args[@]}"',verify)
         self.assertLess(source.index('verify_args+=(--require-music)'),source.index("id: publish_diagnostic_apk"))
 
+    def test_music_abi_filter_is_bound_to_staged_verified_package(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        gate='if [[ -f android/app/src/main/assets/offline-music/manifest.json ]]; then'
+        self.assertEqual(source.count("abiFilters.add('arm64-v8a')"),1)
+        self.assertLess(source.index('node scripts/validate-offline-music-assets.mjs "${args[@]}"'),source.index(gate))
+        block=source.split(gate,1)[1].split("          fi",1)[0]
+        self.assertIn("abiFilters.clear()",block)
+        self.assertIn("abiFilters.add('arm64-v8a')",block)
+        self.assertLess(source.index(gate),source.index("name: Build debug APK"))
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)
