@@ -42,13 +42,13 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("final java.util.concurrent.atomic.AtomicBoolean cancelled=request.cancelled;",native)
         self.assertIn("void cancelMidiRender(PluginCall call)",native)
         start=native.index("void cancelMidiRender(PluginCall call)")
-        end=native.index("@PluginMethod public void readMidiPcm",start)
+        end=native.index("@PluginMethod public void bindMidiPcm",start)
         cancel=native[start:end]
         self.assertIn("if(active!=null&&active.id.equals(operationId))active.cancelled.set(true);",cancel)
         self.assertNotIn("synthWorker.execute",cancel)
         self.assertIn("CallBooleanMethod(cancelled,getFlag)",
                       src("native/android/sonivox/sonivox_pcm.cpp"))
-        self.assertIn("if(rendering)await native.cancelMidiRender({operationId:request})",
+        self.assertIn("await native.cancelMidiRender({operationId:request})",
                       src("src/lib/sw/fermata-native.ts"))
 
     def test_raw_prefix_uses_exact_original_ids_and_context_bound(self):
@@ -147,7 +147,7 @@ class FermataNativeContract(unittest.TestCase):
         native=src("native/android/SoundWorldFermataPlugin.java")
         self.assertIn("power.addThermalStatusListener(Runnable::run,renderThermal)",native)
         self.assertIn("power.removeThermalStatusListener(renderThermal)",native)
-        self.assertIn("if(renderedPcm.exists()&&!renderedPcm.delete())return false;",native)
+        self.assertIn("if(renderedPcm!=null&&renderedPcm.exists()&&!renderedPcm.delete())return false;",native)
         self.assertIn("if(clearRenderedFile()){",native)
         self.assertIn("SYNTH_OWNER.compareAndSet(this,null);",native)
         self.assertIn("Temporary MIDI could not be deleted",native)
@@ -384,6 +384,25 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("identity.st_dev,identity.st_ino,identity.st_ctime",model)
         prepare=model.split("public void prepareModel",1)[1].split("public void cancelPreparation",1)[0]
         self.assertIn("request.checkAudioSession();\n          checkPreparation(cancelled);\n          preparedModelDirectory=dir",prepare)
+
+    def test_cancel_revokes_completed_score_and_package_inspection(self):
+        model=src("native/android/SoundWorldFermataPlugin.java")
+        adapter=src("src/lib/sw/fermata-native.ts")
+        cancel=model.split("public void cancelMidiRender",1)[1].split("public void bindMidiPcm",1)[0]
+        self.assertIn("completed.id.equals(operationId)",cancel)
+        self.assertIn("completed.cancelled.set(true)",cancel)
+        self.assertIn("scheduleRenderedCleanup()",cancel)
+        self.assertIn("await native.cancelMidiRender({operationId:request})",adapter)
+        self.assertGreaterEqual(model.count("inspectPackage(context,cancelled)"),2)
+        self.assertGreaterEqual(model.count("if(cancelled!=null&&cancelled.get())return out"),2)
+
+    def test_startup_cancellation_is_scoped_to_current_request(self):
+        adapter=src("src/lib/sw/native-pcm.ts")
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertIn("if(generation===requestGeneration)void stopNativeAudioSink()",adapter)
+        self.assertIn('signal?.removeEventListener("abort",abortStart)',adapter)
+        self.assertIn("requestNativeAudioSink(sessionAbort.signal)",session)
+        self.assertIn("if(openingAttempted)await session.stop()",session)
 
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")

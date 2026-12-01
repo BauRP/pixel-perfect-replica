@@ -189,8 +189,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
   let operationId:string|null=null;
   let pending:Promise<unknown>|null=null;
   let closing:Promise<void>|null=null;
-  let rendering=false;
-  const track=<T>(work:Promise<T>):Promise<T>=>{
+   const track=<T>(work:Promise<T>):Promise<T>=>{
     pending=work;
     void work.finally(()=>{if(pending===work)pending=null;}).catch(()=>undefined);
     return work;
@@ -214,10 +213,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
       operationId=requestedOperation;
       total=0;
       renderId=null;
-      rendering=true;
-      let response:unknown;
-      try{response=await track(native.renderMidi({midi:encoded,frames,operationId:requestedOperation,audioSessionId:currentSession()}));}
-      finally{rendering=false;}
+      const response:unknown=await track(native.renderMidi({midi:encoded,frames,operationId:requestedOperation,audioSessionId:currentSession()}));
       if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
       const receipt=response as {frames?:unknown;renderId?:unknown;operationId?:unknown}|null;
       if(receipt?.frames!==frames||receipt.operationId!==requestedOperation||typeof receipt.renderId!=="string"||
@@ -261,7 +257,9 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
       // A JS deadline does not cancel a native render. Keep exclusive ownership
       // until the pending call and release have actually completed.
       const work=(async()=>{
-        if(rendering)await native.cancelMidiRender({operationId:request}).catch(()=>undefined);
+        // Cancel even when native finished just before JS timed out.
+        // Native cancellation is operation-scoped; the next score is untouched.
+        await native.cancelMidiRender({operationId:request}).catch(()=>undefined);
         if(pending)await pending.catch(()=>undefined);
         await native.releaseMidiPcm({operationId:request});
         if(synthOwner===owner&&operationId===request){

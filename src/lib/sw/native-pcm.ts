@@ -78,11 +78,18 @@ export async function currentAudioSinkStatus() {
  * The caller must start this ONLY after a user-initiated Play action and model validation.
  * It returns PREPARING, not LIVE. Only status().audible confirms AudioTrack writes.
  */
-export function requestNativeAudioSink():Promise<Result<"preparing">> {
+export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"preparing">> {
   if(Capacitor.getPlatform()!=="android") return Promise.resolve(unavailable("Аудиослужба доступна только на Android"));
+  if(signal?.aborted)return Promise.resolve(unavailable("Музыкальная сессия уже остановлена"));
   const generation = ++requestGeneration;
   activeSessionId=null;
-  return audioLifecycle.enqueue(async ():Promise<Result<"preparing">> => {
+  // Revoke this exact startup, even if its caller times out while awaiting
+  // Android. Never stop a newer generation from a stale AbortSignal.
+  const abortStart=()=>{
+    if(generation===requestGeneration)void stopNativeAudioSink().catch(()=>undefined);
+  };
+  signal?.addEventListener("abort",abortStart,{once:true});
+  const work=audioLifecycle.enqueue(async ():Promise<Result<"preparing">> => {
     if(generation!==requestGeneration)
       return unavailable("Музыкальная сессия уже остановлена");
     try {
@@ -121,6 +128,8 @@ export function requestNativeAudioSink():Promise<Result<"preparing">> {
       return {ok:false,code:e instanceof NativeCallTimeout?"TIMEOUT":"ERROR",message:String(e)};
     }
   });
+  if(signal?.aborted)abortStart();
+  return work.finally(()=>signal?.removeEventListener("abort",abortStart));
 }
 /** Never count a bridge resolution without affirmative Android queue receipt. */
 export function positivePcmAcknowledgment(result:{queued?:boolean}|null|undefined):boolean {

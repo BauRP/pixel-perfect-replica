@@ -9,7 +9,7 @@ import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermat
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
-import { requestNativeAudioSink, stopNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop } from "./native-pcm";
+import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop } from "./native-pcm";
 
 /** Integration point for the actual original codec, NOT an implemented codec.
  * Only called from an explicitly authorized Play after package and decoder
@@ -30,6 +30,7 @@ export async function runNativeFermataSession(
   active=true;
   const session=createNativeGeneratedPcmSession(settings,genres);
   let opened=false;
+  let openingAttempted=false;
   let monitor:ReturnType<typeof setInterval>|undefined;
   let checking=false,missed=0;
   let nativeSessionId:number|null=null;
@@ -91,14 +92,21 @@ export async function runNativeFermataSession(
         if(cancelled())
           return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
         if(!opened){
-          const ready=await requestNativeAudioSink();
+          openingAttempted=true;
+          const ready=await requestNativeAudioSink(sessionAbort.signal);
           if(!ready.ok)return ready;
+          if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           opened=true;
           // Native event delivery complements polling when a WebView timer
           // is delayed. Polling still detects lost callbacks and stale service.
           try{removeStopObserver=await observeNativeAudioStop(interrupt);}
           catch{/* Keep the existing status polling fallback. */}
+          if(cancelled()){
+            if(removeStopObserver)await removeStopObserver().catch(()=>undefined);
+            return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
+          }
           const first=await currentAudioSinkStatus();
+          if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           if(!first?.readyForPcm||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0){
             interrupt();
             return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};
@@ -109,9 +117,9 @@ export async function runNativeFermataSession(
           try{await renderer.bindAudioSession(nativeSessionId);}
           catch{
             interrupt();
-            await stopNativeAudioSink();
             return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён аудиосеанс партитуры"};
           }
+          if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           // Once sound is active, native focus loss/headphone disconnect
           // must cancel the producer even during a long model calculation.
           monitor=setInterval(()=>{
@@ -126,11 +134,8 @@ export async function runNativeFermataSession(
               else nativeSessionId=status.sessionId;
             }).catch(()=>{if(++missed>=2)interrupt();}).finally(()=>{checking=false;});
           },1000);
-          if(cancelled()){
-            await stopNativeAudioSink();
-            return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
-          }
         }
+        if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
         return session.submit(bytes);
       },
       stop:()=>session.stop(),
@@ -151,7 +156,7 @@ export async function runNativeFermataSession(
     sessionAbort.abort();
     try{
       if(removeStopObserver)await removeStopObserver().catch(()=>undefined);
-      if(opened)await session.stop();
+      if(openingAttempted)await session.stop();
     }finally{active=false;}
   }
 }

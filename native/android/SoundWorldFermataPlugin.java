@@ -247,6 +247,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
   }
 
   private static JSObject inspectPackage(Context context) {
+    return inspectPackage(context,null);
+  }
+  private static JSObject inspectPackage(Context context,java.util.concurrent.atomic.AtomicBoolean cancelled) {
     JSObject out = new JSObject();
     out.put("model", "haster/Fermata-0.2B-v1");
     out.put("runtime", "Alibaba/MNN");
@@ -268,6 +271,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
       byte[] data = new byte[256 * 1024 + 1];
       int length=0;
       while(length<data.length) {
+        if(cancelled!=null&&cancelled.get())return out;
         int n=stream.read(data,length,data.length-length);
         if(n<0)break;
         length+=n;
@@ -292,6 +296,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
       JSONObject bankEvidence=null,synthEntry=null;
       int soundbankCount=0;
       for(int i=0;i<files.length();i++) {
+        if(cancelled!=null&&cancelled.get())return out;
         JSONObject item=files.optJSONObject(i);
         if(item==null){filesPresent=false;break;}
         String role=item.optString("role");
@@ -360,7 +365,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
       out.put("soundbankPackaged", embeddedBank);
       boolean reviewedEvidence=filesPresent&&!noticePaths.isEmpty()&&noticePaths.containsAll(referencedNotices);
       out.put("licenseEvidencePackaged", reviewedEvidence);
-      out.put("packageComplete", reviewedEvidence && filesPresent &&
+      out.put("packageComplete", (cancelled==null||!cancelled.get()) && reviewedEvidence && filesPresent &&
         rolePaths.contains("model:model/config.json") && rolePaths.contains("model:model/llm_config.json") &&
         rolePaths.contains("model:model/llm.mnn") && rolePaths.contains("model:model/llm.mnn.weight") &&
         rolePaths.contains("model:model/tokenizer.txt") && rolePaths.contains("tokenizer:tokenizer/vocab.json") &&
@@ -572,7 +577,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(!ownsModel)throw new IllegalStateException("Previous model operation still owns the runtime");
           if(!isArm64())throw new IllegalStateException("ARM64 required");
           // Direct bridge calls must obey the same full package gate as Play.
-          if(!inspectPackage(context).optBoolean("packageComplete",false))
+          if(!inspectPackage(context,cancelled).optBoolean("packageComplete",false))
             throw new IllegalStateException("Complete reviewed music package required");
           loadAtomicVocabulary(context);
           checkPreparation(cancelled);
@@ -868,7 +873,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(renderOwnerId!=null)throw new IllegalStateException("Previous score has not been released");
           renderOwnerId=operationId;
           ownsRender=true;
-          if(!inspectPackage(context).optBoolean("packageComplete")||
+          if(!inspectPackage(context,cancelled).optBoolean("packageComplete")||
              !nativeLibraryPresent(context,"libsoundworld_sonivox.so"))
             throw new IllegalStateException("Reviewed synthesizer missing");
           if(!clearRenderedFile())throw new java.io.IOException("Previous temporary audio could not be deleted");
@@ -953,11 +958,16 @@ public final class SoundWorldFermataPlugin extends Plugin {
     }
   }
 
-  /** Signal the active render without waiting behind its serial worker. */
+  /** Signal the active or already completed render without waiting behind its serial worker. */
   @PluginMethod public void cancelMidiRender(PluginCall call) {
     String operationId=call.getString("operationId");
     RenderRequest active=renderCancellation.get();
     if(active!=null&&active.id.equals(operationId))active.cancelled.set(true);
+    RenderRequest completed=renderedRequest;
+    if(completed!=null&&completed.id.equals(operationId)){
+      completed.cancelled.set(true);
+      scheduleRenderedCleanup();
+    }
     call.resolve();
   }
 
@@ -1074,13 +1084,16 @@ public final class SoundWorldFermataPlugin extends Plugin {
     RenderRequest completed=renderedRequest;
     if(completed!=null&&sessionId>0&&completed.audioSessionId==sessionId){
       completed.cancelled.set(true);
-      try{synthWorker.execute(this::discardStoppedRenderedScore);}
-      catch(RejectedExecutionException ignored){
-        // Full queue: every accepted synth task checks for expired PCM in
-        // its finally block. Shutdown also clears it in terminated().
-      }
+      scheduleRenderedCleanup();
     }
   };
+  private void scheduleRenderedCleanup(){
+    try{synthWorker.execute(this::discardStoppedRenderedScore);}
+    catch(RejectedExecutionException ignored){
+      // Full queue: accepted tasks also check expiry in finally.
+      // Shutdown clears its remaining file in terminated().
+    }
+  }
   @Override public void load(){
     SoundWorldPlaybackService.addStopObserver(audioStopped);
   }

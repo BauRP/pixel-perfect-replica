@@ -183,6 +183,32 @@ describe("Android real PCM lifecycle ordering",()=>{
       expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
     }finally{driver.statusRequestOverride=null;await stopNativeAudioSink();vi.useRealTimers();}
   });
+  it("aborts an in-flight START without authorizing late PCM",async()=>{
+    driver.events.length=0;
+    const controller=new AbortController();
+    const starting=requestNativeAudioSink(controller.signal);
+    await waitForNativeStart(1);
+    controller.abort();
+    driver.releaseStart?.();
+    expect((await starting).ok).toBe(false);
+    await stopNativeAudioSink();
+    expect(driver.events).toContain("stop");
+    expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
+  });
+  it("does not let an old AbortSignal stop a newer audio request",async()=>{
+    driver.events.length=0;
+    const controller=new AbortController();
+    const first=requestNativeAudioSink(controller.signal);
+    await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await first).ok).toBe(true);
+    const next=requestNativeAudioSink();
+    await waitForNativeStart(2);
+    controller.abort();
+    driver.releaseStart?.();
+    expect((await next).ok).toBe(true);
+    expect(driver.events).toEqual(["start","start"]);
+    await stopNativeAudioSink();
+  });
   it("a late START cannot resurrect audio after STOP",async()=>{
     driver.events.length=0;
     const starting=requestNativeAudioSink();
