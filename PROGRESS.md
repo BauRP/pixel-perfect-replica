@@ -3512,3 +3512,31 @@
 | 3 | Android 12–17 | 57.5% | 57.5% | 0 |
 
 **Предварительная инженерная оценка: 93.61%, прирост 0 п.п.**
+
+---
+
+# 2026-12-01 — фактическая сверка оригинальных лицензий и комплект материалов review
+
+- Этап 1 (80/20), main. Предыдущий HEAD 6046818: Android APK №123 run 46689668945 success, диагностическая 65416770 bytes SHA256 44039d04c03928dcdb3f5b506406c6f6bc110ac38fcc0f244d4a830faf7e8a1c, https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46689668945-1/soundworld-ar-debug.apk. Fermata №35 run 46689668962: original-tokenizer/convert/android-synth success; android-runtime in_progress на последней сверке. Fermata №34 все 6 success.
+- Выполнена фактическая сверка лицензионных исходников с real CI run 46681844676 job 142768799236: 13 runtime artifacts, 311569122 bytes, MNN 520 upstream inputs/546 extracted archive members, Sonivox 68/43; обе библиотеки содержат четыре NDK archive. SHA256 шести оригинальных файлов MNN_LICENSE, FLATBUFFERS_LICENSE, HALF_LICENSE, RAPIDJSON_LICENSE, SONIVOX_LICENSE, SONIVOX_NOTICE рассчитаны по исходникам закреплённых ревизий независимо и 6/6 совпали с receipt. В docs/fermata-license-review/run-34 сохранены исходные тексты, Git blob IDs, SHA256, исторический UNAPPROVED candidate и REVIEW.md. Это реальная частичная проверка, не clearance; оригинальные NDK notices 522923/806124 bytes ещё не прочитаны полностью независимо, агрегированное NOTICE не заменяет установление применимых условий. RapidJSON BSD msinttypes и JSON jsonchecker не обнаружены в flagged paths текущего receipt, но требуется полный source/header review. Пользовательские разрешения получены, дополнительных не запрашивать. Политика BLOCKED сохранена.
+- scripts/create_music_review_candidate.py: исполняемое формирование отдельной папки исходных материалов для независимого review из фактических кешированных артефактов — оригинальные license texts, upstream evidence, обе receipts, обе linker maps/extraction files, точные хеши. Не копирует веса/.so, не создаёт manifest и не утверждает лицензию; на ошибке не оставляет частичную папку. Fermata workflow формирует этот комплект и выводит в job log полный список исходников/headers с hashes, ранее доступный только в cache. Целевой тест сохранения и отказа при подмене добавлен. Новые локальные Python/CI не подтверждены; проценты за проверки и материалы не повышать.
+- На Hugging Face непосредственно проверены дерево модели, tokenizer и samples, карточка автора и его discussion. В tokenizer только vocab.json/bpe.json, MIDI samples не имеют paired tokens; оригинальный decode source/spec не найден. Сохранён конкретный англоязычный запрос автору docs/fermata-license-review/run-34/author-request.md (не отправлен). Требуется оригинальный исходник либо точная спецификация/эталонные пары; не заменять модель/decoder или интерпретировать неизвестные семантики. Следующая точка: получить полный source review из нового CI, точные оригинальные NDK notices и применимые attribution, получить ответ автора/декодер, выполнить настоящее MIDI→PCM и только потом complete bundle/release. generationReady/LIVE/require_music_bundle остаются выключены. 10 готовых направлений не изменены; AGENTS2.md соблюдён и не изменён. Телефон и эмулятор вне программных задач.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 63.7% | 63.7% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 93.61%, прирост 0 п.п.**

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "scope": "historical source notice review, not distribution approval",
+  "runId": 46681844676,
+  "jobId": 142768799236,
+  "originals": [
+    {
+      "name": "MNN_LICENSE",
+      "sourceUrl": "https://github.com/alibaba/MNN/blob/d407447ed56c4121a11ccbd266dc184ca1ead0c2/LICENSE.txt",
+      "sourceRevision": "d407447ed56c4121a11ccbd266dc184ca1ead0c2",
+      "gitBlobSha": "58d9cf1e698014cd1d825eff230e16c1ef6eccb8",
+      "sha256": "a830d59c4f98d110e0540d0581efada06192ba6e798434307d1794b07a290302",
+      "sizeBytes": 11346
+    },
+    {
+      "name": "FLATBUFFERS_LICENSE",
+      "sourceUrl": "https://github.com/alibaba/MNN/blob/d407447ed56c4121a11ccbd266dc184ca1ead0c2/3rd_party/flatbuffers/LICENSE.txt",
+      "sourceRevision": "d407447ed56c4121a11ccbd266dc184ca1ead0c2",
+      "gitBlobSha": "a4c5efd822fb2c4aaf6d946aded2738b9bf7d603",
+      "sha256": "7ec9661a8afafab1eee3523d6f1a193eff76314a5ab10b4ce96aefd87621b0c3",
+      "sizeBytes": 11342
+    },
+    {
+      "name": "HALF_LICENSE",
+      "sourceUrl": "https://github.com/alibaba/MNN/blob/d407447ed56c4121a11ccbd266dc184ca1ead0c2/3rd_party/half/LICENSE.txt",
+      "sourceRevision": "d407447ed56c4121a11ccbd266dc184ca1ead0c2",
+      "gitBlobSha": "9e4618bb77d000e29573dbb18a3dc028c70a5be7",
+      "sha256": "1269110471a5506d5cc9c115c57b855206f69a90cc57bbbf27860907067ed946",
+      "sizeBytes": 1100
+    },
+    {
+      "name": "RAPIDJSON_LICENSE",
+      "sourceUrl": "https://github.com/alibaba/MNN/blob/d407447ed56c4121a11ccbd266dc184ca1ead0c2/3rd_party/rapidjson/license.txt",
+      "sourceRevision": "d407447ed56c4121a11ccbd266dc184ca1ead0c2",
+      "gitBlobSha": "7ccc161c84b243687498a0dae5043c1da6173ac4",
+      "sha256": "a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
+      "sizeBytes": 5152
+    },
+    {
+      "name": "SONIVOX_LICENSE",
+      "sourceUrl": "https://github.com/M-HT/sonivox/blob/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7/LICENSE",
+      "sourceRevision": "d07f6b355fbdfe79d60f0cb9192cbd8a317737e7",
+      "gitBlobSha": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "sizeBytes": 11358
+    },
+    {
+      "name": "SONIVOX_NOTICE",
+      "sourceUrl": "https://github.com/M-HT/sonivox/blob/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7/NOTICE",
+      "sourceRevision": "d07f6b355fbdfe79d60f0cb9192cbd8a317737e7",
+      "gitBlobSha": "1f00f30417fee072b527d9e94417e0f9234e9998",
+      "sha256": "6a5fe4db492fc7ff3c78d5531c51e74cd29ff9caba8105aed95d6b8ec2effc9d",
+      "sizeBytes": 565
+    }
+  ]
+}

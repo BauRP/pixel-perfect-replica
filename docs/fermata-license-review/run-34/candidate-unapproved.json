@@ -1,0 +1,411 @@
+{
+  "schemaVersion": 1,
+  "model": "haster/Fermata-0.2B-v1",
+  "runtime": "Alibaba/MNN",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "reviewStatus": "UNAPPROVED",
+  "sourceWeightsSha256": "4ca6a5db3a2d1510bad7acde4d313a9ad732fc91dcda4776f044c5b5bd8ea9b7",
+  "sourceVocabularySha256": "40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224",
+  "mnnRevision": "d407447ed56c4121a11ccbd266dc184ca1ead0c2",
+  "bankEvidence": {
+    "embedded": true,
+    "librarySha256": "98237cff5be8db0e5886536d6ccfacd5d1a6d3c7607c0f31be997de57f8c2518",
+    "license": "Apache-2.0",
+    "revision": "d07f6b355fbdfe79d60f0cb9192cbd8a317737e7",
+    "schemaVersion": 1,
+    "sourcePath": "arm-wt-22k/lib_src/wt_22khz.c",
+    "sourceSha256": "785f4f25f13d050e998ed746e5c8fb4b9eaa3135907032e6a43ba48e70e2e64f"
+  },
+  "upstreamEvidence": [
+    {
+      "name": "FERMATA_UPSTREAM_README.md",
+      "sha256": "4903fa6a6796a8a5a11423712ef906184e3592d945e6b14d83be76c2767ec7ff",
+      "sizeBytes": 8278
+    },
+    {
+      "name": "MNN_LICENSE",
+      "sha256": "a830d59c4f98d110e0540d0581efada06192ba6e798434307d1794b07a290302",
+      "sizeBytes": 11346
+    }
+  ],
+  "nativeBuildEvidence": {
+    "mnn": {
+      "sourceRevision": "d407447ed56c4121a11ccbd266dc184ca1ead0c2",
+      "librarySha256": "20b59910888397feea5bf98f2af6732e72a43020c5677104060fd3e32748fc4f",
+      "receiptSha256": "aa3d02227619b506c4a5c4daf2a4313ffd3c2fd2c7e1601c0bfa6dbc93181e35",
+      "compiledInputCount": 520,
+      "scope": "compiler-inputs-not-final-link-inclusion",
+      "thirdPartyGroups": [
+        "3rd_party/flatbuffers",
+        "3rd_party/half",
+        "3rd_party/rapidjson"
+      ],
+      "additionalLicenseReviewPaths": [],
+      "notices": {
+        "FLATBUFFERS_LICENSE": {
+          "sha256": "7ec9661a8afafab1eee3523d6f1a193eff76314a5ab10b4ce96aefd87621b0c3",
+          "sizeBytes": 11342,
+          "sourcePath": "3rd_party/flatbuffers/LICENSE.txt"
+        },
+        "HALF_LICENSE": {
+          "sha256": "1269110471a5506d5cc9c115c57b855206f69a90cc57bbbf27860907067ed946",
+          "sizeBytes": 1100,
+          "sourcePath": "3rd_party/half/LICENSE.txt"
+        },
+        "MNN_LICENSE": {
+          "sha256": "a830d59c4f98d110e0540d0581efada06192ba6e798434307d1794b07a290302",
+          "sizeBytes": 11346,
+          "sourcePath": "LICENSE.txt"
+        },
+        "NDK_NOTICE": {
+          "sha256": "4d5224d1c0b54ffa88b0dc0088191638fdbb7227835095dfb98f7f66b416a323",
+          "sizeBytes": 522923,
+          "sourcePath": "NOTICE"
+        },
+        "NDK_TOOLCHAIN_NOTICE": {
+          "sha256": "cbe3237be53c0a819f8df6aac5358fdee848eee3b6571b4e2ca20767ebd7465e",
+          "sizeBytes": 806124,
+          "sourcePath": "NOTICE.toolchain"
+        },
+        "RAPIDJSON_LICENSE": {
+          "sha256": "a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
+          "sizeBytes": 5152,
+          "sourcePath": "3rd_party/rapidjson/license.txt"
+        }
+      },
+      "linkEvidence": {
+        "scope": "lld-input-sections-and-archive-extraction-not-license-approval",
+        "files": {
+          "linkMap": {
+            "path": "soundworld-link.map",
+            "sha256": "bfeadcb91f68ab6f8a75c0ed235af5e28d6840b2df37849c423a678aba8a3a4f",
+            "sizeBytes": 6962595
+          },
+          "archiveExtraction": {
+            "path": "soundworld-link-extract.tsv",
+            "sha256": "8ce4b72411e8fb0d59ce1fac5b14a22a07d3f8ff292b2323a828c5eeb529d531",
+            "sizeBytes": 83012
+          }
+        },
+        "contributingArchives": [
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a",
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a",
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a",
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a",
+          "mnn/libMNN.a"
+        ],
+        "extractedMemberCount": 546
+      },
+      "ndkEvidence": {
+        "archives": {
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a": {
+            "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a",
+            "sha256": "e18ac802388d5bbf5b0f7b348c38051c8b05ac7f50010bc6fa4f199a5c37618a",
+            "sizeBytes": 91440
+          },
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a": {
+            "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a",
+            "sha256": "5f47ac8575739ab247c4e2f18baa337ede12e9ea0fa634dd2d1496a18f3af510",
+            "sizeBytes": 488484
+          },
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a": {
+            "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a",
+            "sha256": "eaf7cc854939f43f3003059c925c775eecf7c20a566b694a1feb470fe9f16c21",
+            "sizeBytes": 2515062
+          },
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a": {
+            "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a",
+            "sha256": "4a80f9655c9072e8178193bc1cdd47e427db6a3d47bdd9ed67490ee521e0e110",
+            "sizeBytes": 765120
+          }
+        },
+        "revision": "27.2.12479018",
+        "scope": "linked-archives-not-independent-license-approval"
+      }
+    },
+    "sonivox": {
+      "sourceRevision": "d07f6b355fbdfe79d60f0cb9192cbd8a317737e7",
+      "librarySha256": "98237cff5be8db0e5886536d6ccfacd5d1a6d3c7607c0f31be997de57f8c2518",
+      "receiptSha256": "dc4884fb77ad8a623487b8a3b9ab4d666e930d2ee5f83ed1bfe98a31560f216a",
+      "compiledInputCount": 68,
+      "scope": "compiler-inputs-not-final-link-inclusion",
+      "thirdPartyGroups": [],
+      "additionalLicenseReviewPaths": [],
+      "notices": {
+        "NDK_NOTICE": {
+          "sha256": "4d5224d1c0b54ffa88b0dc0088191638fdbb7227835095dfb98f7f66b416a323",
+          "sizeBytes": 522923,
+          "sourcePath": "NOTICE"
+        },
+        "NDK_TOOLCHAIN_NOTICE": {
+          "sha256": "cbe3237be53c0a819f8df6aac5358fdee848eee3b6571b4e2ca20767ebd7465e",
+          "sizeBytes": 806124,
+          "sourcePath": "NOTICE.toolchain"
+        },
+        "SONIVOX_LICENSE": {
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "sizeBytes": 11358,
+          "sourcePath": "LICENSE"
+        },
+        "SONIVOX_NOTICE": {
+          "sha256": "6a5fe4db492fc7ff3c78d5531c51e74cd29ff9caba8105aed95d6b8ec2effc9d",
+          "sizeBytes": 565,
+          "sourcePath": "NOTICE"
+        }
+      },
+      "linkEvidence": {
+        "scope": "lld-input-sections-and-archive-extraction-not-license-approval",
+        "files": {
+          "linkMap": {
+            "path": "soundworld-link.map",
+            "sha256": "c527d4ce839da58c4d710546d04ba6fe6d2b004e12f9a6c9ce2537b42380a34d",
+            "sizeBytes": 722677
+          },
+          "archiveExtraction": {
+            "path": "soundworld-link-extract.tsv",
+            "sha256": "2c5b85d7a5ce710ad4c5040c3bcd0a8658ecf62be8f618edfe0690815c5e9245",
+            "sizeBytes": 10252
+          }
+        },
+        "contributingArchives": [
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a",
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a",
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a",
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a",
+          "sonivox/libsonivox-static.a"
+        ],
+        "extractedMemberCount": 43
+      },
+      "ndkEvidence": {
+        "archives": {
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a": {
+            "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a",
+            "sha256": "e18ac802388d5bbf5b0f7b348c38051c8b05ac7f50010bc6fa4f199a5c37618a",
+            "sizeBytes": 91440
+          },
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a": {
+            "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a",
+            "sha256": "5f47ac8575739ab247c4e2f18baa337ede12e9ea0fa634dd2d1496a18f3af510",
+            "sizeBytes": 488484
+          },
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a": {
+            "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a",
+            "sha256": "eaf7cc854939f43f3003059c925c775eecf7c20a566b694a1feb470fe9f16c21",
+            "sizeBytes": 2515062
+          },
+          "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a": {
+            "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a",
+            "sha256": "4a80f9655c9072e8178193bc1cdd47e427db6a3d47bdd9ed67490ee521e0e110",
+            "sizeBytes": 765120
+          }
+        },
+        "revision": "27.2.12479018",
+        "scope": "linked-archives-not-independent-license-approval"
+      }
+    }
+  },
+  "totalBytesBeforeNotices": 311569122,
+  "files": [
+    {
+      "path": "model/config.json",
+      "role": "model",
+      "sizeBytes": 461,
+      "sha256": "fd6bbdf64107038454f097809861fe490a69e5cdeab2001098254a5353d6cece",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "model/export_args.json",
+      "role": "model",
+      "sizeBytes": 1298,
+      "sha256": "8ef93ee584b8fc09e095642a3d1f757e07b5129e1c33e8c110701bdc8f3e2ee8",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "model/llm.mnn",
+      "role": "model",
+      "sizeBytes": 144088,
+      "sha256": "21680b4f86db0c4ae6be680017700e2b0bfb61d47ad7bfb02608c7a06546ff5a",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "model/llm.mnn.json",
+      "role": "model",
+      "sizeBytes": 273906,
+      "sha256": "6e65fb75d190c2f0fdf452327ec433e5c18eb3dbfec09b77c8e972f72d369476",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "model/llm.mnn.weight",
+      "role": "model",
+      "sizeBytes": 214265744,
+      "sha256": "450bfc2e340897c0d0d7de25494e9bd5384b2ae12528eb0ed9ca044b18d6361c",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "model/llm_config.json",
+      "role": "model",
+      "sizeBytes": 373,
+      "sha256": "e1d81dd540fbd39a64e0c2dc643d1a1e5cee2c9aa4eaad9d579dc5cb1a7c032b",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "model/tokenizer.txt",
+      "role": "model",
+      "sizeBytes": 161710,
+      "sha256": "e5bf96deb9b9e818e78d40d769673e03286c19f55d5876adc1a0765513e2370e",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "tokenizer/bpe.json",
+      "role": "tokenizer",
+      "sizeBytes": 626449,
+      "sha256": "edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "tokenizer/codec.json",
+      "role": "tokenizer",
+      "sizeBytes": 445430,
+      "sha256": "98c20a386548f66b071c2cfd3b3ce19165e6788b9b431480f57743a04242d0cf",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "tokenizer/vocab.json",
+      "role": "tokenizer",
+      "sizeBytes": 193100,
+      "sha256": "40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "libsoundworld_fermata_mnn.so",
+      "role": "mnn-arm64",
+      "sizeBytes": 93950880,
+      "sha256": "20b59910888397feea5bf98f2af6732e72a43020c5677104060fd3e32748fc4f",
+      "sourceUrl": "https://github.com/alibaba/MNN/tree/3.6.1",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "libsoundworld_sonivox.so",
+      "role": "synth-arm64",
+      "sizeBytes": 1505360,
+      "sha256": "98237cff5be8db0e5886536d6ccfacd5d1a6d3c7607c0f31be997de57f8c2518",
+      "sourceUrl": "https://github.com/M-HT/sonivox/tree/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    },
+    {
+      "path": "instruments/sonivox-embedded-bank.json",
+      "role": "soundbank",
+      "sizeBytes": 323,
+      "sha256": "18b80e6412f5fab54c7c6142ad3019e70c659ffdc2ee8e7ecbd957f0ab2bbadc",
+      "sourceUrl": "https://github.com/M-HT/sonivox/tree/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7",
+      "owner": null,
+      "license": null,
+      "noticePath": null
+    }
+  ],
+  "distributionPolicy": {
+    "schemaVersion": 1,
+    "runtime": "Alibaba/MNN",
+    "runtimeVersion": "3.6.1",
+    "status": "BLOCKED",
+    "blockers": [
+      {
+        "component": "Exact distribution evidence",
+        "license": "UNREVIEWED",
+        "reason": "Actual linked dependencies and embedded soundbank require complete per-artifact review and license notices. Permission for MIT is not approval of the actual package."
+      },
+      {
+        "component": "Android NDK LLVM runtime",
+        "license": "Apache-2.0 WITH LLVM-exception",
+        "reason": "Fermata run 46657190844 records actual contributing libc++_static.a, libc++abi.a, libunwind.a and libclang_rt.builtins-aarch64-android.a in both native libraries. Base license is Apache-2.0 with permissive LLVM exceptions, not the exact currently authorized expression. User decision and actual per-component notice review required; do not assume every notice in the NDK applies or automatically approve other terms."
+      }
+    ],
+    "additionalReview": [
+      {
+        "component": "RapidJSON",
+        "license": "MIT",
+        "reason": "MIT permitted by user 2026-12-01. Original license also lists BSD msinttypes and JSON-licensed jsonchecker; determine actual compilation/link inclusion, do not assume those parts are used or permitted. Preserve original license and copyright terms.",
+        "sources": [
+          "https://github.com/alibaba/MNN/blob/3.6.1/transformers/llm/engine/src/llm.cpp",
+          "https://github.com/alibaba/MNN/blob/3.6.1/transformers/llm/engine/src/llmconfig.hpp",
+          "https://github.com/alibaba/MNN/blob/3.6.1/transformers/llm/engine/src/ujson.hpp",
+          "https://github.com/alibaba/MNN/blob/3.6.1/3rd_party/rapidjson/license.txt"
+        ]
+      },
+      {
+        "component": "half",
+        "license": "MIT",
+        "reason": "MIT permitted; determine actual inclusion and preserve notices if linked.",
+        "source": "https://github.com/alibaba/MNN/blob/3.6.1/3rd_party/half/LICENSE.txt"
+      },
+      {
+        "component": "Sonivox",
+        "license": "Apache-2.0",
+        "reason": "Pinned upstream NOTICE explicitly identifies Apache-2.0; this does not independently establish rights to every linked dependency.",
+        "source": "https://github.com/M-HT/sonivox/blob/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7/NOTICE"
+      },
+      {
+        "component": "FlatBuffers",
+        "license": "Apache-2.0",
+        "reason": "Compiler inventory in run 46657190844 confirms FlatBuffers inputs. Pinned original license exists; preserve actual text and attribution.",
+        "source": "https://github.com/alibaba/MNN/blob/d407447ed56c4121a11ccbd266dc184ca1ead0c2/3rd_party/flatbuffers/LICENSE.txt"
+      },
+      {
+        "component": "Android NDK static runtime",
+        "license": "Apache-2.0 WITH LLVM-exception",
+        "reason": "Preserve exact NDK 27.2.12479018 notices and hashes of linked static archives; aggregated NDK notices alone are not proof of actual included licenses.",
+        "sources": [
+          "https://developer.android.com/ndk/guides/cpp-support",
+          "https://llvm.org/docs/DeveloperPolicy.html",
+          "https://spdx.org/licenses/LLVM-exception.html"
+        ]
+      }
+    ],
+    "allowedLicenses": [
+      "Apache-2.0",
+      "MIT"
+    ],
+    "allowedExpressions": [
+      "Apache-2.0",
+      "MIT",
+      "Apache-2.0 AND MIT"
+    ],
+    "userAuthorizationDate": "2026-12-01"
+  },
+  "buildEvidenceSha256": "33f0f5bb908d7842b4f55f949a453b8505f01c3021a7cd603b07b0bc572352f4"
+}

@@ -79,6 +79,40 @@ class CandidateTests(TestCase):
         with self.assertRaisesRegex(ValueError,"not bound"):
             require_matching_build_review(review,actual)
 
+    def test_export_preserves_original_review_inputs_without_approval(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            conversion=root/"conversion";conversion.mkdir()
+            model=conversion/"mnn";model.mkdir()
+            def record(path,data):
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_bytes(data)
+                return {"sha256":candidate.digest(path),"sizeBytes":len(data)}
+            upstream=record(conversion/"README",b"original upstream")
+            native={}
+            for kind in ("mnn","sonivox"):
+                folder=root/kind
+                receipt=record(folder/"receipt.json",b"original receipt")
+                notice=record(folder/"LICENSE",b"original license")
+                link=record(folder/"map",b"original link map")
+                native[kind]={"receiptSha256":receipt["sha256"],"notices":{"LICENSE":notice},
+                              "linkEvidence":{"files":{"linkMap":{"path":"map",**link}}}}
+            actual={"schemaVersion":1,"model":"haster/Fermata-0.2B-v1","runtime":"Alibaba/MNN",
+                    "sourceWeightsSha256":"a"*64,"sourceVocabularySha256":"b"*64,
+                    "mnnRevision":"c"*40,"bankEvidence":{},"reviewStatus":"UNAPPROVED",
+                    "upstreamEvidence":[{"name":"README",**upstream}],"nativeBuildEvidence":native,"files":[]}
+            actual["buildEvidenceSha256"]=build_evidence_fingerprint(actual)
+            out=root/"review"
+            files=candidate.export_review_inputs(actual,model,root/"mnn",root/"sonivox",out)
+            self.assertEqual(len(files),7)
+            self.assertEqual((out/"mnn/notices/LICENSE").read_bytes(),b"original license")
+            self.assertFalse((out/"manifest.json").exists())
+            self.assertEqual(json.loads((out/"review-input-index.json").read_text())["reviewStatus"],"UNAPPROVED")
+            (root/"mnn/LICENSE").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError,"review input changed"):
+                candidate.export_review_inputs(actual,model,root/"mnn",root/"sonivox",root/"changed")
+            self.assertFalse((root/"changed").exists())
+
     def test_capture_original_notice_and_bind_to_library(self):
         with TemporaryDirectory() as temp:
             root=Path(temp)

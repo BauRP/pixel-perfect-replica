@@ -260,7 +260,8 @@ jobs:
             --bank "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json" \
             --mnn-evidence "$RUNNER_TEMP/fermata-arm64/evidence" \
             --synth-evidence "$RUNNER_TEMP/sonivox-arm64/evidence" \
-            --output "$RUNNER_TEMP/review-candidate.json"
+            --output "$RUNNER_TEMP/review-candidate.json" \
+            --review-inputs "$RUNNER_TEMP/music-review-inputs"
           {
             echo '## Exact music inventory — UNAPPROVED'
             echo 'Independent license and notice review is still required. This is not a packaging manifest.'
@@ -271,6 +272,19 @@ jobs:
           # Make the same non-secret inventory accessible through job logs.
           # Raw linker maps remain in the hash-keyed native evidence caches.
           cat "$RUNNER_TEMP/review-candidate.json"
+          # Expose exact compiler input paths and hashes for the source audit,
+          # rather than another summary that conceals which headers were used.
+          python3 - "$RUNNER_TEMP/music-review-inputs" <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          for kind in ("mnn","sonivox"):
+              receipt=json.loads((root/kind/"receipt.json").read_text())
+              print(kind+" actual compiled source/header inventory:")
+              for item in receipt["compiledInputs"]:
+                  print(json.dumps(item,ensure_ascii=True,sort_keys=True))
+          print((root/"review-input-index.json").read_text())
+          PY
 
   report:
     if: ${{ always() }}

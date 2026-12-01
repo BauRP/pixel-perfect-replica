@@ -7,6 +7,8 @@ Owners, license decisions and notice assignments need independent review.
 import argparse
 import json
 from pathlib import Path
+import shutil
+import tempfile
 if __package__:
     from .assemble_reviewed_music_bundle import REQUIRED, digest, read_music_license_policy, build_evidence_fingerprint
     from .prepare_fermata_mnn import MODEL, REVISION, verify_conversion_files, read_json
@@ -84,14 +86,59 @@ def build_candidate(conversion, mnn, synth, bank, mnn_evidence, synth_evidence):
     result["buildEvidenceSha256"]=build_evidence_fingerprint(result)
     return result
 
+def export_review_inputs(candidate, conversion, mnn_evidence, synth_evidence, output):
+    """Materialize the actual source texts and receipts for independent review.
+
+    No model weights or native binaries are copied, no manifest is created,
+    and no license decisions are inferred from the names of files.
+    """
+    if candidate.get("reviewStatus")!="UNAPPROVED" or candidate.get("buildEvidenceSha256")!=build_evidence_fingerprint(candidate):
+        raise ValueError("Expected exact unapproved candidate")
+    if output.exists() or output.is_symlink() or output.name=="offline-music":
+        raise ValueError("Review output must be a new non-runtime directory")
+    records=[]
+    with tempfile.TemporaryDirectory(prefix="music-review-",dir=output.parent) as temp:
+        staging=Path(temp)/"review-inputs"
+        staging.mkdir()
+        def preserve(source,relative,expected):
+            target=staging/relative
+            target.parent.mkdir(parents=True,exist_ok=True)
+            if source.is_symlink() or not source.is_file():
+                raise ValueError("Missing original review input: "+relative)
+            shutil.copyfile(source,target)
+            size=target.stat().st_size
+            sha=digest(target)
+            if sha!=expected["sha256"] or ("sizeBytes" in expected and size!=expected["sizeBytes"]):
+                raise ValueError("Original review input changed: "+relative)
+            records.append({"path":relative,"sha256":sha,"sizeBytes":size})
+        for item in candidate["upstreamEvidence"]:
+            preserve(conversion.parent/item["name"],"upstream/"+item["name"],item)
+        for kind,folder in (("mnn",mnn_evidence),("sonivox",synth_evidence)):
+            ev=candidate["nativeBuildEvidence"][kind]
+            preserve(folder/"receipt.json",kind+"/receipt.json",{"sha256":ev["receiptSha256"]})
+            for name,item in ev["notices"].items():
+                preserve(folder/name,kind+"/notices/"+name,item)
+            for item in ev["linkEvidence"]["files"].values():
+                preserve(folder/item["path"],kind+"/link/"+item["path"],item)
+        (staging/"candidate-unapproved.json").write_text(json.dumps(candidate,indent=2)+"\n",encoding="utf-8")
+        (staging/"review-input-index.json").write_text(json.dumps({
+            "schemaVersion":1,"reviewStatus":"UNAPPROVED",
+            "buildEvidenceSha256":candidate["buildEvidenceSha256"],"files":records
+        },indent=2)+"\n",encoding="utf-8")
+        staging.rename(output)
+    return records
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for flag in ("conversion","mnn","synth","bank","mnn-evidence","synth-evidence","output"):
         parser.add_argument("--"+flag,type=Path,required=True)
+    parser.add_argument("--review-inputs",type=Path)
     a=parser.parse_args()
     if a.output.name=="manifest.json":
         raise ValueError("Unapproved candidate must not be named manifest.json")
     data=build_candidate(a.conversion,a.mnn,a.synth,a.bank,a.mnn_evidence,a.synth_evidence)
+    if a.review_inputs is not None:
+        export_review_inputs(data,a.conversion,a.mnn_evidence,a.synth_evidence,a.review_inputs)
     with a.output.open("x",encoding="utf-8") as stream:
         json.dump(data,stream,indent=2)
         stream.write("\n")
