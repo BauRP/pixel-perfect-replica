@@ -105,6 +105,17 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertIn("abiFilters.add('arm64-v8a')",block)
         self.assertLess(source.index(gate),source.index("name: Build debug APK"))
 
+    def test_reviewed_music_build_requires_fresh_bound_evidence_and_stays_private(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        assembly=source.split("name: Assemble reviewed offline package",1)[1].split("name: Stage optional",1)[0]
+        self.assertIn("if [[ -e offline-music || -L offline-music ]]; then",assembly)
+        self.assertIn('--mnn-evidence "$RUNNER_TEMP/fermata-arm64/evidence"',assembly)
+        self.assertIn('--synth-evidence "$RUNNER_TEMP/sonivox-arm64/evidence"',assembly)
+        for identifier in ("prepare_download","publish_diagnostic_apk"):
+            section=source.split("id: "+identifier,1)[0].split("      - name:")[-1]
+            self.assertIn("if: github.event_name != 'workflow_dispatch' || !inputs.require_music_bundle",section)
+        self.assertIn("context=SoundWorld/ReviewedMusicBuild",source)
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)

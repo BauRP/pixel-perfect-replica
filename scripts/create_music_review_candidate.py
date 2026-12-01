@@ -8,11 +8,11 @@ import argparse
 import json
 from pathlib import Path
 if __package__:
-    from .assemble_reviewed_music_bundle import REQUIRED, digest, read_music_license_policy
+    from .assemble_reviewed_music_bundle import REQUIRED, digest, read_music_license_policy, build_evidence_fingerprint
     from .prepare_fermata_mnn import MODEL, REVISION, verify_conversion_files, read_json
     from .collect_native_music_evidence import verify_evidence
 else:
-    from assemble_reviewed_music_bundle import REQUIRED, digest, read_music_license_policy
+    from assemble_reviewed_music_bundle import REQUIRED, digest, read_music_license_policy, build_evidence_fingerprint
     from prepare_fermata_mnn import MODEL, REVISION, verify_conversion_files, read_json
     from collect_native_music_evidence import verify_evidence
 
@@ -73,7 +73,7 @@ def build_candidate(conversion, mnn, synth, bank, mnn_evidence, synth_evidence):
         if not path.is_file() or not path.stat().st_size:
             raise ValueError("Missing upstream evidence: "+name)
         evidence.append({"name":name,"sha256":digest(path),"sizeBytes":path.stat().st_size})
-    return {"schemaVersion":1,"model":MODEL,"runtime":"Alibaba/MNN",
+    result={"schemaVersion":1,"model":MODEL,"runtime":"Alibaba/MNN",
         "reviewedBy":None,"reviewedAt":None,"reviewStatus":"UNAPPROVED",
         "sourceWeightsSha256":metadata.get("sourceWeightsSha256"),
         "sourceVocabularySha256":metadata.get("sourceVocabSha256"),
@@ -81,6 +81,8 @@ def build_candidate(conversion, mnn, synth, bank, mnn_evidence, synth_evidence):
         "upstreamEvidence":evidence,"nativeBuildEvidence":native_evidence,
         "totalBytesBeforeNotices":total,"files":files,
         "distributionPolicy":read_music_license_policy()}
+    result["buildEvidenceSha256"]=build_evidence_fingerprint(result)
+    return result
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

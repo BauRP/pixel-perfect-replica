@@ -15,6 +15,21 @@ checksum="${apk}.sha256"
 test -s "$apk"
 test -s "$checksum"
 (cd output && sha256sum --check soundworld-ar-debug.apk.sha256)
+# This public prerelease channel is only for the diagnostic shell, even
+# when invoked from another workflow. Inspect the real archive, not a flag.
+python3 - "$apk" <<'PY'
+import sys
+import zipfile
+with zipfile.ZipFile(sys.argv[1]) as apk:
+    names=apk.namelist()
+    if len(names)!=len(set(names)):
+        raise SystemExit("Diagnostic APK contains duplicate entries")
+    for name in names:
+        if name.startswith("assets/offline-music/") or (
+            name.startswith("lib/") and name.rsplit("/",1)[-1] in
+            ("libsoundworld_fermata_mnn.so","libsoundworld_sonivox.so")):
+            raise SystemExit("Refusing to publish a music runtime through the diagnostic APK channel")
+PY
 tag="soundworld-ar-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 title="SoundWorld AR — diagnostic APK #${GITHUB_RUN_NUMBER:-$GITHUB_RUN_ID}"
 notes="Automatic Android 12+ debug APK from commit ${GITHUB_SHA}. Device startup has not been verified. Offline Fermata music AI is not connected. A different debug signature may require uninstalling the previous version. Private repository: GitHub access is required to download."

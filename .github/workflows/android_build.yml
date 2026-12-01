@@ -140,18 +140,22 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
         run: |
           set -euo pipefail
-          if [[ ! -f offline-music/manifest.json ]]; then
-            if [[ ! -f offline-music-review/manifest.json ]]; then
-              echo "::error::The independently reviewed offline music package is not yet available"
-              exit 1
-            fi
-            python3 scripts/assemble_reviewed_music_bundle.py \
-              --review offline-music-review/manifest.json \
-              --conversion fermata-conversion/mnn \
-              --mnn "$RUNNER_TEMP/fermata-arm64/libsoundworld_fermata_mnn.so" \
-              --synth "$RUNNER_TEMP/sonivox-arm64/libsoundworld_sonivox.so" \
-              --bank-evidence "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json"
+          if [[ -e offline-music || -L offline-music ]]; then
+            echo "::error::A full music build requires fresh assembly from the reviewed build evidence"
+            exit 1
           fi
+          if [[ ! -f offline-music-review/manifest.json ]]; then
+            echo "::error::The independently reviewed offline music package is not yet available"
+            exit 1
+          fi
+          python3 scripts/assemble_reviewed_music_bundle.py \
+            --review offline-music-review/manifest.json \
+            --conversion fermata-conversion/mnn \
+            --mnn "$RUNNER_TEMP/fermata-arm64/libsoundworld_fermata_mnn.so" \
+            --synth "$RUNNER_TEMP/sonivox-arm64/libsoundworld_sonivox.so" \
+            --bank-evidence "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json" \
+            --mnn-evidence "$RUNNER_TEMP/fermata-arm64/evidence" \
+            --synth-evidence "$RUNNER_TEMP/sonivox-arm64/evidence"
 
       - name: Stage optional verified Fermata/MNN/music assets into Android package
         env:
@@ -348,6 +352,7 @@ jobs:
       # delivery path and provide an ordinary APK download link.
 
       - name: Prepare downloadable APK with checksum
+        if: github.event_name != 'workflow_dispatch' || !inputs.require_music_bundle
         id: prepare_download
         shell: bash
         run: |
@@ -364,6 +369,7 @@ jobs:
         run: python3 -m unittest scripts.test_publish_apk_release
 
       - name: Publish diagnostic APK to GitHub Releases (independent of emulator status)
+        if: github.event_name != 'workflow_dispatch' || !inputs.require_music_bundle
         id: publish_diagnostic_apk
         shell: bash
         env:
@@ -378,11 +384,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_RESULT: ${{ job.status }}
           PUBLICATION_RESULT: ${{ steps.publish_diagnostic_apk.outcome }}
+          REVIEWED_MUSIC_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.require_music_bundle }}
         run: |
           state=error
-          if [[ "$BUILD_RESULT" == success && "$PUBLICATION_RESULT" == success ]]; then state=success; fi
+          context=SoundWorld/APK
+          if [[ "$REVIEWED_MUSIC_BUILD" == true ]]; then
+            context=SoundWorld/ReviewedMusicBuild
+            if [[ "$BUILD_RESULT" == success && "$PUBLICATION_RESULT" == skipped ]]; then state=success; fi
+          elif [[ "$BUILD_RESULT" == success && "$PUBLICATION_RESULT" == success ]]; then
+            state=success
+          fi
           if [[ "$BUILD_RESULT" == failure ]]; then state=failure; fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
-            -f "state=$state" -f "context=SoundWorld/APK" \
+            -f "state=$state" -f "context=$context" \
             -f "description=$BUILD_RESULT; publish $PUBLICATION_RESULT; run $GITHUB_RUN_ID" \
             -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

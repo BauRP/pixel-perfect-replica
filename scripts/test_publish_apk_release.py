@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 PUBLISHER = Path(__file__).resolve().parent / "publish_apk_release.sh"
 FAKE_GH = '''#!/usr/bin/env python3
@@ -49,7 +50,7 @@ else:
 
 
 class ApkReleasePublishingTests(unittest.TestCase):
-    def run_publisher(self, *, failure="", run="100", attempt="2", corrupt=False):
+    def run_publisher(self, *, failure="", run="100", attempt="2", corrupt=False, music_entry=None):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             (folder / "bin").mkdir()
@@ -58,7 +59,9 @@ class ApkReleasePublishingTests(unittest.TestCase):
             gh.chmod(0o755)
             (folder / "output").mkdir()
             apk = folder / "output/soundworld-ar-debug.apk"
-            apk.write_bytes(b"PK-test-app-apk")
+            with zipfile.ZipFile(apk,"w") as archive:
+                archive.writestr("AndroidManifest.xml",b"test fixture, not an APK")
+                if music_entry:archive.writestr(music_entry,b"test fixture")
             digest = "0" * 64 if corrupt else hashlib.sha256(apk.read_bytes()).hexdigest()
             (folder / "output/soundworld-ar-debug.apk.sha256").write_text(f"{digest}  {apk.name}\n")
             env = {**os.environ, "PATH": f"{folder / 'bin'}:{os.environ['PATH']}",
@@ -116,6 +119,17 @@ class ApkReleasePublishingTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(["release", "delete"], [c[:2] for c in calls])
         self.assertEqual((summary, outputs), ("", ""))
+
+    def test_music_assets_cannot_use_public_diagnostic_channel(self):
+        for entry in ("assets/offline-music/manifest.json",
+                      "lib/arm64-v8a/libsoundworld_fermata_mnn.so",
+                      "lib/arm64-v8a/libsoundworld_sonivox.so"):
+            with self.subTest(entry=entry):
+                result,calls,summary,outputs=self.run_publisher(music_entry=entry)
+                self.assertNotEqual(result.returncode,0)
+                self.assertIn("Refusing to publish a music runtime",result.stderr)
+                self.assertEqual(calls,[])
+                self.assertEqual((summary,outputs),("",""))
 
     def test_checksum_mismatch_never_uploads(self):
         result, calls, summary, outputs = self.run_publisher(corrupt=True)

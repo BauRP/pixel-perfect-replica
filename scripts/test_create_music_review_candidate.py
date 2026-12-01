@@ -1,3 +1,4 @@
+import copy
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -5,7 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from scripts import create_music_review_candidate as candidate
 from scripts import collect_native_music_evidence as evidence
-from scripts.assemble_reviewed_music_bundle import preflight
+from scripts.assemble_reviewed_music_bundle import preflight, build_evidence_fingerprint, require_matching_build_review
 
 class CandidateTests(TestCase):
     def test_inventory_is_bound_to_real_bytes_but_never_approved(self):
@@ -45,10 +46,38 @@ class CandidateTests(TestCase):
                 self.assertTrue(any(b["component"]=="Exact distribution evidence"
                                     for b in data["distributionPolicy"]["blockers"]))
                 self.assertEqual(len(data["files"]),len(candidate.REQUIRED))
+                self.assertEqual(data["buildEvidenceSha256"],build_evidence_fingerprint(data))
                 self.assertEqual(next(f["sha256"] for f in data["files"] if f["role"]=="synth-arm64"),candidate.digest(synth))
                 with self.assertRaises(ValueError):preflight(data)
                 synth.write_bytes(b"different")
                 with self.assertRaisesRegex(ValueError,"does not match"):candidate.build_candidate(model,mnn,synth,bank,root/'mnn-evidence',root/'synth-evidence')
+
+    def test_review_binding_rejects_changed_evidence_or_runtime_inventory(self):
+        actual={"schemaVersion":1,"model":"haster/Fermata-0.2B-v1","runtime":"Alibaba/MNN",
+                "sourceWeightsSha256":"a"*64,"sourceVocabularySha256":"b"*64,
+                "mnnRevision":"c"*40,"bankEvidence":{"embedded":True},
+                "upstreamEvidence":[{"name":"LICENSE","sha256":"d"*64}],
+                "nativeBuildEvidence":{"mnn":{"receiptSha256":"e"*64}},
+                "files":[{"path":"model/llm.mnn","role":"model","sizeBytes":1,"sha256":"f"*64}]}
+        actual["buildEvidenceSha256"]=build_evidence_fingerprint(actual)
+        review=copy.deepcopy(actual)
+        review["reviewedBuildEvidenceSha256"]=actual["buildEvidenceSha256"]
+        review["files"][0].update(owner="reviewed owner",license="Apache-2.0")
+        review["files"].append({"path":"LICENSE","role":"notice"})
+        require_matching_build_review(review,actual)
+        changed=copy.deepcopy(actual)
+        changed["nativeBuildEvidence"]["mnn"]["receiptSha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"Candidate evidence fingerprint differs"):
+            require_matching_build_review(review,changed)
+        changed["buildEvidenceSha256"]=build_evidence_fingerprint(changed)
+        with self.assertRaisesRegex(ValueError,"not bound"):
+            require_matching_build_review(review,changed)
+        review["files"][0]["sha256"]="1"*64
+        with self.assertRaisesRegex(ValueError,"inventory differs"):
+            require_matching_build_review(review,actual)
+        review.pop("reviewedBuildEvidenceSha256")
+        with self.assertRaisesRegex(ValueError,"not bound"):
+            require_matching_build_review(review,actual)
 
     def test_capture_original_notice_and_bind_to_library(self):
         with TemporaryDirectory() as temp:

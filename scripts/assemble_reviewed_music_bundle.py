@@ -107,11 +107,51 @@ def require_music_license_clearance():
         raise ValueError("Music distribution blocked pending complete Apache-2.0/MIT evidence: "
                          +", ".join(b["component"]+" ("+b["license"]+")" for b in policy["blockers"]))
 
+def runtime_inventory(data):
+    """Exact non-notice distribution artifacts; review labels are separate."""
+    result={}
+    for item in data["files"]:
+        if item["role"]=="notice":
+            continue
+        name=item["path"]
+        if name in result:
+            raise ValueError("Duplicate candidate runtime artifact: "+name)
+        result[name]={key:item[key] for key in ("role","sizeBytes","sha256")}
+    return result
+
+def build_evidence_fingerprint(candidate):
+    """Stable fingerprint of real inputs, excluding policy and review labels."""
+    payload={key:candidate[key] for key in (
+        "schemaVersion","model","runtime","sourceWeightsSha256",
+        "sourceVocabularySha256","mnnRevision","bankEvidence",
+        "upstreamEvidence","nativeBuildEvidence")}
+    payload["runtimeInventory"]=runtime_inventory(candidate)
+    encoded=json.dumps(payload,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+def require_matching_build_review(review,candidate):
+    expected=build_evidence_fingerprint(candidate)
+    if candidate.get("buildEvidenceSha256")!=expected:
+        raise ValueError("Candidate evidence fingerprint differs")
+    if review.get("reviewedBuildEvidenceSha256")!=expected:
+        raise ValueError("Independent review is not bound to actual build evidence")
+    if runtime_inventory(review)!=runtime_inventory(candidate):
+        raise ValueError("Reviewed runtime inventory differs from actual build evidence")
+
 def assemble(args):
     review=args.review.resolve()
     data=json.loads(review.read_text(encoding="utf-8"))
     preflight(data)
     require_music_license_clearance()
+    # Reconstruct evidence from the exact restored artifacts before copying.
+    # A previous review cannot silently approve a different native build.
+    if __package__:
+        from .create_music_review_candidate import build_candidate
+    else:
+        from create_music_review_candidate import build_candidate
+    candidate=build_candidate(args.conversion,args.mnn,args.synth,args.bank_evidence,
+                              args.mnn_evidence,args.synth_evidence)
+    require_matching_build_review(data,candidate)
     target=Path("offline-music").resolve()
     if target.exists():
         raise ValueError("Refusing to overwrite an existing music bundle")
@@ -163,7 +203,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for flag in ("review","conversion","mnn","synth"):
         p.add_argument("--"+flag,type=Path,required=True)
-    p.add_argument("--bank-evidence",type=Path)
+    for flag in ("bank-evidence","mnn-evidence","synth-evidence"):
+        p.add_argument("--"+flag,type=Path,required=True)
     assemble(p.parse_args())
 
 if __name__=="__main__":
