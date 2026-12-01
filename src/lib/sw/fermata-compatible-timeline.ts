@@ -1,5 +1,7 @@
-/** Independent projection of Fermata's observed 4/4 atomic grammar.
- * Evidence: Fermata CI #36, convert job 142799203008 (real raw token trace).
+/** Independent diagnostic projection of Fermata's observed atomic grammar.
+ * Evidence: CI #36 job 142799203008 and #37 job 142843960195.
+ * 3/4 and 6/8 output uses quarter-note BEAT positions within 72 ticks;
+ * the complete 6/8 sample violates its plan and must still be rejected.
  * This is not the author's decoder. No velocity calibration or production
  * admission is inferred from the third-party reconstruction.
  */
@@ -13,7 +15,7 @@ export type FermataTimedNote = Readonly<{
   startTick: number; endTick: number; velocityBin: number;
 }>;
 export type FermataCompatibleTimeline = Readonly<{
-  tempoBpm: number; ticksPerQuarter: 24; ticksPerBar: 96;
+  tempoBpm: number; ticksPerQuarter: 24; ticksPerBar: 72|96;
   completeBars: number; closedTicks: number; durationTicks: number;
   ended: boolean; unfinishedTokens: readonly string[];
   notes: readonly FermataTimedNote[];
@@ -30,14 +32,17 @@ export function decodeFermataCompatibleTimeline(
 ): FermataCompatibleTimeline {
   const h = header.tokens;
   const tempo = /^<TEMPO_([1-9][0-9]{0,2})>$/.exec(h[3] ?? "");
+  // Only observed meters. 6/8 spans three quarter notes, not six.
+  const ticksPerBar = h[5] === "<METER_4/4>" ? 96 :
+    h[5] === "<METER_3/4>" || h[5] === "<METER_6/8>" ? 72 : undefined;
   if (!tempo || Number(tempo[1]) < 5 || h[0] !== "<BOS>" ||
       h[1] !== `<GENRE_${header.genre}>` || h[2] !== `<ENSEMBLE_${header.ensemble}>` ||
       header.ensemble === "choir" || !/^<KEY_-?[0-7]:(?:major|minor|dorian|phrygian|lydian|mixolydian|none)>$/.test(h[4] ?? "") ||
-      h[5] !== "<METER_4/4>" || h[6] !== "<PLAN>" ||
+      ticksPerBar === undefined || h[6] !== "<PLAN>" ||
       !Array.isArray(header.programs) || header.programs.length > melodicChannels.length ||
       !Array.from(header.programs).every(validProgram) || new Set(header.programs).size !== header.programs.length ||
       typeof header.drums !== "boolean" || (!header.programs.length && !header.drums)) {
-    throw new Error("Unsupported or invalid Fermata 4/4 header");
+    throw new Error("Unsupported or invalid Fermata meter/header");
   }
   const plan = [...header.programs.map(p => `<TRACK_${p}>`), ...(header.drums ? ["<DRUM_TRACK>"] : []), "<PLAN_END>"];
   if (h.length !== 7 + plan.length || plan.some((token, i) => h[i + 7] !== token) || h.length + tokens.length > 4096) {
@@ -50,14 +55,14 @@ export function decodeFermataCompatibleTimeline(
   }
   const parsed = decodeFermataAtomicNotes(tokens);
   const notes: FermataTimedNote[] = [];
-  let durationTicks = parsed.completeBars * 96;
+  let durationTicks = parsed.completeBars * ticksPerBar;
   for (const n of parsed.notes) {
     const drum = header.drums && n.track === header.programs.length;
     const program = drum ? 0 : header.programs[n.track];
     if (program === undefined || drum !== (n.kind === "drum")) throw new Error("Fermata note does not match declared plan slot");
     const offset = n.beat * 24 + n.subposition;
-    if (offset >= 96) throw new Error("Fermata position outside 4/4 bar");
-    const startTick = n.bar * 96 + offset;
+    if (offset >= ticksPerBar) throw new Error("Fermata position outside declared bar");
+    const startTick = n.bar * ticksPerBar + offset;
     const endTick = startTick + n.duration;
     const pitch = drum ? n.correctedDrumKey : n.pitch;
     const channel = drum ? 9 : melodicChannels[n.track];
@@ -66,8 +71,8 @@ export function decodeFermataCompatibleTimeline(
     durationTicks = Math.max(durationTicks, endTick);
   }
   notes.sort((a,b) => a.startTick-b.startTick || a.track-b.track);
-  return Object.freeze({tempoBpm:Number(tempo[1]), ticksPerQuarter:24, ticksPerBar:96,
-    completeBars:parsed.completeBars, closedTicks:parsed.completeBars*96, durationTicks,
+  return Object.freeze({tempoBpm:Number(tempo[1]), ticksPerQuarter:24, ticksPerBar,
+    completeBars:parsed.completeBars, closedTicks:parsed.completeBars*ticksPerBar, durationTicks,
     ended:parsed.ended, unfinishedTokens:parsed.unfinishedTokens, notes:Object.freeze(notes)});
 }
 

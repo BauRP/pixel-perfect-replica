@@ -82,9 +82,9 @@ describe("independent Fermata compatible timeline",()=>{
       ["<BAR>","<TRK_0>","<BEAT_0>","<EOS>"],
     ])expect(()=>decodeFermataCompatibleTimeline(body,header())).toThrow();
   });
-  it("rejects plan tampering and unverified meter rather than treating 6/8 as 6/4",()=>{
+  it("rejects plan tampering and meters without evidence",()=>{
     expect(()=>decodeFermataCompatibleTimeline(realBar,{...header(),programs:[29,30,33]})).toThrow();
-    expect(()=>decodeFermataCompatibleTimeline(realBar,header({numerator:6,denominator:8}))).toThrow();
+    expect(()=>decodeFermataCompatibleTimeline(realBar,header({numerator:5,denominator:4}))).toThrow();
   });
   it("requires explicit valid calibration; keeps 16th melodic voice out of percussion channel",()=>{
     const x=decodeFermataCompatibleTimeline(realBar,header());

@@ -9,6 +9,7 @@ import { withNativeDeadline } from "./native-call-deadline";
 import type { FermataHeader } from "./fermata-conditioning";
 import {prepareFermataPrefix} from "./fermata-prefix";
 import {splitFermataAtomicBars} from "./fermata-atomic-bars";
+import {collectFermataDiagnosticSegment, type FermataDiagnosticCollection} from "./fermata-diagnostic-collection";
 import { encodeDecodedMidiFile } from "./decoded-midi-events";
 import type { VerifiedMidiRenderer } from "./verified-midi-pcm-bridge";
 
@@ -202,6 +203,16 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   }
   throw new Error("Fermata не вернула начало партитуры");
   }finally{nativeGenerationBusy=false;}
+}
+
+/** Explicit diagnostic-only native bridge. No playback, production activation,
+ * or default velocity calibration. Caller owns the session deadline/abort. */
+export async function collectNativeFermataDiagnosticSegment(
+    header:Readonly<FermataHeader>,velocityCalibration:readonly number[],signal:AbortSignal,
+    diversity:"familiar"|"moderate"|"experimental"="moderate",maxPerformance=false,
+    audioSessionId=0):Promise<FermataDiagnosticCollection>{
+  return collectFermataDiagnosticSegment(header,velocityCalibration,
+    (previous,budget,abort)=>generateNativeFermataTokens(header,budget,diversity,abort,maxPerformance,previous,audioSessionId),signal);
 }
 
 /** Actual native file-rendering adapter. It is not installed as the
