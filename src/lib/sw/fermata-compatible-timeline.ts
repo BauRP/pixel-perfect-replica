@@ -1,0 +1,92 @@
+/** Independent projection of Fermata's observed 4/4 atomic grammar.
+ * Evidence: Fermata CI #36, convert job 142799203008 (real raw token trace).
+ * This is not the author's decoder. No velocity calibration or production
+ * admission is inferred from the third-party reconstruction.
+ */
+import type { FermataHeader } from "./fermata-conditioning";
+import { splitFermataAtomicBars } from "./fermata-atomic-bars";
+import { decodeFermataAtomicNotes } from "./fermata-atomic-notes";
+import type { DecodedMidiScore } from "./decoded-midi-score";
+
+export type FermataTimedNote = Readonly<{
+  track: number; channel: number; program: number; pitch: number;
+  startTick: number; endTick: number; velocityBin: number;
+}>;
+export type FermataCompatibleTimeline = Readonly<{
+  tempoBpm: number; ticksPerQuarter: 24; ticksPerBar: 96;
+  completeBars: number; closedTicks: number; durationTicks: number;
+  ended: boolean; unfinishedTokens: readonly string[];
+  notes: readonly FermataTimedNote[];
+}>;
+const melodicChannels = [0,1,2,3,4,5,6,7,8,10,11,12,13,14,15] as const;
+const validProgram = (p: number) => Number.isSafeInteger(p) && p >= 0 && p <= 127 && !(p >= 52 && p <= 55);
+
+/** Closed bars only: preserve exact pitches, durations, bins and plan slots.
+ * Unknown meter semantics, plan mismatches and invalid positions fail closed.
+ * A final open bar is retained, not repaired or declared complete.
+ */
+export function decodeFermataCompatibleTimeline(
+  tokens: readonly string[], header: Readonly<FermataHeader>,
+): FermataCompatibleTimeline {
+  const h = header.tokens;
+  const tempo = /^<TEMPO_([1-9][0-9]{0,2})>$/.exec(h[3] ?? "");
+  if (!tempo || Number(tempo[1]) < 5 || h[0] !== "<BOS>" ||
+      h[1] !== `<GENRE_${header.genre}>` || h[2] !== `<ENSEMBLE_${header.ensemble}>` ||
+      header.ensemble === "choir" || !/^<KEY_-?[0-7]:(?:major|minor|dorian|phrygian|lydian|mixolydian|none)>$/.test(h[4] ?? "") ||
+      h[5] !== "<METER_4/4>" || h[6] !== "<PLAN>" ||
+      !Array.isArray(header.programs) || header.programs.length > melodicChannels.length ||
+      !Array.from(header.programs).every(validProgram) || new Set(header.programs).size !== header.programs.length ||
+      typeof header.drums !== "boolean" || (!header.programs.length && !header.drums)) {
+    throw new Error("Unsupported or invalid Fermata 4/4 header");
+  }
+  const plan = [...header.programs.map(p => `<TRACK_${p}>`), ...(header.drums ? ["<DRUM_TRACK>"] : []), "<PLAN_END>"];
+  if (h.length !== 7 + plan.length || plan.some((token, i) => h[i + 7] !== token) || h.length + tokens.length > 4096) {
+    throw new Error("Fermata plan or context mismatch");
+  }
+  const structure = splitFermataAtomicBars(tokens);
+  const slots = header.programs.length + (header.drums ? 1 : 0);
+  if (structure.closedBars.some(bar => bar.trackMarkers.some(slot => slot >= slots))) {
+    throw new Error("Undeclared Fermata track slot");
+  }
+  const parsed = decodeFermataAtomicNotes(tokens);
+  const notes: FermataTimedNote[] = [];
+  let durationTicks = parsed.completeBars * 96;
+  for (const n of parsed.notes) {
+    const drum = header.drums && n.track === header.programs.length;
+    const program = drum ? 0 : header.programs[n.track];
+    if (program === undefined || drum !== (n.kind === "drum")) throw new Error("Fermata note does not match declared plan slot");
+    const offset = n.beat * 24 + n.subposition;
+    if (offset >= 96) throw new Error("Fermata position outside 4/4 bar");
+    const startTick = n.bar * 96 + offset;
+    const endTick = startTick + n.duration;
+    const pitch = drum ? n.correctedDrumKey : n.pitch;
+    const channel = drum ? 9 : melodicChannels[n.track];
+    if (pitch === null || channel === undefined || pitch < 0 || pitch > 127) throw new Error("Invalid Fermata MIDI address");
+    notes.push(Object.freeze({track:n.track, channel, program, pitch, startTick, endTick, velocityBin:n.velocityBin}));
+    durationTicks = Math.max(durationTicks, endTick);
+  }
+  notes.sort((a,b) => a.startTick-b.startTick || a.track-b.track);
+  return Object.freeze({tempoBpm:Number(tempo[1]), ticksPerQuarter:24, ticksPerBar:96,
+    completeBars:parsed.completeBars, closedTicks:parsed.completeBars*96, durationTicks,
+    ended:parsed.ended, unfinishedTokens:parsed.unfinishedTokens, notes:Object.freeze(notes)});
+}
+
+/** Diagnostic projection only: caller explicitly supplies a 16-bin velocity
+ * calibration. The original calibration remains unverified. This does not
+ * bypass the 60–120 s production score gate, synth licensing or LIVE guard.
+ * The incomplete suffix remains visible in the returned timeline separately.
+ */
+export function projectFermataDiagnosticScore(
+  timeline: FermataCompatibleTimeline, velocityCalibration: readonly number[],
+): DecodedMidiScore {
+  if (!Array.isArray(velocityCalibration) || velocityCalibration.length !== 16 ||
+      Array.from(velocityCalibration).some((v,i) => !Number.isSafeInteger(v) || v < 1 || v > 127 || (i > 0 && v <= velocityCalibration[i-1]!))) {
+    throw new Error("Fermata velocity calibration must contain 16 increasing MIDI values");
+  }
+  if (!timeline.notes.length) throw new Error("No closed Fermata notes to project");
+  const atUs = (tick: number) => Math.round(tick * 60_000_000 / (24 * timeline.tempoBpm));
+  return Object.freeze({durationUs:atUs(timeline.durationTicks), notes:Object.freeze(timeline.notes.map(n => Object.freeze({
+    track:n.track, channel:n.channel, program:n.program, pitch:n.pitch,
+    velocity:velocityCalibration[n.velocityBin]!, startUs:atUs(n.startTick), endUs:atUs(n.endTick),
+  })))});
+}
