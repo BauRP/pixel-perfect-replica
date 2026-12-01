@@ -157,7 +157,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
    * native code; a random external file must never count as installed. */
   private static boolean nativeLibraryPresent(Context context, String fileName) {
     if(!fileName.matches("lib[A-Za-z0-9_]+\\.so"))return false;
-    if(new File(context.getApplicationInfo().nativeLibraryDir,fileName).isFile())
+    String libraryDir=context.getApplicationInfo().nativeLibraryDir;
+    if(libraryDir!=null&&!libraryDir.isEmpty()&&new File(libraryDir,fileName).isFile())
       return true;
     try(ZipFile apk=new ZipFile(context.getApplicationInfo().sourceDir)) {
       if(apk.getEntry("lib/arm64-v8a/"+fileName)!=null)return true;
@@ -621,7 +622,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
           File dir=new File(context.getNoBackupFilesDir(),"fermata-mnn-v1");
           if(java.nio.file.Files.isSymbolicLink(dir.toPath())||
              (!dir.isDirectory()&&!dir.mkdirs()))throw new java.io.IOException("Model directory unavailable");
-          Set<String> names=new HashSet<>();
+          // Validate the entire approved model inventory before removing
+          // any abandoned file or reserving space for a replacement.
+          java.util.Map<String,JSONObject> modelEntries=new java.util.LinkedHashMap<>();
           for(int i=0;i<entries.length();i++) {
             checkPreparation(cancelled);
             JSONObject item=entries.getJSONObject(i);
@@ -632,14 +635,35 @@ public final class SoundWorldFermataPlugin extends Plugin {
                !"Apache-2.0".equals(item.optString("license")))
               throw new IllegalArgumentException("Invalid MNN asset");
             String name=path.substring(6);
-            if(!names.add(name))throw new IllegalArgumentException("Duplicate MNN asset");
+            if(modelEntries.put(name,item)!=null)throw new IllegalArgumentException("Duplicate MNN asset");
             long size=item.getLong("sizeBytes");
             String expected=item.getString("sha256");
             if(size<1||size>900000000L||!expected.matches("[a-f0-9]{64}"))
               throw new IllegalArgumentException("Invalid MNN asset inventory");
+          }
+          Set<String> names=modelEntries.keySet();
+          if(!names.contains("config.json")||!names.contains("llm_config.json")||
+             !names.contains("llm.mnn")||!names.contains("llm.mnn.weight")||
+             !names.contains("tokenizer.txt"))
+            throw new java.io.IOException("Incomplete MNN model");
+          checkPreparation(cancelled);
+          SoundWorldModelCache.pruneUnlisted(dir,names);
+          for(java.util.Map.Entry<String,JSONObject> entry:modelEntries.entrySet()){
+            checkPreparation(cancelled);
+            String name=entry.getKey();
+            JSONObject item=entry.getValue();
+            String path=item.getString("path");
+            long size=item.getLong("sizeBytes");
+            String expected=item.getString("sha256");
             File dest=new File(dir,name);
             if(java.nio.file.Files.isSymbolicLink(dest.toPath()))throw new java.io.IOException("Invalid model file link");
             if(dest.isFile()&&dest.length()==size&&expected.equals(hashFile(dest,cancelled)))continue;
+            // A verified cache is reconstructible from APK assets. Do not
+            // retain a corrupt copy that prevents its own replacement.
+            checkPreparation(cancelled);
+            if(dest.exists()){
+              if(!dest.isFile()||!dest.delete())throw new java.io.IOException("Cannot replace invalid model cache file");
+            }
             if(dir.getUsableSpace()<size+16L*1024*1024)
               throw new java.io.IOException("Not enough local storage for Fermata");
             File temp=File.createTempFile("asset-",".tmp",dir);
@@ -664,15 +688,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
               if(!temp.renameTo(dest))throw new java.io.IOException("Cannot install verified model file");
             }finally {if(temp.exists())temp.delete();}
           }
-          if(!names.contains("config.json")||!names.contains("llm_config.json")||
-             !names.contains("llm.mnn")||!names.contains("llm.mnn.weight")||
-             !names.contains("tokenizer.txt"))
-            throw new java.io.IOException("Incomplete MNN model");
-          // Refuse old unlisted artifacts in this dedicated private directory.
-          File[] installed=dir.listFiles();
-          if(installed==null)throw new java.io.IOException("Cannot list model directory");
-          for(File file:installed)if(!names.contains(file.getName())&&
-             (!file.isFile()||!file.delete()))throw new java.io.IOException("Stale model asset");
+          checkPreparation(cancelled);
+          SoundWorldModelCache.pruneUnlisted(dir,names);
           checkPreparation(cancelled);
           for(String name:names){
             File file=new File(dir,name);

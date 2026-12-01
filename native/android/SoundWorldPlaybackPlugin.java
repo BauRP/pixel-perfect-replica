@@ -105,15 +105,19 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     Intent intent = new Intent(getContext(), SoundWorldPlaybackService.class);
     SoundWorldPlaybackService service = SoundWorldPlaybackService.current();
     try {
+      // Android may already be destroying a revoked service after focus loss
+      // or an earlier STOP. A second STOP must not fail merely because its
+      // Java instance is still visible; never acknowledge an active failure.
+      boolean alreadyRevoked=service==null||(service.sessionId()==0&&!service.readyForPcm());
       if (service != null) service.pauseAudio(); // clear the queue immediately
       boolean stopped = getContext().stopService(intent);
-      if (service != null && !stopped) {
+      if (!alreadyRevoked && !stopped) {
         call.reject("Android не подтвердил остановку музыкальной службы");
         return;
       }
       JSObject r = new JSObject();
       r.put("requested", true); // the service's onDestroy is asynchronous
-      r.put("alreadyStopped", !stopped && service == null);
+      r.put("alreadyStopped", !stopped && alreadyRevoked);
       call.resolve(r);
     } catch (Exception ex) {
       call.reject("Не удалось остановить музыкальную службу: " + ex.getMessage());

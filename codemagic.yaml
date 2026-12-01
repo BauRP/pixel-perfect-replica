@@ -92,6 +92,7 @@ workflows:
           cp native/android/SoundWorldFreezeMonitor.java "$target/SoundWorldFreezeMonitor.java"
           cp native/android/SoundWorldFreezePlugin.java "$target/SoundWorldFreezePlugin.java"
           cp native/android/SoundWorldFermataPlugin.java "$target/SoundWorldFermataPlugin.java"
+          cp native/android/SoundWorldModelCache.java "$target/SoundWorldModelCache.java"
           cp native/android/SoundWorldSynthMidiPolicy.java "$target/SoundWorldSynthMidiPolicy.java"
           cp native/android/SoundWorldPlaybackService.java "$target/SoundWorldPlaybackService.java"
           cp native/android/SoundWorldPlaybackHead.java "$target/SoundWorldPlaybackHead.java"

@@ -72,6 +72,8 @@ jobs:
           java -cp /tmp/soundworld-head-tests kz.soundworld.ar.SoundWorldPlaybackHeadTest
           javac -d /tmp/soundworld-synth-tests native/android/SoundWorldSynthMidiPolicy.java scripts/SoundWorldSynthMidiPolicyTest.java
           java -cp /tmp/soundworld-synth-tests kz.soundworld.ar.SoundWorldSynthMidiPolicyTest
+          javac -d /tmp/soundworld-cache-tests native/android/SoundWorldModelCache.java scripts/SoundWorldModelCacheTest.java
+          java -cp /tmp/soundworld-cache-tests kz.soundworld.ar.SoundWorldModelCacheTest
           java -cp /tmp/soundworld-power-tests kz.soundworld.ar.SoundWorldPowerEpochGuardTest
           java -cp /tmp/soundworld-power-tests kz.soundworld.ar.SoundWorldMicResamplerTest
           java -cp /tmp/soundworld-power-tests kz.soundworld.ar.SoundWorldWavExportPolicyTest
@@ -118,6 +120,7 @@ jobs:
           cp native/android/SoundWorldFreezeMonitor.java "$target/SoundWorldFreezeMonitor.java"
           cp native/android/SoundWorldFreezePlugin.java "$target/SoundWorldFreezePlugin.java"
           cp native/android/SoundWorldFermataPlugin.java "$target/SoundWorldFermataPlugin.java"
+          cp native/android/SoundWorldModelCache.java "$target/SoundWorldModelCache.java"
           cp native/android/SoundWorldSynthMidiPolicy.java "$target/SoundWorldSynthMidiPolicy.java"
           cp native/android/SoundWorldPlaybackService.java "$target/SoundWorldPlaybackService.java"
           cp native/android/SoundWorldPlaybackHead.java "$target/SoundWorldPlaybackHead.java"

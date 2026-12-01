@@ -67,7 +67,7 @@ class FermataNativeContract(unittest.TestCase):
         end=native.index("private static String hexDigest",start)
         prepare=native[start:end]
         self.assertIn('inspectPackage(context,cancelled).optBoolean("packageComplete",false)',prepare)
-        self.assertLess(prepare.index("loadAtomicVocabulary(context)"),
+        self.assertLess(prepare.index("loadAtomicVocabulary(context,cancelled)"),
                         prepare.index("preparedModelDirectory!=null"))
         self.assertIn("maximum>4096-input.length()",native)
 
@@ -254,7 +254,9 @@ class FermataNativeContract(unittest.TestCase):
         service=src("native/android/SoundWorldPlaybackService.java")
         self.assertIn("registerSessionUnplug(pcmSessionId)",service)
         self.assertIn("stopInterruptedSession(expectedSession);",service)
-        self.assertIn("pcmSessionId = 0;\n    releaseSessionUnplug();",service)
+        pause=service.split("public synchronized void pauseAudio()",1)[1].split("public boolean readyForPcm()",1)[0]
+        self.assertLess(pause.index("pcmSessionId = 0;"),pause.index("releaseSessionUnplug();"))
+        self.assertLess(pause.index("revokeNativeMusic(stoppedSession)"),pause.index("releaseSessionUnplug();"))
 
     def test_android_start_receipt_is_scoped_to_the_confirmed_service(self):
         service=src("native/android/SoundWorldPlaybackService.java")
@@ -412,6 +414,28 @@ class FermataNativeContract(unittest.TestCase):
         self.assertGreaterEqual(loader.count("checkCodecActive(cancelled)"),5)
         self.assertLess(loader.rindex("checkCodecActive(cancelled)"),loader.index("cachedTokensById=byId"))
         self.assertIn("checkCodecActive(null);",model)
+
+    def test_model_recovers_abandoned_private_cache_before_allocating_space(self):
+        model=src("native/android/SoundWorldFermataPlugin.java")
+        cache=src("native/android/SoundWorldModelCache.java")
+        prepare=model.split("public void prepareModel",1)[1].split("public void cancelPreparation",1)[0]
+        self.assertLess(prepare.index('!names.contains("tokenizer.txt")'),prepare.index("SoundWorldModelCache.pruneUnlisted(dir,names)"))
+        self.assertLess(prepare.index("SoundWorldModelCache.pruneUnlisted(dir,names)"),prepare.index("dir.getUsableSpace()"))
+        self.assertLess(prepare.index("hashFile(dest,cancelled)"),prepare.index("!dest.delete()"))
+        self.assertLess(prepare.index("!dest.delete()"),prepare.index("dir.getUsableSpace()"))
+        self.assertIn("Files.isSymbolicLink(dir.toPath())",cache)
+        self.assertIn("approved.contains(file.getName())",cache)
+        self.assertIn("Files.deleteIfExists(file.toPath())",cache)
+        for path in ("codemagic.yaml",".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml"):
+            self.assertIn("cp native/android/SoundWorldModelCache.java",src(path))
+
+    def test_repeated_stop_is_idempotent_only_after_session_revoked(self):
+        plugin=src("native/android/SoundWorldPlaybackPlugin.java")
+        stop=plugin.split("public void stop(PluginCall call)",1)[1].split("public void status",1)[0]
+        self.assertIn("service.sessionId()==0&&!service.readyForPcm()",stop)
+        self.assertLess(stop.index("boolean alreadyRevoked"),stop.index("service.pauseAudio()"))
+        self.assertIn("if (!alreadyRevoked && !stopped)",stop)
+        self.assertIn('r.put("alreadyStopped", !stopped && alreadyRevoked)',stop)
 
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")
