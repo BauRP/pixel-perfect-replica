@@ -18,9 +18,17 @@ export type DecodedMidiNote = Readonly<{
   endUs: number;
 }>;
 
+/** Original Fermata musical grid, preserved through the existing score path.
+ * Optional for other score sources; never supplied by unverified defaults. */
+export type FermataScoreTiming=Readonly<{
+  tempoBpm:number;
+  ticksPerQuarter:24;
+  meters:readonly Readonly<{tick:number; numerator:3|4|6; denominator:4|8}>[];
+}>;
 export type DecodedMidiScore = Readonly<{
   durationUs: number;
   notes: readonly DecodedMidiNote[];
+  fermataTiming?:FermataScoreTiming;
 }>;
 
 export type ScoreCheck =
@@ -40,6 +48,33 @@ const inRange = (value: unknown, from: number, through: number): value is number
   typeof value === "number" && Number.isSafeInteger(value) &&
   value >= from && value <= through;
 
+export function fermataTickAtUs(us:number,tempoBpm:number):number{
+  return Math.round(us*tempoBpm*24/60_000_000);
+}
+function verifyFermataTiming(input:unknown,durationUs:number,notes:readonly DecodedMidiNote[]):FermataScoreTiming|null{
+  if(!input||typeof input!=="object"||Array.isArray(input))return null;
+  const raw=input as Partial<FermataScoreTiming>;
+  if(raw.ticksPerQuarter!==24||!inRange(raw.tempoBpm,5,999)||
+    !Array.isArray(raw.meters)||raw.meters.length<1||raw.meters.length>4096)return null;
+  const bpm=raw.tempoBpm;
+  const exact=(us:number)=>Math.abs(Math.round(fermataTickAtUs(us,bpm)*60_000_000/(24*bpm))-us)<=1;
+  if(!exact(durationUs)||notes.some(n=>!exact(n.startUs)||!exact(n.endUs)))return null;
+  const end=fermataTickAtUs(durationUs,bpm);
+  let previous=-1,barTicks=0;
+  const meters:FermataScoreTiming["meters"][number][]=[];
+  for(const entry of raw.meters){
+    if(!entry||typeof entry!=="object"||Array.isArray(entry))return null;
+    const m=entry as Partial<FermataScoreTiming["meters"][number]>;
+    if(!inRange(m.tick,0,end-1)||m.tick<=previous||
+      !(m.numerator===3&&m.denominator===4||m.numerator===4&&m.denominator===4||m.numerator===6&&m.denominator===8)||
+      (previous<0?m.tick!==0:(m.tick-previous)%barTicks!==0))return null;
+    previous=m.tick;
+    barTicks=m.numerator*96/m.denominator;
+    meters.push(Object.freeze({tick:m.tick,numerator:m.numerator,denominator:m.denominator}));
+  }
+  return Object.freeze({tempoBpm:bpm,ticksPerQuarter:24,meters:Object.freeze(meters)});
+}
+
 export function validateDecodedMidiScore(input: unknown): ScoreCheck {
   return validateScore(input, MIN_US);
 }
@@ -52,7 +87,7 @@ export function validateHostDiagnosticMidiScore(input: unknown): ScoreCheck {
 function validateScore(input:unknown,minUs:number):ScoreCheck {
   if (!input || typeof input !== "object" || Array.isArray(input))
     return {ok:false,reason:"Missing symbolic score"};
-  const raw = input as {durationUs?:unknown;notes?:unknown};
+  const raw = input as {durationUs?:unknown;notes?:unknown;fermataTiming?:unknown};
   if (!inRange(raw.durationUs, minUs, MAX_US))
     return {ok:false,reason:minUs===MIN_US?"Score must span 60-120 seconds":"Host diagnostic score must span 1-120 seconds"};
   if (!Array.isArray(raw.notes) || raw.notes.length < 1 || raw.notes.length > MAX_NOTES)
@@ -92,9 +127,11 @@ function validateScore(input:unknown,minUs:number):ScoreCheck {
   if (raw.durationUs - soundingUntil > MAX_EDGE_REST_US)
     return {ok:false,reason:"Score declares a silent tail as finished music"};
 
+  const timing=raw.fermataTiming===undefined?undefined:verifyFermataTiming(raw.fermataTiming,raw.durationUs,verified);
+  if(timing===null)return {ok:false,reason:"Invalid original Fermata musical timing"};
   // Copy/freeze so the decoder cannot change an already accepted score
   // while asynchronous native synthesis schedules its notes.
   return {ok:true,value:Object.freeze({
-    durationUs:raw.durationUs,notes:Object.freeze(verified),
+    durationUs:raw.durationUs,notes:Object.freeze(verified),...(timing?{fermataTiming:timing}:{}),
   })};
 }

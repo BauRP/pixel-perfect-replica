@@ -34,6 +34,6 @@ export function prepareCompleteHostDiagnostic(tokens:readonly string[],header:Fe
     active.set(channel+":"+n.pitch,end);
     notes.push(Object.freeze({...n,channel}));
   }
-  const score:DecodedMidiScore=Object.freeze({durationUs:raw.durationUs,notes:Object.freeze(notes)});
+  const score:DecodedMidiScore=Object.freeze({...checked.value,notes:Object.freeze(notes)});
   return Object.freeze({score,midi:encodeHostDiagnosticMidiFile(score),reassignedNotes:reassigned,sourceNotes:raw.notes.length,productionApproved:false as const});
 }

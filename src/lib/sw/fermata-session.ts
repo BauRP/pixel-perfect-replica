@@ -11,10 +11,12 @@ import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores"
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
 import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop } from "./native-pcm";
 
-/** Integration point for the actual original codec, NOT an implemented codec.
+/** Integration point for the actual original-format codec.
  * Only called from an explicitly authorized Play after package and decoder
  * verification. No automatic activation, network, or fabricated notes. */
 export interface OriginalFermataDecoder {
+  /** Explicit diagnostics cannot be installed for actual live playback. */
+  readonly diagnosticOnly?:true;
   decode(tokens:readonly string[], header:Readonly<FermataHeader>, structure:AtomicFermataSequence, notes:FermataAtomicNotes):Promise<unknown>;
 }
 
@@ -25,6 +27,8 @@ export async function runNativeFermataSession(
   decoder:OriginalFermataDecoder,options:SequenceOptions={},
   onPrepared?:()=>Promise<void>,
 ):Promise<SequenceOutcome> {
+  if(decoder.diagnosticOnly===true)
+    return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен к воспроизведению",completedScores:0,totalFrames:0};
   if(active||options.signal?.aborted||options.isCancelled?.())
     return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс уже занят или остановлен",completedScores:0,totalFrames:0};
   active=true;

@@ -8,6 +8,10 @@ import {prepareFermataDiagnosticSegment} from "../src/lib/sw/fermata-score-segme
 import {fermataRun37} from "../src/test/fixtures/fermata-run37";
 import {fermataRun38} from "../src/test/fixtures/fermata-run38";
 import {fermataRun39} from "../src/test/fixtures/fermata-run39";
+import {createCompatibleFermataSessionDecoder} from "../src/lib/sw/fermata-session-decoder";
+import {splitFermataAtomicBars} from "../src/lib/sw/fermata-atomic-bars";
+import {decodeFermataAtomicNotes} from "../src/lib/sw/fermata-atomic-notes";
+import {encodeDecodedMidiFile} from "../src/lib/sw/decoded-midi-events";
 import {prepareCompleteHostDiagnostic} from "./fermata-complete-host-score";
 
 const original=fermataRun37[1];
@@ -33,11 +37,15 @@ if(mode==="export-prefix"&&input&&!output){
     mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
   if(!h.ok)throw Error(h.reason);
   if(JSON.stringify(h.value.tokens)!==JSON.stringify(fermataRun39.header))throw Error("Saved long header mismatch");
-  const x=prepareFermataDiagnosticSegment(fermataRun39.tokens,h.value,Array.from({length:16},(_,i)=>4+8*i));
+  const decoder=createCompatibleFermataSessionDecoder(Array.from({length:16},(_,i)=>4+8*i));
+  const decoded=await decoder.decode(fermataRun39.tokens,h.value,splitFermataAtomicBars(fermataRun39.tokens),decodeFermataAtomicNotes(fermataRun39.tokens));
+  const x=decoder.prepare(fermataRun39.tokens,h.value);
   if(x.status!=="ready")throw Error(x.reason);
-  writeFileSync(output,x.midi,{flag:"wx"});
+  const midi=encodeDecodedMidiFile(decoded);
+  writeFileSync(output,midi,{flag:"wx"});
   const receipt={status:"ready",frames:Math.round(x.score.durationUs*48000/1000000),
     durationUs:x.score.durationUs,notes:x.score.notes.length,boundary:x.boundary,
+    tempoBpm:x.score.fermataTiming?.tempoBpm,meters:x.score.fermataTiming?.meters,
     source:"run39 exact original output",velocityCalibration:"diagnostic-linear-midpoints-not-verified",
     productionApproved:false,audioGenerated:false};
   console.log("FERMATA_HOST_MIDI_RECEIPT",JSON.stringify(receipt));

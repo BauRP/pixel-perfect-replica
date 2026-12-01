@@ -3822,3 +3822,33 @@
 | 3 | Android 12–17 | 57.5% | 57.5% | 0 |
 
 **Предварительная инженерная оценка: 94.23%, прирост +0.14 п.п. (предварительно; новый CI не подтверждён)**
+
+---
+
+# 2026-12-02 — настоящие 114 секунд PCM, музыкальная сетка и конкретный session decoder
+
+- Приоритет §13: только №14 и №4. База 5cf1776f26979387ea78c6b0a6d2e913a4d5e130, main; модель, жанры, SkyTNT и десять завершённых направлений сохранены. Отдельные №2/№3 отложены.
+- [Fermata №40](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46771370179), convert job 143085449093 success: 24 Python tests, FERMATA_HOST_MIDI_RECEIPT status ready, 114000000 us, 570 notes, EOS, 5472000 frames, SONIVOX_HOST_REAL_PCM stereo 48000 Hz, exact byte count/variable signal. PCM SHA256 6a8b8590d456277cef2f19648859623861a61d81c2e8fcdfadec618e5a9ba9fc. Первый полноценный 60–120s реальный звук в developer host. Диагностическая velocity calibration, не Android release и не оценка качества звучания. android-synth/original-tokenizer success, android-runtime и Android APK №130 ещё in_progress при сверке. Предыдущий APK №129/302 Vitest success; новый код ниже пока не подтверждён CI.
+- Реальная разработка: DecodedMidiScore сохраняет строго проверяемые optional FermataScoreTiming (24 TPQN, исходный tempoBpm, meter changes). validateScore проверяет привязку каждого onset/end и общей длительности к исходной сетке, допустимые размеры, начало на tick 0, изменение только на реальной границе такта; копирует/freeze metadata. Старые generic scores без metadata сохраняют прежний fixed 1000 ticks/sec. decoded-midi-events.ts сериализует оригинальные tempo и time-signature meta, исходную 24-тик сетку и точные note on/off, не добавляет нот. projectFermataDiagnosticScore сохраняет initialMeter/changes до выбранной границы; host complete-score сохраняет validated timing. На #39 ожидаются 60 BPM, 3/4 tick 0, 4/4 tick 2160 (90s), 570 note-on и 570 note-off, EOS tick 2736. SMF metadata может изменить bytes/PCM: новый renderer должен подтвердить. Это изменение необходимо для Fermata, не переделка независимого PCM/экспорта.
+- Новый src/lib/sw/fermata-session-decoder.ts — конкретная реализация действующего OriginalFermataDecoder. Принимает явную 16-bin calibration, использует настоящий strict segment/score/MIDI gate, возвращает проверенный score для полного EOS. Не теряет незаконченный хвост: legacy decode не может вернуть continuation receipt, поэтому такой случай явно отклоняет, а prepare возвращает полный receipt. Host saved-long теперь вызывает именно session decoder и существующий serializer. DiagnosticOnly=true; runNativeFermataSession явно отказывает такому decoder до запуска сенсоров/native worker. Не менять generationReady/LIVE/require_music_bundle. Тесты на фактическом #39, SMF meta/note count, повреждённые timing и отказ от потери suffix сохранены, ещё не пройдены новым CI. 
+- №14: изучены шесть фактически использованных оригинальных RapidJSON headers на pinned MNN revision, все объявляют MIT. rapidjson.h включает BSD msinttypes только при _MSC_VER<1800, иначе стандартные заголовки; реальный 23-header Android inventory не содержит msinttypes/jsonchecker. Сохранена сверка docs/fermata-license-review/run-39/RAPIDJSON-REVIEW.md с Git blob IDs и recorded CI hashes. SHA256 этих шести источников отдельно не пересчитаны; remaining 17 headers, NDK notice/extraction review не закрыты, policy BLOCKED. Это реальная частичная проверка источника, не допуск. Не повышать №14 за проверку.
+- #4 +1.6 п.п. предварительно за реальную поддержку музыкальной сетки/metadata и concrete decoder contract, а не за факт старого CI. №2/3/14 без прироста. Следующая точка: подтвердить новый SMF→Sonivox PCM, использовать actual calibration evidence, завершить независимый exact native review и допуск. Телефон/эмулятор вне программного backlog. AGENTS2.md без новых правил.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 72.4% | 74.0% | +1.6 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 94.34%, прирост +0.11 п.п. (предварительно; новый CI не подтверждён)**

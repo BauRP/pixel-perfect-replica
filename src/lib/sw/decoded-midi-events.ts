@@ -7,7 +7,7 @@
  * Same-timestamp note-offs run BEFORE note-ons to avoid accidentally cutting
  * a repeated pitch; stable ordering preserves track voices.
  */
-import { validateDecodedMidiScore, validateHostDiagnosticMidiScore, type ScoreCheck } from "./decoded-midi-score";
+import { validateDecodedMidiScore, validateHostDiagnosticMidiScore, fermataTickAtUs, type FermataScoreTiming, type ScoreCheck } from "./decoded-midi-score";
 
 export type MidiScheduledEvent = Readonly<{
   atUs:number;
@@ -20,7 +20,7 @@ export type MidiScheduledEvent = Readonly<{
 }>;
 
 export type MidiScheduleResult =
-  | {ok:true; durationUs:number; events:readonly MidiScheduledEvent[]}
+  | {ok:true; durationUs:number; events:readonly MidiScheduledEvent[]; fermataTiming?:FermataScoreTiming}
   | {ok:false; reason:string};
 
 export function scheduleDecodedMidiNotes(score:unknown):MidiScheduleResult {
@@ -45,7 +45,7 @@ function scheduleCheckedNotes(checked:ScoreCheck):MidiScheduleResult {
     (a.event.kind===b.event.kind?0:a.event.kind==="noteOff"?-1:1) ||
     a.order-b.order);
   const events=entries.map(({event})=>Object.freeze(event));
-  return {ok:true,durationUs:checked.value.durationUs,events:Object.freeze(events)};
+  return {ok:true,durationUs:checked.value.durationUs,events:Object.freeze(events),...(checked.value.fermataTiming?{fermataTiming:checked.value.fermataTiming}:{})};
 }
 
 /** Convert absolute integer event time to a native sample offset at 48 kHz.
@@ -60,7 +60,8 @@ export function midiEventFrame(atUs:number,sampleRate=48000):number|null {
 
 
 /** Serialize an authentic decoded score for a MIDI-file-based local synth.
- * Format 0, fixed 1000 ticks/s (500 TPQN at 120 BPM); quantization <=1 ms.
+ * Format 0. Original Fermata scores preserve 24 TPQN, tempo and meter.
+ * Other scores keep the original fixed 1000 ticks/s fallback.
  * Does not invent notes or render audio. One GM program per melodic channel
  * prevents an instrument change from corrupting a different sounding voice.
  */
@@ -89,7 +90,11 @@ function encodeScheduledMidiFile(scheduled:MidiScheduleResult):Uint8Array {
     channels.set(keyOf(e),channel);
     programs.set(channel,e.program);
   }
-  const body:number[]=[0,0xff,0x51,3,0x07,0xa1,0x20];
+  const timing=scheduled.fermataTiming;
+  const quarterUs=timing?Math.round(60_000_000/timing.tempoBpm):500000;
+  const tickAt=(us:number)=>timing?fermataTickAtUs(us,timing.tempoBpm):Math.round(us/1000);
+  const division=timing?timing.ticksPerQuarter:500;
+  const body:number[]=[0,0xff,0x51,3,(quarterUs>>>16)&255,(quarterUs>>>8)&255,quarterUs&255];
   for(const [channel,program] of programs)body.push(0,0xc0|channel,program);
   const delta=(value:number)=>{
     if(!Number.isSafeInteger(value)||value<0||value>0x0fffffff)throw new Error("Invalid MIDI delta");
@@ -97,13 +102,23 @@ function encodeScheduledMidiFile(scheduled:MidiScheduleResult):Uint8Array {
     while((value>>>=7)>0)bytes.unshift((value&127)|128);
     body.push(...bytes);
   };
-  let previous=0;
-  // Reject sub-millisecond notes when their times collapse on the grid.
+  let previous=0,meterIndex=0;
+  const meters=timing?.meters??[];
+  const emitMetersThrough=(tick:number)=>{
+    while(meterIndex<meters.length&&meters[meterIndex]!.tick<=tick){
+      const m=meters[meterIndex++]!;
+      delta(m.tick-previous);
+      body.push(0xff,0x58,4,m.numerator,m.denominator===8?3:2,m.denominator===8?36:24,8);
+      previous=m.tick;
+    }
+  };
+  // Reject notes when their times collapse on the selected MIDI grid.
   // A score with overlapping equal channel/pitch is ambiguous in GM:
   // reject rather than silently cut or invent a sustained voice.
   const active=new Map<string,number>();
   for(const e of scheduled.events) {
-    const tick=Math.round(e.atUs/1000);
+    const tick=tickAt(e.atUs);
+    emitMetersThrough(tick);
     const channel=e.channel===9?9:channels.get(keyOf(e))!;
     const key=channel+":"+e.pitch;
     if(e.kind==="noteOn"){
@@ -118,10 +133,12 @@ function encodeScheduledMidiFile(scheduled:MidiScheduleResult):Uint8Array {
     body.push((e.kind==="noteOn"?0x90:0x80)|channel,e.pitch,e.velocity);
     previous=tick;
   }
-  delta(Math.round(scheduled.durationUs/1000)-previous);
+  const end=tickAt(scheduled.durationUs);
+  emitMetersThrough(end);
+  delta(end-previous);
   body.push(0xff,0x2f,0);
   const bytes=new Uint8Array(22+body.length);
-  bytes.set([0x4d,0x54,0x68,0x64,0,0,0,6,0,0,0,1,1,244,0x4d,0x54,0x72,0x6b]);
+  bytes.set([0x4d,0x54,0x68,0x64,0,0,0,6,0,0,0,1,(division>>>8)&255,division&255,0x4d,0x54,0x72,0x6b]);
   new DataView(bytes.buffer).setUint32(18,body.length,false);
   bytes.set(body,22);
   return bytes;

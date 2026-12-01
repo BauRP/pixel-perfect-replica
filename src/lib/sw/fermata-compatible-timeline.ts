@@ -8,7 +8,7 @@
 import type { FermataHeader } from "./fermata-conditioning";
 import { splitFermataAtomicBars } from "./fermata-atomic-bars";
 import { decodeFermataAtomicNotes, fermataMeterTicks } from "./fermata-atomic-notes";
-import type { DecodedMidiScore } from "./decoded-midi-score";
+import type { DecodedMidiScore, FermataScoreTiming } from "./decoded-midi-score";
 
 export type FermataTimedNote = Readonly<{
   track: number; channel: number; program: number; pitch: number;
@@ -16,6 +16,7 @@ export type FermataTimedNote = Readonly<{
 }>;
 export type FermataCompatibleTimeline = Readonly<{
   tempoBpm: number; ticksPerQuarter: 24; ticksPerBar: 72|96;
+  initialMeter:string;
   completeBars: number; closedTicks: number; durationTicks: number;
   barEndTicks: readonly number[];
   meterChanges: readonly Readonly<{bar:number;meter:string;atTick:number}>[];
@@ -91,7 +92,7 @@ export function decodeFermataCompatibleTimeline(
     durationTicks = Math.max(durationTicks, endTick);
   }
   notes.sort((a,b) => a.startTick-b.startTick || a.track-b.track);
-  return Object.freeze({tempoBpm:Number(tempo[1]), ticksPerQuarter:24, ticksPerBar,
+  return Object.freeze({tempoBpm:Number(tempo[1]), ticksPerQuarter:24, ticksPerBar,initialMeter:h[5]!,
     completeBars:parsed.completeBars, closedTicks, durationTicks,
     barEndTicks:Object.freeze(barEndTicks),meterChanges:Object.freeze(meterChanges),
     ended:parsed.ended, unfinishedTokens:parsed.unfinishedTokens, notes:Object.freeze(notes)});
@@ -111,7 +112,19 @@ export function projectFermataDiagnosticScore(
   }
   if (!timeline.notes.length) throw new Error("No closed Fermata notes to project");
   const atUs = (tick: number) => Math.round(tick * 60_000_000 / (24 * timeline.tempoBpm));
-  return Object.freeze({durationUs:atUs(timeline.durationTicks), notes:Object.freeze(timeline.notes.map(n => Object.freeze({
+  const meters:FermataScoreTiming["meters"][number][]=[];
+  const addMeter=(tick:number,token:string)=>{
+    const parts=/^<METER_(3|4|6)\/(4|8)>$/.exec(token);
+    if(!parts||fermataMeterTicks(token)===undefined)throw Error("Unsupported original meter");
+    const numerator=Number(parts[1]) as 3|4|6,denominator=Number(parts[2]) as 4|8;
+    const entry=Object.freeze({tick,numerator,denominator});
+    if(meters.at(-1)?.tick===tick)meters[meters.length-1]=entry;
+    else meters.push(entry);
+  };
+  addMeter(0,timeline.initialMeter);
+  for(const m of timeline.meterChanges)if(m.atTick<timeline.durationTicks)addMeter(m.atTick,m.meter);
+  const fermataTiming:FermataScoreTiming=Object.freeze({tempoBpm:timeline.tempoBpm,ticksPerQuarter:24,meters:Object.freeze(meters)});
+  return Object.freeze({durationUs:atUs(timeline.durationTicks),fermataTiming, notes:Object.freeze(timeline.notes.map(n => Object.freeze({
     track:n.track, channel:n.channel, program:n.program, pitch:n.pitch,
     velocity:velocityCalibration[n.velocityBin]!, startUs:atUs(n.startTick), endUs:atUs(n.endTick),
   })))});
