@@ -3852,3 +3852,32 @@
 | 3 | Android 12–17 | 57.5% | 57.5% | 0 |
 
 **Предварительная инженерная оценка: 94.34%, прирост +0.11 п.п. (предварительно; новый CI не подтверждён)**
+
+---
+
+# 2026-12-02 — цельная последовательность партитур Fermata без потери остатка
+
+- Приоритет AGENTS2.md §13: только №14 и №4; base 1e0c0a1728dbe9841e5041e1cec50354d3a69fa3, main. SkyTNT и десять завершённых направлений не затронуты.
+- [Android №130](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46771370029) success, job 143085448706, 53 Vitest files/305 tests, Python 119+9. [Fermata №40](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46771370179) complete success. [Fermata №41](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46772770389) convert job 143090315660 success: actual session decoder generated 114s/570 notes from original #39, tempo 60 BPM, 3/4 tick 0, 4/4 tick 2160, 5472000 stereo frames, PCM SHA256 6a8b8590d456277cef2f19648859623861a61d81c2e8fcdfadec618e5a9ba9fc (identical to #40 fixed-timing output). Android №131 job 143090314534 complete success; exact test counts and release asset not yet reread. Remaining Fermata №41 jobs were in progress at inspection. Diagnostic velocity remains unverified.
+- New real code src/lib/sw/fermata-complete-sequence.ts: complete original EOS and all raw tokens are mandatory; determine safe BAR boundaries with no active note crossing, find a full 60–120s partition backwards, preventing a short stranded tail. No added EOS, no looping, no tempo change, no notes discarded. Source token/tick offsets and note counts preserved, actual inherited meter and relative tick changes retained, all sub-scores pass existing validation/SMF encoding before being returned. Bounded search (8192 attempted projections), reject impossible partitions; no partial queue returned. Existing RealScoreSource contract can consume the sequence once, in order, with cancellation; explicit diagnostic-only, no live activation. Concrete session decoder exposes prepareSequence alongside legacy prepare/decode, which continue to reject loss of suffix. Five new Vitest scenarios: actual #39 one part, synthetic control-flow 123s short tail, sustained note, inherited meter, short/open rejection and cancellation. New CI not yet confirmed. No synthetic vector treated as music.
+- №14: prior partial RapidJSON review retained; checked current author card for velocity and it gives no precise calibration. Additional source hash review stopped by tool-call limit; no new legal clearance or license-policy changes. Exact NDK/native review remains blocked. №14 stays 99.8%. #2/#3 deferred. #4 +1.5 p.p. preliminary for new functional partition/sequence logic, not CI or documentation. 
+- Next: confirm new sequence tests, real multiple-part output if obtainable, close exact velocity calibration and independent native license review; connect approved full sequence to native playback only after all gates. No LIVE/generationReady/require_music_bundle changes. Phone/emulator outside program backlog. AGENTS2.md unchanged (no new rules).
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 74.0% | 75.5% | +1.5 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 94.45%, прирост +0.11 п.п. (предварительно; новый CI не подтверждён)**

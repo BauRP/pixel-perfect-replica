@@ -5,6 +5,7 @@
 import type {OriginalFermataDecoder} from "./fermata-session";
 import type {FermataHeader} from "./fermata-conditioning";
 import {prepareFermataDiagnosticSegment} from "./fermata-score-segment";
+import {prepareFermataCompleteSequence} from "./fermata-complete-sequence";
 
 export function createCompatibleFermataSessionDecoder(calibration:readonly number[]){
   if(!Array.isArray(calibration)||calibration.length!==16||
@@ -26,5 +27,6 @@ export function createCompatibleFermataSessionDecoder(calibration:readonly numbe
       return result.score;
     },
   };
-  return Object.freeze({...decoder,prepare});
+  return Object.freeze({...decoder,prepare,
+    prepareSequence:(tokens:readonly string[],header:FermataHeader)=>prepareFermataCompleteSequence(tokens,header,frozen)});
 }

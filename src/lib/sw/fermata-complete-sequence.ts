@@ -1,0 +1,108 @@
+/** Partition one complete real Fermata context without discarding a suffix.
+ * Developer-only until velocity calibration and package admission are settled.
+ * No inference reset, fake EOS, time stretching, duplicated notes or padding.
+ */
+import type {FermataHeader} from "./fermata-conditioning";
+import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore,type FermataTimedNote} from "./fermata-compatible-timeline";
+import {fermataMeterTicks} from "./fermata-atomic-notes";
+import {validateDecodedMidiScore,type DecodedMidiScore} from "./decoded-midi-score";
+import {encodeDecodedMidiFile} from "./decoded-midi-events";
+import type {RealScoreSource} from "./continuous-midi-scores";
+
+export type FermataSequencePart=Readonly<{
+  fromTick:number; throughTick:number; fromToken:number; throughToken:number;
+  score:DecodedMidiScore; midi:Uint8Array;
+}>;
+export type FermataCompleteSequence=Readonly<{
+  parts:readonly FermataSequencePart[]; rawTokens:readonly string[];
+  durationTicks:number; noteCount:number; productionApproved:false;
+}>;
+
+/** Find a complete partition, preferring the longest valid next segment.
+ * Search backwards so an apparently valid first cut cannot strand a short
+ * final segment. Bounds follow the original 4096-token context.
+ */
+export function prepareFermataCompleteSequence(
+  tokens:readonly string[],header:FermataHeader,calibration:readonly number[],
+):FermataCompleteSequence{
+  const timeline=decodeFermataCompatibleTimeline(tokens,header);
+  if(!timeline.ended||timeline.unfinishedTokens.length)
+    throw Error("Fermata sequence requires original complete EOS");
+  const atUs=(ticks:number)=>Math.round(ticks*60_000_000/(24*timeline.tempoBpm));
+  if(atUs(timeline.durationTicks)<60_000_000)throw Error("Complete Fermata sequence is shorter than 60 seconds");
+  // Validate calibration once, including empty or unrepresentable input.
+  if(!Array.isArray(calibration)||calibration.length!==16||
+    Array.from(calibration).some((v,i)=>!Number.isSafeInteger(v)||v<1||v>127||(i>0&&v<=calibration[i-1]!)))
+    throw Error("Invalid Fermata velocity calibration");
+  const frozen=Object.freeze([...calibration]);
+  const starts=tokens.flatMap((t,i)=>t==="<BAR>"?[i]:[]);
+  const boundaries=[0,...timeline.barEndTicks.slice(0,-1),timeline.durationTicks];
+  const tokenOffsets=[...starts,tokens.length];
+  // A cut is legal only if no note is still active at that tick. Keep
+  // note indices alongside the boundary, including multiple equal onsets.
+  const safe:boolean[]=[],indices:number[]=[];
+  let noteIndex=0,latestEnd=0;
+  for(const tick of boundaries){
+    while(noteIndex<timeline.notes.length&&timeline.notes[noteIndex]!.startTick<tick){
+      latestEnd=Math.max(latestEnd,timeline.notes[noteIndex++]!.endTick);
+    }
+    safe.push(latestEnd<=tick);indices.push(noteIndex);
+  }
+  const last=boundaries.length-1;
+  const choices=new Map<number,{next:number;part:FermataSequencePart}>();
+  // Bound expensive projections even for pathological all-rest inputs.
+  let attempts=0;
+  for(let i=last-1;i>=0;i--){
+    if(!safe[i])continue;
+    const start=boundaries[i]!;
+    for(let j=i+1;j<=last;j++){
+      if(atUs(boundaries[j]!-start)>120_000_000)break;
+      if(atUs(boundaries[j]!-start)<60_000_000||!safe[j]||(j!==last&&!choices.has(j)))continue;
+      if(++attempts>8192)throw Error("Fermata sequence partition complexity limit");
+      const end=boundaries[j]!;
+      const notes: FermataTimedNote[]=timeline.notes.slice(indices[i],indices[j]).map(n=>
+        Object.freeze({...n,startTick:n.startTick-start,endTick:n.endTick-start}));
+      if(!notes.length)continue;
+      let initialMeter=timeline.initialMeter;
+      for(const m of timeline.meterChanges)if(m.atTick<=start)initialMeter=m.meter;
+      const ticksPerBar=fermataMeterTicks(initialMeter);
+      if(ticksPerBar===undefined)throw Error("Invalid inherited Fermata meter");
+      const meterChanges=timeline.meterChanges.filter(m=>m.atTick>start&&m.atTick<end)
+        .map(m=>Object.freeze({...m,bar:m.bar-i,atTick:m.atTick-start}));
+      const sub={...timeline,initialMeter,ticksPerBar,durationTicks:end-start,
+        closedTicks:end-start,completeBars:j-i,
+        barEndTicks:Object.freeze(boundaries.slice(i+1,j+1).map(t=>t-start)),
+        meterChanges:Object.freeze(meterChanges),notes:Object.freeze(notes)};
+      const checked=validateDecodedMidiScore(projectFermataDiagnosticScore(sub,frozen));
+      if(!checked.ok)continue;
+      let midi:Uint8Array;
+      try{midi=encodeDecodedMidiFile(checked.value);}catch{continue;}
+      choices.set(i,{next:j,part:Object.freeze({fromTick:start,throughTick:end,
+        fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score:checked.value,midi})});
+      // Prefer the furthest feasible end; later valid j replaces earlier.
+    }
+  }
+  if(!choices.has(0))throw Error("No complete 60–120 second Fermata partition without lost notes or suffix");
+  const parts:FermataSequencePart[]=[];
+  for(let i=0;i<last;){
+    const choice=choices.get(i);
+    if(!choice)throw Error("Incomplete Fermata partition");
+    parts.push(choice.part);i=choice.next;
+  }
+  if(parts.reduce((n,p)=>n+p.score.notes.length,0)!==timeline.notes.length)
+    throw Error("Fermata partition lost note records");
+  return Object.freeze({parts:Object.freeze(parts),rawTokens:Object.freeze([...tokens]),
+    durationTicks:timeline.durationTicks,noteCount:timeline.notes.length,productionApproved:false});
+}
+
+/** Feed the existing continuous-score contract once, in order. Diagnostic
+ * source only; no registration, live activation, or native calls here.
+ */
+export function createFermataDiagnosticSequenceSource(sequence:FermataCompleteSequence):RealScoreSource{
+  let index=0;
+  return {async next(signal){
+    if(signal?.aborted)throw Error("Fermata sequence cancelled");
+    if(index>=sequence.parts.length)return null;
+    return sequence.parts[index++]!.score;
+  }};
+}
