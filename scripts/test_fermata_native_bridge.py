@@ -478,6 +478,15 @@ class FermataNativeContract(unittest.TestCase):
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("splitFermataAtomicBars(combined);\n  return combined;",adapter)
         self.assertNotIn("if(prefix.length)splitFermataAtomicBars(combined)",adapter)
+        self.assertIn("for(let attempt=0;attempt<2;attempt++)",adapter)
+        self.assertIn('prefix.length===0&&decoded[0]!=="<BAR>"&&attempt===0',adapter)
+        self.assertIn("performance.now()-samplingStarted<=10_000",adapter)
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        cpp=src("native/android/fermata-mnn/fermata_mnn.cpp")
+        self.assertIn('vocabulary.optInt("<BAR>",-1)',native)
+        self.assertIn("ids[ids.length-1]==planEndId?barId:-1",native)
+        self.assertIn("requiredFirstId>=0&&context->output_tokens.front()!=requiredFirstId",cpp)
+        self.assertLess(cpp.index("context->output_tokens.front()!=requiredFirstId"),cpp.index("model->generate(std::min(chunk"))
 
     def test_repeated_stop_is_idempotent_only_after_session_revoked(self):
         plugin=src("native/android/SoundWorldPlaybackPlugin.java")

@@ -141,7 +141,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
     }
   }
   private final java.util.concurrent.atomic.AtomicReference<RenderRequest> generationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
-  private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, java.util.concurrent.atomic.AtomicBoolean cancelled);
+  private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, int requiredFirstId, java.util.concurrent.atomic.AtomicBoolean cancelled);
   private final ThreadPoolExecutor inspector = new ThreadPoolExecutor(
     1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), r -> {
       Thread t = new Thread(r, "SoundWorld-Fermata-Package");
@@ -868,6 +868,15 @@ public final class SoundWorldFermataPlugin extends Plugin {
               throw new IllegalArgumentException("Invalid token ID");
             ids[i]=(Integer)value;
           }
+          // Detect a header-only prompt using the verified original IDs.
+          // The native early-exit rule must not constrain a continuation.
+          JSONObject vocabulary=cachedVocabulary;
+          if(vocabulary==null)throw new IllegalStateException("Original vocabulary unavailable");
+          int planEndId=vocabulary.optInt("<PLAN_END>",-1);
+          int barId=vocabulary.optInt("<BAR>",-1);
+          if(planEndId<0||planEndId>=9507||barId<0||barId>=9507)
+            throw new IllegalStateException("Original score boundary unavailable");
+          int requiredFirstId=ids[ids.length-1]==planEndId?barId:-1;
           if(!mnnLibraryVerified){
             verifyNativeLibrary(getContext().getApplicationContext(),"libsoundworld_fermata_mnn.so","mnn-arm64",cancelled);
             if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled model");
@@ -904,7 +913,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             }
             request.checkAudioSession();
             if(cancelled.get())throw new IllegalStateException("Cancelled model");
-            output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,cancelled);
+            output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,cancelled);
           }finally{
             if(thermalRegistered)power.removeThermalStatusListener(thermalListener);
             // The flag is also checked by JNI between decode batches.

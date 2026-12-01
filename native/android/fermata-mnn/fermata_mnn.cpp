@@ -18,9 +18,10 @@ static void fail(JNIEnv* env, const char* text) {
 
 extern "C" JNIEXPORT jintArray JNICALL
 Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
-    JNIEnv* env,jclass,jstring configPath,jintArray input,jint maximum,jint threads,jint diversity,jobject cancelled) {
+    JNIEnv* env,jclass,jstring configPath,jintArray input,jint maximum,jint threads,jint diversity,jint requiredFirstId,jobject cancelled) {
     try {
-        if(!configPath||!input||maximum<1||maximum>4096||threads<1||threads>4||diversity<0||diversity>2)
+        if(!configPath||!input||maximum<1||maximum>4096||threads<1||threads>4||diversity<0||diversity>2||
+           requiredFirstId< -1||requiredFirstId>=9507)
             throw std::runtime_error("Invalid model request");
         if(!cancelled)throw std::runtime_error("Missing generation cancellation");
         jclass flagType=env->GetObjectClass(cancelled);
@@ -80,9 +81,13 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
             const auto size=context->output_tokens.size();
             if(size==0||size>static_cast<size_t>(maximum))
                 throw std::runtime_error("No valid MNN output");
-            if(context->status==LlmStatus::NORMAL_FINISHED)break;
-            if(context->status!=LlmStatus::MAX_TOKENS_FINISHED)
+            if(context->status!=LlmStatus::NORMAL_FINISHED&&context->status!=LlmStatus::MAX_TOKENS_FINISHED)
                 throw std::runtime_error("MNN generation failed");
+            // The verified atomic BAR ID comes from Android's original
+            // vocabulary. A wrong first token is returned unchanged as a
+            // short rejected sample, instead of spending the whole budget.
+            if(requiredFirstId>=0&&context->output_tokens.front()!=requiredFirstId)break;
+            if(context->status==LlmStatus::NORMAL_FINISHED)break;
             if(size==static_cast<size_t>(maximum))break;
             model->generate(std::min(chunk,static_cast<int>(maximum-size)));
             checkCancelled();

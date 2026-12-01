@@ -158,6 +158,13 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   // The native call remains occupied until MNN returns; do not create a
   // second model in response to a JavaScript timeout.
   const sampling=diversity==="familiar"?0:diversity==="experimental"?2:1;
+  const samplingStarted=performance.now();
+  // A real model can sample a note fragment instead of a first BAR.
+  // JNI returns that short, rejected sample early. Try once with a fresh
+  // operation only if the first attempt left room in the score deadline.
+  // Never fabricate a BAR, trim the output or retry native failures.
+  for(let attempt=0;attempt<2;attempt++){
+  if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   let cancellation:Promise<void>|undefined;
   const operationId=newOperationId();
   const cancel=()=>{cancellation??=requestCancellation(()=>native.cancelGeneration({operationId}));};
@@ -183,8 +190,12 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   const combined=Object.freeze([...prefix,...decoded]);
   // Validate the first result as well as continuations. In particular,
   // never turn a real but mid-note initial sample into an invented BAR.
+  if(prefix.length===0&&decoded[0]!=="<BAR>"&&attempt===0&&
+     performance.now()-samplingStarted<=10_000&&!signal?.aborted)continue;
   splitFermataAtomicBars(combined);
   return combined;
+  }
+  throw new Error("Fermata не вернула начало партитуры");
   }finally{nativeGenerationBusy=false;}
 }
 
