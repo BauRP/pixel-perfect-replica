@@ -66,7 +66,7 @@ class FermataNativeContract(unittest.TestCase):
         start=native.index("public void prepareModel(")
         end=native.index("private static String hexDigest",start)
         prepare=native[start:end]
-        self.assertIn('inspectPackage(context).optBoolean("packageComplete",false)',prepare)
+        self.assertIn('inspectPackage(context,cancelled).optBoolean("packageComplete",false)',prepare)
         self.assertLess(prepare.index("loadAtomicVocabulary(context)"),
                         prepare.index("preparedModelDirectory!=null"))
         self.assertIn("maximum>4096-input.length()",native)
@@ -242,7 +242,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('manifest.optString("reviewedBy").trim().isEmpty()',native)
         self.assertIn("noticePaths.containsAll(referencedNotices)",native)
         self.assertIn('digest(evidence)).equals(item.optString("sha256"))',native)
-        self.assertIn('out.put("packageComplete", reviewedEvidence && filesPresent',native)
+        self.assertIn('out.put("packageComplete", (cancelled==null||!cancelled.get()) && reviewedEvidence && filesPresent',native)
 
     def test_yamnet_emits_strongest_distinct_labels(self):
         native=src("native/android/SoundWorldSensorsPlugin.java")
@@ -345,8 +345,8 @@ class FermataNativeContract(unittest.TestCase):
         adapter=src("src/lib/sw/fermata-native.ts")
         session=src("src/lib/sw/fermata-session.ts")
         self.assertIn("request.audioSessionId==sessionId",model)
-        self.assertIn("SoundWorldPlaybackService.addStopObserver(audioStopped)",model)
-        self.assertIn("SoundWorldPlaybackService.removeStopObserver(audioStopped)",model)
+        self.assertIn("SoundWorldPlaybackService.addNativeStopObserver(audioStopped)",model)
+        self.assertIn("SoundWorldPlaybackService.removeNativeStopObserver(audioStopped)",model)
         for kind in ("preparation","generation","render"):
             self.assertIn(f"cancelForStoppedAudio({kind}Cancellation.get(),sessionId)",model)
         self.assertGreaterEqual(model.count("request.checkAudioSession();"),8)
@@ -403,6 +403,15 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('signal?.removeEventListener("abort",abortStart)',adapter)
         self.assertIn("requestNativeAudioSink(sessionAbort.signal)",session)
         self.assertIn("if(openingAttempted)await session.stop()",session)
+
+    def test_original_codec_cancellation_does_not_publish_partial_dictionary(self):
+        model=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("loadAtomicVocabulary(context,cancelled)",model)
+        self.assertIn("if(destroyed||Thread.currentThread().isInterrupted()||(cancelled!=null&&cancelled.get()))",model)
+        loader=model.split("private JSONObject loadAtomicVocabulary(Context context,java.util.concurrent.atomic.AtomicBoolean cancelled)",1)[1].split("private static byte[] readVerifiedTokenizer",1)[0]
+        self.assertGreaterEqual(loader.count("checkCodecActive(cancelled)"),5)
+        self.assertLess(loader.rindex("checkCodecActive(cancelled)"),loader.index("cachedTokensById=byId"))
+        self.assertIn("checkCodecActive(null);",model)
 
     def test_adapter_preserves_unavailable_until_real_inference(self):
         adapter=src("src/lib/sw/fermata-native.ts")

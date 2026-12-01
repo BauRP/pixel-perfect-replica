@@ -403,7 +403,15 @@ public final class SoundWorldFermataPlugin extends Plugin {
   // This checkpoint was trained on atomic tokens (the author's known BPE
   // training issue). Use the actual upstream dictionary, not generic Llama
   // text tokenization. Do not guess a mapping if the format differs.
+  private void checkCodecActive(java.util.concurrent.atomic.AtomicBoolean cancelled) throws java.io.IOException {
+    if(destroyed||Thread.currentThread().isInterrupted()||(cancelled!=null&&cancelled.get()))
+      throw new java.io.IOException("Original codec operation cancelled");
+  }
   private JSONObject loadAtomicVocabulary(Context context) throws Exception {
+    return loadAtomicVocabulary(context,null);
+  }
+  private JSONObject loadAtomicVocabulary(Context context,java.util.concurrent.atomic.AtomicBoolean cancelled) throws Exception {
+    checkCodecActive(cancelled);
     if(cachedVocabulary!=null)return cachedVocabulary;
     JSONObject manifest=new JSONObject(new String(
         readBounded(context,"manifest.json",256*1024),StandardCharsets.UTF_8));
@@ -416,12 +424,15 @@ public final class SoundWorldFermataPlugin extends Plugin {
     if(!"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224".equals(
         hexDigest(MessageDigest.getInstance("SHA-256").digest(bytes))))
       throw new IllegalArgumentException("Wrong original vocabulary revision");
+    checkCodecActive(cancelled);
     byte[] bpe=readVerifiedTokenizer(context,files,"tokenizer/bpe.json",2*1024*1024);
     if(!"edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09".equals(
         hexDigest(MessageDigest.getInstance("SHA-256").digest(bpe))))
       throw new IllegalArgumentException("Wrong original BPE revision");
+    checkCodecActive(cancelled);
     JSONObject codec=new JSONObject(new String(
         readVerifiedTokenizer(context,files,"tokenizer/codec.json",4*1024*1024),StandardCharsets.UTF_8));
+    checkCodecActive(cancelled);
     if(codec.optInt("schemaVersion")!=1||codec.optInt("vocabularySize")!=9507||
        codec.optInt("ticksPerQuarter")!=24||
        !"haster/Fermata-0.2B-v1".equals(codec.optString("model"))||
@@ -441,6 +452,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
     String[] byId=new String[9507];
     Iterator<String> keys=map.keys();
     while(keys.hasNext()) {
+      checkCodecActive(cancelled);
       String token=keys.next();
       Object value=map.get(token);
       if(!(value instanceof Integer))throw new IllegalArgumentException("Invalid vocabulary ID");
@@ -449,6 +461,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         throw new IllegalArgumentException("Original codec and vocabulary disagree");
       byId[id]=token;
     }
+    checkCodecActive(cancelled);
     cachedTokensById=byId;
     cachedVocabulary=map;
     return map;
@@ -492,6 +505,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new IllegalArgumentException("Invalid Fermata header");
           JSONArray ids=new JSONArray();
           for(int i=0;i<tokens.length();i++) {
+            checkCodecActive(null);
             String token=tokens.getString(i);
             if(!vocab.has(token))throw new IllegalArgumentException("Unknown original musical token");
             ids.put(vocab.getInt(token));
@@ -500,12 +514,14 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(!"<BAR>".equals(prefix.getString(0)))
               throw new IllegalArgumentException("Invalid original musical prefix");
             for(int i=0;i<prefix.length();i++){
+              checkCodecActive(null);
               String token=prefix.getString(i);
               if(!vocab.has(token)||!token.matches("<(?:BAR|TRK_[0-9]+|BEAT_[0-9]+|SUBPOS_[0-9]+|PITCH_[0-9]+|DRUM_NOTE_(?:[0-9]+|B4)|DURATION_[0-9]+|VELOCITY_[0-9]+|TEMPO_[0-9]+|KEY_-?[0-9]+:[a-z]+|METER_[0-9]+/[0-9]+|TRACK_[0-9]+|DRUM_TRACK)>"))
                 throw new IllegalArgumentException("Invalid atomic prefix token");
               ids.put(vocab.getInt(token));
             }
           }
+          checkCodecActive(null);
           JSObject result=new JSObject();
           result.put("tokenIds",ids);
           call.resolve(result);
@@ -530,6 +546,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(byId==null)throw new IllegalStateException("Original codec not loaded");
           JSONArray tokens=new JSONArray();
           for(int i=0;i<ids.length();i++) {
+            checkCodecActive(null);
             Object value=ids.get(i);
             if(!(value instanceof Integer))throw new IllegalArgumentException("Invalid token ID");
             int id=(Integer)value;
@@ -537,6 +554,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
               throw new IllegalArgumentException("Unknown token ID");
             tokens.put(byId[id]);
           }
+          checkCodecActive(null);
           JSObject result=new JSObject();
           result.put("tokens",tokens);
           call.resolve(result);
@@ -579,7 +597,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           // Direct bridge calls must obey the same full package gate as Play.
           if(!inspectPackage(context,cancelled).optBoolean("packageComplete",false))
             throw new IllegalStateException("Complete reviewed music package required");
-          loadAtomicVocabulary(context);
+          loadAtomicVocabulary(context,cancelled);
           checkPreparation(cancelled);
           if(preparedModelDirectory!=null&&preparedFilesUnchanged()){
             request.checkAudioSession();
@@ -1095,11 +1113,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
     }
   }
   @Override public void load(){
-    SoundWorldPlaybackService.addStopObserver(audioStopped);
+    SoundWorldPlaybackService.addNativeStopObserver(audioStopped);
   }
 
   @Override protected void handleOnDestroy() {
-    SoundWorldPlaybackService.removeStopObserver(audioStopped);
+    SoundWorldPlaybackService.removeNativeStopObserver(audioStopped);
     // Let the serial worker finish its in-flight native operation and
     // remove the temporary PCM afterwards; never delete a file mid-read.
     destroyed=true;

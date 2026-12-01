@@ -22,6 +22,13 @@ const native = registerPlugin<PCMPlugin>("SoundWorldPlayback");
 // Android session that the user actually started and Android confirmed.
 let activeSessionId:number|null = null;
 let requestGeneration = 0;
+// Retain cancellation for the entire authorized audio session, not just
+// the asynchronous START acknowledgement.
+let releaseAudioAbort:(()=>void)|null=null;
+function clearAudioAbort():void {
+  releaseAudioAbort?.();
+  releaseAudioAbort=null;
+}
 // Serial lifecycle ensures a delayed Android START cannot run after STOP.
 const audioLifecycle = new SerialNativeOperations();
 // Independent ordered PCM packets: concurrent producers must never reorder notes.
@@ -58,6 +65,7 @@ export async function observeNativeAudioStop(onStop:(id:number)=>void):Promise<(
        !matchingPcmSession(id,event?.sessionId)||activeSessionId!==id)return;
     delivered=true;
     activeSessionId=null;
+    clearAudioAbort();
     onStop(id);
   });
   let handle:PluginListenerHandle;
@@ -81,6 +89,7 @@ export async function currentAudioSinkStatus() {
 export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"preparing">> {
   if(Capacitor.getPlatform()!=="android") return Promise.resolve(unavailable("Аудиослужба доступна только на Android"));
   if(signal?.aborted)return Promise.resolve(unavailable("Музыкальная сессия уже остановлена"));
+  clearAudioAbort();
   const generation = ++requestGeneration;
   activeSessionId=null;
   // Revoke this exact startup, even if its caller times out while awaiting
@@ -88,7 +97,11 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
   const abortStart=()=>{
     if(generation===requestGeneration)void stopNativeAudioSink().catch(()=>undefined);
   };
-  signal?.addEventListener("abort",abortStart,{once:true});
+  const release=()=>signal?.removeEventListener("abort",abortStart);
+  if(signal){
+    releaseAudioAbort=release;
+    signal.addEventListener("abort",abortStart,{once:true});
+  }
   const work=audioLifecycle.enqueue(async ():Promise<Result<"preparing">> => {
     if(generation!==requestGeneration)
       return unavailable("Музыкальная сессия уже остановлена");
@@ -129,7 +142,15 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
     }
   });
   if(signal?.aborted)abortStart();
-  return work.finally(()=>signal?.removeEventListener("abort",abortStart));
+  // Successful START retains its listener until the session is revoked.
+  const releaseIfCurrent=()=>{
+    if(releaseAudioAbort===release)clearAudioAbort();
+    else release();
+  };
+  return work.then(result=>{
+    if(!result.ok||generation!==requestGeneration)releaseIfCurrent();
+    return result;
+  },error=>{releaseIfCurrent();throw error;});
 }
 /** Never count a bridge resolution without affirmative Android queue receipt. */
 export function positivePcmAcknowledgment(result:{queued?:boolean}|null|undefined):boolean {
@@ -205,6 +226,7 @@ export async function appendRealPcm(pcm:Uint8Array):Promise<Result<"queued">> {
 export function pauseNativeAudioSink():Promise<void>{
   // Revoke immediately; the native pause must run AFTER an in-flight START.
   activeSessionId=null;
+  clearAudioAbort();
   requestGeneration++;
   if(Capacitor.getPlatform()!=="android")return Promise.resolve();
   return audioLifecycle.enqueue(async()=>{await boundedNativeCall(()=>native.pause());});
@@ -215,6 +237,7 @@ export function confirmedAudioStop(response:{requested?:boolean}|null|undefined)
 export function stopNativeAudioSink():Promise<void>{
   // Invalidate packets now; serialize Android STOP after every pending START.
   activeSessionId=null;
+  clearAudioAbort();
   requestGeneration++;
   if(Capacitor.getPlatform()!=="android")return Promise.resolve();
   return audioLifecycle.enqueue(async()=>{

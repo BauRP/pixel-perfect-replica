@@ -105,6 +105,19 @@ public final class SoundWorldPlaybackService extends Service {
     new java.util.concurrent.CopyOnWriteArraySet<>();
   static void addStopObserver(StopObserver observer){STOP_OBSERVERS.add(observer);}
   static void removeStopObserver(StopObserver observer){STOP_OBSERVERS.remove(observer);}
+  // Native cancellation must not wait for the main looper or a vendor
+  // AudioTrack pause/flush. These observers may ONLY set cancellation flags
+  // and queue work, never call UI, wait for workers or acquire service locks.
+  private static final java.util.concurrent.CopyOnWriteArraySet<StopObserver> NATIVE_STOP_OBSERVERS=
+    new java.util.concurrent.CopyOnWriteArraySet<>();
+  static void addNativeStopObserver(StopObserver observer){NATIVE_STOP_OBSERVERS.add(observer);}
+  static void removeNativeStopObserver(StopObserver observer){NATIVE_STOP_OBSERVERS.remove(observer);}
+  private void revokeNativeMusic(int stoppedSession){
+    if(stoppedSession<=0)return;
+    for(StopObserver observer:NATIVE_STOP_OBSERVERS){
+      try{observer.stopped(stoppedSession);}catch(RuntimeException ignored){}
+    }
+  }
   private void announceStopped(int stoppedSession){
     if(stoppedSession<=0)return;
     idleHandler.post(()->{
@@ -565,6 +578,7 @@ public final class SoundWorldPlaybackService extends Service {
     // Invalidate all producer requests before releasing foreground audio.
     int stoppedSession=pcmSessionId;
     pcmSessionId = 0;
+    revokeNativeMusic(stoppedSession);
     releaseSessionUnplug();
     activeStartRequest=0;
     idleHandler.removeCallbacks(noFirstPcm);

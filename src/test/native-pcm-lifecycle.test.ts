@@ -195,6 +195,33 @@ describe("Android real PCM lifecycle ordering",()=>{
     expect(driver.events).toContain("stop");
     expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
   });
+  it("revokes PCM immediately when the signal aborts after successful START",async()=>{
+    driver.events.length=0;
+    const controller=new AbortController();
+    const starting=requestNativeAudioSink(controller.signal);
+    await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await starting).ok).toBe(true);
+    controller.abort();
+    expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
+    for(let i=0;i<20&&!driver.events.includes("stop");i++)await Promise.resolve();
+    expect(driver.events).toContain("stop");
+    await stopNativeAudioSink();
+  });
+  it("releases an old signal on explicit STOP before the next request",async()=>{
+    driver.events.length=0;
+    const controller=new AbortController();
+    const first=requestNativeAudioSink(controller.signal);
+    await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await first).ok).toBe(true);
+    await stopNativeAudioSink();
+    const next=requestNativeAudioSink();
+    await waitForNativeStart(2);driver.releaseStart?.();
+    expect((await next).ok).toBe(true);
+    controller.abort();
+    expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(true);
+    expect(driver.events).toEqual(["start","stop","start"]);
+    await stopNativeAudioSink();
+  });
   it("does not let an old AbortSignal stop a newer audio request",async()=>{
     driver.events.length=0;
     const controller=new AbortController();

@@ -54,6 +54,15 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("if(head.stalled(now))",src)
         self.assertIn("actualPlayback=playing;publishState(playing)",src)
 
+    def test_native_model_stop_precedes_vendor_audio_calls(self):
+        src = MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")
+        pause=src.split("public synchronized void pauseAudio()",1)[1].split("public boolean readyForPcm()",1)[0]
+        self.assertLess(pause.index("pcmSessionId = 0"),pause.index("revokeNativeMusic(stoppedSession)"))
+        self.assertLess(pause.index("revokeNativeMusic(stoppedSession)"),pause.index("activeTrack.pause()"))
+        revoke=src.split("private void revokeNativeMusic",1)[1].split("private void announceStopped",1)[0]
+        self.assertIn("observer.stopped(stoppedSession)",revoke)
+        self.assertNotIn("idleHandler.post",revoke)
+
     def test_webview_geometry_is_measured_not_guessed(self):
         src = MAIN.read_text(encoding="utf-8")
         self.assertIn("web.getLocationOnScreen(origin);", src)
