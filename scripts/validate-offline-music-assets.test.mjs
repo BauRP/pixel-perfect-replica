@@ -88,6 +88,23 @@ test("MIT and Apache together need both actual notice texts",()=>{
     assert.notEqual(execute(f.folder).status,0);
   }finally{rmSync(f.folder,{recursive:true,force:true});}
 });
+test("LLVM exception is allowed but not covered by ordinary Apache or a label alone",()=>{
+  const f=fixture();
+  try{
+    const notice=f.manifest.files.find(x=>x.role==="notice");
+    const artifact=f.manifest.files.find(x=>x.role==="mnn-arm64");
+    artifact.license="Apache-2.0 WITH LLVM-exception";save(f);
+    assert.match(execute(f.folder).stderr,/does not cover declared terms/);
+    notice.license="Apache-2.0 AND Apache-2.0 WITH LLVM-exception";save(f);
+    assert.match(execute(f.folder).stderr,/does not contain LLVM exception terms/);
+    const bytes=Buffer.from("Apache License Version 2.0\nLLVM Exceptions to the Apache 2.0 License\nTest markers only: embedded into an Object form; with respect to the Combined Software");
+    writeFileSync(join(f.root,notice.path),bytes);
+    notice.sha256=hash(bytes);notice.sizeBytes=bytes.length;save(f);
+    const result=execute(f.folder);assert.equal(result.status,0,result.stderr);
+    artifact.license="Apache-2.0 WITH Classpath-exception-2.0";save(f);
+    assert.notEqual(execute(f.folder).status,0);
+  }finally{rmSync(f.folder,{recursive:true,force:true});}
+});
 test("rejects external symlinks in place of the bundle root",()=>{
   const f=fixture(),dir=mkdtempSync(join(tmpdir(),"sw-link-contract-"));
   try{

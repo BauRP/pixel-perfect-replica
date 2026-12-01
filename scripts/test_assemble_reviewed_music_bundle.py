@@ -44,6 +44,18 @@ class BundlePreflight(unittest.TestCase):
         data["files"][0]["license"]="Apache-2.0 OR GPL-3.0"
         with self.assertRaises(ValueError):preflight(data)
 
+    def test_llvm_permission_is_exact_and_needs_matching_notice(self):
+        data=reviewed_fixture()
+        data["files"][0]["license"]="Apache-2.0 WITH LLVM-exception"
+        with self.assertRaisesRegex(ValueError,"does not cover declared terms"):
+            preflight(data)
+        data["files"][-1]["license"]="Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception"
+        preflight(data)
+        for unsupported in ("GPL-2.0","Apache-2.0 WITH Classpath-exception-2.0",
+                            "Apache-2.0 OR MIT","MIT WITH LLVM-exception"):
+            data["files"][0]["license"]=unsupported
+            with self.assertRaises(ValueError):preflight(data)
+
     def test_size_and_notice_are_checked_before_copy(self):
         data=reviewed_fixture()
         data["files"][0]["sizeBytes"]=900_000_001

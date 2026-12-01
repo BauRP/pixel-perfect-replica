@@ -30,7 +30,12 @@ REQUIRED = {
     "instruments/sonivox-embedded-bank.json":"soundbank",
 }
 
-ALLOWED_LICENSES = ("Apache-2.0", "MIT", "Apache-2.0 AND MIT")
+ALLOWED_LICENSES = ("Apache-2.0", "MIT", "Apache-2.0 AND MIT", "Apache-2.0 WITH LLVM-exception", "Apache-2.0 AND Apache-2.0 WITH LLVM-exception", "MIT AND Apache-2.0 WITH LLVM-exception", "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception")
+ALLOWED_BASE_LICENSES = ["Apache-2.0","MIT","Apache-2.0 WITH LLVM-exception"]
+
+def notice_size_limit(path):
+    # The two exact original NDK notices exceed the normal 500 KB bound.
+    return 2_000_000 if path in ("licenses/NDK_NOTICE","licenses/NDK_TOOLCHAIN_NOTICE") else 500_000
 
 def license_terms(value):
     if value not in ALLOWED_LICENSES:
@@ -70,8 +75,8 @@ def preflight(data):
             or not isinstance(item.get("sourceUrl"),str) or not item["sourceUrl"].startswith("https://")
             or not isinstance(item.get("sha256"),str) or not re.fullmatch(r"[a-f0-9]{64}",item["sha256"])
             or type(item.get("sizeBytes")) is not int or item["sizeBytes"]<1):
-            raise ValueError("Incomplete Apache-2.0/MIT provenance: "+name)
-        if role=="notice" and item["sizeBytes"]>500_000:
+            raise ValueError("Incomplete authorized license provenance: "+name)
+        if role=="notice" and item["sizeBytes"]>notice_size_limit(name):
             raise ValueError("Oversized notice")
         if role=="soundbank" and (name!="instruments/sonivox-embedded-bank.json" or item["sizeBytes"]>4096):
             raise ValueError("Unexpected soundbank evidence")
@@ -94,7 +99,7 @@ def preflight(data):
 def read_music_license_policy():
     policy=json.loads(Path(__file__).with_name("music_license_policy.json").read_text(encoding="utf-8"))
     if (policy.get("schemaVersion")!=1 or policy.get("runtime")!="Alibaba/MNN"
-        or policy.get("runtimeVersion")!="3.6.1" or policy.get("allowedLicenses")!=["Apache-2.0","MIT"]
+        or policy.get("runtimeVersion")!="3.6.1" or policy.get("allowedLicenses")!=ALLOWED_BASE_LICENSES
         or policy.get("allowedExpressions")!=list(ALLOWED_LICENSES)
         or not isinstance(policy.get("blockers"),list)):
         raise ValueError("Invalid pinned music license policy")
@@ -104,7 +109,7 @@ def require_music_license_clearance():
     """A claimed manifest cannot override a known incompatible dependency."""
     policy=read_music_license_policy()
     if policy.get("status")!="CLEARED" or policy["blockers"]:
-        raise ValueError("Music distribution blocked pending complete Apache-2.0/MIT evidence: "
+        raise ValueError("Music distribution blocked pending complete authorized license evidence: "
                          +", ".join(b["component"]+" ("+b["license"]+")" for b in policy["blockers"]))
 
 def runtime_inventory(data):

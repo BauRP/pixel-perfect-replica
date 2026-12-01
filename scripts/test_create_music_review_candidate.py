@@ -40,7 +40,7 @@ class CandidateTests(TestCase):
                 self.assertIsNone(data["reviewedBy"])
                 self.assertEqual(data["reviewStatus"],"UNAPPROVED")
                 self.assertEqual(data["distributionPolicy"]["status"],"BLOCKED")
-                self.assertEqual(data["distributionPolicy"]["allowedLicenses"],["Apache-2.0","MIT"])
+                self.assertEqual(data["distributionPolicy"]["allowedLicenses"],["Apache-2.0","MIT","Apache-2.0 WITH LLVM-exception"])
                 self.assertTrue(any(b["component"]=="RapidJSON" and b["license"]=="MIT"
                                     for b in data["distributionPolicy"]["additionalReview"]))
                 self.assertTrue(any(b["component"]=="Exact distribution evidence"

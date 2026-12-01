@@ -320,8 +320,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
         totalBytes+=item.optLong("sizeBytes");
         if(totalBytes>900000000L){filesPresent=false;break;}
         if("notice".equals(role)){
-          if(item.optLong("sizeBytes")>500000L){filesPresent=false;break;}
-          byte[] evidence=readBounded(context,path,500000);
+          int noticeLimit=("licenses/NDK_NOTICE".equals(path)||"licenses/NDK_TOOLCHAIN_NOTICE".equals(path))?2000000:500000;
+          if(item.optLong("sizeBytes")>noticeLimit){filesPresent=false;break;}
+          byte[] evidence=readBounded(context,path,noticeLimit);
           String licenseText=new String(evidence,StandardCharsets.UTF_8);
           if(evidence.length!=item.optLong("sizeBytes")||
              !hexDigest(MessageDigest.getInstance("SHA-256").digest(evidence)).equals(item.optString("sha256"))||
@@ -396,11 +397,17 @@ public final class SoundWorldFermataPlugin extends Plugin {
   }
 
   private static boolean allowedMusicLicense(String license){
-    return "Apache-2.0".equals(license)||"MIT".equals(license)||"Apache-2.0 AND MIT".equals(license);
+    return "Apache-2.0".equals(license)||
+        "MIT".equals(license)||
+        "Apache-2.0 AND MIT".equals(license)||
+        "Apache-2.0 WITH LLVM-exception".equals(license)||
+        "Apache-2.0 AND Apache-2.0 WITH LLVM-exception".equals(license)||
+        "MIT AND Apache-2.0 WITH LLVM-exception".equals(license)||
+        "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception".equals(license);
   }
   private static boolean noticeCovers(String artifact,String notice){
     if(!allowedMusicLicense(artifact)||!allowedMusicLicense(notice))return false;
-    return artifact.equals(notice)||"Apache-2.0 AND MIT".equals(notice);
+    return java.util.Arrays.asList(notice.split(" AND ")).containsAll(java.util.Arrays.asList(artifact.split(" AND ")));
   }
   private static boolean hasLicenseText(String license,String text){
     if(!allowedMusicLicense(license))return false;
@@ -411,6 +418,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
     if(license.contains("MIT")&&
        (!normalized.contains("permission is hereby granted")||!normalized.contains("free of charge")||
         !normalized.contains("the software is provided")||!normalized.contains("as is")||!normalized.contains("copyright")))return false;
+    if(license.contains("Apache-2.0 WITH LLVM-exception")&&
+       (!normalized.contains("llvm exceptions to the apache 2.0 license")||
+        !normalized.contains("embedded into an object form")||
+        !normalized.contains("with respect to the combined software")))return false;
     return true;
   }
 

@@ -7,12 +7,7 @@
     {
       "component": "Exact distribution evidence",
       "license": "UNREVIEWED",
-      "reason": "Actual linked dependencies and embedded soundbank require complete per-artifact review and license notices. Permission for MIT is not approval of the actual package."
-    },
-    {
-      "component": "Android NDK LLVM runtime",
-      "license": "Apache-2.0 WITH LLVM-exception",
-      "reason": "Fermata run 46657190844 records actual contributing libc++_static.a, libc++abi.a, libunwind.a and libclang_rt.builtins-aarch64-android.a in both native libraries. Base license is Apache-2.0 with permissive LLVM exceptions, not the exact currently authorized expression. User decision and actual per-component notice review required; do not assume every notice in the NDK applies or automatically approve other terms."
+      "reason": "Actual linked dependencies and embedded soundbank require complete per-artifact review and license notices. User authorization of Apache-2.0, MIT and Apache-2.0 WITH LLVM-exception is not approval of the actual package."
     }
   ],
   "additionalReview": [
@@ -48,7 +43,7 @@
     {
       "component": "Android NDK static runtime",
       "license": "Apache-2.0 WITH LLVM-exception",
-      "reason": "Preserve exact NDK 27.2.12479018 notices and hashes of linked static archives; aggregated NDK notices alone are not proof of actual included licenses.",
+      "reason": "User authorized this exact expression on 2026-12-01. Preserve exact NDK 27.2.12479018 notices and hashes of linked static archives; aggregated NDK notices alone are not proof of actual included licenses.",
       "sources": [
         "https://developer.android.com/ndk/guides/cpp-support",
         "https://llvm.org/docs/DeveloperPolicy.html",
@@ -58,12 +53,17 @@
   ],
   "allowedLicenses": [
     "Apache-2.0",
-    "MIT"
+    "MIT",
+    "Apache-2.0 WITH LLVM-exception"
   ],
   "allowedExpressions": [
     "Apache-2.0",
     "MIT",
-    "Apache-2.0 AND MIT"
+    "Apache-2.0 AND MIT",
+    "Apache-2.0 WITH LLVM-exception",
+    "Apache-2.0 AND Apache-2.0 WITH LLVM-exception",
+    "MIT AND Apache-2.0 WITH LLVM-exception",
+    "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception"
   ],
   "userAuthorizationDate": "2026-12-01"
 }
