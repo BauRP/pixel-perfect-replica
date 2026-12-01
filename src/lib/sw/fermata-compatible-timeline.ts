@@ -7,7 +7,7 @@
  */
 import type { FermataHeader } from "./fermata-conditioning";
 import { splitFermataAtomicBars } from "./fermata-atomic-bars";
-import { decodeFermataAtomicNotes } from "./fermata-atomic-notes";
+import { decodeFermataAtomicNotes, fermataMeterTicks } from "./fermata-atomic-notes";
 import type { DecodedMidiScore } from "./decoded-midi-score";
 
 export type FermataTimedNote = Readonly<{
@@ -17,6 +17,8 @@ export type FermataTimedNote = Readonly<{
 export type FermataCompatibleTimeline = Readonly<{
   tempoBpm: number; ticksPerQuarter: 24; ticksPerBar: 72|96;
   completeBars: number; closedTicks: number; durationTicks: number;
+  barEndTicks: readonly number[];
+  meterChanges: readonly Readonly<{bar:number;meter:string;atTick:number}>[];
   ended: boolean; unfinishedTokens: readonly string[];
   notes: readonly FermataTimedNote[];
 }>;
@@ -33,8 +35,7 @@ export function decodeFermataCompatibleTimeline(
   const h = header.tokens;
   const tempo = /^<TEMPO_([1-9][0-9]{0,2})>$/.exec(h[3] ?? "");
   // Only observed meters. 6/8 spans three quarter notes, not six.
-  const ticksPerBar = h[5] === "<METER_4/4>" ? 96 :
-    h[5] === "<METER_3/4>" || h[5] === "<METER_6/8>" ? 72 : undefined;
+  const ticksPerBar = fermataMeterTicks(h[5]);
   if (!tempo || Number(tempo[1]) < 5 || h[0] !== "<BOS>" ||
       h[1] !== `<GENRE_${header.genre}>` || h[2] !== `<ENSEMBLE_${header.ensemble}>` ||
       header.ensemble === "choir" || !/^<KEY_-?[0-7]:(?:major|minor|dorian|phrygian|lydian|mixolydian|none)>$/.test(h[4] ?? "") ||
@@ -55,14 +56,33 @@ export function decodeFermataCompatibleTimeline(
   }
   const parsed = decodeFermataAtomicNotes(tokens);
   const notes: FermataTimedNote[] = [];
-  let durationTicks = parsed.completeBars * ticksPerBar;
+  // An actual METER token immediately after BAR changes the length of
+  // that bar and subsequent bars. Evidence: real #39, BAR 31, 3/4 -> 4/4.
+  const changes=new Map(parsed.meterChanges.map(m=>[m.bar,m.meter]));
+  const barStarts:number[]=[],barLengths:number[]=[],barEndTicks:number[]=[];
+  const meterChanges:{bar:number;meter:string;atTick:number}[]=[];
+  let closedTicks=0,currentTicks=ticksPerBar;
+  for(let i=0;i<parsed.completeBars;i++){
+    const change=changes.get(i);
+    if(change!==undefined){
+      const length=fermataMeterTicks(change);
+      if(length===undefined)throw Error("Unsupported Fermata meter change");
+      currentTicks=length;
+      meterChanges.push(Object.freeze({bar:i,meter:change,atTick:closedTicks}));
+    }
+    barStarts.push(closedTicks);
+    barLengths.push(currentTicks);
+    closedTicks+=currentTicks;
+    barEndTicks.push(closedTicks);
+  }
+  let durationTicks = closedTicks;
   for (const n of parsed.notes) {
     const drum = header.drums && n.track === header.programs.length;
     const program = drum ? 0 : header.programs[n.track];
     if (program === undefined || drum !== (n.kind === "drum")) throw new Error("Fermata note does not match declared plan slot");
     const offset = n.beat * 24 + n.subposition;
-    if (offset >= ticksPerBar) throw new Error("Fermata position outside declared bar");
-    const startTick = n.bar * ticksPerBar + offset;
+    if (offset >= barLengths[n.bar]!) throw new Error("Fermata position outside declared bar");
+    const startTick = barStarts[n.bar]! + offset;
     const endTick = startTick + n.duration;
     const pitch = drum ? n.correctedDrumKey : n.pitch;
     const channel = drum ? 9 : melodicChannels[n.track];
@@ -72,7 +92,8 @@ export function decodeFermataCompatibleTimeline(
   }
   notes.sort((a,b) => a.startTick-b.startTick || a.track-b.track);
   return Object.freeze({tempoBpm:Number(tempo[1]), ticksPerQuarter:24, ticksPerBar,
-    completeBars:parsed.completeBars, closedTicks:parsed.completeBars*ticksPerBar, durationTicks,
+    completeBars:parsed.completeBars, closedTicks, durationTicks,
+    barEndTicks:Object.freeze(barEndTicks),meterChanges:Object.freeze(meterChanges),
     ended:parsed.ended, unfinishedTokens:parsed.unfinishedTokens, notes:Object.freeze(notes)});
 }
 

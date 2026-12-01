@@ -6,7 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from scripts import create_music_review_candidate as candidate
 from scripts import collect_native_music_evidence as evidence
-from scripts.assemble_reviewed_music_bundle import preflight, build_evidence_fingerprint, require_matching_build_review
+from scripts.assemble_reviewed_music_bundle import preflight, build_evidence_fingerprint, require_matching_build_review, require_exact_native_notices
 
 class CandidateTests(TestCase):
     def test_inventory_is_bound_to_real_bytes_but_never_approved(self):
@@ -51,6 +51,28 @@ class CandidateTests(TestCase):
                 with self.assertRaises(ValueError):preflight(data)
                 synth.write_bytes(b"different")
                 with self.assertRaisesRegex(ValueError,"does not match"):candidate.build_candidate(model,mnn,synth,bank,root/'mnn-evidence',root/'synth-evidence')
+
+    def test_distribution_requires_exact_original_native_notices(self):
+        notice={"sha256":"a"*64,"sizeBytes":12}
+        other={"sha256":"b"*64,"sizeBytes":24}
+        candidate_data={"nativeBuildEvidence":{
+            "mnn":{"notices":{"MNN_LICENSE":notice,"NDK_NOTICE":other}},
+            "sonivox":{"notices":{"SONIVOX_NOTICE":notice,"NDK_NOTICE":other}}}}
+        review={"files":[{"path":"licenses/"+name,"role":"notice",**record}
+                         for name,record in (("MNN_LICENSE",notice),("SONIVOX_NOTICE",notice),("NDK_NOTICE",other))]}
+        require_exact_native_notices(review,candidate_data)
+        incomplete=copy.deepcopy(review)
+        incomplete["files"].pop()
+        with self.assertRaisesRegex(ValueError,"Missing or changed original native notice"):
+            require_exact_native_notices(incomplete,candidate_data)
+        changed=copy.deepcopy(review)
+        changed["files"][1]["sha256"]="c"*64
+        with self.assertRaisesRegex(ValueError,"Missing or changed original native notice"):
+            require_exact_native_notices(changed,candidate_data)
+        conflicting=copy.deepcopy(candidate_data)
+        conflicting["nativeBuildEvidence"]["sonivox"]["notices"]["NDK_NOTICE"]=notice
+        with self.assertRaisesRegex(ValueError,"Conflicting original native notice"):
+            require_exact_native_notices(review,conflicting)
 
     def test_review_binding_rejects_changed_evidence_or_runtime_inventory(self):
         actual={"schemaVersion":1,"model":"haster/Fermata-0.2B-v1","runtime":"Alibaba/MNN",

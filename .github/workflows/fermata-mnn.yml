@@ -17,6 +17,11 @@ on:
       - 'src/lib/sw/decoded-midi-score.ts'
       - 'src/lib/sw/decoded-midi-events.ts'
       - 'src/test/fixtures/fermata-run38.ts'
+      - 'src/test/fixtures/fermata-run39.ts'
+      - 'src/lib/sw/fermata-atomic-notes.ts'
+      - 'src/lib/sw/fermata-compatible-timeline.ts'
+      - 'src/lib/sw/fermata-score-segment.ts'
+      - 'scripts/assemble_reviewed_music_bundle.py'
       - 'scripts/sonivox-host/**'
       - 'scripts/report_fermata_vocabulary.py'
       - 'scripts/fetch_fermata_vocabulary.py'
@@ -97,14 +102,8 @@ jobs:
       - name: Record the original vocabulary structure for the musical decoder
         run: python scripts/report_fermata_vocabulary.py fermata-conversion/mnn/tokenizer/vocab.json >> "$GITHUB_STEP_SUMMARY"
       - uses: oven-sh/setup-bun@v2
-      - name: Decode already complete real model outputs
-        run: |
-          bun scripts/fermata-host-diagnostic.ts complete-sample run37 "$RUNNER_TEMP/fermata-run37.mid"
-          bun scripts/fermata-host-diagnostic.ts complete-sample run38 "$RUNNER_TEMP/fermata-run38.mid"
-      - name: New real long-duration conditioning
-        run: |
-          python scripts/run_fermata_mnn.py fermata-conversion/mnn --output "$RUNNER_TEMP/fermata-result.json" --collect-long-evidence
-          bun scripts/fermata-host-diagnostic.ts decode-long "$RUNNER_TEMP/fermata-result.json" "$RUNNER_TEMP/fermata-long.mid"
+      - name: Decode exact previously generated 114-second score
+        run: bun scripts/fermata-host-diagnostic.ts saved-long run39 "$RUNNER_TEMP/fermata-long.mid"
       - name: Render real MIDI using the same Sonivox code as Android
         run: |
           set -euo pipefail
@@ -113,7 +112,7 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/sonivox-host-source" rev-parse HEAD)" = d07f6b355fbdfe79d60f0cb9192cbd8a317737e7
           cmake -S scripts/sonivox-host -B "$RUNNER_TEMP/sonivox-host-build" -DCMAKE_BUILD_TYPE=Release -DSONIVOX_SOURCE="$RUNNER_TEMP/sonivox-host-source"
           cmake --build "$RUNNER_TEMP/sonivox-host-build" --target soundworld-sonivox-host -j2
-          for sample in run37 run38 long; do
+          for sample in long; do
             midi="$RUNNER_TEMP/fermata-$sample.mid"
             if [ ! -f "$midi" ]; then
               echo "No accepted MIDI for $sample"

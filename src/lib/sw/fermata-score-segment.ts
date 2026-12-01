@@ -28,7 +28,7 @@ export function prepareFermataDiagnosticSegment(
   let bar=0;
   for(let i=0;i<tokens.length;i++){
     if(tokens[i]!=="<BAR>")continue;
-    if(bar>0)candidates.push({boundary:"bar",tick:bar*timeline.ticksPerBar,index:i});
+    if(bar>0)candidates.push({boundary:"bar",tick:timeline.barEndTicks[bar-1]!,index:i});
     bar++;
   }
   let reason="Not enough complete musical bars for a 60–120 second score";

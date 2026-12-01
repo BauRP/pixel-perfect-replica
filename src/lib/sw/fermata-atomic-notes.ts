@@ -14,6 +14,7 @@ export type FermataAtomicNote=Readonly<{
 export type FermataAtomicNotes=Readonly<{
   notes:readonly FermataAtomicNote[];
   completeBars:number;
+  meterChanges:readonly Readonly<{bar:number;meter:string}>[];
   unfinishedTokens:readonly string[];
   ended:boolean;
 }>;
@@ -26,13 +27,23 @@ function numberToken(token:string|undefined,prefix:string,min:number,max:number)
     throw new Error("Invalid original Fermata "+prefix);
   return value;
 }
-function parseBar(bar:AtomicFermataBar,index:number,notes:FermataAtomicNote[]):void{
+/** Only explicit, observed meters; no implicit tempo or key changes. */
+export function fermataMeterTicks(token:string|undefined):72|96|undefined{
+  return token==="<METER_4/4>"?96:
+    token==="<METER_3/4>"||token==="<METER_6/8>"?72:undefined;
+}
+function parseBar(bar:AtomicFermataBar,index:number,notes:FermataAtomicNote[],meterChanges:{bar:number;meter:string}[]):void{
   let track:number|null=null;
   let previous=-1;
   const seen=new Set<number>();
   const tokens=bar.tokens;
   for(let i=1;i<tokens.length;){
     const token=tokens[i]!;
+    if(token.startsWith("<METER_")){
+      if(i!==1||fermataMeterTicks(token)===undefined)throw new Error("Unsupported Fermata meter change position or value");
+      meterChanges.push(Object.freeze({bar:index,meter:token}));
+      i++;continue;
+    }
     if(token.startsWith("<TRK_")){
       track=numberToken(token,"TRK",0,23);
       if(seen.has(track))throw new Error("Repeated Fermata track in bar");
@@ -60,7 +71,8 @@ function parseBar(bar:AtomicFermataBar,index:number,notes:FermataAtomicNote[]):v
 export function decodeFermataAtomicNotes(tokens:readonly string[]):FermataAtomicNotes{
   const structure=splitFermataAtomicBars(tokens);
   const notes:FermataAtomicNote[]=[];
-  structure.closedBars.forEach((bar,index)=>parseBar(bar,index,notes));
-  return Object.freeze({notes:Object.freeze(notes),completeBars:structure.closedBars.length,
+  const meterChanges:{bar:number;meter:string}[]=[];
+  structure.closedBars.forEach((bar,index)=>parseBar(bar,index,notes,meterChanges));
+  return Object.freeze({notes:Object.freeze(notes),completeBars:structure.closedBars.length,meterChanges:Object.freeze(meterChanges),
     unfinishedTokens:structure.openBar?.tokens??Object.freeze([] as string[]),ended:structure.ended});
 }

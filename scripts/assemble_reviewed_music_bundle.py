@@ -143,6 +143,32 @@ def require_matching_build_review(review,candidate):
     if runtime_inventory(review)!=runtime_inventory(candidate):
         raise ValueError("Reviewed runtime inventory differs from actual build evidence")
 
+def require_exact_native_notices(review,candidate):
+    """Bind distributed original notices to actual native build evidence.
+
+    A reviewer cannot substitute a generic license with the same label or
+    omit an original NOTICE. Identical NDK notices from both builds may be
+    shared; conflicting bytes require separate resolution before packaging.
+    This is an integrity guard, never a license decision.
+    """
+    expected={}
+    for kind in ("mnn","sonivox"):
+        notices=candidate["nativeBuildEvidence"][kind]["notices"]
+        if not notices:
+            raise ValueError("Missing native notice inventory: "+kind)
+        for name,record in notices.items():
+            path="licenses/"+name
+            identity=(record["sha256"],record["sizeBytes"])
+            if path in expected and expected[path]!=identity:
+                raise ValueError("Conflicting original native notice: "+path)
+            expected[path]=identity
+    actual={item["path"]:(item["sha256"],item["sizeBytes"])
+            for item in review["files"] if item["role"]=="notice"}
+    for path,identity in expected.items():
+        if actual.get(path)!=identity:
+            raise ValueError("Missing or changed original native notice: "+path)
+
+
 def assemble(args):
     review=args.review.resolve()
     data=json.loads(review.read_text(encoding="utf-8"))
@@ -157,6 +183,7 @@ def assemble(args):
     candidate=build_candidate(args.conversion,args.mnn,args.synth,args.bank_evidence,
                               args.mnn_evidence,args.synth_evidence)
     require_matching_build_review(data,candidate)
+    require_exact_native_notices(data,candidate)
     target=Path("offline-music").resolve()
     if target.exists():
         raise ValueError("Refusing to overwrite an existing music bundle")

@@ -7,6 +7,7 @@ import {createFermataHeader} from "../src/lib/sw/fermata-conditioning";
 import {prepareFermataDiagnosticSegment} from "../src/lib/sw/fermata-score-segment";
 import {fermataRun37} from "../src/test/fixtures/fermata-run37";
 import {fermataRun38} from "../src/test/fixtures/fermata-run38";
+import {fermataRun39} from "../src/test/fixtures/fermata-run39";
 import {prepareCompleteHostDiagnostic} from "./fermata-complete-host-score";
 
 const original=fermataRun37[1];
@@ -25,6 +26,20 @@ if(mode==="export-prefix"&&input&&!output){
   const receipt={status:"diagnostic-only",frames:Math.round(x.score.durationUs*48000/1000000),
     durationUs:x.score.durationUs,notes:x.sourceNotes,reassignedNotes:x.reassignedNotes,
     source:input,velocityCalibration:"diagnostic-linear-midpoints-not-verified",productionApproved:false,audioGenerated:false};
+  console.log("FERMATA_HOST_MIDI_RECEIPT",JSON.stringify(receipt));
+  writeFileSync(output+".json",JSON.stringify(receipt)+"\n",{flag:"wx"});
+}else if(mode==="saved-long"&&input==="run39"&&output){
+  const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,
+    mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+  if(!h.ok)throw Error(h.reason);
+  if(JSON.stringify(h.value.tokens)!==JSON.stringify(fermataRun39.header))throw Error("Saved long header mismatch");
+  const x=prepareFermataDiagnosticSegment(fermataRun39.tokens,h.value,Array.from({length:16},(_,i)=>4+8*i));
+  if(x.status!=="ready")throw Error(x.reason);
+  writeFileSync(output,x.midi,{flag:"wx"});
+  const receipt={status:"ready",frames:Math.round(x.score.durationUs*48000/1000000),
+    durationUs:x.score.durationUs,notes:x.score.notes.length,boundary:x.boundary,
+    source:"run39 exact original output",velocityCalibration:"diagnostic-linear-midpoints-not-verified",
+    productionApproved:false,audioGenerated:false};
   console.log("FERMATA_HOST_MIDI_RECEIPT",JSON.stringify(receipt));
   writeFileSync(output+".json",JSON.stringify(receipt)+"\n",{flag:"wx"});
 }else if(mode==="decode-long"&&input&&output){
@@ -81,4 +96,4 @@ if(mode==="export-prefix"&&input&&!output){
     velocityCalibration:"diagnostic-linear-midpoints-not-verified",productionApproved:false,audioGenerated:false};
   console.log("FERMATA_HOST_MIDI_RECEIPT",JSON.stringify(receipt));
   writeFileSync(output+".json",JSON.stringify(receipt)+"\n",{flag:"wx"});
-}else throw Error("Use export-prefix, complete-sample run37|run38, decode, or decode-long");
+}else throw Error("Use export-prefix, complete-sample run37|run38, saved-long run39, decode, or decode-long");

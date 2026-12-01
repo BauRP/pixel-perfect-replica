@@ -1048,3 +1048,12 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - По прямому решению пользователя первыми завершаются №14 «Приватность и лицензии» и №4 «Fermata / MNN» до 100% с подтверждёнными результатами. Технический путь §67 и требования §62 остаются в силе: реальный decoder/inference/MIDI/Sonivox/PCM, velocity calibration, точная проверка лицензий и отсутствие фиктивного LIVE. Не ослаблять release guards.
 - После завершения обоих направлений переходить к финальной №2 «Android APK и сборка» и №3 «Android 12–17». До этого только необходимая связанная программная работа Android/CI для завершения Fermata и лицензирования; отдельные работы над финальной APK и диапазоном Android отложены. Ручные недоступные проверки не являются программными задачами.
 - SkyTNT не интегрировать, десять завершённых направлений не переделывать. Текущая инженерная оценка не изменена. Действующая очередность AGENTS2.md §13 сохраняется в новых чатах, пока пользователь её не изменит.
+
+---
+
+## 69. Действующая техническая точка: реальные PCM и переменная длина такта
+
+- Fermata №39 6/6: actual Sonivox host generated 24s/44s stereo 48 kHz, 1,152,000 / 2,112,000 frames, exact byte counts/variable signal, hashes в PROGRESS; diagnostic velocity only, не Android production.
+- Реальный long #39 2924 tokens/36 bars/570 notes/EOS; METER_4/4 на index 2486 сразу после BAR 31 при initial 3/4. 30×72+6×96=2736 ticks, 60 BPM → 114s. Независимый подсчёт подтверждает positions/no overlap, не новый выполненный MIDI/PCM. fixture fermata-run39.ts сохраняет оригинал.
+- Atomic parser сохраняет явную смену meter только непосредственно после BAR, допускает известные 3/4, 4/4, 6/8, отвергает остальное; timeline выдаёт barEndTicks и meterChanges, считает абсолютное время по реальным длинам тактов, score segment использует эти границы. SMF fixed timing, не записывает отдельную time-signature meta пока. CI saved-long проверяет существующий настоящий 114s output без повторной генерации. Production guards и velocity admission не менялись.
+- Exact native original notices теперь обязательны в reviewed bundle (licenses/<name>, SHA256 и size совпадают, конфликт блокирует), separate unit test. Это integrity, не license approval; policy BLOCKED. #14 99.8% без прироста, #4 72.4% предварительно. №2/№3 отложены по §68; новое CI не подтверждено. Следующее: фактический 114s MIDI/PCM, независимая velocity calibration и завершение exact license review. SkyTNT не трогать.
