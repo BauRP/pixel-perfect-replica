@@ -141,7 +141,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
     }
   }
   private final java.util.concurrent.atomic.AtomicReference<RenderRequest> generationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
-  private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, int requiredFirstId, java.util.concurrent.atomic.AtomicBoolean cancelled);
+  private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, int requiredFirstId, int timeoutMs, java.util.concurrent.atomic.AtomicBoolean cancelled);
   private final ThreadPoolExecutor inspector = new ThreadPoolExecutor(
     1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), r -> {
       Thread t = new Thread(r, "SoundWorld-Fermata-Package");
@@ -825,9 +825,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
     final Integer maximum=call.getInt("maxTokens");
     final Integer diversity=call.getInt("diversity",1);
     final Boolean maxPerformance=call.getBoolean("maxPerformance",false);
+    final Integer timeoutMs=call.getInt("timeoutMs");
+    final long generationStarted=android.os.SystemClock.elapsedRealtime();
     if(input==null||input.length()<1||input.length()>4095||
        maximum==null||maximum<1||maximum>4096-input.length()||
-       diversity==null||diversity<0||diversity>2) {
+       diversity==null||diversity<0||diversity>2||timeoutMs==null||timeoutMs<1||timeoutMs>110000) {
       call.reject("Некорректный запрос MNN");return;
     }
     final String operationId=call.getString("operationId");
@@ -850,6 +852,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
     try {
       inspector.execute(()->{
         boolean ownsModel=false;
+        JSObject response=null;
+        String failure=null;
         try {
           request.checkAudioSession();
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
@@ -904,6 +908,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL)cancelled.set(true);
           };
           boolean thermalRegistered=false;
+          java.util.concurrent.ScheduledExecutorService memoryWatcher=null;
           int[] output;
           try {
             if(power!=null){
@@ -911,10 +916,26 @@ public final class SoundWorldFermataPlugin extends Plugin {
               thermalRegistered=true;
               thermalListener.onThermalStatusChanged(power.getCurrentThermalStatus());
             }
+            // Observe actual Android low-memory state throughout this request.
+            if(memory!=null){
+              memoryWatcher=java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r->{
+                Thread t=new Thread(r,"SoundWorld-MNN-Memory");t.setDaemon(true);return t;
+              });
+              memoryWatcher.scheduleWithFixedDelay(()->{
+                try{
+                  android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
+                  memory.getMemoryInfo(info);
+                  if(info.lowMemory)cancelled.set(true);
+                }catch(RuntimeException ignored){ /* no fabricated memory state */ }
+              },0,1,TimeUnit.SECONDS);
+            }
             request.checkAudioSession();
             if(cancelled.get())throw new IllegalStateException("Cancelled model");
-            output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,cancelled);
+            long remaining=timeoutMs-(android.os.SystemClock.elapsedRealtime()-generationStarted);
+            if(remaining<1)throw new IllegalStateException("MNN generation deadline expired");
+            output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,(int)remaining,cancelled);
           }finally{
+            if(memoryWatcher!=null)memoryWatcher.shutdownNow();
             if(thermalRegistered)power.removeThermalStatusListener(thermalListener);
             // The flag is also checked by JNI between decode batches.
           }
@@ -930,12 +951,18 @@ public final class SoundWorldFermataPlugin extends Plugin {
           JSObject result=new JSObject();
           result.put("tokenIds",resultIds);
           result.put("operationId",operationId);
-          call.resolve(result);
-        }catch(Exception | LinkageError e){call.reject(cancelled.get()?"Музыкальная генерация остановлена":"MNN: локальные вычисления недоступны");}
+          if(android.os.SystemClock.elapsedRealtime()-generationStarted>=timeoutMs)
+            throw new IllegalStateException("MNN generation deadline expired");
+          response=result;
+        }catch(Exception | LinkageError e){failure=cancelled.get()?"Музыкальная генерация остановлена":"MNN: локальные вычисления недоступны";}
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
           generationCancellation.compareAndSet(request,null);
         }
+        // A legitimate immediate retry must not see the old operation busy.
+        if(destroyed||cancelled.get())call.reject("Музыкальная генерация остановлена");
+        else if(response!=null)call.resolve(response);
+        else call.reject(failure==null?"MNN: локальные вычисления недоступны":failure);
       });
     }catch(RejectedExecutionException e){
       generationCancellation.compareAndSet(request,null);

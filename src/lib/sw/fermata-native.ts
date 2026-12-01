@@ -26,7 +26,7 @@ export type FermataPackageStatus = {
   arm64Supported:boolean;
   generationReady:false;
 };
-type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string;audioSessionId:number}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string;audioSessionId:number}):Promise<unknown>;
+type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string;audioSessionId:number}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string;audioSessionId:number;timeoutMs:number}):Promise<unknown>;
   cancelGeneration(input:{operationId:string}):Promise<void>;
   renderMidi(input:{midi:string;frames:number;operationId:string;audioSessionId:number}):Promise<unknown>;
   bindMidiPcm(input:{renderId:string;audioSessionId:number}):Promise<void>;
@@ -159,11 +159,14 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   // second model in response to a JavaScript timeout.
   const sampling=diversity==="familiar"?0:diversity==="experimental"?2:1;
   const samplingStarted=performance.now();
+  const samplingDeadline=samplingStarted+110_000;
   // A real model can sample a note fragment instead of a first BAR.
   // JNI returns that short, rejected sample early. Try once with a fresh
   // operation only if the first attempt left room in the score deadline.
   // Never fabricate a BAR, trim the output or retry native failures.
   for(let attempt=0;attempt<2;attempt++){
+  const timeoutMs=Math.min(110_000,Math.floor(samplingDeadline-performance.now()));
+  if(timeoutMs<1)throw new Error("Истекло время музыкальной генерации");
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   let cancellation:Promise<void>|undefined;
   const operationId=newOperationId();
@@ -172,7 +175,7 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   let value:unknown;
   try{
     if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
-    value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance,operationId,audioSessionId});
+    value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance,operationId,audioSessionId,timeoutMs});
   }finally{
     signal?.removeEventListener("abort",cancel);
     // Keep the ownership guard until both native completion and cancellation
@@ -180,12 +183,14 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
     if(cancellation)await cancellation;
   }
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+  if(performance.now()>=samplingDeadline)throw new Error("Истекло время музыкальной генерации");
   const receipt=value as {tokenIds?:unknown;operationId?:unknown}|null;
   const output=receipt?.tokenIds;
   if(receipt?.operationId!==operationId||!Array.isArray(output)||output.length<1||output.length>maxTokens||
      output.some(id=>typeof id!=="number"||!Number.isSafeInteger(id)||id<0||id>=9507))
     throw new Error("MNN не вернула настоящие музыкальные токены");
   const decoded=await decodeNativeFermataTokens(output as number[]);
+  if(performance.now()>=samplingDeadline)throw new Error("Истекло время музыкальной генерации");
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   const combined=Object.freeze([...prefix,...decoded]);
   // Validate the first result as well as continuations. In particular,

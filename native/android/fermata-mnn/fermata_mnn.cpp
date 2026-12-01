@@ -18,10 +18,10 @@ static void fail(JNIEnv* env, const char* text) {
 
 extern "C" JNIEXPORT jintArray JNICALL
 Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
-    JNIEnv* env,jclass,jstring configPath,jintArray input,jint maximum,jint threads,jint diversity,jint requiredFirstId,jobject cancelled) {
+    JNIEnv* env,jclass,jstring configPath,jintArray input,jint maximum,jint threads,jint diversity,jint requiredFirstId,jint timeoutMs,jobject cancelled) {
     try {
         if(!configPath||!input||maximum<1||maximum>4096||threads<1||threads>4||diversity<0||diversity>2||
-           requiredFirstId< -1||requiredFirstId>=9507)
+           requiredFirstId< -1||requiredFirstId>=9507||timeoutMs<1||timeoutMs>110000)
             throw std::runtime_error("Invalid model request");
         if(!cancelled)throw std::runtime_error("Missing generation cancellation");
         jclass flagType=env->GetObjectClass(cancelled);
@@ -32,7 +32,7 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
         // One monotonic deadline covers model load and ALL decode batches.
         // The native library may block within one call; reject late results
         // immediately once control returns instead of granting another budget.
-        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(110);
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(timeoutMs);
         auto checkCancelled=[&](){
             if(std::chrono::steady_clock::now()>=deadline)
                 throw std::runtime_error("MNN invocation exceeded total deadline");
@@ -61,7 +61,7 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
         const std::string options="{\"backend_type\":\"cpu\",\"thread_num\":"+std::to_string(threads)+
             ",\"reuse_kv\":false,\"sampler_type\":\"mixed\",\"mixed_samplers\":[\"penalty\",\"topK\",\"temperature\"],"+
             "\"top_k\":"+topK+",\"temperature\":"+temperature+
-            ",\"repetition_penalty\":1.12,\"frequency_penalty\":0.0,\"timeout_ms\":110000}";
+            ",\"repetition_penalty\":1.12,\"frequency_penalty\":0.0,\"timeout_ms\":"+std::to_string(timeoutMs)+"}";
         if(!model->set_config(options))
             throw std::runtime_error("Cannot configure actual weights");
         checkCancelled();

@@ -481,6 +481,12 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("for(let attempt=0;attempt<2;attempt++)",adapter)
         self.assertIn('prefix.length===0&&decoded[0]!=="<BAR>"&&attempt===0',adapter)
         self.assertIn("performance.now()-samplingStarted<=10_000",adapter)
+        self.assertIn("samplingDeadline=samplingStarted+110_000",adapter)
+        self.assertIn("std::chrono::milliseconds(timeoutMs)",cpp)
+        self.assertIn("generationStarted=android.os.SystemClock.elapsedRealtime()",native)
+        self.assertIn("memoryWatcher.shutdownNow()",native)
+        generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
+        self.assertLess(generation.index("MODEL_OWNER.unlock()"),generation.index("call.resolve(response)"))
         native=src("native/android/SoundWorldFermataPlugin.java")
         cpp=src("native/android/fermata-mnn/fermata_mnn.cpp")
         self.assertIn('vocabulary.optInt("<BAR>",-1)',native)
