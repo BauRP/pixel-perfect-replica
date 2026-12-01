@@ -1040,3 +1040,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Host-only score validator/serializer 1–120s используют те же строгие ограничения, production 60–120s не ослаблен. scripts/fermata-complete-host-score.ts требует настоящий EOS, не изменяет tokens/notes; отдельные свободные melodic channels той же программы сохраняют overlap (в №38 два события pitch 76 at 1440..1464). Это diagnostic-only projection; percussion collision и exhaustion отклоняются. 
 - Host C++ macro разрешает 1s minimum, Android 60s; общий renderRealSonivox, cancellation/exact PCM/variable signal guards остаются. CI complete-sample run37/run38 и новый 60 BPM real probe (decode-long, production gate) получают PCM только после принятого MIDI; no publication or production approval. Calibration 4+8*i только diagnostic. 
 - Предыдущая APK №128/299 Vitest, Fermata №38 6/6 success. Новый код и 3 Vitest + 1 Python test ожидают подтверждения CI. #4 70.4%, общий 94.09% preliminary; #14/#2/#3 прежние. Следующее: actual host PCM, реальная длинная композиция, независимая velocity calibration, точный license review и полный ARM64 bundle. SkyTNT не трогать, LIVE не включать.
+
+---
+
+## 68. Обязательная очередность завершения (2026-12-02)
+
+- По прямому решению пользователя первыми завершаются №14 «Приватность и лицензии» и №4 «Fermata / MNN» до 100% с подтверждёнными результатами. Технический путь §67 и требования §62 остаются в силе: реальный decoder/inference/MIDI/Sonivox/PCM, velocity calibration, точная проверка лицензий и отсутствие фиктивного LIVE. Не ослаблять release guards.
+- После завершения обоих направлений переходить к финальной №2 «Android APK и сборка» и №3 «Android 12–17». До этого только необходимая связанная программная работа Android/CI для завершения Fermata и лицензирования; отдельные работы над финальной APK и диапазоном Android отложены. Ручные недоступные проверки не являются программными задачами.
+- SkyTNT не интегрировать, десять завершённых направлений не переделывать. Текущая инженерная оценка не изменена. Действующая очередность AGENTS2.md §13 сохраняется в новых чатах, пока пользователь её не изменит.
