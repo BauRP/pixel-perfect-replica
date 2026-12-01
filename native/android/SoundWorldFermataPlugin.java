@@ -545,9 +545,22 @@ public final class SoundWorldFermataPlugin extends Plugin {
       inspector.execute(()->{
         try {
           JSONObject vocab=loadAtomicVocabulary(context);
-          if(!"<BOS>".equals(tokens.getString(0)) ||
-             !"<PLAN_END>".equals(tokens.getString(tokens.length()-1)))
-            throw new IllegalArgumentException("Invalid Fermata header");
+          java.util.List<String> headerTokens=new java.util.ArrayList<>();
+          for(int i=0;i<tokens.length();i++){
+            checkCodecActive(null);
+            Object token=tokens.get(i);
+            if(!(token instanceof String))throw new IllegalArgumentException("Invalid Fermata header token");
+            headerTokens.add((String)token);
+          }
+          SoundWorldFermataPromptPolicy.validateHeader(headerTokens);
+          java.util.List<String> prefixTokens=new java.util.ArrayList<>();
+          if(prefix!=null)for(int i=0;i<prefix.length();i++){
+            checkCodecActive(null);
+            Object token=prefix.get(i);
+            if(!(token instanceof String))throw new IllegalArgumentException("Invalid atomic prefix token");
+            prefixTokens.add((String)token);
+          }
+          SoundWorldFermataPromptPolicy.validatePrefix(prefixTokens);
           JSONArray ids=new JSONArray();
           for(int i=0;i<tokens.length();i++) {
             checkCodecActive(null);
@@ -555,16 +568,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(!vocab.has(token))throw new IllegalArgumentException("Unknown original musical token");
             ids.put(vocab.getInt(token));
           }
-          if(prefix!=null&&prefix.length()>0){
-            if(!"<BAR>".equals(prefix.getString(0)))
-              throw new IllegalArgumentException("Invalid original musical prefix");
-            for(int i=0;i<prefix.length();i++){
-              checkCodecActive(null);
-              String token=prefix.getString(i);
-              if(!vocab.has(token)||!token.matches("<(?:BAR|TRK_[0-9]+|BEAT_[0-9]+|SUBPOS_[0-9]+|PITCH_[0-9]+|DRUM_NOTE_(?:[0-9]+|B4)|DURATION_[0-9]+|VELOCITY_[0-9]+|TEMPO_[0-9]+|KEY_-?[0-9]+:[a-z]+|METER_[0-9]+/[0-9]+|TRACK_[0-9]+|DRUM_TRACK)>"))
-                throw new IllegalArgumentException("Invalid atomic prefix token");
-              ids.put(vocab.getInt(token));
-            }
+          for(String token:prefixTokens){
+            checkCodecActive(null);
+            if(!vocab.has(token))throw new IllegalArgumentException("Invalid atomic prefix token");
+            ids.put(vocab.getInt(token));
           }
           checkCodecActive(null);
           JSObject result=new JSObject();
@@ -875,12 +882,22 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new IllegalStateException("Model must be verified again");
           }
           final int[] ids=new int[input.length()];
+          String[] byId=cachedTokensById;
+          if(byId==null||byId.length!=9507)throw new IllegalStateException("Original vocabulary unavailable");
+          java.util.List<String> promptTokens=new java.util.ArrayList<>(ids.length);
           for(int i=0;i<ids.length;i++){
+            request.checkAudioSession();
+            if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
             Object value=input.get(i);
             if(!(value instanceof Integer)||((Integer)value)<0||((Integer)value)>=9507)
               throw new IllegalArgumentException("Invalid token ID");
             ids[i]=(Integer)value;
+            String token=byId[ids[i]];
+            if(token==null)throw new IllegalArgumentException("Unknown original token ID");
+            promptTokens.add(token);
           }
+          // Independently validate direct ID callers, not just the encoder.
+          SoundWorldFermataPromptPolicy.validatePrompt(promptTokens);
           // Detect a header-only prompt using the verified original IDs.
           // The native early-exit rule must not constrain a continuation.
           JSONObject vocabulary=cachedVocabulary;

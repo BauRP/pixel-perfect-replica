@@ -73,6 +73,8 @@ jobs:
           java -cp /tmp/soundworld-synth-tests kz.soundworld.ar.SoundWorldSynthMidiPolicyTest
           javac -d /tmp/soundworld-cache-tests native/android/SoundWorldModelCache.java scripts/SoundWorldModelCacheTest.java
           java -cp /tmp/soundworld-cache-tests kz.soundworld.ar.SoundWorldModelCacheTest
+          javac -d /tmp/soundworld-prompt-tests native/android/SoundWorldFermataPromptPolicy.java scripts/SoundWorldFermataPromptPolicyTest.java
+          java -cp /tmp/soundworld-prompt-tests kz.soundworld.ar.SoundWorldFermataPromptPolicyTest
           bunx tsc --noEmit
           bun run test
 
@@ -181,6 +183,7 @@ jobs:
           cp native/android/SoundWorldFreezeMonitor.java "$target/SoundWorldFreezeMonitor.java"
           cp native/android/SoundWorldFreezePlugin.java "$target/SoundWorldFreezePlugin.java"
           cp native/android/SoundWorldFermataPlugin.java "$target/SoundWorldFermataPlugin.java"
+          cp native/android/SoundWorldFermataPromptPolicy.java "$target/SoundWorldFermataPromptPolicy.java"
           cp native/android/SoundWorldModelCache.java "$target/SoundWorldModelCache.java"
           cp native/android/SoundWorldSynthMidiPolicy.java "$target/SoundWorldSynthMidiPolicy.java"
           cp native/android/SoundWorldPlaybackService.java "$target/SoundWorldPlaybackService.java"

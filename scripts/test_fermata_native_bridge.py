@@ -515,6 +515,19 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("else if(cancelled.get())call.reject(systemStopReason.get()!=null?",generation)
         self.assertLess(generation.index("memoryWatcher.shutdownNow()"),generation.index("call.resolve(response)"))
 
+    def test_original_prompt_policy_applies_to_encoder_and_direct_ids(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        encode=native.split("public void encodeHeader(",1)[1].split("public void decodeTokens(",1)[0]
+        generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
+        self.assertLess(encode.index("SoundWorldFermataPromptPolicy.validateHeader(headerTokens)"),encode.index("ids.put(vocab.getInt(token))"))
+        self.assertIn("SoundWorldFermataPromptPolicy.validatePrefix(prefixTokens)",encode)
+        self.assertLess(generation.index("String token=byId[ids[i]]"),generation.index("SoundWorldFermataPromptPolicy.validatePrompt(promptTokens)"))
+        self.assertLess(generation.index("SoundWorldFermataPromptPolicy.validatePrompt(promptTokens)"),generation.index("System.loadLibrary"))
+        for workflow in (".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml"):
+            source=src(workflow)
+            self.assertIn("SoundWorldFermataPromptPolicyTest",source)
+            self.assertIn('cp native/android/SoundWorldFermataPromptPolicy.java "$target/SoundWorldFermataPromptPolicy.java"',source)
+
     def test_repeated_stop_is_idempotent_only_after_session_revoked(self):
         plugin=src("native/android/SoundWorldPlaybackPlugin.java")
         stop=plugin.split("public void stop(PluginCall call)",1)[1].split("public void status",1)[0]
