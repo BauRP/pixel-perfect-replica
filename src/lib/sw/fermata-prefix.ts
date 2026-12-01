@@ -4,7 +4,7 @@
  * CONTINUE instruction format, which is still unverified.
  */
 import type {FermataHeader} from "./fermata-conditioning";
-import {splitFermataAtomicBars} from "./fermata-atomic-bars";
+import {decodeFermataAtomicNotes} from "./fermata-atomic-notes";
 export function prepareFermataPrefix(header:Readonly<FermataHeader>,
     previous:readonly string[],maxNewTokens:number):readonly string[]{
   if(!Number.isSafeInteger(maxNewTokens)||maxNewTokens<1||
@@ -13,7 +13,7 @@ export function prepareFermataPrefix(header:Readonly<FermataHeader>,
      header.tokens.length+previous.length+maxNewTokens>4096)
     throw new Error("Fermata context exceeds original limit");
   if(previous.length){
-    const parsed=splitFermataAtomicBars(previous);
+    const parsed=decodeFermataAtomicNotes(previous);
     if(parsed.ended)throw new Error("Cannot extend a completed Fermata sequence");
   }
   return Object.freeze([...previous]);

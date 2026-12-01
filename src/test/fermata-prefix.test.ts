@@ -13,6 +13,12 @@ describe("exact within-window continuation",()=>{
     prefix[1]="<TRK_1>";
     expect(prepared[1]).toBe("<TRK_0>");
   });
+  it("rejects broken closed note records before spending another inference pass",()=>{
+    const valid=["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_24>","<VELOCITY_9>","<BAR>","<TRK_0>"];
+    expect(prepareFermataPrefix(header,valid,512)).toEqual(valid);
+    const broken=["<BAR>","<TRK_0>","<BEAT_0>","<BAR>","<TRK_0>"];
+    expect(()=>prepareFermataPrefix(header,broken,512)).toThrow("Incomplete original Fermata note");
+  });
   it("rejects EOS, invalid syntax and context overflow",()=>{
     expect(()=>prepareFermataPrefix(header,["<BAR>","<EOS>"],1)).toThrow();
     expect(()=>prepareFermataPrefix(header,["<BAR>","<BPE_0>"],1)).toThrow();
