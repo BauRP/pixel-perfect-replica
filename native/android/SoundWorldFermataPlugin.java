@@ -648,11 +648,15 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new java.io.IOException("Incomplete MNN model");
           checkPreparation(cancelled);
           SoundWorldModelCache.pruneUnlisted(dir,names);
+          // Budget the complete remaining installation, not just the next
+          // file. Otherwise a 900 MB package may fail after copying hundreds
+          // of megabytes even when the initial free space is insufficient.
+          java.util.Map<String,JSONObject> missingEntries=new java.util.LinkedHashMap<>();
+          long missingBytes=0;
           for(java.util.Map.Entry<String,JSONObject> entry:modelEntries.entrySet()){
             checkPreparation(cancelled);
             String name=entry.getKey();
             JSONObject item=entry.getValue();
-            String path=item.getString("path");
             long size=item.getLong("sizeBytes");
             String expected=item.getString("sha256");
             File dest=new File(dir,name);
@@ -664,7 +668,25 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(dest.exists()){
               if(!dest.isFile()||!dest.delete())throw new java.io.IOException("Cannot replace invalid model cache file");
             }
-            if(dir.getUsableSpace()<size+16L*1024*1024)
+            missingEntries.put(name,item);
+            missingBytes+=size;
+          }
+          checkPreparation(cancelled);
+          if(!SoundWorldModelCache.hasInstallSpace(dir.getUsableSpace(),missingBytes))
+            throw new java.io.IOException("Not enough local storage for complete Fermata installation");
+          for(java.util.Map.Entry<String,JSONObject> entry:missingEntries.entrySet()){
+            checkPreparation(cancelled);
+            String name=entry.getKey();
+            JSONObject item=entry.getValue();
+            String path=item.getString("path");
+            long size=item.getLong("sizeBytes");
+            String expected=item.getString("sha256");
+            File dest=new File(dir,name);
+            // Other apps can consume storage between files. Keep the reserve
+            // for the entire remaining inventory, and never replace a link.
+            if(java.nio.file.Files.isSymbolicLink(dest.toPath())||dest.exists())
+              throw new java.io.IOException("Model cache changed during preparation");
+            if(!SoundWorldModelCache.hasInstallSpace(dir.getUsableSpace(),missingBytes))
               throw new java.io.IOException("Not enough local storage for Fermata");
             File temp=File.createTempFile("asset-",".tmp",dir);
             try {
@@ -686,6 +708,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
                 throw new java.io.IOException("MNN asset checksum mismatch");
               checkPreparation(cancelled);
               if(!temp.renameTo(dest))throw new java.io.IOException("Cannot install verified model file");
+              missingBytes-=size;
             }finally {if(temp.exists())temp.delete();}
           }
           checkPreparation(cancelled);

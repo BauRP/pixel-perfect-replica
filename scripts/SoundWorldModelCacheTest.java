@@ -9,6 +9,14 @@ import java.util.Set;
 public final class SoundWorldModelCacheTest {
   private static void check(boolean ok){if(!ok)throw new AssertionError("Model cache recovery failed");}
   public static void main(String[] args) throws Exception {
+    long reserve=16L*1024*1024;
+    check(SoundWorldModelCache.hasInstallSpace(0,0));
+    check(SoundWorldModelCache.hasInstallSpace(800_000_000L+reserve,800_000_000L));
+    check(!SoundWorldModelCache.hasInstallSpace(800_000_000L+reserve-1,800_000_000L));
+    check(!SoundWorldModelCache.hasInstallSpace(100_000_000L,120_000_000L));
+    check(!SoundWorldModelCache.hasInstallSpace(Long.MAX_VALUE,900000001L));
+    check(!SoundWorldModelCache.hasInstallSpace(-1,0));
+    check(!SoundWorldModelCache.hasInstallSpace(100,-1));
     Path root=Files.createTempDirectory("soundworld-cache-test");
     Path dir=Files.createDirectory(root.resolve("fermata-mnn-v1"));
     Path keep=Files.writeString(dir.resolve("llm.mnn"),"approved");

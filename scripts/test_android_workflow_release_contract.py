@@ -75,6 +75,8 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         source=APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("build_release_format:",source)
         self.assertEqual(source.count("inputs.build_release_format && !inputs.require_music_bundle"),2)
+        self.assertEqual(source.count("contains(github.event.head_commit.message, '[diagnostic-aab]')"),2)
+        self.assertIn("github.event_name == 'push' && contains(github.event.head_commit.message",source)
         self.assertIn("bash ./gradlew bundleRelease --no-daemon",source)
         self.assertIn("scripts/verify_diagnostic_aab.py",source)
         self.assertNotIn("gh release upload",source)

@@ -429,6 +429,16 @@ class FermataNativeContract(unittest.TestCase):
         for path in ("codemagic.yaml",".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml"):
             self.assertIn("cp native/android/SoundWorldModelCache.java",src(path))
 
+    def test_complete_model_space_is_reserved_before_copying(self):
+        model=src("native/android/SoundWorldFermataPlugin.java")
+        cache=src("native/android/SoundWorldModelCache.java")
+        prepare=model.split("public void prepareModel",1)[1].split("public void cancelPreparation",1)[0]
+        self.assertLess(prepare.index("missingBytes+=size"),prepare.index("hasInstallSpace(dir.getUsableSpace(),missingBytes)"))
+        self.assertLess(prepare.index("hasInstallSpace(dir.getUsableSpace(),missingBytes)"),prepare.index('File.createTempFile("asset-",".tmp",dir)'))
+        self.assertEqual(prepare.count("hasInstallSpace(dir.getUsableSpace(),missingBytes)"),2)
+        self.assertLess(prepare.index("!temp.renameTo(dest)"),prepare.index("missingBytes-=size"))
+        self.assertIn("missing==0||usable>=missing+INSTALL_RESERVE_BYTES",cache)
+
     def test_repeated_stop_is_idempotent_only_after_session_revoked(self):
         plugin=src("native/android/SoundWorldPlaybackPlugin.java")
         stop=plugin.split("public void stop(PluginCall call)",1)[1].split("public void status",1)[0]

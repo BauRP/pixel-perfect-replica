@@ -8,6 +8,12 @@ import java.util.Set;
 /** Only for the dedicated, private Fermata cache, under MODEL_OWNER. */
 final class SoundWorldModelCache {
   private SoundWorldModelCache() {}
+  private static final long INSTALL_RESERVE_BYTES=16L*1024*1024;
+
+  static boolean hasInstallSpace(long usable,long missing){
+    if(usable<0||missing<0||missing>900000000L)return false;
+    return missing==0||usable>=missing+INSTALL_RESERVE_BYTES;
+  }
 
   static void pruneUnlisted(File dir, Set<String> approved) throws IOException {
     if(!"fermata-mnn-v1".equals(dir.getName())||!dir.isDirectory()||
