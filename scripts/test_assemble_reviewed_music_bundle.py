@@ -22,7 +22,7 @@ class BundlePreflight(unittest.TestCase):
 
     def test_valid_metadata_cannot_override_known_incompatible_dependency(self):
         preflight(reviewed_fixture())
-        with self.assertRaisesRegex(ValueError,r"RapidJSON \(MIT\)"):
+        with self.assertRaisesRegex(ValueError,"Exact distribution evidence"):
             require_music_license_clearance()
 
     def test_required_artifact_and_license_are_mandatory(self):
@@ -30,7 +30,18 @@ class BundlePreflight(unittest.TestCase):
         data["files"][0]["role"]="notice"
         with self.assertRaises(ValueError):preflight(data)
         data=reviewed_fixture()
+        data["files"][0]["license"]="GPL-3.0"
+        with self.assertRaises(ValueError):preflight(data)
+
+    def test_mit_and_combined_license_require_matching_notice(self):
+        data=reviewed_fixture()
         data["files"][0]["license"]="MIT"
+        with self.assertRaisesRegex(ValueError,"does not cover declared terms"):preflight(data)
+        data["files"][-1]["license"]="Apache-2.0 AND MIT"
+        self.assertEqual(len(preflight(data)),len(data["files"]))
+        data["files"][0]["license"]="Apache-2.0 AND MIT"
+        self.assertEqual(len(preflight(data)),len(data["files"]))
+        data["files"][0]["license"]="Apache-2.0 OR GPL-3.0"
         with self.assertRaises(ValueError):preflight(data)
 
     def test_size_and_notice_are_checked_before_copy(self):
@@ -95,7 +106,7 @@ class BundlePreflight(unittest.TestCase):
                 bundle.writestr("base/assets/offline-music/manifest.json",b"{}")
             with self.assertRaisesRegex(ValueError,"Unapproved music runtime"):
                 verify_aab(path)
-            with self.assertRaisesRegex(ValueError,r"RapidJSON \(MIT\)"):
+            with self.assertRaisesRegex(ValueError,"Exact distribution evidence"):
                 verify_aab(path,require_music=True)
 
     def test_paths_and_duplicate_entries_fail(self):

@@ -209,7 +209,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         selected=item;
       }
     }
-    if(selected==null||!"Apache-2.0".equals(selected.optString("license")))
+    if(selected==null||!allowedMusicLicense(selected.optString("license")))
       throw new java.io.IOException("Reviewed native library missing");
     long size=selected.getLong("sizeBytes");
     String expected=selected.getString("sha256");
@@ -294,6 +294,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
          !manifest.optString("reviewedAt").matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))return out;
       Set<String> noticePaths=new HashSet<>();
       Set<String> referencedNotices=new HashSet<>();
+      java.util.Map<String,String> noticeLicenses=new java.util.HashMap<>();
       long totalBytes=0;
       Set<String> roles=new HashSet<>();
       Set<String> paths=new HashSet<>();
@@ -308,7 +309,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         String role=item.optString("role");
         String path=item.optString("path");
         if(!safeInventoryPath(path)||!paths.add(path)||!exactMusicRolePath(role,path)){filesPresent=false;break;}
-        if(!"Apache-2.0".equals(item.optString("license")) ||
+        if(!allowedMusicLicense(item.optString("license")) ||
            !(item.opt("owner") instanceof String)||item.optString("owner").trim().isEmpty()||
            !(item.opt("sourceUrl") instanceof String)||!item.optString("sourceUrl").startsWith("https://")||
            !item.optString("sha256").matches("[a-f0-9]{64}") ||
@@ -324,11 +325,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
           String licenseText=new String(evidence,StandardCharsets.UTF_8);
           if(evidence.length!=item.optLong("sizeBytes")||
              !hexDigest(MessageDigest.getInstance("SHA-256").digest(evidence)).equals(item.optString("sha256"))||
-             !java.util.regex.Pattern.compile("Apache License\\s*Version 2\\.0|SPDX-License-Identifier:\\s*Apache-2\\.0",
-                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(licenseText).find()){
+             !hasLicenseText(item.optString("license"),licenseText)){
             filesPresent=false;break;
           }
           noticePaths.add(path);
+          noticeLicenses.put(path,item.optString("license"));
         }else{
           if(!("model".equals(role)||"tokenizer".equals(role)||"mnn-arm64".equals(role)||
                "synth-arm64".equals(role)||"soundbank".equals(role))||
@@ -370,6 +371,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
       }
       out.put("soundbankPackaged", embeddedBank);
       boolean reviewedEvidence=filesPresent&&!noticePaths.isEmpty()&&noticePaths.containsAll(referencedNotices);
+      if(reviewedEvidence)for(int i=0;i<files.length();i++){
+        JSONObject item=files.getJSONObject(i);
+        if(!"notice".equals(item.optString("role"))&&
+           !noticeCovers(item.optString("license"),noticeLicenses.get(item.optString("noticePath")))){
+          reviewedEvidence=false;break;
+        }
+      }
       out.put("licenseEvidencePackaged", reviewedEvidence);
       out.put("packageComplete", (cancelled==null||!cancelled.get()) && reviewedEvidence && filesPresent &&
         rolePaths.contains("model:model/config.json") && rolePaths.contains("model:model/llm_config.json") &&
@@ -385,6 +393,25 @@ public final class SoundWorldFermataPlugin extends Plugin {
       // Missing or corrupt package: fail closed; never claim that Fermata ran.
     }
     return out;
+  }
+
+  private static boolean allowedMusicLicense(String license){
+    return "Apache-2.0".equals(license)||"MIT".equals(license)||"Apache-2.0 AND MIT".equals(license);
+  }
+  private static boolean noticeCovers(String artifact,String notice){
+    if(!allowedMusicLicense(artifact)||!allowedMusicLicense(notice))return false;
+    return artifact.equals(notice)||"Apache-2.0 AND MIT".equals(notice);
+  }
+  private static boolean hasLicenseText(String license,String text){
+    if(!allowedMusicLicense(license))return false;
+    String normalized=text.toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+"," ");
+    if(license.contains("Apache-2.0")&&
+       !java.util.regex.Pattern.compile("Apache License\\s*Version 2\\.0|SPDX-License-Identifier:\\s*Apache-2\\.0",
+          java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text).find())return false;
+    if(license.contains("MIT")&&
+       (!normalized.contains("permission is hereby granted")||!normalized.contains("free of charge")||
+        !normalized.contains("the software is provided")||!normalized.contains("as is")||!normalized.contains("copyright")))return false;
+    return true;
   }
 
   private static boolean exactMusicRolePath(String role,String path){
@@ -491,7 +518,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
       JSONObject item=files.getJSONObject(i);
       if(path.equals(item.optString("path"))){
         if(found!=null||!"tokenizer".equals(item.optString("role"))||
-           !"Apache-2.0".equals(item.optString("license")))
+           !allowedMusicLicense(item.optString("license")))
           throw new IllegalArgumentException("Ambiguous original codec asset");
         found=item;
       }
@@ -649,7 +676,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             String path=item.getString("path");
             // MNN model files are stored as model/<flat filename>.
             if(!path.matches("model/[A-Za-z0-9_.-]+")||path.contains("..")||
-               !"Apache-2.0".equals(item.optString("license")))
+               !allowedMusicLicense(item.optString("license")))
               throw new IllegalArgumentException("Invalid MNN asset");
             String name=path.substring(6);
             if(modelEntries.put(name,item)!=null)throw new IllegalArgumentException("Duplicate MNN asset");

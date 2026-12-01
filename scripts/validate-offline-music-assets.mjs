@@ -59,20 +59,21 @@ if (manifest.schemaVersion !== 1 ||
     !Array.isArray(manifest.files) || manifest.files.length < 6 || manifest.files.length > 128)
   fail("missing pinned model/runtime, manifest review or complete asset inventory");
 
-const roleSet = new Set(), listed = new Set(), noticePaths = new Set();
+const allowedLicenses=["Apache-2.0","MIT","Apache-2.0 AND MIT"];
+const terms=license=>license.split(" AND ");
+const roleSet = new Set(), listed = new Set(), noticePaths = new Map();
 let totalBytes = 0;
 for (const item of manifest.files) {
   if (!item || !safePath(item.path) || listed.has(item.path)) fail("unsafe or duplicate bundle path");
   listed.add(item.path);
   if (!requiredRoles.has(item.role)) fail("unknown artifact role " + item.role);
   roleSet.add(item.role);
-  if (item.role === "notice") noticePaths.add(item.path);
-  if (item.license !== "Apache-2.0" ||
+  if (!allowedLicenses.includes(item.license) ||
       typeof item.owner !== "string" || !item.owner.trim() ||
       typeof item.sourceUrl !== "string" || !item.sourceUrl.startsWith("https://") ||
       !shaPattern.test(item.sha256) ||
       !Number.isSafeInteger(item.sizeBytes) || item.sizeBytes < 1)
-    fail("incomplete strict-Apache-2.0 provenance for " + item.path);
+    fail("incomplete Apache-2.0/MIT provenance for " + item.path);
   if (binaryRoles.has(item.role)) {
     if (!/^lib[A-Za-z0-9_]+\.so$/.test(item.path)) fail("JNI lib filename must be libNAME.so");
   } else if (item.path.endsWith(".so")) fail("shared libraries must use native-arm64 role");
@@ -99,9 +100,15 @@ for (const item of manifest.files) {
   if (item.role === "notice") {
     if (size > 500_000) fail("unreasonably large license evidence file");
     const licenseText = readFileSync(file, "utf8");
-    if (!/Apache License\s*Version 2\.0/i.test(licenseText) &&
+    if (terms(item.license).includes("Apache-2.0") && !/Apache License\s*Version 2\.0/i.test(licenseText) &&
         !/SPDX-License-Identifier:\s*Apache-2\.0/i.test(licenseText))
       fail("license evidence does not identify Apache-2.0: " + item.path);
+    const normalized=licenseText.toLowerCase().replace(/\s+/g," ");
+    if (terms(item.license).includes("MIT") &&
+        (!normalized.includes("permission is hereby granted") || !normalized.includes("free of charge") ||
+         !normalized.includes("the software is provided") || !normalized.includes("as is") || !normalized.includes("copyright")))
+      fail("license evidence does not contain MIT terms: " + item.path);
+    noticePaths.set(item.path,item.license);
   }
   totalBytes += size;
   if (totalBytes > 900_000_000) fail("music bundle exceeds 900 MB budget");
@@ -170,8 +177,11 @@ if (requireComplete || targetIndex !== -1) {
      codec.tokensById.some((token,id)=>typeof token!=="string"||!Object.hasOwn(vocab,token)||vocab[token]!==id))
     fail("original codec and vocabulary differ");
 }
-for (const item of manifest.files) if (item.role !== "notice" && !noticePaths.has(item.noticePath))
-  fail("license evidence is not inventoried for " + item.path);
+for (const item of manifest.files) if (item.role !== "notice") {
+  if (!noticePaths.has(item.noticePath)) fail("license evidence is not inventoried for " + item.path);
+  if (!terms(item.license).every(term=>terms(noticePaths.get(item.noticePath)).includes(term)))
+    fail("license evidence does not cover declared terms: " + item.path);
+}
 const inventory = walk(root);
 if (inventory.length !== listed.size + 1 ||
     inventory.some(path => path !== "manifest.json" && !listed.has(path)))
@@ -182,9 +192,10 @@ if (inventory.length !== listed.size + 1 ||
 if (requireComplete || targetIndex !== -1) {
   const policy = JSON.parse(readFileSync(fileURLToPath(new URL("./music_license_policy.json", import.meta.url)), "utf8"));
   if (policy.schemaVersion!==1 || policy.runtime!=="Alibaba/MNN" ||
-      policy.runtimeVersion!=="3.6.1" || policy.requiredLicense!=="Apache-2.0" ||
+      policy.runtimeVersion!=="3.6.1" || JSON.stringify(policy.allowedLicenses)!==JSON.stringify(["Apache-2.0","MIT"]) ||
+      JSON.stringify(policy.allowedExpressions)!==JSON.stringify(allowedLicenses) ||
       policy.status!=="CLEARED" || !Array.isArray(policy.blockers) || policy.blockers.length!==0)
-    fail("distribution blocked by strict Apache-2.0 policy (see music_license_policy.json)");
+    fail("distribution blocked pending complete Apache-2.0/MIT evidence (see music_license_policy.json)");
 }
 
 if (targetIndex !== -1) {

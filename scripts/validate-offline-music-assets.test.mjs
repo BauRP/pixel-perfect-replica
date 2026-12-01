@@ -71,6 +71,23 @@ test("rejects incorrect license notice even with valid hashes",()=>{
     assert.match(p.stderr,/does not identify Apache-2.0/);
   }finally{rmSync(f.folder,{recursive:true,force:true});}
 });
+test("MIT and Apache together need both actual notice texts",()=>{
+  const f=fixture();
+  try{
+    const entry=f.manifest.files.find(x=>x.role==="notice");
+    const artifact=f.manifest.files.find(x=>x.role==="mnn-arm64");
+    artifact.license="Apache-2.0 AND MIT";save(f);
+    assert.match(execute(f.folder).stderr,/does not cover declared terms/);
+    entry.license="Apache-2.0 AND MIT";save(f);
+    assert.match(execute(f.folder).stderr,/does not contain MIT terms/);
+    const bytes=Buffer.from('Apache License\nVersion 2.0\nCopyright fixture\nPermission is hereby granted, free of charge\nTHE SOFTWARE IS PROVIDED "AS IS"');
+    writeFileSync(join(f.root,"licenses/LICENSE"),bytes);
+    entry.sha256=hash(bytes);entry.sizeBytes=bytes.length;save(f);
+    const p=execute(f.folder);assert.equal(p.status,0,p.stderr);
+    artifact.license="GPL-3.0";save(f);
+    assert.notEqual(execute(f.folder).status,0);
+  }finally{rmSync(f.folder,{recursive:true,force:true});}
+});
 test("rejects external symlinks in place of the bundle root",()=>{
   const f=fixture(),dir=mkdtempSync(join(tmpdir(),"sw-link-contract-"));
   try{

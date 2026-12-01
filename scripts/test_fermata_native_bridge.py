@@ -241,6 +241,9 @@ class FermataNativeContract(unittest.TestCase):
         native=src("native/android/SoundWorldFermataPlugin.java")
         self.assertIn('manifest.optString("reviewedBy").trim().isEmpty()',native)
         self.assertIn("noticePaths.containsAll(referencedNotices)",native)
+        self.assertIn("noticeCovers(item.optString",native)
+        self.assertIn("hasLicenseText(item.optString",native)
+        self.assertIn('"Apache-2.0 AND MIT".equals(license)',native)
         self.assertIn('digest(evidence)).equals(item.optString("sha256"))',native)
         self.assertIn('out.put("packageComplete", (cancelled==null||!cancelled.get()) && reviewedEvidence && filesPresent',native)
 

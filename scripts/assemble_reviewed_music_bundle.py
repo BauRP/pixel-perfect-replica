@@ -30,6 +30,13 @@ REQUIRED = {
     "instruments/sonivox-embedded-bank.json":"soundbank",
 }
 
+ALLOWED_LICENSES = ("Apache-2.0", "MIT", "Apache-2.0 AND MIT")
+
+def license_terms(value):
+    if value not in ALLOWED_LICENSES:
+        raise ValueError("Unsupported license expression")
+    return set(value.split(" AND "))
+
 def preflight(data):
     """Check independent review BEFORE copying hundreds of MB."""
     files=data.get("files")
@@ -58,12 +65,12 @@ def preflight(data):
             raise ValueError("Unexpected reviewed runtime artifact: "+name)
         if role=="notice" and (name.startswith(("model/","tokenizer/","instruments/")) or name.endswith(".so")):
             raise ValueError("Notice cannot occupy a runtime artifact path")
-        if (item.get("license")!="Apache-2.0"
+        if (item.get("license") not in ALLOWED_LICENSES
             or not isinstance(item.get("owner"),str) or not item["owner"].strip()
             or not isinstance(item.get("sourceUrl"),str) or not item["sourceUrl"].startswith("https://")
             or not isinstance(item.get("sha256"),str) or not re.fullmatch(r"[a-f0-9]{64}",item["sha256"])
             or type(item.get("sizeBytes")) is not int or item["sizeBytes"]<1):
-            raise ValueError("Incomplete strict Apache-2.0 provenance: "+name)
+            raise ValueError("Incomplete Apache-2.0/MIT provenance: "+name)
         if role=="notice" and item["sizeBytes"]>500_000:
             raise ValueError("Oversized notice")
         if role=="soundbank" and (name!="instruments/sonivox-embedded-bank.json" or item["sizeBytes"]>4096):
@@ -80,12 +87,15 @@ def preflight(data):
             notice=item.get("noticePath")
             if not isinstance(notice,str) or notice not in inventory or inventory[notice]["role"]!="notice":
                 raise ValueError("License evidence not inventoried: "+name)
+            if not license_terms(item["license"]) <= license_terms(inventory[notice]["license"]):
+                raise ValueError("License evidence does not cover declared terms: "+name)
     return inventory
 
 def read_music_license_policy():
     policy=json.loads(Path(__file__).with_name("music_license_policy.json").read_text(encoding="utf-8"))
     if (policy.get("schemaVersion")!=1 or policy.get("runtime")!="Alibaba/MNN"
-        or policy.get("runtimeVersion")!="3.6.1" or policy.get("requiredLicense")!="Apache-2.0"
+        or policy.get("runtimeVersion")!="3.6.1" or policy.get("allowedLicenses")!=["Apache-2.0","MIT"]
+        or policy.get("allowedExpressions")!=list(ALLOWED_LICENSES)
         or not isinstance(policy.get("blockers"),list)):
         raise ValueError("Invalid pinned music license policy")
     return policy
@@ -94,7 +104,7 @@ def require_music_license_clearance():
     """A claimed manifest cannot override a known incompatible dependency."""
     policy=read_music_license_policy()
     if policy.get("status")!="CLEARED" or policy["blockers"]:
-        raise ValueError("Music distribution blocked by strict Apache-2.0 policy: "
+        raise ValueError("Music distribution blocked pending complete Apache-2.0/MIT evidence: "
                          +", ".join(b["component"]+" ("+b["license"]+")" for b in policy["blockers"]))
 
 def assemble(args):
@@ -117,7 +127,7 @@ def assemble(args):
                 relative.as_posix()!=name or name=="manifest.json"):
                 raise ValueError("Invalid reviewed asset path")
             seen.add(name)
-            if item.get("license")!="Apache-2.0":
+            if item.get("license") not in ALLOWED_LICENSES:
                 raise ValueError("Strict license restriction: "+name)
             role=item["role"]
             if role=="model" and name.startswith("model/"):
