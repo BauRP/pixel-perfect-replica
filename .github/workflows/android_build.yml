@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
       build_release_format:
-        description: "Build an unsigned diagnostic AAB locally on the runner (no publishing or signing)"
+        description: "Build an unsigned AAB locally on the runner (diagnostic or reviewed music, no AAB publishing or signing)"
         type: boolean
         default: false
 
@@ -304,6 +304,26 @@ jobs:
           echo "Unsigned diagnostic bundle compiled; not a publishable music release"
           printf '\n### Diagnostic AAB (unsigned, not published)\n\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'Bytes: %s\n\n' "$(stat -c%s android/app/build/outputs/bundle/release/app-release.aab)" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum android/app/build/outputs/bundle/release/app-release.aab >> "$GITHUB_STEP_SUMMARY"
+
+      # Explicit future reviewed-music build path. The existing mandatory
+      # license/asset gates must already have passed before these steps.
+      # Do not enable the input until the original decoder and clearance exist.
+      - name: Compile unsigned reviewed-music Android App Bundle
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release_format && inputs.require_music_bundle
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ./gradlew bundleRelease --no-daemon
+          test -s app/build/outputs/bundle/release/app-release.aab
+
+      - name: Check reviewed-music AAB without distributing it
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release_format && inputs.require_music_bundle
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_diagnostic_aab.py android/app/build/outputs/bundle/release/app-release.aab --require-music
+          printf '\n### Reviewed music AAB (unsigned, not published)\n\n' >> "$GITHUB_STEP_SUMMARY"
           sha256sum android/app/build/outputs/bundle/release/app-release.aab >> "$GITHUB_STEP_SUMMARY"
 
       # Actions artifact storage can be exhausted. Releases use a separate

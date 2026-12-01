@@ -1,7 +1,11 @@
 """Pure developer-side preflight tests; fixtures are metadata, not music."""
 import unittest
+import tempfile
+from pathlib import Path
+import zipfile
 from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance
-from scripts.verify_android_apk import verify_music_inventory, require_packaged_music_manifest
+from scripts.verify_android_apk import verify_music_inventory, require_packaged_music_manifest, packaged_music_entries
+from scripts.verify_diagnostic_aab import verify as verify_aab
 
 def reviewed_fixture():
     paths={**REQUIRED,"licenses/source.txt":"notice"}
@@ -62,6 +66,37 @@ class BundlePreflight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"missing from the final APK"):
             require_packaged_music_manifest(shell,True)
         require_packaged_music_manifest(shell+["assets/offline-music/manifest.json"],True)
+
+    def test_reviewed_aab_inventory_is_exact_and_confined_to_base(self):
+        data=reviewed_fixture()
+        entries=["base/assets/offline-music/manifest.json"]+[
+            ("base/lib/arm64-v8a/" if item["role"] in ("mnn-arm64","synth-arm64")
+             else "base/assets/offline-music/")+item["path"] for item in data["files"]]
+        unrelated=["base/assets/yamnet.tflite","base/lib/x86_64/libmediapipe.so"]
+        self.assertEqual(packaged_music_entries(entries+unrelated,True),entries)
+        self.assertEqual(len(verify_music_inventory(None,data,entries,"base/")),len(data["files"]))
+        for extra in ("feature/assets/offline-music/extra.bin",
+                      "feature/lib/arm64-v8a/libsoundworld_sonivox.so",
+                      "base/lib/x86_64/libsoundworld_fermata_mnn.so"):
+            altered=packaged_music_entries(entries+[extra],True)
+            with self.assertRaisesRegex(ValueError,"inventory differs"):
+                verify_music_inventory(None,data,altered,"base/")
+
+    def test_unsigned_reviewed_aab_cannot_bypass_current_license_block(self):
+        required=("BundleConfig.pb","base/manifest/AndroidManifest.xml",
+                  "base/dex/classes.dex","base/assets/public/index.html","base/assets/yamnet.tflite")
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"fixture.aab"
+            with zipfile.ZipFile(path,"w") as bundle:
+                for name in required:bundle.writestr(name,b"fixture")
+            with self.assertRaisesRegex(ValueError,"missing from the final AAB"):
+                verify_aab(path,require_music=True)
+            with zipfile.ZipFile(path,"a") as bundle:
+                bundle.writestr("base/assets/offline-music/manifest.json",b"{}")
+            with self.assertRaisesRegex(ValueError,"Unapproved music runtime"):
+                verify_aab(path)
+            with self.assertRaisesRegex(ValueError,r"RapidJSON \(MIT\)"):
+                verify_aab(path,require_music=True)
 
     def test_paths_and_duplicate_entries_fail(self):
         for bad in ("model/../weights","model//weights","model/config.json"):

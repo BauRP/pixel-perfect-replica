@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Inspect the actual release-format diagnostic AAB; never approve music distribution."""
+"""Inspect unsigned AAB packaging, never approve music distribution or playback."""
 import hashlib
 import sys
 import zipfile
 try:
-    from .verify_android_apk import elf_load_alignment
+    from .verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music
 except ImportError:
-    from verify_android_apk import elf_load_alignment
+    from verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music
 
-def verify(path):
+def verify(path,require_music=False):
     with zipfile.ZipFile(path) as bundle:
         names=bundle.namelist()
         if len(set(names))!=len(names):
@@ -17,9 +17,12 @@ def verify(path):
                   "base/dex/classes.dex","base/assets/public/index.html","base/assets/yamnet.tflite")
         if not all(name in names and bundle.getinfo(name).file_size>0 for name in required):
             raise ValueError("Incomplete diagnostic app bundle")
-        if any("/assets/offline-music/" in name or
-               name.rsplit("/",1)[-1] in ("libsoundworld_fermata_mnn.so","libsoundworld_sonivox.so")
-               for name in names):
+        music_entries=packaged_music_entries(names,app_bundle=True)
+        if require_music:
+            if "base/assets/offline-music/manifest.json" not in names:
+                raise ValueError("Required reviewed music bundle is missing from the final AAB")
+            verify_packaged_music(bundle,music_entries,root="base/")
+        elif music_entries:
             raise ValueError("Unapproved music runtime in diagnostic bundle")
         libraries={}
         for name in names:
@@ -43,8 +46,12 @@ def verify(path):
         if any(name.upper().startswith("META-INF/") and
                name.upper().endswith((".RSA",".DSA",".EC",".SF")) for name in names):
             raise ValueError("Expected unsigned diagnostic AAB")
-    print("Verified diagnostic AAB inventory; no claim of release readiness")
+    print("Verified unsigned "+("reviewed music" if require_music else "diagnostic")+" AAB inventory; no claim of release readiness")
 
 if __name__=="__main__":
-    if len(sys.argv)!=2:raise SystemExit("Usage: verify_diagnostic_aab.py app-release.aab")
-    verify(sys.argv[1])
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("aab")
+    parser.add_argument("--require-music",action="store_true")
+    args=parser.parse_args()
+    verify(args.aab,args.require_music)

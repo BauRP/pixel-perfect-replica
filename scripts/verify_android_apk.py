@@ -44,13 +44,16 @@ def elf_load_alignment(file):
     if not alignments: raise ValueError("ELF contains no PT_LOAD segment")
     return min(alignments)
 
-def verify_music_inventory(z,manifest,music_entries):
+def packaged_music_path(item,root=""):
+    return root+("lib/arm64-v8a/" if item["role"] in ("mnn-arm64","synth-arm64")
+                 else "assets/offline-music/")+item["path"]
+
+def verify_music_inventory(z,manifest,music_entries,root=""):
     """Match final packaged files to the reviewed inventory, including ABI."""
     inventory=preflight(manifest)
-    expected={"assets/offline-music/manifest.json"}
-    for name,item in inventory.items():
-        expected.add(("lib/arm64-v8a/" if item["role"] in ("mnn-arm64","synth-arm64")
-                      else "assets/offline-music/")+name)
+    expected={root+"assets/offline-music/manifest.json"}
+    for item in inventory.values():
+        expected.add(packaged_music_path(item,root))
     if set(music_entries)!=expected:
         raise ValueError("Packaged music inventory differs from review: "
                          +", ".join(sorted(set(music_entries)^expected)))
@@ -59,6 +62,46 @@ def verify_music_inventory(z,manifest,music_entries):
 def require_packaged_music_manifest(names,required):
     if required and "assets/offline-music/manifest.json" not in names:
         raise ValueError("Required reviewed music bundle is missing from the final APK")
+
+def packaged_music_entries(names,app_bundle=False):
+    entries=[]
+    for name in names:
+        if name.endswith("/"):
+            continue
+        # For AAB, scan ALL modules, not just base: an unexpected copy in
+        # a feature module must not escape the exact base-module inventory.
+        relative=name.split("/",1)[-1] if app_bundle else name
+        if (relative.startswith("assets/offline-music/") or
+            (relative.startswith("lib/") and relative.rsplit("/",1)[-1] in
+             ("libsoundworld_fermata_mnn.so","libsoundworld_sonivox.so"))):
+            entries.append(name)
+    return entries
+
+def verify_packaged_music(z,music_entries,root=""):
+    """Verify a complete reviewed archive, without granting generation readiness."""
+    require_music_license_clearance()
+    manifest_name=root+"assets/offline-music/manifest.json"
+    if manifest_name not in z.namelist():
+        raise ValueError("Music runtime packaged without reviewed manifest")
+    if z.getinfo(manifest_name).file_size>256*1024:
+        raise ValueError("Oversized packaged music manifest")
+    manifest=json.loads(z.read(manifest_name))
+    inventory=verify_music_inventory(z,manifest,music_entries,root)
+    for item in inventory.values():
+        name=packaged_music_path(item,root)
+        if z.getinfo(name).file_size!=item["sizeBytes"]:
+            raise ValueError("Incorrect packaged music asset size: "+name)
+        digest=hashlib.sha256()
+        with z.open(name) as file:
+            for chunk in iter(lambda:file.read(1024*1024),b""):
+                digest.update(chunk)
+        if digest.hexdigest()!=item["sha256"]:
+            raise ValueError("Packaged music asset checksum mismatch: "+name)
+        if item["role"] in ("mnn-arm64","synth-arm64"):
+            with z.open(name) as library:
+                if elf_load_alignment(library)<16384:
+                    raise ValueError("Native music library is not 16 KiB page aligned: "+name)
+    print("VERIFIED: actual staged music files preserved; inference not verified")
 
 def verify(path,require_music=False):
     with zipfile.ZipFile(path) as z:
@@ -91,31 +134,9 @@ def verify(path,require_music=False):
         manifest_name="assets/offline-music/manifest.json"
         # Also detect orphaned runtime libraries or assets. Missing manifest
         # must never make an accidentally staged music engine distributable.
-        music_entries=[n for n in names if not n.endswith("/") and
-                       (n.startswith("assets/offline-music/") or
-                        (n.startswith("lib/") and n.rsplit("/",1)[-1] in
-                         ("libsoundworld_fermata_mnn.so","libsoundworld_sonivox.so")))]
+        music_entries=packaged_music_entries(names)
         if music_entries:
-            require_music_license_clearance()
-            assert manifest_name in z.namelist(), "Music runtime packaged without reviewed manifest"
-        if manifest_name in z.namelist():
-            if z.getinfo(manifest_name).file_size>256*1024:
-                raise ValueError("Oversized packaged music manifest")
-            manifest=json.loads(z.read(manifest_name))
-            inventory=verify_music_inventory(z,manifest,music_entries)
-            for item in inventory.values():
-                name=("lib/arm64-v8a/" if item["role"] in ("mnn-arm64","synth-arm64")
-                    else "assets/offline-music/")+item["path"]
-                assert z.getinfo(name).file_size==item["sizeBytes"], "Incorrect packaged music asset size"
-                digest=hashlib.sha256()
-                with z.open(name) as file:
-                    for chunk in iter(lambda:file.read(1024*1024),b""):
-                        digest.update(chunk)
-                assert digest.hexdigest()==item["sha256"], "Packaged music asset checksum mismatch"
-                if item["role"] in ("mnn-arm64","synth-arm64"):
-                    with z.open(name) as library:
-                        assert elf_load_alignment(library)>=16384, "Native music library is not 16 KiB page aligned"
-            print("VERIFIED: actual staged music files preserved in APK; inference not verified")
+            verify_packaged_music(z,music_entries)
         # Report the compatibility of all ARM64 libraries without claiming
         # an Android 16/17 device test or breaking the diagnostic APK.
         unaligned=[]

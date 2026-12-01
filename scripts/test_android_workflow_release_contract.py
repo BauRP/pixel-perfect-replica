@@ -71,10 +71,14 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
                 self.assertLess(source.index("source_apk="), publishing)
                 self.assertNotIn("continue-on-error: true", source[publishing:publishing + 250])
 
-    def test_release_format_is_opt_in_diagnostic_only(self):
+    def test_release_format_is_opt_in_and_never_signed_or_published(self):
         source=APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("build_release_format:",source)
         self.assertEqual(source.count("inputs.build_release_format && !inputs.require_music_bundle"),2)
+        self.assertEqual(source.count("inputs.build_release_format && inputs.require_music_bundle"),2)
+        self.assertIn("verify_diagnostic_aab.py android/app/build/outputs/bundle/release/app-release.aab --require-music",source)
+        self.assertLess(source.index("name: Verify offline model and supported Android floor"),source.index("name: Compile unsigned reviewed-music Android App Bundle"))
+        self.assertLess(source.index("name: Check reviewed-music AAB without distributing it"),source.index("id: publish_diagnostic_apk"))
         self.assertEqual(source.count("contains(github.event.head_commit.message, '[diagnostic-aab]')"),2)
         self.assertIn("github.event_name == 'push' && contains(github.event.head_commit.message",source)
         self.assertIn("bash ./gradlew bundleRelease --no-daemon",source)
