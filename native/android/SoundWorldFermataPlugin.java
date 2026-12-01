@@ -959,15 +959,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new IllegalStateException("Reviewed synthesizer missing");
           if(!clearRenderedFile())throw new java.io.IOException("Previous temporary audio could not be deleted");
           File dir=new File(context.getNoBackupFilesDir(),"fermata-audio");
-          if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException("Cannot create audio directory");
-          // A process kill can leave a temporary score or PCM behind. Only
-          // remove files owned by this dedicated renderer directory.
-          File[] old=dir.listFiles();
-          if(old==null)throw new java.io.IOException("Cannot inspect temporary audio directory");
-          for(File file:old)
-            if(file.isFile()&&(file.getName().matches("score-.*\\.mid")||
-               file.getName().matches("render-.*\\.pcm"))&&!file.delete()&&file.exists())
-              throw new java.io.IOException("Cannot remove abandoned temporary audio");
+          if(java.nio.file.Files.isSymbolicLink(dir.toPath())||
+             (!dir.isDirectory()&&!dir.mkdirs()))throw new java.io.IOException("Cannot create audio directory");
+          // Also retry startup cleanup if an older plugin still owned a file.
+          SoundWorldModelCache.pruneAbandonedAudio(dir);
           if(dir.getUsableSpace()<frames*4L+8L*1024*1024)
             throw new java.io.IOException("Insufficient audio storage");
           byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP);
@@ -1177,6 +1172,18 @@ public final class SoundWorldFermataPlugin extends Plugin {
   }
   @Override public void load(){
     SoundWorldPlaybackService.addNativeStopObserver(audioStopped);
+    final Context context=getContext().getApplicationContext();
+    // Clean abandoned private intermediates even when the user never
+    // starts another composition. Never sweep an older live plugin's PCM.
+    try{
+      synthWorker.execute(()->{
+        if(destroyed||!SYNTH_OWNER.compareAndSet(null,this))return;
+        try{SoundWorldModelCache.pruneAbandonedAudio(new File(context.getNoBackupFilesDir(),"fermata-audio"));}
+        catch(java.io.IOException|SecurityException ignored){
+          // A subsequent render must retry and fail closed on cleanup error.
+        }finally{SYNTH_OWNER.compareAndSet(this,null);}
+      });
+    }catch(RejectedExecutionException ignored){}
   }
 
   @Override protected void handleOnDestroy() {

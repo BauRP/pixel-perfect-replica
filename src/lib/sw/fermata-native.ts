@@ -181,7 +181,9 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   const decoded=await decodeNativeFermataTokens(output as number[]);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   const combined=Object.freeze([...prefix,...decoded]);
-  if(prefix.length)splitFermataAtomicBars(combined);
+  // Validate the first result as well as continuations. In particular,
+  // never turn a real but mid-note initial sample into an invented BAR.
+  splitFermataAtomicBars(combined);
   return combined;
   }finally{nativeGenerationBusy=false;}
 }

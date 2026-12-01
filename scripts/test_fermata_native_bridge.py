@@ -459,6 +459,23 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(end.index("if(pending)await pending.catch"),end.index("await withNativeDeadline(()=>native.releaseMidiPcm"))
         self.assertLess(end.index("await withNativeDeadline(()=>native.releaseMidiPcm"),end.index("synthOwner=null"))
 
+    def test_abandoned_audio_cleaned_on_startup_without_touching_live_owner(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        cache=src("native/android/SoundWorldModelCache.java")
+        load=native.split("@Override public void load()",1)[1].split("@Override protected void handleOnDestroy()",1)[0]
+        self.assertLess(load.index("SYNTH_OWNER.compareAndSet(null,this)"),load.index("SoundWorldModelCache.pruneAbandonedAudio"))
+        self.assertIn("finally{SYNTH_OWNER.compareAndSet(this,null);}",load)
+        render=native.split("public void renderMidi",1)[1].split("public void cancelMidiRender",1)[0]
+        self.assertIn("Files.isSymbolicLink(dir.toPath())",render)
+        self.assertLess(render.index("SoundWorldModelCache.pruneAbandonedAudio(dir)"),render.index('File.createTempFile("score-"'))
+        self.assertIn('!"fermata-audio".equals(dir.getName())',cache)
+        self.assertIn("Files.deleteIfExists(file.toPath())",cache)
+
+    def test_first_native_generation_has_same_structural_gate_as_continuation(self):
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn("splitFermataAtomicBars(combined);\n  return combined;",adapter)
+        self.assertNotIn("if(prefix.length)splitFermataAtomicBars(combined)",adapter)
+
     def test_repeated_stop_is_idempotent_only_after_session_revoked(self):
         plugin=src("native/android/SoundWorldPlaybackPlugin.java")
         stop=plugin.split("public void stop(PluginCall call)",1)[1].split("public void status",1)[0]

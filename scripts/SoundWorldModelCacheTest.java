@@ -35,7 +35,25 @@ public final class SoundWorldModelCacheTest {
     catch(IOException expected){check(Files.isDirectory(unexpected));}
     try{SoundWorldModelCache.pruneUnlisted(root.toFile(),inventory);throw new AssertionError("wrong root accepted");}
     catch(IOException expected){check(Files.exists(outside));}
-    Files.delete(unexpected);Files.delete(keep);Files.delete(dir);Files.delete(outside);Files.delete(root);
+    Files.delete(unexpected);Files.delete(keep);Files.delete(dir);
+    Path audio=root.resolve("fermata-audio");
+    SoundWorldModelCache.pruneAbandonedAudio(audio.toFile());
+    Files.createDirectory(audio);
+    Path mid=Files.writeString(audio.resolve("score-orphan.mid"),"temporary");
+    Path pcm=Files.writeString(audio.resolve("render-orphan.pcm"),"temporary");
+    Path export=Files.writeString(audio.resolve("saved.wav"),"keep");
+    Path audioLink=Files.createSymbolicLink(audio.resolve("render-link.pcm"),outside);
+    SoundWorldModelCache.pruneAbandonedAudio(audio.toFile());
+    check(!Files.exists(mid)&&!Files.exists(pcm)&&!Files.isSymbolicLink(audioLink));
+    check(Files.readString(export).equals("keep")&&Files.readString(outside).equals("private"));
+    Path nested=Files.createDirectory(audio.resolve("render-dir.pcm"));
+    try{SoundWorldModelCache.pruneAbandonedAudio(audio.toFile());throw new AssertionError("audio directory accepted");}
+    catch(IOException expected){check(Files.isDirectory(nested));}
+    Files.delete(nested);Files.delete(export);Files.delete(audio);
+    Files.createSymbolicLink(audio,root);
+    try{SoundWorldModelCache.pruneAbandonedAudio(audio.toFile());throw new AssertionError("audio root link accepted");}
+    catch(IOException expected){check(Files.exists(outside));}
+    Files.delete(audio);Files.delete(outside);Files.delete(root);
     System.out.println("Model cache recovery: PASS");
   }
 }

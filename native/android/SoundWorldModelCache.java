@@ -15,6 +15,23 @@ final class SoundWorldModelCache {
     return missing==0||usable>=missing+INSTALL_RESERVE_BYTES;
   }
 
+  /** Never follow a link or remove user exports. Caller holds SYNTH_OWNER. */
+  static void pruneAbandonedAudio(File dir) throws IOException {
+    if(!"fermata-audio".equals(dir.getName())||Files.isSymbolicLink(dir.toPath()))
+      throw new IOException("Invalid private audio directory");
+    if(!dir.exists())return;
+    if(!dir.isDirectory())throw new IOException("Invalid private audio directory");
+    File[] entries=dir.listFiles();
+    if(entries==null)throw new IOException("Cannot inspect temporary audio directory");
+    for(File file:entries){
+      String name=file.getName();
+      if(!name.matches("score-.*\\.mid")&&!name.matches("render-.*\\.pcm"))continue;
+      if(!Files.isSymbolicLink(file.toPath())&&!file.isFile())
+        throw new IOException("Unexpected temporary audio directory");
+      Files.deleteIfExists(file.toPath());
+    }
+  }
+
   static void pruneUnlisted(File dir, Set<String> approved) throws IOException {
     if(!"fermata-mnn-v1".equals(dir.getName())||!dir.isDirectory()||
        Files.isSymbolicLink(dir.toPath())||approved==null||approved.isEmpty())
