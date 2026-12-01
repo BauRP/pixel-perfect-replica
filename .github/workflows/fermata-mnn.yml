@@ -10,6 +10,8 @@ on:
       - 'scripts/test_fermata_codec_manifest.py'
       - 'scripts/run_fermata_mnn.py'
       - 'scripts/test_run_fermata_mnn.py'
+      - 'scripts/fermata_decoder_evidence.py'
+      - 'scripts/test_fermata_decoder_evidence.py'
       - 'scripts/report_fermata_vocabulary.py'
       - 'scripts/fetch_fermata_vocabulary.py'
       - 'scripts/create_music_review_candidate.py'
@@ -65,7 +67,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y patchelf
-          python -m unittest scripts.test_patch_mnn_wheel_execstack scripts.test_fermata_codec_manifest scripts.test_run_fermata_mnn
+          python -m unittest scripts.test_patch_mnn_wheel_execstack scripts.test_fermata_codec_manifest scripts.test_run_fermata_mnn scripts.test_fermata_decoder_evidence
           site_packages="$(python -c 'import site; print(site.getsitepackages()[0])')"
           python scripts/patch_mnn_wheel_execstack.py --site-packages "$site_packages"
           python -c 'import MNN; from MNN.tools import mnnconvert; print("Official MNN converter import: OK")'
@@ -90,7 +92,7 @@ jobs:
         run: python scripts/report_fermata_vocabulary.py fermata-conversion/mnn/tokenizer/vocab.json >> "$GITHUB_STEP_SUMMARY"
       - name: Run real original-token inference on the build host
         run: |
-          python scripts/run_fermata_mnn.py fermata-conversion/mnn --output "$RUNNER_TEMP/fermata-result.json"
+          python scripts/run_fermata_mnn.py fermata-conversion/mnn --output "$RUNNER_TEMP/fermata-result.json" --collect-decoder-evidence
           python -c 'import json,sys; p=json.load(open(sys.argv[1])); print("Generated real token count:", len(p["generatedTokenIds"])); print("Seconds:", p["elapsedSeconds"])' "$RUNNER_TEMP/fermata-result.json"
           echo 'Actual host inference completed; this is not Android playback or a music-ready APK.' >> "$GITHUB_STEP_SUMMARY"
 

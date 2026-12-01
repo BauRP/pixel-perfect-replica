@@ -6,8 +6,10 @@ from pathlib import Path
 import time
 if __package__:
     from .prepare_fermata_mnn import read_json, verify_conversion_files
+    from .fermata_decoder_evidence import collect_decoder_evidence
 else:
     from prepare_fermata_mnn import read_json, verify_conversion_files
+    from fermata_decoder_evidence import collect_decoder_evidence
 
 HEADER = ("<BOS>", "<GENRE_popular>", "<ENSEMBLE_band>", "<TEMPO_130>",
           "<KEY_0:minor>", "<METER_4/4>", "<PLAN>", "<TRACK_30>",
@@ -43,6 +45,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model",type=Path)
     parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--collect-decoder-evidence",action="store_true")
     args = parser.parse_args()
     model = args.model.resolve()
     vocab = verify_conversion_files(model,read_json(model.parent/"conversion.json"))
@@ -94,7 +97,9 @@ def main():
         raise ValueError("No musical continuation produced")
     print("FERMATA_PREFIX_EXTENSION",json.dumps({"prefixStart":prefix_start,"prefixIds":prefix,"suffixIds":suffix,
         "suffixTokens":suffix_tokens},ensure_ascii=False,separators=(",",":")))
+    decoder_evidence = collect_decoder_evidence(runtime, vocab) if args.collect_decoder_evidence else []
     args.output.write_text(json.dumps({"generatedTokenIds":result,
+        "decoderEvidence":decoder_evidence,
         "continuationPrefixStart":prefix_start,
         "continuationPrefixIds":prefix,"continuationTokenIds":suffix,
         "generatedTokens":tokens,"elapsedSeconds":round(time.monotonic()-start,3),
