@@ -1,0 +1,66 @@
+"""Local signing contract; temporary test certificate and non-app ZIP only."""
+import hashlib
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+from scripts import sign_reviewed_music_aab as signing
+
+class SigningTests(unittest.TestCase):
+    def test_signature_covers_exact_payload_and_pinned_certificate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original = root/"unsigned.aab"
+            signed = root/"signed.aab"
+            key = root/"test.p12"
+            with zipfile.ZipFile(original, "w") as bundle:
+                bundle.writestr("base/assets/test.txt", b"not an app")
+                bundle.writestr("base/dex/classes.dex", b"fixture")
+            def run(args):
+                return subprocess.run(args, check=True, capture_output=True).stdout
+            run(["keytool", "-genkeypair", "-alias", "fixture", "-keyalg", "RSA",
+                 "-keysize", "2048", "-validity", "2", "-dname", "CN=Test only",
+                 "-storetype", "PKCS12", "-keystore", str(key), "-storepass", "fixture123"])
+            cert = run(["keytool", "-exportcert", "-alias", "fixture", "-keystore",
+                        str(key), "-storepass", "fixture123"])
+            fingerprint = hashlib.sha256(cert).hexdigest()
+            run(["jarsigner", "-keystore", str(key), "-storepass", "fixture123",
+                 "-signedjar", str(signed), str(original), "fixture"])
+            expected = signing.payload_hashes(original)
+            signing.verify_signed_payload(signed, expected, fingerprint)
+            with self.assertRaises(subprocess.CalledProcessError):
+                signing.verify_signed_payload(signed, expected, "0"*64)
+            with self.assertRaisesRegex(ValueError, "already signed"):
+                signing.payload_hashes(signed)
+            with zipfile.ZipFile(signed, "a") as bundle:
+                bundle.writestr("base/assets/injected.txt", b"unsigned")
+            with self.assertRaisesRegex(ValueError, "payload differs"):
+                signing.verify_signed_payload(signed, expected, fingerprint)
+            with self.assertRaises(subprocess.CalledProcessError):
+                signing.verify_signed_payload(signed, signing.payload_hashes(signed, True), fingerprint)
+
+    def test_missing_decoder_never_reaches_signing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root/"unsigned.aab"
+            key = root/"test.p12"
+            key.touch()
+            with zipfile.ZipFile(source, "w") as bundle:
+                bundle.writestr("base/assets/offline-music/tokenizer/codec.json", '{"decoderStatus":"not-implemented"}')
+            with patch.object(signing, "verify") as verify, patch.object(signing.subprocess, "run") as run:
+                with self.assertRaisesRegex(ValueError, "decoder has not been verified"):
+                    signing.sign(source, root/"out.aab", key, "fixture", "a"*64)
+                verify.assert_called_once()
+                run.assert_not_called()
+            self.assertFalse((root/"out.aab").exists())
+
+    def test_existing_output_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root/"out.aab"
+            output.write_bytes(b"existing")
+            with self.assertRaisesRegex(ValueError, "new .aab"):
+                signing.sign(root/"in.aab", output, root/"key", "fixture", "a"*64)
+            self.assertEqual(output.read_bytes(), b"existing")

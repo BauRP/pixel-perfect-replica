@@ -17,7 +17,8 @@ SONIVOX_REVISION="d07f6b355fbdfe79d60f0cb9192cbd8a317737e7"
 REQUIRED={
     "mnn": {"MNN_LICENSE":"LICENSE.txt",
             "RAPIDJSON_LICENSE":"3rd_party/rapidjson/license.txt",
-            "HALF_LICENSE":"3rd_party/half/LICENSE.txt"},
+            "HALF_LICENSE":"3rd_party/half/LICENSE.txt",
+            "FLATBUFFERS_LICENSE":"3rd_party/flatbuffers/LICENSE.txt"},
     "sonivox":{"SONIVOX_LICENSE":"LICENSE","SONIVOX_NOTICE":"NOTICE"},
 }
 
@@ -94,7 +95,34 @@ def link_evidence(folder):
             "files":records,"contributingArchives":sorted(contributors),
             "extractedMemberCount":len(extracted)}
 
-def capture(kind,source,build,library,output):
+NDK_REVISION="27.2.12479018"
+NDK_REQUIRED={"NDK_NOTICE":"NOTICE","NDK_TOOLCHAIN_NOTICE":"NOTICE.toolchain"}
+NDK_ARCHIVES={"libunwind.a","libclang_rt.builtins-aarch64-android.a","libc++_static.a","libc++abi.a"}
+
+def ndk_evidence(ndk,linked):
+    ndk=ndk.resolve()
+    properties=(ndk/"source.properties").read_text(encoding="utf-8")
+    match=re.search(r"(?m)^Pkg\.Revision\s*=\s*(\S+)\s*$",properties)
+    if not match or match.group(1)!=NDK_REVISION:
+        raise ValueError("Wrong Android NDK revision")
+    archives={}
+    for name in linked["contributingArchives"]:
+        path=Path(name)
+        if not path.is_absolute():
+            continue
+        try:
+            relative=path.resolve().relative_to(ndk).as_posix()
+        except ValueError as exc:
+            raise ValueError("Unreviewed absolute linker archive: "+name) from exc
+        if path.name not in NDK_ARCHIVES or not path.is_file() or path.stat().st_size<1:
+            raise ValueError("Unexpected Android NDK archive: "+name)
+        archives[name]={"path":relative,"sha256":digest(path),"sizeBytes":path.stat().st_size}
+    if {Path(name).name for name in archives}!=NDK_ARCHIVES or len(archives)!=len(NDK_ARCHIVES):
+        raise ValueError("Actual Android NDK archive inventory differs from reviewed candidate")
+    return {"revision":NDK_REVISION,"archives":archives,
+            "scope":"linked-archives-not-independent-license-approval"}
+
+def capture(kind,source,build,library,output,ndk):
     revision=subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()
     expected=(subprocess.check_output(["git","-C",str(source),"rev-parse","3.6.1^{commit}"],text=True).strip()
               if kind=="mnn" else SONIVOX_REVISION)
@@ -112,13 +140,15 @@ def capture(kind,source,build,library,output):
             raise ValueError("Missing original linker evidence: "+name)
         shutil.copyfile(original,output/name)
     linked=link_evidence(output)
+    toolchain=ndk_evidence(ndk,linked)
     notices={}
-    required=dict(REQUIRED[kind])
+    required={**REQUIRED[kind],**NDK_REQUIRED}
     if kind=="mnn" and (source/"NOTICE").is_file():
         required["MNN_NOTICE"]="NOTICE"
     for name,relative in sorted(required.items()):
-        original=source/relative
-        if not original.is_file() or original.is_symlink() or not 0<original.stat().st_size<=500000:
+        original=(ndk if name in NDK_REQUIRED else source)/relative
+        limit=16*1024*1024 if name in NDK_REQUIRED else 500000
+        if not original.is_file() or original.is_symlink() or not 0<original.stat().st_size<=limit:
             raise ValueError("Missing original license evidence: "+relative)
         target=output/name
         shutil.copyfile(original,target)
@@ -133,7 +163,7 @@ def capture(kind,source,build,library,output):
              "librarySha256":digest(library),"reviewStatus":"UNAPPROVED",
              "scope":"compiler-inputs-not-final-link-inclusion",
              "compiledInputs":inventory,"thirdPartyGroups":groups,
-             "additionalLicenseReviewPaths":flagged,"notices":notices,"linkEvidence":linked}
+             "additionalLicenseReviewPaths":flagged,"notices":notices,"linkEvidence":linked,"ndkEvidence":toolchain}
     (output/"receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     return receipt
 
@@ -152,7 +182,7 @@ def verify_evidence(kind,folder,library,revision=None):
         not value.get("compiledInputs")):
         raise ValueError("Native evidence does not match actual library/source")
     notices=value.get("notices",{})
-    required=REQUIRED[kind]
+    required={**REQUIRED[kind],**NDK_REQUIRED}
     allowed={**required,**({"MNN_NOTICE":"NOTICE"} if kind=="mnn" else {})}
     if not required.keys()<=notices.keys() or not notices.keys()<=allowed.keys():
         raise ValueError("Incomplete native license evidence inventory")
@@ -166,18 +196,33 @@ def verify_evidence(kind,folder,library,revision=None):
     linked=link_evidence(folder)
     if value.get("linkEvidence")!=linked:
         raise ValueError("Native linker evidence changed")
+    toolchain=value.get("ndkEvidence",{})
+    archives=toolchain.get("archives",{})
+    absolute={name for name in linked["contributingArchives"] if Path(name).is_absolute()}
+    if (toolchain.get("revision")!=NDK_REVISION or
+        toolchain.get("scope")!="linked-archives-not-independent-license-approval" or
+        set(archives)!=absolute or len(archives)!=len(NDK_ARCHIVES) or
+        {Path(name).name for name in archives}!=NDK_ARCHIVES):
+        raise ValueError("Missing exact Android NDK archive evidence")
+    for name,item in archives.items():
+        relative=item.get("path")
+        if (not isinstance(relative,str) or Path(relative).is_absolute() or
+            ".." in Path(relative).parts or Path(relative).name!=Path(name).name or
+            not re.fullmatch(r"[a-f0-9]{64}",str(item.get("sha256"))) or
+            type(item.get("sizeBytes")) is not int or item["sizeBytes"]<1):
+            raise ValueError("Invalid Android NDK archive receipt")
     return {"sourceRevision":value["sourceRevision"],"librarySha256":value["librarySha256"],
             "receiptSha256":digest(manifest),"compiledInputCount":len(value["compiledInputs"]),
             "scope":value["scope"],"thirdPartyGroups":value["thirdPartyGroups"],
-            "additionalLicenseReviewPaths":value["additionalLicenseReviewPaths"],"notices":notices,"linkEvidence":linked}
+            "additionalLicenseReviewPaths":value["additionalLicenseReviewPaths"],"notices":notices,"linkEvidence":linked,"ndkEvidence":toolchain}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--kind",choices=REQUIRED,required=True)
-    for flag in ("source","build","library","output"):
+    for flag in ("source","build","library","output","ndk"):
         p.add_argument("--"+flag,type=Path,required=True)
     a=p.parse_args()
-    result=capture(a.kind,a.source,a.build,a.library,a.output)
+    result=capture(a.kind,a.source,a.build,a.library,a.output,a.ndk)
     print(json.dumps(verify_evidence(a.kind,a.output,a.library,result["sourceRevision"]),indent=2))
 
 if __name__=="__main__":main()

@@ -66,7 +66,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m unittest scripts.test_upload_apk_external scripts.test_android_workflow_release_contract scripts.test_ui_stability_fixes scripts.test_freeze_mitigations scripts.test_freeze_report_contract scripts.test_astra_freeze_findings scripts.test_fermata_native_bridge scripts.test_assemble_reviewed_music_bundle scripts.test_android_lifecycle_contract
+          python3 -m unittest scripts.test_upload_apk_external scripts.test_android_workflow_release_contract scripts.test_ui_stability_fixes scripts.test_freeze_mitigations scripts.test_freeze_report_contract scripts.test_astra_freeze_findings scripts.test_fermata_native_bridge scripts.test_assemble_reviewed_music_bundle scripts.test_android_lifecycle_contract scripts.test_sign_reviewed_music_aab
           javac -d /tmp/soundworld-head-tests native/android/SoundWorldPlaybackHead.java scripts/SoundWorldPlaybackHeadTest.java
           java -cp /tmp/soundworld-head-tests kz.soundworld.ar.SoundWorldPlaybackHeadTest
           javac -d /tmp/soundworld-synth-tests native/android/SoundWorldSynthMidiPolicy.java scripts/SoundWorldSynthMidiPolicyTest.java

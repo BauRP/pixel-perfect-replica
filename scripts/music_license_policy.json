@@ -8,6 +8,11 @@
       "component": "Exact distribution evidence",
       "license": "UNREVIEWED",
       "reason": "Actual linked dependencies and embedded soundbank require complete per-artifact review and license notices. Permission for MIT is not approval of the actual package."
+    },
+    {
+      "component": "Android NDK LLVM runtime",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "reason": "Fermata run 46657190844 records actual contributing libc++_static.a, libc++abi.a, libunwind.a and libclang_rt.builtins-aarch64-android.a in both native libraries. Base license is Apache-2.0 with permissive LLVM exceptions, not the exact currently authorized expression. User decision and actual per-component notice review required; do not assume every notice in the NDK applies or automatically approve other terms."
     }
   ],
   "additionalReview": [
@@ -33,6 +38,22 @@
       "license": "Apache-2.0",
       "reason": "Pinned upstream NOTICE explicitly identifies Apache-2.0; this does not independently establish rights to every linked dependency.",
       "source": "https://github.com/M-HT/sonivox/blob/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7/NOTICE"
+    },
+    {
+      "component": "FlatBuffers",
+      "license": "Apache-2.0",
+      "reason": "Compiler inventory in run 46657190844 confirms FlatBuffers inputs. Pinned original license exists; preserve actual text and attribution.",
+      "source": "https://github.com/alibaba/MNN/blob/d407447ed56c4121a11ccbd266dc184ca1ead0c2/3rd_party/flatbuffers/LICENSE.txt"
+    },
+    {
+      "component": "Android NDK static runtime",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "reason": "Preserve exact NDK 27.2.12479018 notices and hashes of linked static archives; aggregated NDK notices alone are not proof of actual included licenses.",
+      "sources": [
+        "https://developer.android.com/ndk/guides/cpp-support",
+        "https://llvm.org/docs/DeveloperPolicy.html",
+        "https://spdx.org/licenses/LLVM-exception.html"
+      ]
     }
   ],
   "allowedLicenses": [
