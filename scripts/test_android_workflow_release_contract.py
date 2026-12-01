@@ -83,6 +83,14 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertNotIn("jarsigner",source)
         self.assertNotIn("install -m 0644 app/build/outputs/bundle",source)
 
+    def test_required_music_flag_reaches_final_apk_verification(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        verify=source.split("name: Verify offline model and supported Android floor in built APK",1)[1].split("name: Compile unsigned diagnostic Android App Bundle",1)[0]
+        self.assertIn("REQUIRE_MUSIC_BUNDLE:",verify)
+        self.assertIn('verify_args+=(--require-music)',verify)
+        self.assertIn('python3 scripts/verify_android_apk.py "${verify_args[@]}"',verify)
+        self.assertLess(source.index('verify_args+=(--require-music)'),source.index("id: publish_diagnostic_apk"))
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)

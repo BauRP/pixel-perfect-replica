@@ -273,13 +273,17 @@ jobs:
           done
 
       - name: Verify offline model and supported Android floor in built APK
+        env:
+          REQUIRE_MUSIC_BUNDLE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_music_bundle }}
         run: |
           set -euo pipefail
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
           unzip -Z -1 "$apk" > /tmp/soundworld-apk-entries.txt
           grep -Fx "assets/yamnet.tflite" /tmp/soundworld-apk-entries.txt
-          python3 scripts/verify_android_apk.py "$apk"
+          verify_args=("$apk")
+          if [[ "$REQUIRE_MUSIC_BUNDLE" == true ]]; then verify_args+=(--require-music); fi
+          python3 scripts/verify_android_apk.py "${verify_args[@]}"
       # An explicit commit marker also permits a single release-format build
       # on main without requiring workflow_dispatch access. Ordinary pushes
       # still build just the diagnostic APK; music clearance is unchanged.

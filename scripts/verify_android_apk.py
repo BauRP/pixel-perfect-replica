@@ -56,11 +56,16 @@ def verify_music_inventory(z,manifest,music_entries):
                          +", ".join(sorted(set(music_entries)^expected)))
     return inventory
 
-def verify(path):
+def require_packaged_music_manifest(names,required):
+    if required and "assets/offline-music/manifest.json" not in names:
+        raise ValueError("Required reviewed music bundle is missing from the final APK")
+
+def verify(path,require_music=False):
     with zipfile.ZipFile(path) as z:
         names=z.namelist()
         if len(names)!=len(set(names)):
             raise ValueError("Duplicate APK entries")
+        require_packaged_music_manifest(names,require_music)
         name="assets/yamnet.tflite"
         assert name in z.namelist(), "YAMNet model missing from final APK"
         assert z.getinfo(name).file_size >= 1000000, "YAMNet asset abnormally small"
@@ -187,5 +192,10 @@ def verify(path):
     assert package=="kz.soundworld.ar", f"Unexpected application ID: {package}"
     print(f"VERIFIED: YAMNet bundled; minSdk={sdk['minSdkVersion']}; targetSdk={sdk.get('targetSdkVersion')}; package={package}")
 if __name__=="__main__":
-    assert len(sys.argv)==2,"Usage: verify_android_apk.py app-debug.apk"
-    verify(sys.argv[1])
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk")
+    parser.add_argument("--require-music",action="store_true",
+                        help="Reject an APK missing its required reviewed music bundle")
+    args=parser.parse_args()
+    verify(args.apk,args.require_music)

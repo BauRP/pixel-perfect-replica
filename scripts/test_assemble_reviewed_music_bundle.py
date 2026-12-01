@@ -1,7 +1,7 @@
 """Pure developer-side preflight tests; fixtures are metadata, not music."""
 import unittest
 from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance
-from scripts.verify_android_apk import verify_music_inventory
+from scripts.verify_android_apk import verify_music_inventory, require_packaged_music_manifest
 
 def reviewed_fixture():
     paths={**REQUIRED,"licenses/source.txt":"notice"}
@@ -55,6 +55,13 @@ class BundlePreflight(unittest.TestCase):
                         [name.replace("lib/arm64-v8a/","lib/x86_64/") for name in entries]):
             with self.assertRaisesRegex(ValueError,"inventory differs"):
                 verify_music_inventory(None,data,altered)
+
+    def test_required_music_cannot_silently_become_a_diagnostic_apk(self):
+        shell=["assets/yamnet.tflite","AndroidManifest.xml"]
+        require_packaged_music_manifest(shell,False)
+        with self.assertRaisesRegex(ValueError,"missing from the final APK"):
+            require_packaged_music_manifest(shell,True)
+        require_packaged_music_manifest(shell+["assets/offline-music/manifest.json"],True)
 
     def test_paths_and_duplicate_entries_fail(self):
         for bad in ("model/../weights","model//weights","model/config.json"):

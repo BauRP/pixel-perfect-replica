@@ -48,7 +48,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertNotIn("synthWorker.execute",cancel)
         self.assertIn("CallBooleanMethod(cancelled,getFlag)",
                       src("native/android/sonivox/sonivox_pcm.cpp"))
-        self.assertIn("await native.cancelMidiRender({operationId:request})",
+        self.assertIn("await requestCancellation(()=>native.cancelMidiRender({operationId:request}))",
                       src("src/lib/sw/fermata-native.ts"))
 
     def test_raw_prefix_uses_exact_original_ids_and_context_bound(self):
@@ -394,7 +394,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("completed.id.equals(operationId)",cancel)
         self.assertIn("completed.cancelled.set(true)",cancel)
         self.assertIn("scheduleRenderedCleanup()",cancel)
-        self.assertIn("await native.cancelMidiRender({operationId:request})",adapter)
+        self.assertIn("await requestCancellation(()=>native.cancelMidiRender({operationId:request}))",adapter)
         self.assertGreaterEqual(model.count("inspectPackage(context,cancelled)"),2)
         self.assertGreaterEqual(model.count("if(cancelled!=null&&cancelled.get())return out"),2)
 
@@ -448,6 +448,16 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("out.getFD().sync()",native)
         self.assertLess(native.index("out.getFD().sync()"),native.index("!temp.renameTo(dest)"))
         self.assertIn("catch(InsufficientModelStorage e)",native)
+
+    def test_lost_cancellation_ack_does_not_unlock_running_native_work(self):
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn("return withNativeDeadline(work,2000).catch(()=>undefined)",adapter)
+        self.assertIn("requestCancellation(()=>native.cancelPreparation({operationId}))",adapter)
+        self.assertIn("requestCancellation(()=>native.cancelGeneration({operationId}))",adapter)
+        self.assertIn("await requestCancellation(()=>native.cancelMidiRender({operationId:request}))",adapter)
+        end=adapter.split("endScore:async()=>{",1)[1].split("export function explainFermataAvailability",1)[0]
+        self.assertLess(end.index("if(pending)await pending.catch"),end.index("await withNativeDeadline(()=>native.releaseMidiPcm"))
+        self.assertLess(end.index("await withNativeDeadline(()=>native.releaseMidiPcm"),end.index("synthOwner=null"))
 
     def test_repeated_stop_is_idempotent_only_after_session_revoked(self):
         plugin=src("native/android/SoundWorldPlaybackPlugin.java")

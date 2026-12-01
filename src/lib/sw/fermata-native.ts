@@ -34,6 +34,13 @@ type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:stri
   cancelMidiRender(input:{operationId:string}):Promise<void>;
   releaseMidiPcm(input:{operationId:string}):Promise<void>};
 const native=registerPlugin<NativeFermata>("SoundWorldFermata");
+// Cancellation acknowledgement is not the lifetime of the native worker.
+// An operation-scoped cancel may arrive late; it cannot affect another ID.
+// Keep the real work/release guards, but never wait indefinitely for the
+// acknowledgement once the corresponding real operation has settled.
+function requestCancellation(work:()=>Promise<void>):Promise<void>{
+  return withNativeDeadline(work,2000).catch(()=>undefined);
+}
 function newOperationId():string{
   return Array.from(crypto.getRandomValues(new Uint8Array(16)),
     byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -114,7 +121,7 @@ export function prepareNativeFermataModel(signal?:AbortSignal,audioSessionId=0):
 async function prepareNativeModelOnce(signal:AbortSignal|undefined,audioSessionId:number):Promise<string>{
   const operationId=newOperationId();
   let cancellation:Promise<void>|undefined;
-  const cancel=()=>{cancellation??=native.cancelPreparation({operationId}).catch(()=>undefined);};
+  const cancel=()=>{cancellation??=requestCancellation(()=>native.cancelPreparation({operationId}));};
   signal?.addEventListener("abort",cancel,{once:true});
   let value:unknown;
   try{
@@ -153,7 +160,7 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   const sampling=diversity==="familiar"?0:diversity==="experimental"?2:1;
   let cancellation:Promise<void>|undefined;
   const operationId=newOperationId();
-  const cancel=()=>{cancellation??=native.cancelGeneration({operationId}).catch(()=>undefined);};
+  const cancel=()=>{cancellation??=requestCancellation(()=>native.cancelGeneration({operationId}));};
   signal?.addEventListener("abort",cancel,{once:true});
   let value:unknown;
   try{
@@ -259,9 +266,11 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
       const work=(async()=>{
         // Cancel even when native finished just before JS timed out.
         // Native cancellation is operation-scoped; the next score is untouched.
-        await native.cancelMidiRender({operationId:request}).catch(()=>undefined);
+        await requestCancellation(()=>native.cancelMidiRender({operationId:request}));
         if(pending)await pending.catch(()=>undefined);
-        await native.releaseMidiPcm({operationId:request});
+        // A missing release callback must leave ownership intact but allow
+        // an explicit retry. Native release is idempotent for this exact ID.
+        await withNativeDeadline(()=>native.releaseMidiPcm({operationId:request}),5000);
         if(synthOwner===owner&&operationId===request){
           operationId=null;
           synthOwner=null;
