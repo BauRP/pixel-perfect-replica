@@ -633,6 +633,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
     try {
       inspector.execute(()->{
         boolean ownsModel=false;
+        JSObject response=null;
+        String failure=null;
         try {
           request.checkAudioSession();
           checkPreparation(cancelled);
@@ -651,7 +653,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             result.put("modelDirectory",preparedModelDirectory.getAbsolutePath());
           result.put("operationId",operationId);
             result.put("generationReady",false);
-            call.resolve(result);return;
+            response=result;return;
           }
           preparedModelDirectory=null;
           preparedFileStamps.clear();
@@ -778,12 +780,18 @@ public final class SoundWorldFermataPlugin extends Plugin {
           result.put("modelDirectory",dir.getAbsolutePath());
           result.put("operationId",operationId);
           result.put("generationReady",false);
-          call.resolve(result);
-        }catch(InsufficientModelStorage e){call.reject(cancelled.get()?"Подготовка модели остановлена":e.getMessage());}
-        catch(Exception e){call.reject(cancelled.get()?"Подготовка модели остановлена":"Не удалось подготовить локальные файлы MNN");}
+          response=result;
+        }catch(InsufficientModelStorage e){failure=e.getMessage();}
+        catch(Exception e){failure="Не удалось подготовить локальные файлы MNN";}
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
           preparationCancellation.compareAndSet(request,null);
+          // Both the cached and freshly extracted model receipts become
+          // visible only after the native operation has released ownership.
+          request.checkAudioSession();
+          if(destroyed||cancelled.get())call.reject("Подготовка модели остановлена");
+          else if(response!=null)call.resolve(response);
+          else if(failure!=null)call.reject(failure);
         }
       });
     }catch(RejectedExecutionException e){
@@ -854,6 +862,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         boolean ownsModel=false;
         JSObject response=null;
         String failure=null;
+        final java.util.concurrent.atomic.AtomicReference<String> systemStopReason=new java.util.concurrent.atomic.AtomicReference<>();
         try {
           request.checkAudioSession();
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
@@ -892,20 +901,30 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(memory!=null){
             android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
             memory.getMemoryInfo(info);
-            if(info.lowMemory)throw new IllegalStateException("Not enough memory for MNN");
+            if(info.lowMemory){
+              systemStopReason.compareAndSet(null,"Недостаточно оперативной памяти для Fermata");
+              cancelled.set(true);
+              throw new IllegalStateException("Not enough memory for MNN");
+            }
           }
           int threads=Math.max(1,Math.min(Boolean.TRUE.equals(maxPerformance)?4:2,
               Runtime.getRuntime().availableProcessors()-1));
           android.os.BatteryManager battery=(android.os.BatteryManager)getContext().getSystemService(Context.BATTERY_SERVICE);
           int charge=battery==null?-1:battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
           if(!Boolean.TRUE.equals(maxPerformance)&&charge>=0&&charge<=15)threads=1;
-          if(power!=null&&power.getCurrentThermalStatus()>=4)
+          if(power!=null&&power.getCurrentThermalStatus()>=4){
+            systemStopReason.compareAndSet(null,"Fermata остановлена из-за перегрева устройства");
+            cancelled.set(true);
             throw new IllegalStateException("Device thermal status critical");
+          }
           if(power!=null&&(power.isPowerSaveMode()||power.getCurrentThermalStatus()>=3))threads=1;
           // Thermal protection applies throughout the same native invocation,
           // not only before loading the model. No cross-thread MNN access.
           android.os.PowerManager.OnThermalStatusChangedListener thermalListener=status->{
-            if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL)cancelled.set(true);
+            if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL&&!cancelled.get()){
+              systemStopReason.compareAndSet(null,"Fermata остановлена из-за перегрева устройства");
+              cancelled.set(true);
+            }
           };
           boolean thermalRegistered=false;
           java.util.concurrent.ScheduledExecutorService memoryWatcher=null;
@@ -925,7 +944,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
                 try{
                   android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
                   memory.getMemoryInfo(info);
-                  if(info.lowMemory)cancelled.set(true);
+                  if(info.lowMemory&&!cancelled.get()){
+                    systemStopReason.compareAndSet(null,"Недостаточно оперативной памяти для Fermata");
+                    cancelled.set(true);
+                  }
                 }catch(RuntimeException ignored){ /* no fabricated memory state */ }
               },0,1,TimeUnit.SECONDS);
             }
@@ -960,7 +982,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
           generationCancellation.compareAndSet(request,null);
         }
         // A legitimate immediate retry must not see the old operation busy.
-        if(destroyed||cancelled.get())call.reject("Музыкальная генерация остановлена");
+        request.checkAudioSession();
+        if(destroyed||!request.audioSessionAvailable())call.reject("Музыкальная генерация остановлена");
+        else if(cancelled.get())call.reject(systemStopReason.get()!=null?systemStopReason.get():"Музыкальная генерация остановлена");
         else if(response!=null)call.resolve(response);
         else call.reject(failure==null?"MNN: локальные вычисления недоступны":failure);
       });

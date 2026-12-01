@@ -92,7 +92,8 @@ class FermataNativeContract(unittest.TestCase):
 
     def test_thermal_protection_remains_active_during_real_inference(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
-        self.assertIn("THERMAL_STATUS_CRITICAL)cancelled.set(true)",native)
+        self.assertIn("THERMAL_STATUS_CRITICAL&&!cancelled.get()",native)
+        self.assertIn('systemStopReason.compareAndSet(null,"Fermata остановлена из-за перегрева устройства")',native)
         self.assertIn("power.addThermalStatusListener(Runnable::run,thermalListener)",native)
         self.assertIn("power.removeThermalStatusListener(thermalListener)",native)
         self.assertLess(native.index("power.addThermalStatusListener"),native.index("output=generateMnnIds"))
@@ -482,19 +483,37 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('prefix.length===0&&decoded[0]!=="<BAR>"&&attempt===0',adapter)
         self.assertIn("performance.now()-samplingStarted<=10_000",adapter)
         self.assertIn("samplingDeadline=samplingStarted+110_000",adapter)
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        cpp=src("native/android/fermata-mnn/fermata_mnn.cpp")
         self.assertIn("std::chrono::milliseconds(timeoutMs)",cpp)
         self.assertIn("generationStarted=android.os.SystemClock.elapsedRealtime()",native)
         self.assertIn("memoryWatcher.shutdownNow()",native)
         generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
         self.assertLess(generation.index("MODEL_OWNER.unlock()"),generation.index("call.resolve(response)"))
-        native=src("native/android/SoundWorldFermataPlugin.java")
-        cpp=src("native/android/fermata-mnn/fermata_mnn.cpp")
         self.assertIn('vocabulary.optInt("<BAR>",-1)',native)
         self.assertIn("ids[ids.length-1]==planEndId?barId:-1",native)
         self.assertIn("requiredFirstId>=0&&context->output_tokens.front()!=requiredFirstId",cpp)
         self.assertIn("const int firstBatch=requiredFirstId>=0?1:",cpp)
         self.assertIn("model->generate(ids,firstBatch)",cpp)
         self.assertLess(cpp.index("context->output_tokens.front()!=requiredFirstId"),cpp.index("model->generate(std::min(chunk"))
+
+    def test_model_preparation_releases_native_owner_before_either_receipt(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        prepare=native.split("public void prepareModel(",1)[1].split("public void cancelPreparation(",1)[0]
+        self.assertEqual(prepare.count("response=result;"),2)
+        self.assertNotIn("call.resolve(result)",prepare)
+        self.assertLess(prepare.index("MODEL_OWNER.unlock()"),prepare.index("call.resolve(response)"))
+        self.assertLess(prepare.index("preparationCancellation.compareAndSet(request,null)"),prepare.index("call.resolve(response)"))
+        self.assertIn("request.checkAudioSession();",prepare[prepare.index("finally{\n          if(ownsModel)"):])
+
+    def test_generation_reports_system_stop_without_reusing_old_operation(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
+        self.assertIn('systemStopReason.compareAndSet(null,"Недостаточно оперативной памяти для Fermata")',generation)
+        self.assertIn('systemStopReason.compareAndSet(null,"Fermata остановлена из-за перегрева устройства")',generation)
+        self.assertIn("if(destroyed||!request.audioSessionAvailable())",generation)
+        self.assertIn("else if(cancelled.get())call.reject(systemStopReason.get()!=null?",generation)
+        self.assertLess(generation.index("memoryWatcher.shutdownNow()"),generation.index("call.resolve(response)"))
 
     def test_repeated_stop_is_idempotent_only_after_session_revoked(self):
         plugin=src("native/android/SoundWorldPlaybackPlugin.java")
