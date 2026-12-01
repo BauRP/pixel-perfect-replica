@@ -13,6 +13,10 @@ on:
       - 'scripts/fermata_decoder_evidence.py'
       - 'scripts/test_fermata_decoder_evidence.py'
       - 'scripts/fermata-host-diagnostic.ts'
+      - 'scripts/fermata-complete-host-score.ts'
+      - 'src/lib/sw/decoded-midi-score.ts'
+      - 'src/lib/sw/decoded-midi-events.ts'
+      - 'src/test/fixtures/fermata-run38.ts'
       - 'scripts/sonivox-host/**'
       - 'scripts/report_fermata_vocabulary.py'
       - 'scripts/fetch_fermata_vocabulary.py'
@@ -93,31 +97,35 @@ jobs:
       - name: Record the original vocabulary structure for the musical decoder
         run: python scripts/report_fermata_vocabulary.py fermata-conversion/mnn/tokenizer/vocab.json >> "$GITHUB_STEP_SUMMARY"
       - uses: oven-sh/setup-bun@v2
-      - name: Run real original-token inference and extend saved context
+      - name: Decode already complete real model outputs
         run: |
-          bun scripts/fermata-host-diagnostic.ts export-prefix "$RUNNER_TEMP/fermata-prefix.json"
-          python scripts/run_fermata_mnn.py fermata-conversion/mnn --output "$RUNNER_TEMP/fermata-result.json" --continue-evidence "$RUNNER_TEMP/fermata-prefix.json"
-          python -c 'import json,sys; p=json.load(open(sys.argv[1])); print("Generated real token count:", len(p["generatedTokenIds"])); print("Seconds:", p["elapsedSeconds"])' "$RUNNER_TEMP/fermata-result.json"
-          echo 'Actual host inference completed; this is not Android playback or a music-ready APK.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Decode actual saved-context continuation with the app codec
-        run: bun scripts/fermata-host-diagnostic.ts decode "$RUNNER_TEMP/fermata-result.json" "$RUNNER_TEMP/fermata-real.mid"
-      - name: Render accepted real score using the same Sonivox code as Android
+          bun scripts/fermata-host-diagnostic.ts complete-sample run37 "$RUNNER_TEMP/fermata-run37.mid"
+          bun scripts/fermata-host-diagnostic.ts complete-sample run38 "$RUNNER_TEMP/fermata-run38.mid"
+      - name: New real long-duration conditioning
+        run: |
+          python scripts/run_fermata_mnn.py fermata-conversion/mnn --output "$RUNNER_TEMP/fermata-result.json" --collect-long-evidence
+          bun scripts/fermata-host-diagnostic.ts decode-long "$RUNNER_TEMP/fermata-result.json" "$RUNNER_TEMP/fermata-long.mid"
+      - name: Render real MIDI using the same Sonivox code as Android
         run: |
           set -euo pipefail
-          midi="$RUNNER_TEMP/fermata-real.mid"
-          if [ ! -f "$midi" ]; then
-            echo 'No accepted 60–120s real score; no audio rendered.'
-            exit 0
-          fi
-          frames="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["frames"])' "$midi.json")"
           git clone --no-checkout https://github.com/M-HT/sonivox.git "$RUNNER_TEMP/sonivox-host-source"
           git -C "$RUNNER_TEMP/sonivox-host-source" checkout --detach d07f6b355fbdfe79d60f0cb9192cbd8a317737e7
           test "$(git -C "$RUNNER_TEMP/sonivox-host-source" rev-parse HEAD)" = d07f6b355fbdfe79d60f0cb9192cbd8a317737e7
           cmake -S scripts/sonivox-host -B "$RUNNER_TEMP/sonivox-host-build" -DCMAKE_BUILD_TYPE=Release -DSONIVOX_SOURCE="$RUNNER_TEMP/sonivox-host-source"
           cmake --build "$RUNNER_TEMP/sonivox-host-build" --target soundworld-sonivox-host -j2
-          timeout 180 "$RUNNER_TEMP/sonivox-host-build/soundworld-sonivox-host" "$midi" "$RUNNER_TEMP/fermata-real.pcm" "$frames"
-          test "$(stat -c%s "$RUNNER_TEMP/fermata-real.pcm")" -eq "$((frames*4))"
-          sha256sum "$midi" "$RUNNER_TEMP/fermata-real.pcm"
+          for sample in run37 run38 long; do
+            midi="$RUNNER_TEMP/fermata-$sample.mid"
+            if [ ! -f "$midi" ]; then
+              echo "No accepted MIDI for $sample"
+              continue
+            fi
+            pcm="$RUNNER_TEMP/fermata-$sample.pcm"
+            frames="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["frames"])' "$midi.json")"
+            echo "SONIVOX_HOST_SAMPLE $sample"
+            timeout 180 "$RUNNER_TEMP/sonivox-host-build/soundworld-sonivox-host" "$midi" "$pcm" "$frames"
+            test "$(stat -c%s "$pcm")" -eq "$((frames*4))"
+            sha256sum "$midi" "$pcm"
+          done
           echo 'Host-only real PCM with diagnostic velocity; no Android or distribution approval.' >> "$GITHUB_STEP_SUMMARY"
 
   android-runtime:

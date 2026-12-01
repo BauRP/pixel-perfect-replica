@@ -33,7 +33,12 @@ struct Engine {
 // Shared renderer: developer-side host target is never linked into the APK.
 template <class Cancelled>
 static int64_t renderRealSonivox(const std::string& midi,const std::string& pcm,int64_t frames,Cancelled isCancelled){
-        if(frames<60*48000LL||frames>120*48000LL)throw std::runtime_error("Invalid score duration");
+#ifdef SOUNDWORLD_SONIVOX_HOST_DIAGNOSTIC
+        constexpr int64_t minFrames=48000LL;
+#else
+        constexpr int64_t minFrames=60*48000LL;
+#endif
+        if(frames<minFrames||frames>120*48000LL)throw std::runtime_error("Invalid score duration");
         if(isCancelled())throw std::runtime_error("Cancelled synthesis");
         using File=std::unique_ptr<FILE,decltype(&fclose)>;
         File input(fopen(midi.c_str(),"rb"),&fclose),output(fopen(pcm.c_str(),"wb"),&fclose);

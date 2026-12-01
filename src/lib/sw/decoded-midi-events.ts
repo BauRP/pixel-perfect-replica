@@ -7,7 +7,7 @@
  * Same-timestamp note-offs run BEFORE note-ons to avoid accidentally cutting
  * a repeated pitch; stable ordering preserves track voices.
  */
-import { validateDecodedMidiScore } from "./decoded-midi-score";
+import { validateDecodedMidiScore, validateHostDiagnosticMidiScore, type ScoreCheck } from "./decoded-midi-score";
 
 export type MidiScheduledEvent = Readonly<{
   atUs:number;
@@ -24,7 +24,10 @@ export type MidiScheduleResult =
   | {ok:false; reason:string};
 
 export function scheduleDecodedMidiNotes(score:unknown):MidiScheduleResult {
-  const checked=validateDecodedMidiScore(score);
+  return scheduleCheckedNotes(validateDecodedMidiScore(score));
+}
+
+function scheduleCheckedNotes(checked:ScoreCheck):MidiScheduleResult {
   if(!checked.ok)return {ok:false,reason:checked.reason};
   const entries:{event:MidiScheduledEvent;order:number}[]=[];
   checked.value.notes.forEach((note,index)=>{
@@ -62,7 +65,15 @@ export function midiEventFrame(atUs:number,sampleRate=48000):number|null {
  * prevents an instrument change from corrupting a different sounding voice.
  */
 export function encodeDecodedMidiFile(score:unknown):Uint8Array {
-  const scheduled=scheduleDecodedMidiNotes(score);
+  return encodeScheduledMidiFile(scheduleDecodedMidiNotes(score));
+}
+
+/** Explicit host-only serializer; Android still uses encodeDecodedMidiFile. */
+export function encodeHostDiagnosticMidiFile(score:unknown):Uint8Array {
+  return encodeScheduledMidiFile(scheduleCheckedNotes(validateHostDiagnosticMidiScore(score)));
+}
+
+function encodeScheduledMidiFile(scheduled:MidiScheduleResult):Uint8Array {
   if(!scheduled.ok)throw new Error(scheduled.reason);
   const programs=new Map<number,number>();
   const channels=new Map<string,number>();

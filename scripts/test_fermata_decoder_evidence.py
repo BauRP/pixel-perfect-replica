@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from scripts.fermata_decoder_evidence import CASES, collect_decoder_evidence, continue_saved_context
+from scripts.fermata_decoder_evidence import CASES, LONG_CASES, collect_decoder_evidence, continue_saved_context
 
 
 class StubRuntime:
@@ -101,6 +101,20 @@ class SavedContextTests(DecoderEvidenceTests):
         result = continue_saved_context(runtime, self.vocab, trace)
         self.assertEqual(runtime.calls[0][1], 1)
         self.assertEqual(result["ids"], trace["ids"])
+
+
+class LongProbeTests(unittest.TestCase):
+    @patch("builtins.print")
+    def test_new_conditioning_not_retiming_saved_music(self, _):
+        header=LONG_CASES[0][1]
+        vocab={t:i for i,t in enumerate([*header,"<BAR>","<EOS>"])}
+        runtime=StubRuntime([([vocab["<BAR>"],vocab["<EOS>"]],False)])
+        result=collect_decoder_evidence(runtime,vocab,LONG_CASES)
+        self.assertEqual(len(runtime.calls),1)
+        self.assertIn("<TEMPO_60>",result[0]["header"])
+        self.assertEqual(runtime.calls[0][0],[vocab[t] for t in header])
+        self.assertEqual(runtime.calls[0][1],3072)
+        self.assertEqual(result[0]["tokens"],["<BAR>","<EOS>"])
 
 
 if __name__ == "__main__":

@@ -3735,3 +3735,34 @@
 | 3 | Android 12–17 | 57.5% | 57.5% | 0 |
 
 **Предварительная инженерная оценка: 94.00%, прирост +0.11 п.п. (предварительно; новый CI не подтверждён)**
+
+---
+
+# 2026-12-02 — сохранение реальных полных партитур и отдельная диагностика Sonivox
+
+- Этап 1, 80/20, main, base 4ff6013dad2cd3be07ce7e82692e5da1ad2a165b. Предыдущая попытка записи этого пакета прервалась ограничением инструмента; теперь сохранён пакет без подмены исходных данных. AGENTS2.md §12 соблюдён, модель/жанры/SkyTNT и десять готовых направлений не менялись.
+- Предыдущий пакет: [Android APK №128](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46762903832), job 143055878659 success, TypeScript, 51 Vitest files/299 tests, Python 119+9 success. Diagnostic APK 65416770 bytes SHA256 da76d7dd6d99d5c5f71dade549601894d41c45c788bb659fb2a917434ae63432, https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46762903832-1/soundworld-ar-debug.apk. [Fermata №38](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46762903902) 6/6 success, convert job 143055878734, 23 Python tests. Реально продолжён весь prefix №37 (768 IDs) на 247 IDs до естественного EOS, 1015 IDs, 22 такта, 194 записи нот, 1584 ticks = 44s. Host receipt rejected: слишком короткая композиция, звук не рендерился. Две идентичные ноты pitch 76 at ticks 1440..1464; сохранён точный fixture src/test/fixtures/fermata-run38.ts. №37 — 24s/80 notes без overlap.
+- Реальный новый код: отдельные host diagnostic score/serializer (1–120s), production validateDecodedMidiScore/encodeDecodedMidiFile неизменны по диапазону 60–120s и строгим проверкам. scripts/fermata-complete-host-score.ts требует настоящий EOS и сохраняет все note records, pitch, program, track, start/end, diagnostic velocity. Пересекающиеся одинаковые мелодические ноты в диагностике разводятся по свободным каналам той же программы; percussion collision и исчерпание каналов отклоняются. Это проверяемая гипотеза MIDI-проекции, не подтверждённая семантика автора и не production разрешение. Три Vitest сценария на реальных fixtures, включая сохранение 194 записей и запрет короткой production партитуры.
+- scripts/fermata-host-diagnostic.ts complete-sample run37/run38 формирует MIDI из точного исходного потока; host C++ macro допускает 1–120s, Android JNI по-прежнему 60–120s. Общий EAS renderer и waveform/cancellation/exact frames guards сохранены. CI использует уже полученные реальные композиции, не повторяет replay; диагностическая шкала velocity 4+8*i не утверждена для production. PCM не публикуется.
+- Новый целевой long probe: оригинальный header 3/4 60 BPM solo, 3072 tokens, настоящая генерация, не изменение темпа старого произведения. LONG_CASES, --collect-long-evidence и decode-long с прежним 60–120s gate. Добавлен Python test. Новые проверки/сборка ещё не подтверждены. 
+- #4 предварительно +1.2 п.п. за реализованный путь MIDI→Sonivox для полных реальных коротких композиций и сохранение пересекающихся записей. #14/#2/#3 без прироста: точные лицензии/NDK evidence и полный музыкальный bundle не допущены. Никаких новых разрешений, не отключать BLOCKED, не активировать generationReady/LIVE/require_music_bundle.
+- Следующая точка: результаты нового CI SONIVOX_HOST_SAMPLE/SONIVOX_HOST_REAL_PCM и FERMATA_HOST_MIDI_RECEIPT длинного потока. Исправить конкретный отказ, проверить независимую шкалу velocity и exact license review; полноценная музыка и release APK ещё не подтверждены. Телефон/эмулятор не программный backlog. AGENTS2.md не менялся, новых правил нет.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 69.2% | 70.4% | +1.2 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 94.09%, прирост +0.09 п.п. (предварительно; новый CI не подтверждён)**

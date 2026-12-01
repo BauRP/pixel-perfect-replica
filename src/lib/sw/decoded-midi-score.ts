@@ -41,11 +41,20 @@ const inRange = (value: unknown, from: number, through: number): value is number
   value >= from && value <= through;
 
 export function validateDecodedMidiScore(input: unknown): ScoreCheck {
+  return validateScore(input, MIN_US);
+}
+
+/** Build-host diagnostics only; never used by the Android playback gate. */
+export function validateHostDiagnosticMidiScore(input: unknown): ScoreCheck {
+  return validateScore(input, 1_000_000);
+}
+
+function validateScore(input:unknown,minUs:number):ScoreCheck {
   if (!input || typeof input !== "object" || Array.isArray(input))
     return {ok:false,reason:"Missing symbolic score"};
   const raw = input as {durationUs?:unknown;notes?:unknown};
-  if (!inRange(raw.durationUs, MIN_US, MAX_US))
-    return {ok:false,reason:"Score must span 60-120 seconds"};
+  if (!inRange(raw.durationUs, minUs, MAX_US))
+    return {ok:false,reason:minUs===MIN_US?"Score must span 60-120 seconds":"Host diagnostic score must span 1-120 seconds"};
   if (!Array.isArray(raw.notes) || raw.notes.length < 1 || raw.notes.length > MAX_NOTES)
     return {ok:false,reason:"Invalid or unbounded note count"};
 

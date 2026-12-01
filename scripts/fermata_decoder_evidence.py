@@ -20,7 +20,10 @@ CASES = (
 )
 
 
-def collect_decoder_evidence(runtime, vocab):
+LONG_CASES = (("slow-3-4-solo", probe_header("3/4", 60, (0,)), 3072),)
+
+
+def collect_decoder_evidence(runtime, vocab, cases=CASES):
     """Run each fixed prompt once and retain the whole real output.
 
     The native MNN binding uses an explicit maximum. The 4096 context limit
@@ -30,7 +33,7 @@ def collect_decoder_evidence(runtime, vocab):
     if len(by_id) != len(vocab):
         raise ValueError("Original vocabulary contains duplicate IDs")
     evidence = []
-    for name, header, budget in CASES:
+    for name, header, budget in cases:
         if len(header) + budget > 4096:
             raise ValueError("Decoder evidence exceeds Fermata context")
         missing = [token for token in header if token not in vocab]
