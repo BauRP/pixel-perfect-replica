@@ -60,12 +60,26 @@ class CandidateTests(TestCase):
             header=source/"3rd_party/rapidjson/include/msinttypes/test.h"
             header.parent.mkdir(parents=True);header.write_text("fixture header")
             (build/"test.o.d").write_text("test.o: "+str(header)+"\n")
+            (build/evidence.LINK_FILES["linkMap"]).write_text(
+                " VMA LMA Size Align Out In Symbol\n"
+                " 123 123 10 4 libnative.a(test.o):(.text)\n"
+                " 133 133 0 4 libunused.a(other.o):(.text)\n")
+            (build/evidence.LINK_FILES["archiveExtraction"]).write_text(
+                "reference\textracted\tsymbol\nbridge.o\tlibnative.a(test.o)\tfunction\n")
             lib=build/"lib.so";lib.write_bytes(b"native fixture")
             folder=root/"evidence"
             with patch.object(evidence.subprocess,"check_output",side_effect=["a"*40,"a"*40,""]):
                 evidence.capture("mnn",source,build,lib,folder)
             report=evidence.verify_evidence("mnn",folder,lib,"a"*40)
             self.assertEqual(report["compiledInputCount"],1)
+            self.assertEqual(report["linkEvidence"]["contributingArchives"],["libnative.a"])
+            self.assertEqual(report["linkEvidence"]["extractedMemberCount"],1)
+            link=folder/evidence.LINK_FILES["linkMap"]
+            original=link.read_bytes()
+            link.write_bytes(original+b"\n")
+            with self.assertRaisesRegex(ValueError,"linker evidence changed"):
+                evidence.verify_evidence("mnn",folder,lib)
+            link.write_bytes(original)
             self.assertEqual(report["additionalLicenseReviewPaths"],["3rd_party/rapidjson/include/msinttypes/test.h"])
             self.assertEqual((folder/"RAPIDJSON_LICENSE").read_bytes(),(source/evidence.REQUIRED["mnn"]["RAPIDJSON_LICENSE"]).read_bytes())
             with self.assertRaisesRegex(ValueError,"does not match"):

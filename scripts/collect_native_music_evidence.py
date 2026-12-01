@@ -7,6 +7,7 @@ inclusion. It is bound to the exact shared library produced by the build.
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import shlex
 import shutil
@@ -53,6 +54,46 @@ def compiled_inputs(source,build):
         raise ValueError("No upstream native compilation inputs recorded")
     return sorted(inputs)
 
+LINK_FILES={"linkMap":"soundworld-link.map","archiveExtraction":"soundworld-link-extract.tsv"}
+MAX_LINK_BYTES=128*1024*1024
+
+def link_evidence(folder):
+    """Keep original lld map/extraction files; summaries are not license approval."""
+    records={}
+    for role,name in LINK_FILES.items():
+        path=folder/name
+        if path.is_symlink() or not path.is_file() or not 0<path.stat().st_size<=MAX_LINK_BYTES:
+            raise ValueError("Missing or oversized native linker evidence: "+name)
+        records[role]={"path":name,"sha256":digest(path),"sizeBytes":path.stat().st_size}
+    # The map includes output sections and their contributing input sections.
+    # Retain exact bytes, not a guessed mapping from archive names to licenses.
+    with (folder/LINK_FILES["linkMap"]).open(encoding="utf-8") as stream:
+        header=stream.readline()
+        if header.split()!=["VMA","LMA","Size","Align","Out","In","Symbol"]:
+            raise ValueError("Unexpected lld map header")
+        contributors=set()
+        for line in stream:
+            match=re.match(r"^\s*[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+([0-9a-fA-F]+)\s+\d+\s+(.+?):\(",line)
+            if match and int(match.group(1),16)>0:
+                entry=match.group(2).strip()
+                if ".a(" in entry:
+                    contributors.add(entry.split(".a(",1)[0]+".a")
+        if not contributors:
+            raise ValueError("No contributing static archives in native linker map")
+    with (folder/LINK_FILES["archiveExtraction"]).open(encoding="utf-8") as stream:
+        if stream.readline().rstrip("\r\n").split("\t")!=["reference","extracted","symbol"]:
+            raise ValueError("Unexpected lld archive extraction header")
+        extracted=set()
+        for line in stream:
+            if not line.strip():continue
+            columns=line.rstrip("\r\n").split("\t")
+            if len(columns)!=3 or not all(columns):
+                raise ValueError("Malformed lld archive extraction row")
+            extracted.add(columns[1])
+    return {"scope":"lld-input-sections-and-archive-extraction-not-license-approval",
+            "files":records,"contributingArchives":sorted(contributors),
+            "extractedMemberCount":len(extracted)}
+
 def capture(kind,source,build,library,output):
     revision=subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()
     expected=(subprocess.check_output(["git","-C",str(source),"rev-parse","3.6.1^{commit}"],text=True).strip()
@@ -65,6 +106,12 @@ def capture(kind,source,build,library,output):
     if kind=="sonivox" and "arm-wt-22k/lib_src/wt_22khz.c" not in inputs:
         raise ValueError("Actual wavetable compilation input missing")
     output.mkdir(parents=True,exist_ok=False)
+    for name in LINK_FILES.values():
+        original=build/name
+        if original.is_symlink() or not original.is_file() or not 0<original.stat().st_size<=MAX_LINK_BYTES:
+            raise ValueError("Missing original linker evidence: "+name)
+        shutil.copyfile(original,output/name)
+    linked=link_evidence(output)
     notices={}
     required=dict(REQUIRED[kind])
     if kind=="mnn" and (source/"NOTICE").is_file():
@@ -86,7 +133,7 @@ def capture(kind,source,build,library,output):
              "librarySha256":digest(library),"reviewStatus":"UNAPPROVED",
              "scope":"compiler-inputs-not-final-link-inclusion",
              "compiledInputs":inventory,"thirdPartyGroups":groups,
-             "additionalLicenseReviewPaths":flagged,"notices":notices}
+             "additionalLicenseReviewPaths":flagged,"notices":notices,"linkEvidence":linked}
     (output/"receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     return receipt
 
@@ -109,17 +156,20 @@ def verify_evidence(kind,folder,library,revision=None):
     allowed={**required,**({"MNN_NOTICE":"NOTICE"} if kind=="mnn" else {})}
     if not required.keys()<=notices.keys() or not notices.keys()<=allowed.keys():
         raise ValueError("Incomplete native license evidence inventory")
-    if {p.name for p in folder.iterdir()}!=set(notices)|{"receipt.json"}:
+    if {p.name for p in folder.iterdir()}!=set(notices)|{"receipt.json"}|set(LINK_FILES.values()):
         raise ValueError("Unexpected native evidence files")
     for name,item in notices.items():
         path=folder/name
         if (item.get("sourcePath")!=allowed[name] or not path.is_file() or path.is_symlink() or
             path.stat().st_size!=item.get("sizeBytes") or digest(path)!=item.get("sha256")):
             raise ValueError("Native license evidence changed: "+name)
+    linked=link_evidence(folder)
+    if value.get("linkEvidence")!=linked:
+        raise ValueError("Native linker evidence changed")
     return {"sourceRevision":value["sourceRevision"],"librarySha256":value["librarySha256"],
             "receiptSha256":digest(manifest),"compiledInputCount":len(value["compiledInputs"]),
             "scope":value["scope"],"thirdPartyGroups":value["thirdPartyGroups"],
-            "additionalLicenseReviewPaths":value["additionalLicenseReviewPaths"],"notices":notices}
+            "additionalLicenseReviewPaths":value["additionalLicenseReviewPaths"],"notices":notices,"linkEvidence":linked}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

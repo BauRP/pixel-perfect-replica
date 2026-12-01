@@ -29,4 +29,7 @@ add_library(soundworld_sonivox SHARED sonivox_pcm.cpp)
 target_compile_features(soundworld_sonivox PRIVATE cxx_std_17)
 target_include_directories(soundworld_sonivox PRIVATE "${SONIVOX_SOURCE}/arm-wt-22k/host_src")
 target_link_libraries(soundworld_sonivox PRIVATE sonivox-static)
-target_link_options(soundworld_sonivox PRIVATE "-Wl,-z,max-page-size=16384")
+# Preserve the actual linker evidence separately from compilation dependencies.
+target_link_options(soundworld_sonivox PRIVATE "-Wl,-z,max-page-size=16384"
+  "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/soundworld-link.map"
+  "-Wl,--why-extract=${CMAKE_CURRENT_BINARY_DIR}/soundworld-link-extract.tsv")

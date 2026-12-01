@@ -486,6 +486,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('vocabulary.optInt("<BAR>",-1)',native)
         self.assertIn("ids[ids.length-1]==planEndId?barId:-1",native)
         self.assertIn("requiredFirstId>=0&&context->output_tokens.front()!=requiredFirstId",cpp)
+        self.assertIn("const int firstBatch=requiredFirstId>=0?1:",cpp)
+        self.assertIn("model->generate(ids,firstBatch)",cpp)
         self.assertLess(cpp.index("context->output_tokens.front()!=requiredFirstId"),cpp.index("model->generate(std::min(chunk"))
 
     def test_repeated_stop_is_idempotent_only_after_session_revoked(self):

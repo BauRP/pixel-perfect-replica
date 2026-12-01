@@ -73,7 +73,11 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
         // No additional prompt, re-sampling or invented tokens.
         using MNN::Transformer::LlmStatus;
         constexpr int chunk=16;
-        model->generate(ids,std::min(static_cast<int>(maximum),chunk));
+        // A new score has one mandatory first token. Ask the actual model for
+        // just that token before spending another batch on a rejected score.
+        // For continuation, preserve the existing prefill/batch path.
+        const int firstBatch=requiredFirstId>=0?1:std::min(static_cast<int>(maximum),chunk);
+        model->generate(ids,firstBatch);
         for(;;){
             checkCancelled();
             const auto* context=model->getContext();

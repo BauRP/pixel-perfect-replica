@@ -29,4 +29,7 @@ target_compile_features(soundworld_fermata_mnn PRIVATE cxx_std_17)
 target_include_directories(soundworld_fermata_mnn PRIVATE
   "${MNN_SOURCE}/include" "${MNN_SOURCE}/transformers/llm/engine/include")
 target_link_libraries(soundworld_fermata_mnn PRIVATE MNN log android)
-target_link_options(soundworld_fermata_mnn PRIVATE "-Wl,-z,max-page-size=16384")
+# Preserve the actual linker evidence separately from compilation dependencies.
+target_link_options(soundworld_fermata_mnn PRIVATE "-Wl,-z,max-page-size=16384"
+  "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/soundworld-link.map"
+  "-Wl,--why-extract=${CMAKE_CURRENT_BINARY_DIR}/soundworld-link-extract.tsv")
