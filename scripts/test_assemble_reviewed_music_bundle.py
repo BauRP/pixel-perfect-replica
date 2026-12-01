@@ -1,6 +1,7 @@
 """Pure developer-side preflight tests; fixtures are metadata, not music."""
 import unittest
 from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance
+from scripts.verify_android_apk import verify_music_inventory
 
 def reviewed_fixture():
     paths={**REQUIRED,"licenses/source.txt":"notice"}
@@ -35,6 +36,25 @@ class BundlePreflight(unittest.TestCase):
         data=reviewed_fixture()
         data["files"][0]["noticePath"]="licenses/missing.txt"
         with self.assertRaises(ValueError):preflight(data)
+
+    def test_unexpected_native_and_tokenizer_paths_are_rejected(self):
+        for role,name in (("mnn-arm64","libother.so"),("tokenizer","tokenizer/unknown.json"),
+                          ("model","model/subdir/weights"),("notice","model/extra.txt")):
+            data=reviewed_fixture()
+            data["files"].append({**data["files"][0],"role":role,"path":name})
+            with self.subTest(role=role,name=name), self.assertRaises(ValueError):
+                preflight(data)
+
+    def test_final_packaged_inventory_rejects_extra_missing_and_wrong_abi(self):
+        data=reviewed_fixture()
+        entries=["assets/offline-music/manifest.json"]+[
+            ("lib/arm64-v8a/" if item["role"] in ("mnn-arm64","synth-arm64")
+             else "assets/offline-music/")+item["path"] for item in data["files"]]
+        self.assertEqual(len(verify_music_inventory(None,data,entries)),len(data["files"]))
+        for altered in (entries+["assets/offline-music/extra.bin"],entries[:-1],
+                        [name.replace("lib/arm64-v8a/","lib/x86_64/") for name in entries]):
+            with self.assertRaisesRegex(ValueError,"inventory differs"):
+                verify_music_inventory(None,data,altered)
 
     def test_paths_and_duplicate_entries_fail(self):
         for bad in ("model/../weights","model//weights","model/config.json"):

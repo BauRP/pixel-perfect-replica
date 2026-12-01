@@ -66,6 +66,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
   // package starts a new process, and must be verified again.
   private boolean mnnLibraryVerified=false,synthLibraryVerified=false;
   private final java.util.concurrent.atomic.AtomicReference<RenderRequest> preparationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
+  private static final class InsufficientModelStorage extends java.io.IOException {
+    InsufficientModelStorage(long remaining){
+      super("Для установки музыкальной модели нужно свободное место: "+((remaining+16L*1024*1024+1048575L)/1048576L)+" МБ");
+    }
+  }
   private void checkPreparation(java.util.concurrent.atomic.AtomicBoolean cancelled) throws java.io.IOException {
     if(destroyed||cancelled.get()||Thread.currentThread().isInterrupted())
       throw new java.io.IOException("Cancelled model preparation");
@@ -302,7 +307,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         if(item==null){filesPresent=false;break;}
         String role=item.optString("role");
         String path=item.optString("path");
-        if(!safeInventoryPath(path)||!paths.add(path)){filesPresent=false;break;}
+        if(!safeInventoryPath(path)||!paths.add(path)||!exactMusicRolePath(role,path)){filesPresent=false;break;}
         if(!"Apache-2.0".equals(item.optString("license")) ||
            !(item.opt("owner") instanceof String)||item.optString("owner").trim().isEmpty()||
            !(item.opt("sourceUrl") instanceof String)||!item.optString("sourceUrl").startsWith("https://")||
@@ -380,6 +385,18 @@ public final class SoundWorldFermataPlugin extends Plugin {
       // Missing or corrupt package: fail closed; never claim that Fermata ran.
     }
     return out;
+  }
+
+  private static boolean exactMusicRolePath(String role,String path){
+    switch(role){
+      case "model": return path.matches("model/[A-Za-z0-9_.-]+");
+      case "tokenizer": return path.equals("tokenizer/vocab.json")||path.equals("tokenizer/bpe.json")||path.equals("tokenizer/codec.json");
+      case "mnn-arm64": return path.equals("libsoundworld_fermata_mnn.so");
+      case "synth-arm64": return path.equals("libsoundworld_sonivox.so");
+      case "soundbank": return path.equals("instruments/sonivox-embedded-bank.json");
+      case "notice": return !path.startsWith("model/")&&!path.startsWith("tokenizer/")&&!path.startsWith("instruments/")&&!path.endsWith(".so");
+      default: return false;
+    }
   }
 
   private static boolean safeInventoryPath(String path){
@@ -673,7 +690,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           }
           checkPreparation(cancelled);
           if(!SoundWorldModelCache.hasInstallSpace(dir.getUsableSpace(),missingBytes))
-            throw new java.io.IOException("Not enough local storage for complete Fermata installation");
+            throw new InsufficientModelStorage(missingBytes);
           for(java.util.Map.Entry<String,JSONObject> entry:missingEntries.entrySet()){
             checkPreparation(cancelled);
             String name=entry.getKey();
@@ -687,7 +704,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(java.nio.file.Files.isSymbolicLink(dest.toPath())||dest.exists())
               throw new java.io.IOException("Model cache changed during preparation");
             if(!SoundWorldModelCache.hasInstallSpace(dir.getUsableSpace(),missingBytes))
-              throw new java.io.IOException("Not enough local storage for Fermata");
+              throw new InsufficientModelStorage(missingBytes);
             File temp=File.createTempFile("asset-",".tmp",dir);
             try {
               MessageDigest digest=MessageDigest.getInstance("SHA-256");
@@ -703,8 +720,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
                   out.write(buffer,0,n);
                   digest.update(buffer,0,n);
                 }
+                // Commit only a fully verified and flushed private cache file.
+                if(copied!=size||!expected.equals(hexDigest(digest.digest())))
+                  throw new java.io.IOException("MNN asset checksum mismatch");
+                checkPreparation(cancelled);
+                out.getFD().sync();
               }
-              if(copied!=size||!expected.equals(hexDigest(digest.digest())))
+              if(copied!=size)
                 throw new java.io.IOException("MNN asset checksum mismatch");
               checkPreparation(cancelled);
               if(!temp.renameTo(dest))throw new java.io.IOException("Cannot install verified model file");
@@ -730,7 +752,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
           result.put("operationId",operationId);
           result.put("generationReady",false);
           call.resolve(result);
-        }catch(Exception e){call.reject(cancelled.get()?"Подготовка модели остановлена":"Не удалось подготовить локальные файлы MNN");}
+        }catch(InsufficientModelStorage e){call.reject(cancelled.get()?"Подготовка модели остановлена":e.getMessage());}
+        catch(Exception e){call.reject(cancelled.get()?"Подготовка модели остановлена":"Не удалось подготовить локальные файлы MNN");}
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
           preparationCancellation.compareAndSet(request,null);

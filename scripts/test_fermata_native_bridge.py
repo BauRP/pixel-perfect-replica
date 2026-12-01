@@ -439,6 +439,16 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(prepare.index("!temp.renameTo(dest)"),prepare.index("missingBytes-=size"))
         self.assertIn("missing==0||usable>=missing+INSTALL_RESERVE_BYTES",cache)
 
+    def test_runtime_inventory_rejects_unexpected_role_paths(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("!exactMusicRolePath(role,path)",native)
+        self.assertIn('case "mnn-arm64": return path.equals("libsoundworld_fermata_mnn.so")',native)
+        self.assertIn('case "synth-arm64": return path.equals("libsoundworld_sonivox.so")',native)
+        self.assertIn('case "tokenizer": return path.equals("tokenizer/vocab.json")',native)
+        self.assertIn("out.getFD().sync()",native)
+        self.assertLess(native.index("out.getFD().sync()"),native.index("!temp.renameTo(dest)"))
+        self.assertIn("catch(InsufficientModelStorage e)",native)
+
     def test_repeated_stop_is_idempotent_only_after_session_revoked(self):
         plugin=src("native/android/SoundWorldPlaybackPlugin.java")
         stop=plugin.split("public void stop(PluginCall call)",1)[1].split("public void status",1)[0]

@@ -129,6 +129,15 @@ if (requireComplete || targetIndex !== -1) {
   for (const [path,role] of expected)
     if(!manifest.files.some(item=>item.path===path && item.role===role))
       fail("missing runtime-required artifact "+path);
+  const exactRoles=new Set(["mnn-arm64","synth-arm64","tokenizer","soundbank"]);
+  for (const item of manifest.files) {
+    if(exactRoles.has(item.role)&&!expected.some(([path,role])=>path===item.path&&role===item.role))
+      fail("unexpected reviewed runtime artifact: "+item.path);
+    if (item.role==="model"&&!/^model\/[A-Za-z0-9_.-]+$/.test(item.path))
+      fail("invalid local model filename: "+item.path);
+    if (item.role==="notice"&&(/^(model|tokenizer|instruments)\//.test(item.path)||item.path.endsWith(".so")))
+      fail("notice cannot occupy a runtime artifact path");
+  }
   // Actual wavetable is compiled into Sonivox, not a separate runtime bank.
   // Evidence binds its source revision to the independently reviewed library.
   const bank=manifest.files.find(item=>item.path==="instruments/sonivox-embedded-bank.json");

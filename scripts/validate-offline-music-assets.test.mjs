@@ -100,6 +100,31 @@ test("optional staging never copies an incomplete bundle into an APK",()=>{
     assert.equal(existsSync(target),false);
   }finally{rmSync(f.folder,{recursive:true,force:true});}
 });
+test("complete-shaped metadata cannot stage an extra native runtime",()=>{
+  const f=fixture();
+  try{
+    const paths=[
+      ["model/config.json","model"],["model/llm_config.json","model"],
+      ["model/llm.mnn","model"],["model/llm.mnn.weight","model"],["model/tokenizer.txt","model"],
+      ["tokenizer/vocab.json","tokenizer"],["tokenizer/bpe.json","tokenizer"],["tokenizer/codec.json","tokenizer"],
+      ["libsoundworld_fermata_mnn.so","mnn-arm64"],["libsoundworld_sonivox.so","synth-arm64"],
+      ["instruments/sonivox-embedded-bank.json","soundbank"],["libextra.so","mnn-arm64"],
+      ["licenses/LICENSE","notice"],
+    ];
+    rmSync(f.root,{recursive:true,force:true});mkdirSync(f.root);
+    f.manifest.files=paths.map(([path,role])=>{
+      const bytes=role.endsWith("-arm64")?elf():role==="notice"?Buffer.from("Apache License\nVersion 2.0"):Buffer.from("{}");
+      const dest=join(f.root,path);mkdirSync(dirname(dest),{recursive:true});writeFileSync(dest,bytes);
+      return {path,role,license:"Apache-2.0",owner:"Fixture",sourceUrl:"https://example.org/fixture-only",
+        sha256:hash(bytes),sizeBytes:bytes.length,...(role==="notice"?{}:{noticePath:"licenses/LICENSE"})};
+    });
+    save(f);
+    const target=join(f.folder,"android-main");
+    const p=execute(f.folder,"--stage",target);
+    assert.notEqual(p.status,0);assert.match(p.stderr,/unexpected reviewed runtime artifact/);
+    assert.equal(existsSync(target),false);
+  }finally{rmSync(f.folder,{recursive:true,force:true});}
+});
 test("a missing optional bundle still permits a diagnostic APK",()=>{
   const folder=mkdtempSync(join(tmpdir(),"sw-no-music-"));
   try{

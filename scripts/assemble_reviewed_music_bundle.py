@@ -52,6 +52,12 @@ def preflight(data):
             raise ValueError("Invalid reviewed asset path")
         if role not in ("model","tokenizer","mnn-arm64","synth-arm64","soundbank","notice"):
             raise ValueError("Unknown reviewed role")
+        if role=="model" and not re.fullmatch(r"model/[A-Za-z0-9_.-]+",name):
+            raise ValueError("Invalid local model filename")
+        if role in ("mnn-arm64","synth-arm64","tokenizer","soundbank") and REQUIRED.get(name)!=role:
+            raise ValueError("Unexpected reviewed runtime artifact: "+name)
+        if role=="notice" and (name.startswith(("model/","tokenizer/","instruments/")) or name.endswith(".so")):
+            raise ValueError("Notice cannot occupy a runtime artifact path")
         if (item.get("license")!="Apache-2.0"
             or not isinstance(item.get("owner"),str) or not item["owner"].strip()
             or not isinstance(item.get("sourceUrl"),str) or not item["sourceUrl"].startswith("https://")

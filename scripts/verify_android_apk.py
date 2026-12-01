@@ -10,9 +10,9 @@ import json
 import sys
 import zipfile
 try:
-    from .assemble_reviewed_music_bundle import require_music_license_clearance
+    from .assemble_reviewed_music_bundle import require_music_license_clearance, preflight
 except ImportError:
-    from assemble_reviewed_music_bundle import require_music_license_clearance
+    from assemble_reviewed_music_bundle import require_music_license_clearance, preflight
 
 def u16(b,p): return struct.unpack_from("<H",b,p)[0]
 def u32(b,p): return struct.unpack_from("<I",b,p)[0]
@@ -44,8 +44,23 @@ def elf_load_alignment(file):
     if not alignments: raise ValueError("ELF contains no PT_LOAD segment")
     return min(alignments)
 
+def verify_music_inventory(z,manifest,music_entries):
+    """Match final packaged files to the reviewed inventory, including ABI."""
+    inventory=preflight(manifest)
+    expected={"assets/offline-music/manifest.json"}
+    for name,item in inventory.items():
+        expected.add(("lib/arm64-v8a/" if item["role"] in ("mnn-arm64","synth-arm64")
+                      else "assets/offline-music/")+name)
+    if set(music_entries)!=expected:
+        raise ValueError("Packaged music inventory differs from review: "
+                         +", ".join(sorted(set(music_entries)^expected)))
+    return inventory
+
 def verify(path):
     with zipfile.ZipFile(path) as z:
+        names=z.namelist()
+        if len(names)!=len(set(names)):
+            raise ValueError("Duplicate APK entries")
         name="assets/yamnet.tflite"
         assert name in z.namelist(), "YAMNet model missing from final APK"
         assert z.getinfo(name).file_size >= 1000000, "YAMNet asset abnormally small"
@@ -71,17 +86,19 @@ def verify(path):
         manifest_name="assets/offline-music/manifest.json"
         # Also detect orphaned runtime libraries or assets. Missing manifest
         # must never make an accidentally staged music engine distributable.
-        music_entries=[n for n in z.namelist() if n.startswith("assets/offline-music/") or
-                       (n.startswith("lib/") and n.rsplit("/",1)[-1] in
-                        ("libsoundworld_fermata_mnn.so","libsoundworld_sonivox.so"))]
+        music_entries=[n for n in names if not n.endswith("/") and
+                       (n.startswith("assets/offline-music/") or
+                        (n.startswith("lib/") and n.rsplit("/",1)[-1] in
+                         ("libsoundworld_fermata_mnn.so","libsoundworld_sonivox.so")))]
         if music_entries:
             require_music_license_clearance()
             assert manifest_name in z.namelist(), "Music runtime packaged without reviewed manifest"
         if manifest_name in z.namelist():
+            if z.getinfo(manifest_name).file_size>256*1024:
+                raise ValueError("Oversized packaged music manifest")
             manifest=json.loads(z.read(manifest_name))
-            assert manifest.get("model")=="haster/Fermata-0.2B-v1"
-            assert manifest.get("runtime")=="Alibaba/MNN"
-            for item in manifest["files"]:
+            inventory=verify_music_inventory(z,manifest,music_entries)
+            for item in inventory.values():
                 name=("lib/arm64-v8a/" if item["role"] in ("mnn-arm64","synth-arm64")
                     else "assets/offline-music/")+item["path"]
                 assert z.getinfo(name).file_size==item["sizeBytes"], "Incorrect packaged music asset size"
