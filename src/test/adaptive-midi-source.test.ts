@@ -190,6 +190,16 @@ describe("local, instrument-only adaptive model handoff",()=>{
       await expect(new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores})},s.inputs).next()).rejects.toThrow("количество частей");
     }
   });
+  it("requires explicitly chosen instruments across the whole batch, not each cut",async()=>{
+    const s=setup();
+    s.settings.favoriteInstrumentIds=["i1-03","i4-03"];
+    const cello=score();cello.notes[0]!.program=42;
+    const source=new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:[score(),cello]})},s.inputs);
+    expect(await source.next()).toEqual(score());
+    expect(await source.next()).toEqual(cello);
+    const incomplete=new AdaptiveMidiSource({generate:async()=>score()},s.inputs);
+    await expect(incomplete.next()).rejects.toThrow("пропустила выбранные инструменты");
+  });
   it("rejects invalid 11-second output instead of accepting fabricated music",async()=>{
     const s=setup();
     const source=new AdaptiveMidiSource({

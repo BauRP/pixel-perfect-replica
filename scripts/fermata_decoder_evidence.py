@@ -46,6 +46,21 @@ ENSEMBLE_CASES = tuple(
 )
 
 
+# Targeted new requests after the short run48 band. No post-generation
+# tempo change or replay of its rejected 20-second result.
+DRUM_CASES = tuple(
+    (name, header, 4096-len(header))
+    for name, header in (
+        ("drum-band-4-4-45", ("<BOS>", "<GENRE_popular>", "<ENSEMBLE_band>",
+          "<TEMPO_45>", "<KEY_0:major>", "<METER_4/4>", "<PLAN>",
+          "<TRACK_0>", "<TRACK_33>", "<DRUM_TRACK>", "<PLAN_END>")),
+        ("drum-jazz-4-4-50", ("<BOS>", "<GENRE_jazz>", "<ENSEMBLE_band>",
+          "<TEMPO_50>", "<KEY_0:major>", "<METER_4/4>", "<PLAN>",
+          "<TRACK_0>", "<TRACK_33>", "<DRUM_TRACK>", "<PLAN_END>")),
+    )
+)
+
+
 def collect_decoder_evidence(runtime, vocab, cases=CASES):
     """Run each fixed prompt once and retain the whole real output.
 

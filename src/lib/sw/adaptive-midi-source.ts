@@ -10,6 +10,7 @@ import type { ControlPlan } from "./music-control";
 import { buildMusicRequest, type MusicRequest } from "./music-preferences";
 import { validateDecodedMidiScore, type DecodedMidiScore } from "./decoded-midi-score";
 import {encodeDecodedMidiFile} from "./decoded-midi-events";
+import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
 
 /** Explicit multi-score receipt from one original decoder context.
@@ -154,6 +155,12 @@ export class AdaptiveMidiSource implements RealScoreSource {
         try{encodeDecodedMidiFile(checked.value);}
         catch(error){throw Error("Невоспроизводимая партитура Fermata: "+(error instanceof Error?error.message:String(error)));}
         accepted.push(checked.value);
+      }
+      // Explicit favorites are required across the entire current plan,
+      // not in each individual cut. Automatic arrangements remain preferences.
+      if(frozen.preferredInstruments.length>0){
+        const missing=missingFermataPlanParts(conditioning.value,accepted.flatMap(p=>p.notes));
+        if(missing.length)throw Error("Fermata пропустила выбранные инструменты: "+missing.join(", "));
       }
       this.pending=Object.freeze(accepted.slice(1));
       this.pendingRevision=this.pending.length?revision:null;

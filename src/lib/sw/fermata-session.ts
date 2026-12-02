@@ -90,7 +90,7 @@ export async function runNativeFermataSession(
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
         const tokens=decoder.decodeSequence
-          ?await collectFermataPlayableContext(header,generate,signal)
+          ?await collectFermataPlayableContext(header,generate,signal,request.preferredInstruments.length>0)
           :await generate([],4096-header.tokens.length,signal);
         if(signal.aborted)throw new Error("Генерация остановлена");
         const structure=splitFermataAtomicBars(tokens);

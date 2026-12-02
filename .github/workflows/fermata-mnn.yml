@@ -126,11 +126,25 @@ jobs:
                   raise ValueError("Saved original token IDs changed")
           PY
           bun scripts/fermata-sequence-host.ts src/test/fixtures/fermata-run43.json "$RUNNER_TEMP/fermata-sequence-parts"
-      - name: Generate new original multi-instrument compositions
+      - name: Replay exact previously generated piano/cello and short band receipts
         run: |
           set -euo pipefail
-          python scripts/run_fermata_mnn.py fermata-conversion/mnn --collect-ensemble-evidence --output "$RUNNER_TEMP/fermata-ensemble-raw.json"
-          bun scripts/fermata-sequence-host.ts "$RUNNER_TEMP/fermata-ensemble-raw.json" "$RUNNER_TEMP/fermata-ensemble-parts" ensemble
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.prepare_fermata_mnn import original_vocabulary
+          vocab=original_vocabulary(Path("fermata-conversion/mnn/tokenizer/vocab.json"))
+          raw=json.loads(Path("src/test/fixtures/fermata-run48.json").read_text())
+          for sample in raw["sequenceEvidence"]:
+              if len(sample["tokens"])!=len(sample["ids"]) or any(vocab.get(t)!=i for t,i in zip(sample["tokens"],sample["ids"])):
+                  raise ValueError("Saved original ensemble token IDs changed")
+          PY
+          bun scripts/fermata-sequence-host.ts src/test/fixtures/fermata-run48.json "$RUNNER_TEMP/fermata-ensemble-parts" ensemble
+      - name: Generate new original drum ensemble compositions
+        run: |
+          set -euo pipefail
+          python scripts/run_fermata_mnn.py fermata-conversion/mnn --collect-drum-evidence --output "$RUNNER_TEMP/fermata-drum-raw.json"
+          bun scripts/fermata-sequence-host.ts "$RUNNER_TEMP/fermata-drum-raw.json" "$RUNNER_TEMP/fermata-drum-parts" drums
       - name: Decode exact previously generated 114-second score
         run: bun scripts/fermata-host-diagnostic.ts saved-long run39 "$RUNNER_TEMP/fermata-long.mid"
       - name: Render real MIDI using the same Sonivox code as Android
@@ -144,7 +158,7 @@ jobs:
           javac -d "$RUNNER_TEMP/sw-midi-policy" native/android/SoundWorldSynthMidiPolicy.java scripts/SoundWorldSynthMidiPolicyTest.java
           java -cp "$RUNNER_TEMP/sw-midi-policy" kz.soundworld.ar.SoundWorldSynthMidiPolicyTest
           shopt -s nullglob
-          for midi in "$RUNNER_TEMP/fermata-long.mid" "$RUNNER_TEMP"/fermata-sequence-parts/*.mid "$RUNNER_TEMP"/fermata-ensemble-parts/*.mid; do
+          for midi in "$RUNNER_TEMP/fermata-long.mid" "$RUNNER_TEMP"/fermata-sequence-parts/*.mid "$RUNNER_TEMP"/fermata-ensemble-parts/*.mid "$RUNNER_TEMP"/fermata-drum-parts/*.mid; do
             test -s "$midi"
             sample="$(basename "$midi" .mid)"
             pcm="${midi%.mid}.pcm"
@@ -158,6 +172,7 @@ jobs:
           bun scripts/fermata-sequence-playback.ts src/test/fixtures/fermata-run43.json "$RUNNER_TEMP/fermata-sequence-parts" | tee -a "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/fermata-sequence-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/fermata-ensemble-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/fermata-drum-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
           echo 'Host-only real PCM with diagnostic velocity; no Android or distribution approval.' >> "$GITHUB_STEP_SUMMARY"
 
   android-runtime:

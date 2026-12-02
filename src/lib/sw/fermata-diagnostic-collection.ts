@@ -6,6 +6,7 @@ import type { FermataHeader } from "./fermata-conditioning";
 import { prepareFermataPrefix } from "./fermata-prefix";
 import { decodeFermataAtomicNotes } from "./fermata-atomic-notes";
 import {decodeFermataCompatibleTimeline} from "./fermata-compatible-timeline";
+import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import { prepareFermataDiagnosticSegment, type FermataSegmentResult } from "./fermata-score-segment";
 
 export type FermataPrefixGenerator = (
@@ -83,13 +84,15 @@ export async function collectFermataCompleteContext(
   throw Error("Fermata complete context ended without natural EOS");
 }
 
-/** A short natural EOS is final for that composition. If it arrived quickly,
+/** A short natural EOS or a valid complete score missing explicitly selected
+ * instruments is final for that composition. If it arrived quickly,
  * permit ONE independent fresh model request under the same original
  * conditioning and the caller's existing overall deadline. Never extend,
  * concatenate, repeat, stretch, or repair the rejected short composition.
  * Native failures and malformed grammar/plan are not retried here. */
 export async function collectFermataPlayableContext(
   header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
+  requireAllPlanned=false,
 ):Promise<readonly string[]>{
   const started=performance.now();
   for(let attempt=0;attempt<2;attempt++){
@@ -99,9 +102,11 @@ export async function collectFermataPlayableContext(
     if(!timeline.ended||timeline.unfinishedTokens.length||!timeline.notes.length)
       throw Error("Fermata complete score has no valid closed notes");
     const durationUs=Math.round(timeline.durationTicks*60_000_000/(24*timeline.tempoBpm));
-    if(durationUs>=60_000_000)return raw;
+    const missing=requireAllPlanned?missingFermataPlanParts(header,timeline.notes):[];
+    if(durationUs>=60_000_000&&!missing.length)return raw;
     if(attempt!==0||performance.now()-started>20_000)
-      throw Error("Fermata complete score is shorter than 60 seconds");
+      throw Error(durationUs<60_000_000?"Fermata complete score is shorter than 60 seconds":
+        "Fermata omitted explicitly selected instruments: "+missing.join(", "));
     // The previous natural ending is discarded as an unusable candidate.
     // The next collector starts with an empty original prefix.
   }

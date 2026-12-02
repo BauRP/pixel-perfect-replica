@@ -3,6 +3,9 @@ import {createFermataHeader} from "../lib/sw/fermata-conditioning";
 import {prepareFermataCompleteSequence,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
 import {fermataRun39} from "./fixtures/fermata-run39";
 import run43 from "./fixtures/fermata-run43.json";
+import run48 from "./fixtures/fermata-run48.json";
+import {missingFermataPlanParts} from "../lib/sw/fermata-plan-coverage";
+import {collectFermataPlayableContext} from "../lib/sw/fermata-diagnostic-collection";
 import {fermataRun38} from "./fixtures/fermata-run38";
 import {allocateFermataMidiVoices} from "../lib/sw/fermata-midi-voices";
 import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore} from "../lib/sw/fermata-compatible-timeline";
@@ -103,5 +106,45 @@ describe("independent original-grid melodic voice allocation",()=>{
     expect(()=>allocateFermataMidiVoices({...raw,notes:[{...first,channel:9},{...first,channel:9}]})).toThrow("percussion");
     const full=Array.from({length:16},(_,i)=>({...first,channel:i===15?0:i<9?i:i+1,track:i===15?0:i,program:i===15?0:i}));
     expect(()=>allocateFermataMidiVoices({...raw,notes:full})).toThrow("No free melodic channel");
+  });
+});
+
+describe("real ensemble receipts and exact selected instrument coverage",()=>{
+  const duo=createFermataHeader({genre:"classical",ensemble:"duo",tempoBpm:60,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0,42],drums:false});
+  if(!duo.ok)throw Error(duo.reason);
+  it("retains all 194 original piano/cello notes and exact 75 seconds",()=>{
+    const raw=run48.sequenceEvidence[0]!;
+    expect(raw.header).toEqual(duo.value.tokens);
+    const seq=prepareFermataCompleteSequence(raw.tokens,duo.value,calibration);
+    expect(seq.parts).toHaveLength(1);
+    expect(seq.noteCount).toBe(194);
+    expect(seq.durationTicks).toBe(1800);
+    expect(seq.parts[0]?.score.durationUs).toBe(75_000_000);
+    expect(missingFermataPlanParts(duo.value,seq.parts.flatMap(p=>p.score.notes))).toEqual([]);
+    expect(seq.rawTokens).toEqual(raw.tokens);
+    expect(seq.productionApproved).toBe(false);
+  });
+  it("allows one new full composition after a valid long output omits a selected instrument",async()=>{
+    let calls=0;
+    const original=run48.sequenceEvidence[0]!.tokens;
+    // Control vector only: first response is piano-only; the second is the
+    // unchanged real duo receipt, not a repaired version of the first.
+    const result=await collectFermataPlayableContext(duo.value,async(previous)=>{
+      expect(previous).toEqual([]);
+      return ++calls===1?[...many(25),"<EOS>"]:original;
+    },new AbortController().signal,true);
+    expect(result).toEqual(original);
+    expect(calls).toBe(2);
+  });
+  it("does not count a percussion channel as the requested melodic program",()=>{
+    const h=createFermataHeader({genre:"popular",ensemble:"band",tempoBpm:60,keySignature:0,mode:"major",numerator:4,denominator:4,programs:[0,33],drums:true});
+    if(!h.ok)throw Error(h.reason);
+    const raw=run48.sequenceEvidence[1]!;
+    const timeline=decodeFermataCompatibleTimeline(raw.tokens,h.value);
+    expect(timeline.ended).toBe(true);
+    expect(timeline.notes.some(n=>n.channel===9)).toBe(true);
+    expect(()=>prepareFermataCompleteSequence(raw.tokens,h.value,calibration)).toThrow("shorter than 60");
+    expect(missingFermataPlanParts(h.value,[{channel:9,program:0},{channel:1,program:33}])).toEqual(["<TRACK_0>"]);
+    expect(missingFermataPlanParts(h.value,[{channel:0,program:0},{channel:1,program:33}])).toEqual(["<DRUM_TRACK>"]);
   });
 });

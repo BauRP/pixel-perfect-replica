@@ -4332,3 +4332,56 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-02 — сохранение выбранных инструментов во всей композиции и реальный дуэт
+
+- Main base 0c6f264, этап 1 №14/№4. Android [№140](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46852723628) success: 54 Vitest files/332 tests, Python 120+9 tests, diagnostic APK. Fermata [№48](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46852723540) 6/6 success. Actual original duo piano+cello: 1041 tokens, 194 notes, 1800 ticks, 75s, both GM programs 0/42, 3600000 frames, PCM SHA256 4a53d146ddc00826feb0b36174d5cb678f0afe20c19903d793277b1b788b51a3. Actual band 474 tokens/5 bars/natural EOS with drums rejected for duration below 60s; no false band success. Save both original receipts in fermata-run48.json and verify exact vocabulary IDs before replay. No repeated inference of confirmed duo.
+- Реальная разработка: shared missingFermataPlanParts checks melodic programs and percussion distinctly across entire composition, never each individual cut. Native session complete collector now requires all current planned instruments if explicitly selected favorites exist; one independent fresh request allowed for valid short or missing-instrument result within same 20s rule and existing outer deadline. AdaptiveMidiSource independently checks all accepted parts before queue admission for explicit favorites. Automatic arrangement behavior and hard exclusion/voice policy preserved. No notes invented or substituted. Four additional targeted Vitest cases, using unchanged real #48 receipts for duo/drums. Host ensemble coverage shares same helper. New original drum requests in popular 45 BPM and jazz 50 BPM, no retiming. CI must confirm new work; no drum success assumed. #4 preliminary 86.2% (+1.0); total 95.21%.
+- License: inspected first source portions of the other four recorded MNN third-party compiler inputs (three FlatBuffers, one half); two Apache-2.0, one MIT, one no declaration in inspected portion. See docs/fermata-license-review/run-48/MNN-OTHER-THIRD-PARTY-REVIEW.md. No full independent distribution/NDK approval or velocity evidence, #14 remains 99.8%. #2/#3 deferred; ten completed directions and SkyTNT unchanged, no LIVE, generationReady or require_music_bundle activation. Manual device/emulator checks excluded.
+- Next: confirm new CI, retain any accepted original drum receipt, finish exact licensing and independent velocity calibration before full offline ARM64 package.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 85.2% | 86.2% | +1.0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 95.21%, +0.07 п.п.; новый CI ещё не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,21%** · завершено 10 из 14.  
+Прирост справа — за пакет сохранения выбранных инструментов в полной композиции (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 86,2% | 🟢 +1,0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->
