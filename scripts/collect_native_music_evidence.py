@@ -178,6 +178,60 @@ def require_pinned_ndk_inventory(kind, revision, toolchain, notices):
             or actual_notices!=pin["notices"]):
         raise ValueError("Pinned Android NDK archives or notices changed; new license review required")
 
+# Capture review clues from every actual compiler input, not inferred
+# license labels from its directory. A bounded excerpt inventory is useful
+# to a reviewer but never constitutes license approval or a full legal scan.
+DECLARATION_PATTERN=re.compile(r"copyright|spdx-license-identifier|licen[cs]e|permission is hereby|public domain|public use|all rights reserved",re.I)
+MAX_DECLARATION_LINES=24
+MAX_DECLARATION_CHARS=300
+
+def source_declarations(source,inventory):
+    records=[]
+    for item in inventory:
+        path=source/item["path"]
+        if path.is_symlink() or not path.is_file() or digest(path)!=item["sha256"]:
+            raise ValueError("Original compiler input changed during source review: "+item["path"])
+        count=0
+        clues=[]
+        with path.open(encoding="utf-8",errors="replace") as stream:
+            for lineno,line in enumerate(stream,1):
+                if not DECLARATION_PATTERN.search(line):
+                    continue
+                count+=1
+                if len(clues)<MAX_DECLARATION_LINES:
+                    clues.append({"line":lineno,"text":line.strip()[:MAX_DECLARATION_CHARS]})
+        records.append({"sourcePath":item["path"],"sourceSha256":item["sha256"],
+                        "matchingLines":count,"excerpts":clues})
+    return {"scope":"source-text-clues-not-license-approval","records":records}
+
+def verify_source_declarations(value,inventory):
+    if not isinstance(value,dict) or value.get("scope")!="source-text-clues-not-license-approval":
+        raise ValueError("Missing original source declaration inventory")
+    records=value.get("records")
+    if not isinstance(records,list) or len(records)!=len(inventory):
+        raise ValueError("Incomplete original source declaration inventory")
+    for entry,original in zip(records,inventory):
+        if (not isinstance(entry,dict) or entry.get("sourcePath")!=original["path"]
+                or entry.get("sourceSha256")!=original["sha256"]):
+            raise ValueError("Source declaration inventory differs from compiler inputs")
+        count=entry.get("matchingLines")
+        excerpts=entry.get("excerpts")
+        if (type(count) is not int or count<0 or not isinstance(excerpts,list)
+                or len(excerpts)!=min(count,MAX_DECLARATION_LINES)):
+            raise ValueError("Invalid original source declaration excerpts")
+        previous=0
+        for clue in excerpts:
+            if (not isinstance(clue,dict) or type(clue.get("line")) is not int
+                    or clue["line"]<=previous or not isinstance(clue.get("text"),str)
+                    or not 0<len(clue["text"])<=MAX_DECLARATION_CHARS):
+                raise ValueError("Invalid original source declaration excerpt")
+            previous=clue["line"]
+    return {"inputCount":len(records),
+            "inputsWithClues":sum(entry["matchingLines"]>0 for entry in records),
+            "inputsWithoutClues":sum(entry["matchingLines"]==0 for entry in records),
+            "inputsWithMoreMatches":sum(entry["matchingLines"]>MAX_DECLARATION_LINES for entry in records),
+            "scope":value["scope"]}
+
 def capture(kind,source,build,library,output,ndk):
     revision=subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()
     expected=(subprocess.check_output(["git","-C",str(source),"rev-parse","3.6.1^{commit}"],text=True).strip()
@@ -222,7 +276,7 @@ def capture(kind,source,build,library,output,ndk):
     receipt={"schemaVersion":1,"kind":kind,"sourceRevision":revision,
              "librarySha256":digest(library),"reviewStatus":"UNAPPROVED",
              "scope":"compiler-inputs-not-final-link-inclusion",
-             "compiledInputs":inventory,"thirdPartyGroups":groups,
+             "compiledInputs":inventory,"sourceDeclarations":source_declarations(source,inventory),"thirdPartyGroups":groups,
              "additionalLicenseReviewPaths":flagged,"notices":notices,"linkEvidence":linked,"ndkEvidence":toolchain}
     (output/"receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     return receipt
@@ -244,6 +298,7 @@ def verify_evidence(kind,folder,library,revision=None):
     require_embedded_bank_only(kind,(item["path"] for item in value["compiledInputs"]))
     require_pinned_rapidjson_inventory(kind,value["sourceRevision"],value["compiledInputs"])
     require_pinned_remaining_native_inventory(kind,value["sourceRevision"],value["compiledInputs"])
+    declaration_summary=verify_source_declarations(value.get("sourceDeclarations"),value["compiledInputs"])
     notices=value.get("notices",{})
     required={**REQUIRED[kind],**NDK_REQUIRED}
     allowed={**required,**({"MNN_NOTICE":"NOTICE"} if kind=="mnn" else {})}
@@ -277,6 +332,7 @@ def verify_evidence(kind,folder,library,revision=None):
     require_pinned_ndk_inventory(kind,value["sourceRevision"],toolchain,notices)
     return {"sourceRevision":value["sourceRevision"],"librarySha256":value["librarySha256"],
             "receiptSha256":digest(manifest),"compiledInputCount":len(value["compiledInputs"]),
+            "sourceDeclarationSummary":declaration_summary,
             "scope":value["scope"],"thirdPartyGroups":value["thirdPartyGroups"],
             "additionalLicenseReviewPaths":value["additionalLicenseReviewPaths"],"notices":notices,"linkEvidence":linked,"ndkEvidence":toolchain}
 

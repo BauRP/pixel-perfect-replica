@@ -4491,3 +4491,57 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-02 — оптимизация декодирования и исходные лицензионные документы
+
+- Main base f4e2d2c, этап 1 №14/№4. [Android №143](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46886732529) success: 54 Vitest files/342 tests, 120+9 Python tests, diagnostic APK. [Fermata №51](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46886732537) 6/6 success. Previous actual jazz, piano/cello and 252s multipart receipts unchanged. No manual device tasks.
+- Реальная разработка: complete sequence skips intermediate boundaries that cannot have a full 60s score on both sides; a normal composition shorter than 120s now serializes only the complete reachable score instead of unreachable suffixes. Exact 120s retains existing valid split fallback. Typed FermataMidiVoiceCapacityError distinguishes actual channel exhaustion from unexpected decoder/serializer failures; only the former triggers alternate partition search. Unrelated errors propagate instead of being falsely classified as candidate rejection/retry. No change to notes, timing, channel assignment or existing guards. Four targeted Vitest cases. New CI not yet confirmed. №4 preliminary 89.2% (+1.0); overall 95.43% (unrounded delta +0.0714 p.p.).
+- License and bundle code: assemble_reviewed_music_bundle.py now requires original FERMATA_UPSTREAM_README.md and MNN_LICENSE exact SHA256/size as distributed notices under licenses/, in addition to existing native notices, with no generic substitution. Run51 review-inventory job 143482171448 recorded original model document SHA256 4903fa6a6796a8a5a11423712ef906184e3592d945e6b14d83be76c2767ec7ff / 8278 bytes; MNN_LICENSE SHA256 a830d59c4f98d110e0540d0581efada06192ba6e798434307d1794b07a290302 / 11346 bytes. These are observed original documents, not proof of complete model rights.
+- Native evidence capture records bounded license/copyright text clues with exact source path/hash and line numbers from every actual compiled input, validates completeness and identity in restored receipts, exposes the clues through existing review-inventory logs. This accelerates review of 520 MNN and 62 Sonivox inputs. Clues may be unrelated symbols or incomplete, and cannot independently approve licensing. New Python regressions for missing/changed upstream notices and changed/incomplete source review receipt. New CI pending. #14 remains 99.8%, distribution BLOCKED: exact native/NDK attribution and independent velocity mapping still open; no approved full offline ARM64 package. #2/#3 deferred by §13; SkyTNT and ten completed directions unchanged; generationReady=false, LIVE disabled, require_music_bundle=false.
+- Next: consume actual source declaration report and resolve remaining license/NDK scope, finish independently supported velocity calibration, then assemble/admit full verified music bundle. No new inference of already accepted receipts needed.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 88.2% | 89.2% | +1.0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 95.43%, +0.07 п.п.; новый CI ещё не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,43%** · завершено 10 из 14.  
+Прирост справа — за пакет оптимизации декодирования и исходных лицензионных документов (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,2% | 🟢 +1,0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

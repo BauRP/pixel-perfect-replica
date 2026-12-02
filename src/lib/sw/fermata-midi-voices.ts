@@ -5,6 +5,9 @@
  */
 import {fermataTickAtUs,type DecodedMidiScore,type DecodedMidiNote} from "./decoded-midi-score";
 
+export class FermataMidiVoiceCapacityError extends Error{
+  constructor(message:string){super(message);this.name="FermataMidiVoiceCapacityError";}
+}
 const MELODIC=[0,1,2,3,4,5,6,7,8,10,11,12,13,14,15] as const;
 export function allocateFermataMidiVoices(score:DecodedMidiScore):Readonly<{score:DecodedMidiScore;reassignedNotes:number}>{
   const timing=score.fermataTiming;
@@ -31,7 +34,7 @@ export function allocateFermataMidiVoices(score:DecodedMidiScore):Readonly<{scor
     if(channel===undefined){
       if(n.channel===9)throw Error("Overlapping percussion cannot be reassigned");
       channel=MELODIC.find(c=>!reserved.has(c));
-      if(channel===undefined)throw Error("No free melodic channel for overlapping Fermata note");
+      if(channel===undefined)throw new FermataMidiVoiceCapacityError("No free melodic channel for overlapping Fermata note");
       reserved.set(channel,key);
       extras.set(key,[...(extras.get(key)??[]),channel]);
     }

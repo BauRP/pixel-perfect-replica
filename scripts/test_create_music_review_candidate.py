@@ -6,7 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from scripts import create_music_review_candidate as candidate
 from scripts import collect_native_music_evidence as evidence
-from scripts.assemble_reviewed_music_bundle import preflight, build_evidence_fingerprint, require_matching_build_review, require_exact_native_notices
+from scripts.assemble_reviewed_music_bundle import preflight, build_evidence_fingerprint, require_matching_build_review, require_exact_native_notices, require_exact_upstream_notices
 
 class CandidateTests(TestCase):
     def test_inventory_is_bound_to_real_bytes_but_never_approved(self):
@@ -73,6 +73,43 @@ class CandidateTests(TestCase):
         conflicting["nativeBuildEvidence"]["sonivox"]["notices"]["NDK_NOTICE"]=notice
         with self.assertRaisesRegex(ValueError,"Conflicting original native notice"):
             require_exact_native_notices(review,conflicting)
+
+    def test_original_model_card_and_conversion_license_are_required(self):
+        upstream=[{"name":"FERMATA_UPSTREAM_README.md","sha256":"a"*64,"sizeBytes":8278},
+                  {"name":"MNN_LICENSE","sha256":"b"*64,"sizeBytes":11346}]
+        actual={"upstreamEvidence":upstream}
+        review={"files":[{"path":"licenses/"+item["name"],"role":"notice",
+                          "sha256":item["sha256"],"sizeBytes":item["sizeBytes"]}
+                         for item in upstream]}
+        require_exact_upstream_notices(review,actual)
+        changed=copy.deepcopy(review);changed["files"][0]["sha256"]="c"*64
+        with self.assertRaisesRegex(ValueError,"original upstream notice"):
+            require_exact_upstream_notices(changed,actual)
+        with self.assertRaisesRegex(ValueError,"original upstream notice"):
+            require_exact_upstream_notices({"files":review["files"][1:]},actual)
+        with self.assertRaisesRegex(ValueError,"original model/runtime notice inventory"):
+            require_exact_upstream_notices(review,{"upstreamEvidence":upstream[:1]})
+
+    def test_source_review_clues_are_bound_to_actual_inputs_without_approval(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            a=root/"a.c";a.write_text("int x;\n/* Copyright example */\n/* SPDX-License-Identifier: Apache-2.0 */\n")
+            b=root/"b.h";b.write_text("int y;\n")
+            inputs=[{"path":path.name,"sha256":evidence.digest(path)} for path in (a,b)]
+            result=evidence.source_declarations(root,inputs)
+            summary=evidence.verify_source_declarations(result,inputs)
+            self.assertEqual(summary["inputsWithClues"],1)
+            self.assertEqual(summary["inputsWithoutClues"],1)
+            self.assertEqual(result["records"][0]["excerpts"][0]["line"],2)
+            changed=copy.deepcopy(result);changed["records"][0]["sourceSha256"]="0"*64
+            with self.assertRaisesRegex(ValueError,"differs from compiler inputs"):
+                evidence.verify_source_declarations(changed,inputs)
+            changed=copy.deepcopy(result);changed["records"][0]["excerpts"].pop()
+            with self.assertRaisesRegex(ValueError,"Invalid original source declaration excerpts"):
+                evidence.verify_source_declarations(changed,inputs)
+            b.write_text("changed")
+            with self.assertRaisesRegex(ValueError,"changed during source review"):
+                evidence.source_declarations(root,inputs)
 
     def test_review_binding_rejects_changed_evidence_or_runtime_inventory(self):
         actual={"schemaVersion":1,"model":"haster/Fermata-0.2B-v1","runtime":"Alibaba/MNN",

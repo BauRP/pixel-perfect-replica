@@ -169,6 +169,23 @@ def require_exact_native_notices(review,candidate):
             raise ValueError("Missing or changed original native notice: "+path)
 
 
+def require_exact_upstream_notices(review,candidate):
+    """Keep exact model card and original conversion-runtime license bytes.
+    A generic license label cannot replace these upstream provenance
+    documents. This is not a determination of the scope of model rights."""
+    required={"FERMATA_UPSTREAM_README.md","MNN_LICENSE"}
+    upstream=candidate.get("upstreamEvidence",[])
+    if (not isinstance(upstream,list) or len(upstream)!=len(required)
+            or {item.get("name") for item in upstream}!=required):
+        raise ValueError("Incomplete original model/runtime notice inventory")
+    actual={item["path"]:(item["sha256"],item["sizeBytes"])
+            for item in review["files"] if item["role"]=="notice"}
+    for item in upstream:
+        path="licenses/"+item["name"]
+        if actual.get(path)!=(item["sha256"],item["sizeBytes"]):
+            raise ValueError("Missing or changed original upstream notice: "+path)
+
+
 def assemble(args):
     review=args.review.resolve()
     data=json.loads(review.read_text(encoding="utf-8"))
@@ -184,6 +201,7 @@ def assemble(args):
                               args.mnn_evidence,args.synth_evidence)
     require_matching_build_review(data,candidate)
     require_exact_native_notices(data,candidate)
+    require_exact_upstream_notices(data,candidate)
     target=Path("offline-music").resolve()
     if target.exists():
         raise ValueError("Refusing to overwrite an existing music bundle")

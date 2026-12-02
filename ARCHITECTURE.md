@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,36%** · завершено 10 из 14.  
-Прирост справа — за пакет допуска воспроизводимой композиции и точного состава Sonivox (2026-12-02).
+**Готовность всех 14 направлений: 95,43%** · завершено 10 из 14.  
+Прирост справа — за пакет оптимизации декодирования и исходных лицензионных документов (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1106,7 +1106,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
 | 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
-| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 88,2% | 🟢 +1,0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,2% | 🟢 +1,0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
@@ -1196,3 +1196,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - #142 Android, #50 Fermata green. Actual jazz 112.8s/516 notes/262 drum notes, 5414400 real PCM frames, hashes in PROGRESS. Actual popular band with overlapping percussion rejected.
 - Complete sequence detects impossible percussion overlap once before partitioning; typed FermataUnrenderableCompositionError allows exactly one fresh candidate under same existing 20s first-attempt bound and outer deadline, together with existing short/missing-plan retry. collectFermataPlayableResult performs actual complete decoder admission before returning the decoded batch to native session; unrelated failures/cancellation do not retry. No note/channel changes, no new production activation. Three new targeted regression cases. New CI pending; #4 88.2%, total 95.36% preliminary.
 - All 62 Sonivox recorded compiler inputs have source-declaration dispositions, with 48 new explicit Apache-2.0 declarations and one generated diagnostic table examined. Actual 62 Sonivox and four other MNN third-party compiler inputs pinned and enforced alongside existing 23 RapidJSON and NDK pins. Exact source scope/NDK and distribution review remain open, policy BLOCKED, #14 99.8%. #2/#3 deferred, SkyTNT untouched. Next finish remaining attribution and velocity evidence, then approved offline bundle.
+
+
+---
+
+## 84. Актуальная точка: достижимые разбиения и исходные лицензионные документы
+
+- #143 Android/#51 Fermata green. Complete sequence excludes unreachable intermediate cuts (both sides must span at least 60s), typed voice capacity error permits alternate partition while unexpected serializer failure propagates. Existing musical contract intact; four targeted regressions. New CI pending, #4 89.2%, total 95.43% preliminary.
+- Full bundle requires exact original upstream model card and conversion MNN license in addition to all native notices. Native compiler evidence captures bounded actual source text clues tied to file hashes and original line numbers, verifies coverage and makes them accessible for review. These clues are not license approval. #14 remains 99.8%, distribution BLOCKED; exact attribution, NDK and velocity open. #2/#3 deferred, SkyTNT untouched, production disabled. Next consume new evidence and resolve remaining review.

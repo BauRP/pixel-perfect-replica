@@ -10,7 +10,8 @@ import {collectFermataPlayableContext,collectFermataPlayableResult} from "../lib
 import {FermataUnrenderableCompositionError} from "../lib/sw/fermata-complete-sequence";
 import {vi} from "vitest";
 import {fermataRun38} from "./fixtures/fermata-run38";
-import {allocateFermataMidiVoices} from "../lib/sw/fermata-midi-voices";
+import {allocateFermataMidiVoices,FermataMidiVoiceCapacityError} from "../lib/sw/fermata-midi-voices";
+import * as midiEvents from "../lib/sw/decoded-midi-events";
 import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore} from "../lib/sw/fermata-compatible-timeline";
 
 const calibration=Array.from({length:16},(_,i)=>4+8*i);
@@ -236,5 +237,36 @@ describe("bounded complete admission after actual unrenderable output",()=>{
       })).rejects.toThrow("late candidate");
       expect(generator).toHaveBeenCalledTimes(3);
     }finally{clock.mockRestore();}
+  });
+});
+
+describe("reachable partition and error isolation",()=>{
+  it("serializes a normal actual 114s composition only once",()=>{
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile");
+    try{
+      const x=prepareFermataCompleteSequence(fermataRun39.tokens,header,calibration);
+      expect(x.parts).toHaveLength(1);
+      expect(x.noteCount).toBe(570);
+      expect(encode).toHaveBeenCalledTimes(1);
+    }finally{encode.mockRestore();}
+  });
+  it("preserves the original exact 120s boundary",()=>{
+    const x=prepareFermataCompleteSequence([...many(40),"<EOS>"],header,calibration);
+    expect(x.parts.map(p=>p.score.durationUs)).toEqual([120_000_000]);
+    expect(x.noteCount).toBe(40);
+  });
+  it("does not mask an unexpected serializer failure as a rejected composition",()=>{
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile").mockImplementation(()=>{throw Error("serializer programming failure");});
+    try{
+      expect(()=>prepareFermataCompleteSequence(fermataRun39.tokens,header,calibration)).toThrow("serializer programming failure");
+      expect(encode).toHaveBeenCalledTimes(1);
+    }finally{encode.mockRestore();}
+  });
+  it("distinguishes true voice exhaustion from invalid caller state",()=>{
+    const raw=projectFermataDiagnosticScore(decodeFermataCompatibleTimeline([...many(20),"<EOS>"],header),calibration);
+    const first=raw.notes[0]!;
+    const full=Array.from({length:16},(_,i)=>({...first,channel:i===15?0:i<9?i:i+1,track:i===15?0:i,program:i===15?0:i}));
+    expect(()=>allocateFermataMidiVoices({...raw,notes:full})).toThrow(FermataMidiVoiceCapacityError);
+    expect(()=>allocateFermataMidiVoices({...raw,fermataTiming:undefined})).toThrow("Original Fermata timing");
   });
 });

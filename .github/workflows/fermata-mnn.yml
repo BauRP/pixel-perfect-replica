@@ -381,6 +381,9 @@ jobs:
               print(kind+" actual compiled source/header inventory:")
               for item in receipt["compiledInputs"]:
                   print(json.dumps(item,ensure_ascii=True,sort_keys=True))
+              print(kind+" source declaration clues (not license approval):")
+              for item in receipt["sourceDeclarations"]["records"]:
+                  print("SOURCE_DECLARATION "+json.dumps(item,ensure_ascii=True,sort_keys=True))
           print((root/"review-input-index.json").read_text())
           PY
 

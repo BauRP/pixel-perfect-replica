@@ -7,7 +7,7 @@ import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore,type Ferma
 import {fermataMeterTicks} from "./fermata-atomic-notes";
 import {validateDecodedMidiScore,type DecodedMidiScore} from "./decoded-midi-score";
 import {encodeDecodedMidiFile} from "./decoded-midi-events";
-import {allocateFermataMidiVoices} from "./fermata-midi-voices";
+import {allocateFermataMidiVoices,FermataMidiVoiceCapacityError} from "./fermata-midi-voices";
 import type {RealScoreSource} from "./continuous-midi-scores";
 
 /** Valid original output that cannot be rendered under the unchanged MIDI
@@ -73,6 +73,10 @@ export function prepareFermataCompleteSequence(
   for(let i=last-1;i>=0;i--){
     if(!safe[i])continue;
     const start=boundaries[i]!;
+    // A reachable intermediate cut needs at least 60 seconds on both
+    // sides. In particular, a normal <120s composition has only one
+    // possible partition; never serialize its unreachable suffixes.
+    if(i!==0&&(atUs(start)<60_000_000||atUs(timeline.durationTicks-start)<60_000_000))continue;
     // Locate the furthest allowed boundary without serializing shorter
     // alternatives. Descending search preserves the exact previous preference
     // while avoiding repeated projection of already feasible candidates.
@@ -106,7 +110,13 @@ export function prepareFermataCompleteSequence(
       try{
         score=allocateFermataMidiVoices(checked.value).score;
         midi=encodeDecodedMidiFile(score);
-      }catch{continue;}
+      }catch(error){
+        // Only a known musical voice-capacity limitation can make an
+        // alternative cut useful. Programming/serializer failures must
+        // propagate, not become a false candidate failure and retry.
+        if(error instanceof FermataMidiVoiceCapacityError)continue;
+        throw error;
+      }
       choices.set(i,{next:j,part:Object.freeze({fromTick:start,throughTick:end,
         fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score,midi})});
       // This is the furthest feasible end; shorter cuts cannot improve it.
