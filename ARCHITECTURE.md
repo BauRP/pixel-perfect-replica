@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,00%** · завершено 10 из 14.  
-Прирост справа — за пакет сохранения мелодической полифонии и точного контроля RapidJSON (2026-12-02).
+**Готовность всех 14 направлений: 95,07%** · завершено 10 из 14.  
+Прирост справа — за пакет получения полноценной композиции и допуска всей очереди MIDI (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1106,7 +1106,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
 | 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
-| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 83,2% | 🟢 +1,0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 84,2% | 🟢 +1,0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
@@ -1152,3 +1152,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - Original Fermata same-pitch overlaps allocate extra unused melodic channel with identical GM program, track, pitch, velocity and original grid timing, via fermata-midi-voices.ts. Complete sequence uses it before serialization; old standalone segment unchanged. Host diagnostic shares it, actual #38 overlap and control vectors added. Percussion/channel exhaustion fails closed, no invented notes. New CI unconfirmed.
 - #44 full success, exact 23 RapidJSON inputs, no excluded DLS inputs. Pinned source/compiler receipt equality now enforced in capture/verify for exact MNN revision. No final distribution or velocity clearance; #14 remains 99.8%. #4 83.2% preliminary, total 95.00%. Previous Android #136 Maven 429; #45 convert successful initially, #137 pending. #2/#3 deferred; SkyTNT untouched, production gates preserved. Next exact review, velocity and approved bundle.
+
+
+---
+
+## 79. Актуальная точка: полноценная композиция и атомарный допуск всей MIDI очереди
+
+- #138 Android and #46 Fermata green before new package. collectFermataPlayableContext rejects short natural EOS, allows one fresh independent attempt only if valid closed score and first sample under 60s arrives within 20s, within original outer deadline; no extending or repairing a finished candidate, no retry of malformed/native failures. AdaptiveMidiSource validates and serializes every part before returning first. Existing decoder and instrument restrictions preserved. New CI pending, #4 84.2% preliminary, total 95.07%.
+- Exact recorded NDK r27c four archives and two notice hashes pinned, matching run34 and observed run46; capture/verify reject drift for pinned revisions. No new legal clearance or velocity evidence. #14 99.8%, policy BLOCKED; #2/#3 deferred, SkyTNT untouched, no LIVE activation. Next complete independent source/NDK and velocity review then approved full bundle.

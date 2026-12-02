@@ -160,6 +160,15 @@ describe("local, instrument-only adaptive model handoff",()=>{
     expect(generate).toHaveBeenCalledTimes(2);
     await expect(new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:[score(),{durationUs:1,notes:[]}]})},s.inputs).next()).rejects.toThrow("неправильную партитуру");
   });
+  it("rejects an unrenderable later part before returning any music",async()=>{
+    const s=setup(),invalid=score();
+    invalid.notes.splice(1,0,{...invalid.notes[0]!});
+    const generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),invalid]}));
+    const source=new AdaptiveMidiSource({generate},s.inputs);
+    await expect(source.next()).rejects.toThrow("Невоспроизводимая партитура");
+    await expect(source.next()).rejects.toThrow("Невоспроизводимая партитура");
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
   it("revokes queued parts on explicit settings change instead of playing old instruments",async()=>{
     const s=setup();
     const generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),score()]}));

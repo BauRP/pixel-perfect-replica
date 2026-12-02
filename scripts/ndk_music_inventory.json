@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "revision": "27.2.12479018",
+  "sourceRuns": [
+    46681844676,
+    46790098727
+  ],
+  "scope": "recorded-linked-archives-and-original-notice-integrity-not-license-clearance",
+  "archives": [
+    {
+      "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a",
+      "sha256": "e18ac802388d5bbf5b0f7b348c38051c8b05ac7f50010bc6fa4f199a5c37618a",
+      "sizeBytes": 91440
+    },
+    {
+      "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a",
+      "sha256": "5f47ac8575739ab247c4e2f18baa337ede12e9ea0fa634dd2d1496a18f3af510",
+      "sizeBytes": 488484
+    },
+    {
+      "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a",
+      "sha256": "eaf7cc854939f43f3003059c925c775eecf7c20a566b694a1feb470fe9f16c21",
+      "sizeBytes": 2515062
+    },
+    {
+      "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a",
+      "sha256": "4a80f9655c9072e8178193bc1cdd47e427db6a3d47bdd9ed67490ee521e0e110",
+      "sizeBytes": 765120
+    }
+  ],
+  "notices": {
+    "NDK_NOTICE": {
+      "sha256": "4d5224d1c0b54ffa88b0dc0088191638fdbb7227835095dfb98f7f66b416a323",
+      "sizeBytes": 522923,
+      "sourcePath": "NOTICE"
+    },
+    "NDK_TOOLCHAIN_NOTICE": {
+      "sha256": "cbe3237be53c0a819f8df6aac5358fdee848eee3b6571b4e2ca20767ebd7465e",
+      "sizeBytes": 806124,
+      "sourcePath": "NOTICE.toolchain"
+    }
+  }
+}

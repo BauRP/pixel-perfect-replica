@@ -141,6 +141,22 @@ def require_pinned_rapidjson_inventory(kind, revision, inputs):
     if len(expected)!=23 or len(actual)!=23 or sorted(actual,key=lambda x:x["path"])!=sorted(expected,key=lambda x:x["path"]):
         raise ValueError("Pinned RapidJSON compiler inputs changed; new license review required")
 
+def require_pinned_ndk_inventory(kind, revision, toolchain, notices):
+    """Compare the actual archived NDK inputs and notice bytes to the
+    recorded stable r27c build. No license decision is made here."""
+    if not ((kind=="mnn" and revision=="d407447ed56c4121a11ccbd266dc184ca1ead0c2")
+            or (kind=="sonivox" and revision==SONIVOX_REVISION)):
+        return
+    pin=json.loads(Path(__file__).with_name("ndk_music_inventory.json").read_text(encoding="utf-8"))
+    if pin.get("schemaVersion")!=1 or pin.get("revision")!=NDK_REVISION:
+        raise ValueError("Invalid pinned NDK music inventory")
+    actual=sorted(toolchain["archives"].values(),key=lambda item:item["path"])
+    expected=sorted(pin["archives"],key=lambda item:item["path"])
+    actual_notices={name:notices.get(name) for name in NDK_REQUIRED}
+    if (toolchain.get("revision")!=NDK_REVISION or len(expected)!=4 or actual!=expected
+            or actual_notices!=pin["notices"]):
+        raise ValueError("Pinned Android NDK archives or notices changed; new license review required")
+
 def capture(kind,source,build,library,output,ndk):
     revision=subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()
     expected=(subprocess.check_output(["git","-C",str(source),"rev-parse","3.6.1^{commit}"],text=True).strip()
@@ -173,6 +189,7 @@ def capture(kind,source,build,library,output,ndk):
         target=output/name
         shutil.copyfile(original,target)
         notices[name]={"sourcePath":relative,"sha256":digest(target),"sizeBytes":target.stat().st_size}
+    require_pinned_ndk_inventory(kind,revision,toolchain,notices)
     groups=sorted({"/".join(path.split("/")[:2]) for path in inputs if path.startswith("3rd_party/")})
     # Record these exact source paths, do not assert that all compiled
     # objects survive archive extraction and linker garbage collection.
@@ -234,6 +251,7 @@ def verify_evidence(kind,folder,library,revision=None):
             not re.fullmatch(r"[a-f0-9]{64}",str(item.get("sha256"))) or
             type(item.get("sizeBytes")) is not int or item["sizeBytes"]<1):
             raise ValueError("Invalid Android NDK archive receipt")
+    require_pinned_ndk_inventory(kind,value["sourceRevision"],toolchain,notices)
     return {"sourceRevision":value["sourceRevision"],"librarySha256":value["librarySha256"],
             "receiptSha256":digest(manifest),"compiledInputCount":len(value["compiledInputs"]),
             "scope":value["scope"],"thirdPartyGroups":value["thirdPartyGroups"],

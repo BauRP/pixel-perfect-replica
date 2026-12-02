@@ -9,6 +9,7 @@ import type { ClipMeta } from "./engine";
 import type { ControlPlan } from "./music-control";
 import { buildMusicRequest, type MusicRequest } from "./music-preferences";
 import { validateDecodedMidiScore, type DecodedMidiScore } from "./decoded-midi-score";
+import {encodeDecodedMidiFile} from "./decoded-midi-events";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
 
 /** Explicit multi-score receipt from one original decoder context.
@@ -147,6 +148,11 @@ export class AdaptiveMidiSource implements RealScoreSource {
           if(note.channel===9 ? !conditioning.value.drums : !allowedPrograms.has(note.program))
             throw new Error("Fermata вернула запрещённую или незапланированную партию");
         }
+        // The native renderer must be able to serialize every score before
+        // the first one enters the queue. Structural validation alone does
+        // not detect overlapping same-pitch MIDI events or channel exhaustion.
+        try{encodeDecodedMidiFile(checked.value);}
+        catch(error){throw Error("Невоспроизводимая партитура Fermata: "+(error instanceof Error?error.message:String(error)));}
         accepted.push(checked.value);
       }
       this.pending=Object.freeze(accepted.slice(1));

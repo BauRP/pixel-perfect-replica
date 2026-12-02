@@ -5,6 +5,7 @@
 import type { FermataHeader } from "./fermata-conditioning";
 import { prepareFermataPrefix } from "./fermata-prefix";
 import { decodeFermataAtomicNotes } from "./fermata-atomic-notes";
+import {decodeFermataCompatibleTimeline} from "./fermata-compatible-timeline";
 import { prepareFermataDiagnosticSegment, type FermataSegmentResult } from "./fermata-score-segment";
 
 export type FermataPrefixGenerator = (
@@ -80,4 +81,29 @@ export async function collectFermataCompleteContext(
     if(parsed.ended)return raw;
   }
   throw Error("Fermata complete context ended without natural EOS");
+}
+
+/** A short natural EOS is final for that composition. If it arrived quickly,
+ * permit ONE independent fresh model request under the same original
+ * conditioning and the caller's existing overall deadline. Never extend,
+ * concatenate, repeat, stretch, or repair the rejected short composition.
+ * Native failures and malformed grammar/plan are not retried here. */
+export async function collectFermataPlayableContext(
+  header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
+):Promise<readonly string[]>{
+  const started=performance.now();
+  for(let attempt=0;attempt<2;attempt++){
+    const raw=await collectFermataCompleteContext(header,generate,signal);
+    if(signal.aborted)throw Error("Fermata generation cancelled");
+    const timeline=decodeFermataCompatibleTimeline(raw,header);
+    if(!timeline.ended||timeline.unfinishedTokens.length||!timeline.notes.length)
+      throw Error("Fermata complete score has no valid closed notes");
+    const durationUs=Math.round(timeline.durationTicks*60_000_000/(24*timeline.tempoBpm));
+    if(durationUs>=60_000_000)return raw;
+    if(attempt!==0||performance.now()-started>20_000)
+      throw Error("Fermata complete score is shorter than 60 seconds");
+    // The previous natural ending is discarded as an unusable candidate.
+    // The next collector starts with an empty original prefix.
+  }
+  throw Error("Fermata did not return a playable original composition");
 }

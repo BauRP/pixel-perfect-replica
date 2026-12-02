@@ -1,8 +1,10 @@
 import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
-import {collectFermataDiagnosticSegment,collectFermataCompleteContext} from "../lib/sw/fermata-diagnostic-collection";
+import {collectFermataDiagnosticSegment,collectFermataCompleteContext,collectFermataPlayableContext} from "../lib/sw/fermata-diagnostic-collection";
 import {fermataRun37} from "./fixtures/fermata-run37";
 import {fermataRun39} from "./fixtures/fermata-run39";
+import {vi} from "vitest";
+import run43 from "./fixtures/fermata-run43.json";
 const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:90,keySignature:0,
   mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
 if(!h.ok)throw Error(h.reason);
@@ -118,5 +120,48 @@ describe("complete original context collection",()=>{
     expect(calls).toBe(4);
     const c=new AbortController();
     await expect(collectFermataCompleteContext(header,async()=>{c.abort();return [...testBars(2),"<EOS>"];},c.signal)).rejects.toThrow("cancelled");
+  });
+});
+
+describe("playable original context acquisition",()=>{
+  it("accepts a fresh real 252s composition after one short rejected candidate",async()=>{
+    const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:45,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!h.ok)throw Error(h.reason);
+    const actual=run43.sequenceEvidence[1]!.tokens;
+    let calls=0;
+    const result=await collectFermataPlayableContext(h.value,async(previous,budget)=>{
+      expect(previous).toEqual([]);
+      expect(budget).toBe(4096-h.value.tokens.length);
+      // Short control vector only; second receipt is unchanged actual #43.
+      return ++calls===1?[...testBars(2),"<EOS>"]:actual;
+    },signal());
+    expect(calls).toBe(2);
+    expect(result).toEqual(actual);
+  });
+  it("rejects two short complete outputs with no fabricated extension",async()=>{
+    let calls=0;
+    await expect(collectFermataPlayableContext(header,async(previous)=>{
+      expect(previous).toEqual([]);calls++;return [...testBars(2),"<EOS>"];
+    },signal())).rejects.toThrow("shorter than 60");
+    expect(calls).toBe(2);
+  });
+  it("does not retry malformed output or native failures",async()=>{
+    let calls=0;
+    await expect(collectFermataPlayableContext(header,async()=>{
+      calls++;return ["<BAR>","<TRK_1>",...testBar.slice(2),"<EOS>"];
+    },signal())).rejects.toThrow();
+    expect(calls).toBe(1);
+    await expect(collectFermataPlayableContext(header,async()=>{throw Error("Native failure");},signal())).rejects.toThrow("Native failure");
+  });
+  it("does not spend another inference after a slow short receipt",async()=>{
+    const clock=vi.spyOn(performance,"now");
+    let now=1000,calls=0;
+    clock.mockImplementation(()=>now);
+    try{
+      await expect(collectFermataPlayableContext(header,async()=>{
+        calls++;now+=20_001;return [...testBars(2),"<EOS>"];
+      },signal())).rejects.toThrow("shorter than 60");
+      expect(calls).toBe(1);
+    }finally{clock.mockRestore();}
   });
 });

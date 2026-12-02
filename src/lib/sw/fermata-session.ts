@@ -2,7 +2,7 @@ import type { Settings } from "./settings";
 import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs } from "./fermata-live-inputs";
 import type { FermataHeader } from "./fermata-conditioning";
-import {collectFermataCompleteContext} from "./fermata-diagnostic-collection";
+import {collectFermataPlayableContext} from "./fermata-diagnostic-collection";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
@@ -90,7 +90,7 @@ export async function runNativeFermataSession(
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
         const tokens=decoder.decodeSequence
-          ?await collectFermataCompleteContext(header,generate,signal)
+          ?await collectFermataPlayableContext(header,generate,signal)
           :await generate([],4096-header.tokens.length,signal);
         if(signal.aborted)throw new Error("Генерация остановлена");
         const structure=splitFermataAtomicBars(tokens);

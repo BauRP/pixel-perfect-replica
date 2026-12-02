@@ -145,6 +145,21 @@ class CandidateTests(TestCase):
             with self.assertRaisesRegex(ValueError,"new license review"):
                 evidence.require_pinned_rapidjson_inventory("mnn",revision,changed)
 
+    def test_pinned_ndk_archive_and_notice_integrity(self):
+        pin=json.loads(Path(evidence.__file__).with_name("ndk_music_inventory.json").read_text())
+        toolchain={"revision":pin["revision"],"archives":{a["path"]:a for a in pin["archives"]}}
+        revision="d407447ed56c4121a11ccbd266dc184ca1ead0c2"
+        evidence.require_pinned_ndk_inventory("mnn",revision,toolchain,pin["notices"])
+        evidence.require_pinned_ndk_inventory("sonivox",evidence.SONIVOX_REVISION,toolchain,pin["notices"])
+        changed={**pin["notices"],"NDK_NOTICE":{**pin["notices"]["NDK_NOTICE"],"sha256":"0"*64}}
+        with self.assertRaisesRegex(ValueError,"new license review"):
+            evidence.require_pinned_ndk_inventory("mnn",revision,toolchain,changed)
+        first=pin["archives"][0]
+        changed_archives={**toolchain["archives"],first["path"]:{**first,"sizeBytes":1}}
+        with self.assertRaisesRegex(ValueError,"new license review"):
+            evidence.require_pinned_ndk_inventory("sonivox",evidence.SONIVOX_REVISION,
+                {**toolchain,"archives":changed_archives},pin["notices"])
+
     def test_capture_original_notice_and_bind_to_library(self):
         with TemporaryDirectory() as temp:
             root=Path(temp)
