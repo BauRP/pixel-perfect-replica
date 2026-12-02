@@ -241,6 +241,19 @@ describe("bounded complete admission after actual unrenderable output",()=>{
 });
 
 describe("reachable partition and error isolation",()=>{
+  it("serializes only the three selected parts of the actual 252s composition",()=>{
+    const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:45,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!h.ok)throw Error(h.reason);
+    const raw=run43.sequenceEvidence[1]!.tokens;
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile");
+    try{
+      const result=prepareFermataCompleteSequence(raw,h.value,calibration);
+      expect(result.parts.map(p=>p.score.durationUs)).toEqual([120000000,72000000,60000000]);
+      expect(result.parts.flatMap(p=>result.rawTokens.slice(p.fromToken,p.throughToken))).toEqual(raw);
+      expect(result.noteCount).toBe(136);
+      expect(encode).toHaveBeenCalledTimes(3);
+    }finally{encode.mockRestore();}
+  });
   it("serializes a normal actual 114s composition only once",()=>{
     const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile");
     try{
@@ -267,6 +280,6 @@ describe("reachable partition and error isolation",()=>{
     const first=raw.notes[0]!;
     const full=Array.from({length:16},(_,i)=>({...first,channel:i===15?0:i<9?i:i+1,track:i===15?0:i,program:i===15?0:i}));
     expect(()=>allocateFermataMidiVoices({...raw,notes:full})).toThrow(FermataMidiVoiceCapacityError);
-    expect(()=>allocateFermataMidiVoices({...raw,fermataTiming:undefined})).toThrow("Original Fermata timing");
+    expect(()=>allocateFermataMidiVoices({durationUs:raw.durationUs,notes:raw.notes})).toThrow("Original Fermata timing");
   });
 });

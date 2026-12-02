@@ -73,12 +73,14 @@ def link_evidence(folder):
         if header.split()!=["VMA","LMA","Size","Align","Out","In","Symbol"]:
             raise ValueError("Unexpected lld map header")
         contributors=set()
+        contributing_members=set()
         for line in stream:
             match=re.match(r"^\s*[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+([0-9a-fA-F]+)\s+\d+\s+(.+?):\(",line)
             if match and int(match.group(1),16)>0:
                 entry=match.group(2).strip()
                 if ".a(" in entry:
                     contributors.add(entry.split(".a(",1)[0]+".a")
+                    contributing_members.add(entry)
         if not contributors:
             raise ValueError("No contributing static archives in native linker map")
     with (folder/LINK_FILES["archiveExtraction"]).open(encoding="utf-8") as stream:
@@ -93,6 +95,8 @@ def link_evidence(folder):
             extracted.add(columns[1])
     return {"scope":"lld-input-sections-and-archive-extraction-not-license-approval",
             "files":records,"contributingArchives":sorted(contributors),
+            "contributingArchiveMembers":sorted(contributing_members),
+            "extractedArchiveMembers":sorted(extracted),
             "extractedMemberCount":len(extracted)}
 
 NDK_REVISION="27.2.12479018"
@@ -123,6 +127,17 @@ def ndk_evidence(ndk,linked):
             "scope":"linked-archives-not-independent-license-approval"}
 
 DLS_EXCLUDED={"dls.h","dls2.h","eas_mdls.c","eas_dlssynth.c"}
+
+# These exact inputs had BSD-style declarations in actual MNN run 52.
+# Flag them for independent review; compilation alone is not final linking.
+MNN_BSD_REVIEW_PATHS={"include/MNN/Matrix.h","include/MNN/Rect.h",
+    "source/cv/Matrix_CV.cpp","source/cv/SkNx.h","source/cv/SkNx_neon.h"}
+
+def additional_review_paths(kind, paths):
+    return sorted(path for path in paths
+                  if any(part.lower() in ("msinttypes","jsonchecker","json_checker")
+                         for part in path.split("/"))
+                  or (kind=="mnn" and path in MNN_BSD_REVIEW_PATHS))
 
 def require_embedded_bank_only(kind, paths):
     if kind=="sonivox" and any(Path(path).name in DLS_EXCLUDED for path in paths):
@@ -268,8 +283,7 @@ def capture(kind,source,build,library,output,ndk):
     groups=sorted({"/".join(path.split("/")[:2]) for path in inputs if path.startswith("3rd_party/")})
     # Record these exact source paths, do not assert that all compiled
     # objects survive archive extraction and linker garbage collection.
-    flagged=[path for path in inputs if any(part.lower() in ("msinttypes","jsonchecker","json_checker")
-                                            for part in path.split("/"))]
+    flagged=additional_review_paths(kind,inputs)
     inventory=[{"path":path,"sha256":digest(source/path)} for path in inputs]
     require_pinned_rapidjson_inventory(kind,revision,inventory)
     require_pinned_remaining_native_inventory(kind,revision,inventory)
@@ -299,6 +313,8 @@ def verify_evidence(kind,folder,library,revision=None):
     require_pinned_rapidjson_inventory(kind,value["sourceRevision"],value["compiledInputs"])
     require_pinned_remaining_native_inventory(kind,value["sourceRevision"],value["compiledInputs"])
     declaration_summary=verify_source_declarations(value.get("sourceDeclarations"),value["compiledInputs"])
+    if value.get("additionalLicenseReviewPaths")!=additional_review_paths(kind,(item["path"] for item in value["compiledInputs"])):
+        raise ValueError("Native additional license review paths differ from actual compiler inputs")
     notices=value.get("notices",{})
     required={**REQUIRED[kind],**NDK_REQUIRED}
     allowed={**required,**({"MNN_NOTICE":"NOTICE"} if kind=="mnn" else {})}

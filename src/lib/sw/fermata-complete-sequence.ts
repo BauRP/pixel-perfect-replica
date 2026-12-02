@@ -26,8 +26,9 @@ export type FermataCompleteSequence=Readonly<{
 }>;
 
 /** Find a complete partition, preferring the longest valid next segment.
- * Search backwards so an apparently valid first cut cannot strand a short
- * final segment. Bounds follow the original 4096-token context.
+ * Search only from the original start, backtracking on an impossible suffix.
+ * Memoize dead suffixes and never serialize independent unreachable alternatives.
+ * Bounds follow the original 4096-token context.
  */
 export function prepareFermataCompleteSequence(
   tokens:readonly string[],header:FermataHeader,calibration:readonly number[],
@@ -67,69 +68,71 @@ export function prepareFermataCompleteSequence(
     safe.push(latestEnd<=tick);indices.push(noteIndex);
   }
   const last=boundaries.length-1;
-  const choices=new Map<number,{next:number;part:FermataSequencePart}>();
-  // Bound expensive projections even for pathological all-rest inputs.
-  let attempts=0;
-  for(let i=last-1;i>=0;i--){
-    if(!safe[i])continue;
-    const start=boundaries[i]!;
-    // A reachable intermediate cut needs at least 60 seconds on both
-    // sides. In particular, a normal <120s composition has only one
-    // possible partition; never serialize its unreachable suffixes.
-    if(i!==0&&(atUs(start)<60_000_000||atUs(timeline.durationTicks-start)<60_000_000))continue;
-    // Locate the furthest allowed boundary without serializing shorter
-    // alternatives. Descending search preserves the exact previous preference
-    // while avoiding repeated projection of already feasible candidates.
+  // Prefer the longest feasible first part, but follow only the path
+  // reached from tick zero. An explicit stack avoids recursion depth and
+  // stores MIDI bytes only for the current candidate path.
+  const furthest=(i:number)=>{
     let lo=i+1,hi=last+1;
     while(lo<hi){
       const mid=Math.floor((lo+hi)/2);
-      if(atUs(boundaries[mid]!-start)<=120_000_000)lo=mid+1;
+      if(atUs(boundaries[mid]!-boundaries[i]!)<=120_000_000)lo=mid+1;
       else hi=mid;
     }
-    for(let j=lo-1;j>i;j--){
-      if(atUs(boundaries[j]!-start)<60_000_000)break;
-      if(!safe[j]||(j!==last&&!choices.has(j)))continue;
-      if(++attempts>8192)throw Error("Fermata sequence partition complexity limit");
-      const end=boundaries[j]!;
-      const notes: FermataTimedNote[]=timeline.notes.slice(indices[i],indices[j]).map(n=>
-        Object.freeze({...n,startTick:n.startTick-start,endTick:n.endTick-start}));
-      if(!notes.length)continue;
-      let initialMeter=timeline.initialMeter;
-      for(const m of timeline.meterChanges)if(m.atTick<=start)initialMeter=m.meter;
-      const ticksPerBar=fermataMeterTicks(initialMeter);
-      if(ticksPerBar===undefined)throw Error("Invalid inherited Fermata meter");
-      const meterChanges=timeline.meterChanges.filter(m=>m.atTick>start&&m.atTick<end)
-        .map(m=>Object.freeze({...m,bar:m.bar-i,atTick:m.atTick-start}));
-      const sub={...timeline,initialMeter,ticksPerBar,durationTicks:end-start,
-        closedTicks:end-start,completeBars:j-i,
-        barEndTicks:Object.freeze(boundaries.slice(i+1,j+1).map(t=>t-start)),
-        meterChanges:Object.freeze(meterChanges),notes:Object.freeze(notes)};
-      const checked=validateDecodedMidiScore(projectFermataDiagnosticScore(sub,frozen));
-      if(!checked.ok)continue;
-      let midi:Uint8Array,score:DecodedMidiScore;
-      try{
-        score=allocateFermataMidiVoices(checked.value).score;
-        midi=encodeDecodedMidiFile(score);
-      }catch(error){
-        // Only a known musical voice-capacity limitation can make an
-        // alternative cut useful. Programming/serializer failures must
-        // propagate, not become a false candidate failure and retry.
-        if(error instanceof FermataMidiVoiceCapacityError)continue;
-        throw error;
-      }
-      choices.set(i,{next:j,part:Object.freeze({fromTick:start,throughTick:end,
-        fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score,midi})});
-      // This is the furthest feasible end; shorter cuts cannot improve it.
-      break;
-    }
-  }
-  if(!choices.has(0))throw new FermataUnrenderableCompositionError("No complete 60–120 second Fermata partition without lost notes or suffix");
+    return lo-1;
+  };
+  const dead=new Set<number>();
   const parts:FermataSequencePart[]=[];
-  for(let i=0;i<last;){
-    const choice=choices.get(i);
-    if(!choice)throw Error("Incomplete Fermata partition");
-    parts.push(choice.part);i=choice.next;
+  const stack=[{i:0,j:furthest(0)}];
+  let attempts=0;
+  let complete=false;
+  while(stack.length){
+    const frame=stack[stack.length-1]!;
+    const i=frame.i,j=frame.j--;
+    const start=boundaries[i]!;
+    if(j<=i||atUs(boundaries[j]!-start)<60_000_000){
+      // All longer alternatives at this start were exhausted. Its
+      // independent suffix cannot be made playable by a different prefix.
+      dead.add(i);
+      stack.pop();
+      if(parts.length)parts.pop();
+      continue;
+    }
+    if(!safe[j]||dead.has(j)||indices[j]===indices[i]||
+      (j!==last&&atUs(timeline.durationTicks-boundaries[j]!)<60_000_000))continue;
+    if(++attempts>8192)throw Error("Fermata sequence partition complexity limit");
+    const end=boundaries[j]!;
+    const notes: FermataTimedNote[]=timeline.notes.slice(indices[i],indices[j]).map(n=>
+      Object.freeze({...n,startTick:n.startTick-start,endTick:n.endTick-start}));
+    if(!notes.length)continue;
+    let initialMeter=timeline.initialMeter;
+    for(const m of timeline.meterChanges)if(m.atTick<=start)initialMeter=m.meter;
+    const ticksPerBar=fermataMeterTicks(initialMeter);
+    if(ticksPerBar===undefined)throw Error("Invalid inherited Fermata meter");
+    const meterChanges=timeline.meterChanges.filter(m=>m.atTick>start&&m.atTick<end)
+      .map(m=>Object.freeze({...m,bar:m.bar-i,atTick:m.atTick-start}));
+    const sub={...timeline,initialMeter,ticksPerBar,durationTicks:end-start,
+      closedTicks:end-start,completeBars:j-i,
+      barEndTicks:Object.freeze(boundaries.slice(i+1,j+1).map(t=>t-start)),
+      meterChanges:Object.freeze(meterChanges),notes:Object.freeze(notes)};
+    const checked=validateDecodedMidiScore(projectFermataDiagnosticScore(sub,frozen));
+    if(!checked.ok)continue;
+    let midi:Uint8Array,score:DecodedMidiScore;
+    try{
+      score=allocateFermataMidiVoices(checked.value).score;
+      midi=encodeDecodedMidiFile(score);
+    }catch(error){
+      // Only a known musical voice-capacity limitation can make an
+      // alternative cut useful. Programming/serializer failures must
+      // propagate, not become a false candidate failure and retry.
+      if(error instanceof FermataMidiVoiceCapacityError)continue;
+      throw error;
+    }
+    parts.push(Object.freeze({fromTick:start,throughTick:end,
+      fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score,midi}));
+    if(j===last){complete=true;break;}
+    stack.push({i:j,j:furthest(j)});
   }
+  if(!complete)throw new FermataUnrenderableCompositionError("No complete 60–120 second Fermata partition without lost notes or suffix");
   if(parts.reduce((n,p)=>n+p.score.notes.length,0)!==timeline.notes.length)
     throw Error("Fermata partition lost note records");
   return Object.freeze({parts:Object.freeze(parts),rawTokens:Object.freeze([...tokens]),

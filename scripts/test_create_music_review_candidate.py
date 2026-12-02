@@ -90,6 +90,12 @@ class CandidateTests(TestCase):
         with self.assertRaisesRegex(ValueError,"original model/runtime notice inventory"):
             require_exact_upstream_notices(review,{"upstreamEvidence":upstream[:1]})
 
+    def test_actual_mnn_bsd_clues_cannot_be_silently_omitted(self):
+        paths=["include/MNN/Matrix.h","include/MNN/Rect.h","source/cv/Matrix_CV.cpp",
+               "source/cv/SkNx.h","source/cv/SkNx_neon.h","source/core/example.cpp"]
+        self.assertEqual(evidence.additional_review_paths("mnn",paths),sorted(paths[:-1]))
+        self.assertEqual(evidence.additional_review_paths("sonivox",paths),[])
+
     def test_source_review_clues_are_bound_to_actual_inputs_without_approval(self):
         with TemporaryDirectory() as temp:
             root=Path(temp)
@@ -249,6 +255,16 @@ class CandidateTests(TestCase):
             self.assertEqual((folder/"FLATBUFFERS_LICENSE").read_bytes(),(source/evidence.REQUIRED["mnn"]["FLATBUFFERS_LICENSE"]).read_bytes())
             self.assertEqual((folder/"NDK_TOOLCHAIN_NOTICE").read_bytes(),(ndk/"NOTICE.toolchain").read_bytes())
             self.assertEqual(report["linkEvidence"]["extractedMemberCount"],1)
+            self.assertEqual(report["linkEvidence"]["extractedArchiveMembers"],["libnative.a(test.o)"])
+            self.assertIn("libnative.a(test.o)",report["linkEvidence"]["contributingArchiveMembers"])
+            self.assertNotIn("libunused.a(other.o)",report["linkEvidence"]["contributingArchiveMembers"])
+            receipt=folder/"receipt.json"
+            original_receipt=receipt.read_text()
+            changed=json.loads(original_receipt);changed["additionalLicenseReviewPaths"]=[]
+            receipt.write_text(json.dumps(changed))
+            with self.assertRaisesRegex(ValueError,"review paths differ"):
+                evidence.verify_evidence("mnn",folder,lib)
+            receipt.write_text(original_receipt)
             link=folder/evidence.LINK_FILES["linkMap"]
             original=link.read_bytes()
             link.write_bytes(original+b"\n")

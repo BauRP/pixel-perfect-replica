@@ -8,6 +8,11 @@
       "component": "Exact distribution evidence",
       "license": "UNREVIEWED",
       "reason": "Actual linked dependencies and embedded soundbank require complete per-artifact review and license notices. User authorization of Apache-2.0, MIT and Apache-2.0 WITH LLVM-exception is not approval of the actual package."
+    },
+    {
+      "component": "MNN BSD-style source declarations",
+      "license": "UNREVIEWED",
+      "reason": "Run 52 actual compiler inputs include five files with BSD-style declarations: include/MNN/Matrix.h, include/MNN/Rect.h, source/cv/Matrix_CV.cpp, source/cv/SkNx.h, source/cv/SkNx_neon.h. Determine actual linked code and applicable original terms; BSD is not currently authorized. Do not infer final inclusion solely from compiler inputs or clear this blocker without evidence."
     }
   ],
   "additionalReview": [
