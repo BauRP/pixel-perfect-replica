@@ -2,7 +2,7 @@ import type { Settings } from "./settings";
 import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs } from "./fermata-live-inputs";
 import type { FermataHeader } from "./fermata-conditioning";
-import {collectFermataPlayableContext} from "./fermata-diagnostic-collection";
+import {collectFermataPlayableResult} from "./fermata-diagnostic-collection";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
@@ -89,19 +89,18 @@ export async function runNativeFermataSession(
             inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0);
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
-        const tokens=decoder.decodeSequence
-          ?await collectFermataPlayableContext(header,generate,signal,request.preferredInstruments.length>0)
-          :await generate([],4096-header.tokens.length,signal);
-        if(signal.aborted)throw new Error("Генерация остановлена");
-        const structure=splitFermataAtomicBars(tokens);
-        const notes=decodeFermataAtomicNotes(tokens);
         if(decoder.decodeSequence){
-          const scores=await decoder.decodeSequence(tokens,header,structure,notes);
+          const decode=decoder.decodeSequence.bind(decoder);
+          const scores=await collectFermataPlayableResult(header,generate,signal,
+            request.preferredInstruments.length>0,async tokens=>
+              decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens)));
           if(signal.aborted)throw Error("Генерация остановлена");
           const batch:FermataScoreBatch={kind:"fermata-score-batch",scores};
           return batch;
         }
-        return decoder.decode(tokens,header,structure,notes);
+        const tokens=await generate([],4096-header.tokens.length,signal);
+        if(signal.aborted)throw new Error("Генерация остановлена");
+        return decoder.decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens));
       },
     },inputs,options.maxScoreWaitMs??120_000);
     const renderer=createNativeSonivoxRenderer(()=>nativeSessionId??0);

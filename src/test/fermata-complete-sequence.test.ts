@@ -6,7 +6,9 @@ import run43 from "./fixtures/fermata-run43.json";
 import run48 from "./fixtures/fermata-run48.json";
 import run49 from "./fixtures/fermata-run49.json";
 import {missingFermataPlanParts} from "../lib/sw/fermata-plan-coverage";
-import {collectFermataPlayableContext} from "../lib/sw/fermata-diagnostic-collection";
+import {collectFermataPlayableContext,collectFermataPlayableResult} from "../lib/sw/fermata-diagnostic-collection";
+import {FermataUnrenderableCompositionError} from "../lib/sw/fermata-complete-sequence";
+import {vi} from "vitest";
 import {fermataRun38} from "./fixtures/fermata-run38";
 import {allocateFermataMidiVoices} from "../lib/sw/fermata-midi-voices";
 import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore} from "../lib/sw/fermata-compatible-timeline";
@@ -177,5 +179,62 @@ describe("actual 4/4–2/4–4/4 Fermata jazz ensemble",()=>{
     const timeline=decodeFermataCompatibleTimeline(raw.tokens,h.value);
     expect(timeline.notes).toHaveLength(594);
     expect(()=>prepareFermataCompleteSequence(raw.tokens,h.value,calibration)).toThrow("No complete");
+  });
+});
+
+describe("bounded complete admission after actual unrenderable output",()=>{
+  it("rejects the original overlapping percussion early and never repairs it",async()=>{
+    const h=createFermataHeader({genre:"popular",ensemble:"band",tempoBpm:45,keySignature:0,mode:"major",numerator:4,denominator:4,programs:[0,33],drums:true});
+    if(!h.ok)throw Error(h.reason);
+    const raw=run49.sequenceEvidence[0]!.tokens;
+    expect(()=>prepareFermataCompleteSequence(raw,h.value,calibration)).toThrow(FermataUnrenderableCompositionError);
+    let calls=0;
+    const admit=vi.fn(async (tokens:readonly string[])=>prepareFermataCompleteSequence(tokens,h.value,calibration));
+    await expect(collectFermataPlayableResult(h.value,async(previous)=>{
+      expect(previous).toEqual([]);calls++;return raw;
+    },new AbortController().signal,false,admit)).rejects.toThrow("overlapping percussion");
+    expect(calls).toBe(2);
+    expect(admit).toHaveBeenCalledTimes(2);
+    expect(raw).toEqual(run49.sequenceEvidence[0]!.tokens);
+  });
+  it("returns the exact successful jazz decoder result after one rejected candidate",async()=>{
+    const h=createFermataHeader({genre:"jazz",ensemble:"band",tempoBpm:50,keySignature:0,mode:"major",numerator:4,denominator:4,programs:[0,33],drums:true});
+    if(!h.ok)throw Error(h.reason);
+    const raw=run49.sequenceEvidence[1]!.tokens;
+    const overlap=["<BAR>","<TRK_2>","<BEAT_0>","<SUBPOS_0>","<DRUM_NOTE_43>","<DURATION_24>","<VELOCITY_8>","<BEAT_0>","<SUBPOS_12>","<DRUM_NOTE_43>","<DURATION_12>","<VELOCITY_8>"];
+    // Control input only, not generated music. It is long enough but has
+    // an impossible identical percussion overlap, unlike the real receipt.
+    const control=[...Array.from({length:16},()=>overlap).flat(),"<EOS>"];
+    let calls=0;
+    const admit=vi.fn(async (tokens:readonly string[])=>prepareFermataCompleteSequence(tokens,h.value,calibration));
+    const result=await collectFermataPlayableResult(h.value,async(previous)=>{
+      expect(previous).toEqual([]);return ++calls===1?control:raw;
+    },new AbortController().signal,false,admit);
+    expect(calls).toBe(2);
+    expect(admit).toHaveBeenCalledTimes(2);
+    expect(result.rawTokens).toEqual(raw);
+    expect(result.noteCount).toBe(516);
+    expect(result.parts[0]?.score.durationUs).toBe(112_800_000);
+  });
+  it("never retries a programming failure, cancellation or late candidate",async()=>{
+    const raw=fermataRun39.tokens;
+    const generator=vi.fn(async()=>raw);
+    await expect(collectFermataPlayableResult(header,generator,new AbortController().signal,false,
+      async()=>{throw Error("unexpected decoder failure");})).rejects.toThrow("unexpected decoder failure");
+    expect(generator).toHaveBeenCalledTimes(1);
+    const controller=new AbortController();
+    await expect(collectFermataPlayableResult(header,generator,controller.signal,false,async()=>{
+      controller.abort();throw new FermataUnrenderableCompositionError("candidate");
+    })).rejects.toThrow("cancelled");
+    expect(generator).toHaveBeenCalledTimes(2);
+    const clock=vi.spyOn(performance,"now");
+    let time=0;
+    clock.mockImplementation(()=>time);
+    try{
+      await expect(collectFermataPlayableResult(header,generator,new AbortController().signal,false,async()=>{
+        time=20_001;throw new FermataUnrenderableCompositionError("late candidate");
+      })).rejects.toThrow("late candidate");
+      expect(generator).toHaveBeenCalledTimes(3);
+    }finally{clock.mockRestore();}
   });
 });

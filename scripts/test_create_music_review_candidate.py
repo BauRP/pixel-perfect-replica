@@ -145,6 +145,22 @@ class CandidateTests(TestCase):
             with self.assertRaisesRegex(ValueError,"new license review"):
                 evidence.require_pinned_rapidjson_inventory("mnn",revision,changed)
 
+    def test_remaining_exact_native_inventory_rejects_added_removed_or_changed_sources(self):
+        pin=json.loads(Path(evidence.__file__).with_name("remaining_native_compiled_inventory.json").read_text())
+        for kind in ("sonivox","mnn"):
+            revision=pin[kind]["sourceRevision"]
+            inputs=pin[kind]["inputs"]
+            evidence.require_pinned_remaining_native_inventory(kind,revision,inputs)
+            for changed in (inputs[:-1],inputs+[{"path":"3rd_party/new/header.h","sha256":"a"*64}],
+                            [{**inputs[0],"sha256":"0"*64},*inputs[1:]],
+                            [inputs[0],*inputs[:-1]]):
+                with self.assertRaisesRegex(ValueError,"new license review"):
+                    evidence.require_pinned_remaining_native_inventory(kind,revision,changed)
+        mnn=pin["mnn"]
+        evidence.require_pinned_remaining_native_inventory("mnn",mnn["sourceRevision"],
+            mnn["inputs"]+[{"path":"source/core/example.cpp","sha256":"a"*64},
+                          {"path":"3rd_party/rapidjson/rapidjson.h","sha256":"b"*64}])
+
     def test_pinned_ndk_archive_and_notice_integrity(self):
         pin=json.loads(Path(evidence.__file__).with_name("ndk_music_inventory.json").read_text())
         toolchain={"revision":pin["revision"],"archives":{a["path"]:a for a in pin["archives"]}}

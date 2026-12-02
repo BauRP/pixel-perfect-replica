@@ -4438,3 +4438,56 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-02 — атомарный допуск воспроизводимой композиции и полный учёт Sonivox
+
+- Main base 5d43496, этап 1 №14/№4. [Android №142](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46881262292) success, 54 Vitest files/339 tests, 120+9 Python tests, diagnostic APK. [Fermata №50](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46881262397) 6/6 success: actual original jazz with 4/4 → 2/4 → 4/4, 516 notes including 262 percussion, GM programs 0/33, 112.8s, 5414400 real stereo PCM frames at 48 kHz; MIDI SHA256 d149e7b78f77136db5321765a288bd84372e81b10b10609ddd27bab91a134440, PCM SHA256 35bf53b4d8cda6a83adffe44abd66799a90b900a088c03ba910992ca83042649. Exact popular band remains rejected due to seven original identical percussion overlaps.
+- Реальная разработка: complete sequence detects identical overlapping percussion before expensive repeated partition projections, never shortens/changes notes or channel 9. Explicit FermataUnrenderableCompositionError marks valid but unrenderable original candidates (impossible complete partition). Shared collectFermataPlayableResult admits actual decoded batch within existing collector deadline; valid short, missing explicit planned instruments or explicitly unrenderable candidates share ONE fresh independent retry only if first attempt completes within 20 seconds. Native failures, malformed grammar, complexity, arbitrary decoder exceptions and cancellation do not trigger this retry. Returns already admitted decoded result, does not decode it again. Native session integrated, legacy raw collector and single-score behavior retained. Three targeted Vitest cases with exact run49 receipts, control input and cancellation/late errors. New CI pending. №4 preliminary 88.2% (+1.0); overall 95.36% (+0.07 p.p.).
+- License: reviewed first 65 lines of all remaining 49 exact Sonivox input files: 48 explicit Apache-2.0, one generated diagnostic table without file-specific declaration. Entire table and four referenced message source declarations checked; previous 13 documented separately. All 62 input paths now have a source-declaration disposition; two no file-specific declaration and two empty files. See docs/fermata-license-review/run-50/SONIVOX-REMAINING-SOURCE-DECLARATIONS.md. Exact 62 Sonivox input hashes and four other MNN third-party input hashes pinned from run50 review job 143463713460, capture/verify reject added/removed/modified entries. One Python test covers drift. DLS exclusion and actual PCM confirmed; no weakening or removal of error reporting. MNN native/NDK attribution, final distribution, velocity evidence not closed; #14 99.8% unchanged, policy BLOCKED.
+- Next: confirm new CI; finish exact remaining native/NDK license attribution and independently supported velocity mapping; build/admit full offline ARM64 music package only when all gates allow. #2/#3 deferred, ten completed directions and SkyTNT untouched. No LIVE/generationReady/require_music_bundle activation, no manual device/emulator backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 87.2% | 88.2% | +1.0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 95.36%, +0.07 п.п.; новый CI ещё не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,36%** · завершено 10 из 14.  
+Прирост справа — за пакет допуска воспроизводимой композиции и точного состава Sonivox (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 88,2% | 🟢 +1,0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

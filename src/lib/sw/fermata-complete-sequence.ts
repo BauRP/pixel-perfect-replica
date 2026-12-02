@@ -10,6 +10,12 @@ import {encodeDecodedMidiFile} from "./decoded-midi-events";
 import {allocateFermataMidiVoices} from "./fermata-midi-voices";
 import type {RealScoreSource} from "./continuous-midi-scores";
 
+/** Valid original output that cannot be rendered under the unchanged MIDI
+ * contract. Only this explicit candidate failure permits a bounded retry. */
+export class FermataUnrenderableCompositionError extends Error{
+  constructor(message:string){super(message);this.name="FermataUnrenderableCompositionError";}
+}
+
 export type FermataSequencePart=Readonly<{
   fromTick:number; throughTick:number; fromToken:number; throughToken:number;
   score:DecodedMidiScore; midi:Uint8Array;
@@ -36,6 +42,17 @@ export function prepareFermataCompleteSequence(
     Array.from(calibration).some((v,i)=>!Number.isSafeInteger(v)||v<1||v>127||(i>0&&v<=calibration[i-1]!)))
     throw Error("Invalid Fermata velocity calibration");
   const frozen=Object.freeze([...calibration]);
+  // Every legal cut is outside active notes, so an overlapping identical
+  // percussion key anywhere in the original context cannot be repaired by
+  // partitioning. Reject once, before costly repeated score projection.
+  // Channel 9 and original durations are never altered.
+  const activeDrums=new Map<number,number>();
+  for(const n of timeline.notes){
+    if(n.channel!==9)continue;
+    if((activeDrums.get(n.pitch)??-1)>n.startTick)
+      throw new FermataUnrenderableCompositionError("No complete 60–120 second Fermata partition: overlapping percussion");
+    activeDrums.set(n.pitch,n.endTick);
+  }
   const starts=tokens.flatMap((t,i)=>t==="<BAR>"?[i]:[]);
   const boundaries=[0,...timeline.barEndTicks.slice(0,-1),timeline.durationTicks];
   const tokenOffsets=[...starts,tokens.length];
@@ -96,7 +113,7 @@ export function prepareFermataCompleteSequence(
       break;
     }
   }
-  if(!choices.has(0))throw Error("No complete 60–120 second Fermata partition without lost notes or suffix");
+  if(!choices.has(0))throw new FermataUnrenderableCompositionError("No complete 60–120 second Fermata partition without lost notes or suffix");
   const parts:FermataSequencePart[]=[];
   for(let i=0;i<last;){
     const choice=choices.get(i);

@@ -141,6 +141,27 @@ def require_pinned_rapidjson_inventory(kind, revision, inputs):
     if len(expected)!=23 or len(actual)!=23 or sorted(actual,key=lambda x:x["path"])!=sorted(expected,key=lambda x:x["path"]):
         raise ValueError("Pinned RapidJSON compiler inputs changed; new license review required")
 
+def require_pinned_remaining_native_inventory(kind, revision, inputs):
+    """Bind all actual Sonivox compiler inputs and the other MNN third-party
+    inputs to the recorded reviewed scope. This is not license clearance."""
+    pin=json.loads(Path(__file__).with_name("remaining_native_compiled_inventory.json").read_text(encoding="utf-8"))
+    if pin.get("schemaVersion")!=1:
+        raise ValueError("Invalid native compiler review inventory")
+    if kind=="sonivox" and revision==SONIVOX_REVISION:
+        actual=list(inputs)
+        count=62
+    elif kind=="mnn" and revision=="d407447ed56c4121a11ccbd266dc184ca1ead0c2":
+        actual=[item for item in inputs if item["path"].startswith("3rd_party/")
+                and not item["path"].startswith("3rd_party/rapidjson/")]
+        count=4
+    else:
+        return
+    expected=pin[kind]["inputs"]
+    if (pin[kind]["sourceRevision"]!=revision or len(expected)!=count or len(actual)!=count
+            or len({item["path"] for item in actual})!=count
+            or sorted(actual,key=lambda item:item["path"])!=sorted(expected,key=lambda item:item["path"])):
+        raise ValueError("Pinned native compiler inputs changed; new license review required")
+
 def require_pinned_ndk_inventory(kind, revision, toolchain, notices):
     """Compare the actual archived NDK inputs and notice bytes to the
     recorded stable r27c build. No license decision is made here."""
@@ -197,6 +218,7 @@ def capture(kind,source,build,library,output,ndk):
                                             for part in path.split("/"))]
     inventory=[{"path":path,"sha256":digest(source/path)} for path in inputs]
     require_pinned_rapidjson_inventory(kind,revision,inventory)
+    require_pinned_remaining_native_inventory(kind,revision,inventory)
     receipt={"schemaVersion":1,"kind":kind,"sourceRevision":revision,
              "librarySha256":digest(library),"reviewStatus":"UNAPPROVED",
              "scope":"compiler-inputs-not-final-link-inclusion",
@@ -221,6 +243,7 @@ def verify_evidence(kind,folder,library,revision=None):
         raise ValueError("Native evidence does not match actual library/source")
     require_embedded_bank_only(kind,(item["path"] for item in value["compiledInputs"]))
     require_pinned_rapidjson_inventory(kind,value["sourceRevision"],value["compiledInputs"])
+    require_pinned_remaining_native_inventory(kind,value["sourceRevision"],value["compiledInputs"])
     notices=value.get("notices",{})
     required={**REQUIRED[kind],**NDK_REQUIRED}
     allowed={**required,**({"MNN_NOTICE":"NOTICE"} if kind=="mnn" else {})}

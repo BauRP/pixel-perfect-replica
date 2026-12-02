@@ -53,7 +53,7 @@
     {
       "component": "Sonivox optional external DLS parser",
       "license": "UNREVIEWED",
-      "reason": "Run 43 compiled dls.h and dls2.h, declaring public use rather than an authorized SPDX expression. Embedded-bank-only configuration now excludes the optional DLS parser and synth sources; require new actual compilation/link inventory and PCM evidence before clearing. No change to approved license list.",
+      "reason": "Run 43 included optional DLS headers with unresolved public-use declarations. Embedded-bank-only configuration excludes the four optional DLS inputs; run 50 actual inventory confirms their absence and genuine PCM. Generated diagnostic table retains strings referencing removed code; source declaration review and linked attribution remain separate. See run-50/SONIVOX-REMAINING-SOURCE-DECLARATIONS.md. Distribution remains BLOCKED.",
       "sources": [
         "https://github.com/M-HT/sonivox/blob/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7/arm-wt-22k/lib_src/dls.h",
         "https://github.com/M-HT/sonivox/blob/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7/arm-wt-22k/lib_src/dls2.h"

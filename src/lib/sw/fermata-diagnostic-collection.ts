@@ -7,6 +7,7 @@ import { prepareFermataPrefix } from "./fermata-prefix";
 import { decodeFermataAtomicNotes } from "./fermata-atomic-notes";
 import {decodeFermataCompatibleTimeline} from "./fermata-compatible-timeline";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
+import {FermataUnrenderableCompositionError} from "./fermata-complete-sequence";
 import { prepareFermataDiagnosticSegment, type FermataSegmentResult } from "./fermata-score-segment";
 
 export type FermataPrefixGenerator = (
@@ -84,16 +85,17 @@ export async function collectFermataCompleteContext(
   throw Error("Fermata complete context ended without natural EOS");
 }
 
-/** A short natural EOS or a valid complete score missing explicitly selected
- * instruments is final for that composition. If it arrived quickly,
- * permit ONE independent fresh model request under the same original
- * conditioning and the caller's existing overall deadline. Never extend,
- * concatenate, repeat, stretch, or repair the rejected short composition.
- * Native failures and malformed grammar/plan are not retried here. */
-export async function collectFermataPlayableContext(
+/** Acquire and admit one complete original composition within the existing
+ * deadline. A valid but short, incomplete-plan or unrenderable composition
+ * may trigger ONE independent fresh inference, only when the first attempt
+ * finishes within 20 seconds. Never repair, repeat or extend a rejected EOS.
+ * Native, grammar, programming, cancellation and complexity errors are
+ * deliberately not retried. Return the admitted decoded value, not a second
+ * projection of the same candidate. */
+export async function collectFermataPlayableResult<T>(
   header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
-  requireAllPlanned=false,
-):Promise<readonly string[]>{
+  requireAllPlanned:boolean,admit:(raw:readonly string[])=>Promise<T>,
+):Promise<T>{
   const started=performance.now();
   for(let attempt=0;attempt<2;attempt++){
     const raw=await collectFermataCompleteContext(header,generate,signal);
@@ -103,12 +105,30 @@ export async function collectFermataPlayableContext(
       throw Error("Fermata complete score has no valid closed notes");
     const durationUs=Math.round(timeline.durationTicks*60_000_000/(24*timeline.tempoBpm));
     const missing=requireAllPlanned?missingFermataPlanParts(header,timeline.notes):[];
-    if(durationUs>=60_000_000&&!missing.length)return raw;
-    if(attempt!==0||performance.now()-started>20_000)
-      throw Error(durationUs<60_000_000?"Fermata complete score is shorter than 60 seconds":
-        "Fermata omitted explicitly selected instruments: "+missing.join(", "));
-    // The previous natural ending is discarded as an unusable candidate.
+    let rejection:Error;
+    if(durationUs<60_000_000)rejection=Error("Fermata complete score is shorter than 60 seconds");
+    else if(missing.length)rejection=Error("Fermata omitted explicitly selected instruments: "+missing.join(", "));
+    else{
+      try{
+        const value=await admit(raw);
+        if(signal.aborted)throw Error("Fermata generation cancelled");
+        return value;
+      }catch(error){
+        if(!(error instanceof FermataUnrenderableCompositionError))throw error;
+        rejection=error;
+      }
+    }
+    if(signal.aborted)throw Error("Fermata generation cancelled");
+    if(attempt!==0||performance.now()-started>20_000)throw rejection;
     // The next collector starts with an empty original prefix.
   }
   throw Error("Fermata did not return a playable original composition");
+}
+
+/** Existing raw-context diagnostic contract. */
+export async function collectFermataPlayableContext(
+  header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
+  requireAllPlanned=false,
+):Promise<readonly string[]>{
+  return collectFermataPlayableResult(header,generate,signal,requireAllPlanned,async raw=>raw);
 }
