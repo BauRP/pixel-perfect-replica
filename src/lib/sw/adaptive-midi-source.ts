@@ -8,8 +8,25 @@ import type { Settings } from "./settings";
 import type { ClipMeta } from "./engine";
 import type { ControlPlan } from "./music-control";
 import { buildMusicRequest, type MusicRequest } from "./music-preferences";
-import { validateDecodedMidiScore } from "./decoded-midi-score";
+import { validateDecodedMidiScore, type DecodedMidiScore } from "./decoded-midi-score";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
+
+/** Explicit multi-score receipt from one original decoder context.
+ * Every part must pass the same score and instrument checks before any
+ * part is returned. A settings revision invalidates the whole old queue.
+ */
+export type FermataScoreBatch=Readonly<{kind:"fermata-score-batch";scores:readonly unknown[]}>;
+const MAX_BATCH_SCORES=64;
+function scoreBatch(value:unknown):readonly unknown[]{
+  if(value&&typeof value==="object"&&!Array.isArray(value)&&
+     (value as {kind?:unknown}).kind==="fermata-score-batch"){
+    const scores=(value as Partial<FermataScoreBatch>).scores;
+    if(!Array.isArray(scores)||scores.length<1||scores.length>MAX_BATCH_SCORES)
+      throw Error("Неверное количество частей партитуры Fermata");
+    return scores;
+  }
+  return [value];
+}
 
 export interface LicensedLocalMidiGenerator {
   /** The original REMI+ header strings, not guessed tokenizer IDs. */
@@ -29,6 +46,8 @@ export class AdaptiveMidiSource implements RealScoreSource {
   // A JS timeout alone does not stop CPU-heavy MNN inference.
   private nativeInFlight=false;
   private sequenceIndex=0;
+  private pending:readonly DecodedMidiScore[]=[];
+  private pendingRevision:number|null=null;
   constructor(private readonly generator:LicensedLocalMidiGenerator,
     private readonly inputs:LiveMusicRequestInputs,
     private readonly maxWaitMs=120_000) {}
@@ -40,6 +59,17 @@ export class AdaptiveMidiSource implements RealScoreSource {
     if(!Number.isSafeInteger(revision)||revision<0)
       throw new Error("Неверная версия настроек музыкального генератора");
     if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+    if(this.pending.length){
+      if(this.pendingRevision!==revision){
+        // Explicit user changes revoke all not-yet-delivered old parts.
+        this.pending=[];this.pendingRevision=null;
+        throw Error("Настройки изменились: оставшиеся части старой композиции отклонены");
+      }
+      const next=this.pending[0]!;
+      this.pending=this.pending.slice(1);
+      if(!this.pending.length)this.pendingRevision=null;
+      return next;
+    }
     const request=buildMusicRequest(this.inputs.currentSettings(),
       this.inputs.currentPlan(),this.inputs.currentFavorites());
     // Parent groups are only UI categories. At least one REAL selectable
@@ -106,17 +136,24 @@ export class AdaptiveMidiSource implements RealScoreSource {
       if(settingsChanged || this.inputs.revision()!==revision)
         throw new Error("Настройки изменились во время генерации: старый результат отклонён");
       if(value===null)return null;
-      const checked=validateDecodedMidiScore(value);
-      if(!checked.ok)throw new Error("Генератор вернул неправильную партитуру: "+checked.reason);
-      // Conditioning is guidance, not enforcement: reject model output that
-      // introduces instruments outside the actual selected plan.
       const allowedPrograms=new Set(conditioning.value.programs);
-      for(const note of checked.value.notes){
-        if(note.channel===9 ? !conditioning.value.drums : !allowedPrograms.has(note.program))
-          throw new Error("Fermata вернула запрещённую или незапланированную партию");
+      const accepted:DecodedMidiScore[]=[];
+      // Validate the complete batch atomically; never play the first part
+      // of a batch that contains a malformed or excluded later part.
+      for(const part of scoreBatch(value)){
+        const checked=validateDecodedMidiScore(part);
+        if(!checked.ok)throw new Error("Генератор вернул неправильную партитуру: "+checked.reason);
+        for(const note of checked.value.notes){
+          if(note.channel===9 ? !conditioning.value.drums : !allowedPrograms.has(note.program))
+            throw new Error("Fermata вернула запрещённую или незапланированную партию");
+        }
+        accepted.push(checked.value);
       }
+      this.pending=Object.freeze(accepted.slice(1));
+      this.pendingRevision=this.pending.length?revision:null;
+      // Advance conditioning once per actual model composition, not per cut.
       this.sequenceIndex=(this.sequenceIndex+1)%1_000_000;
-      return checked.value;
+      return accepted[0]!;
     }finally {
       if(timeout!==undefined)clearTimeout(timeout);
       if(revisionTimer!==undefined)clearInterval(revisionTimer);

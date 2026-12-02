@@ -14,8 +14,13 @@ export function createCompatibleFermataSessionDecoder(calibration:readonly numbe
   const frozen=Object.freeze([...calibration]);
   const prepare=(tokens:readonly string[],header:Readonly<FermataHeader>)=>
     prepareFermataDiagnosticSegment(tokens,header,frozen);
+  const prepareSequence=(tokens:readonly string[],header:Readonly<FermataHeader>)=>prepareFermataCompleteSequence(tokens,header,frozen);
   const decoder:OriginalFermataDecoder={
     diagnosticOnly:true,
+    async decodeSequence(tokens,header){
+      const sequence=prepareSequence(tokens,header);
+      return Object.freeze(sequence.parts.map(part=>part.score));
+    },
     async decode(tokens,header){
       // Re-parse raw tokens; caller-provided partial structures are not proof.
       const result=prepare(tokens,header);
@@ -27,6 +32,5 @@ export function createCompatibleFermataSessionDecoder(calibration:readonly numbe
       return result.score;
     },
   };
-  return Object.freeze({...decoder,prepare,
-    prepareSequence:(tokens:readonly string[],header:FermataHeader)=>prepareFermataCompleteSequence(tokens,header,frozen)});
+  return Object.freeze({...decoder,prepare,prepareSequence});
 }

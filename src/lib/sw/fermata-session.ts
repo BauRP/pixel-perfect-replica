@@ -4,7 +4,7 @@ import { createLiveFermataInputs } from "./fermata-live-inputs";
 import type { FermataHeader } from "./fermata-conditioning";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
-import { AdaptiveMidiSource, type LiveMusicRequestInputs } from "./adaptive-midi-source";
+import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
 import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, prepareNativeFermataModel } from "./fermata-native";
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
@@ -18,6 +18,8 @@ export interface OriginalFermataDecoder {
   /** Explicit diagnostics cannot be installed for actual live playback. */
   readonly diagnosticOnly?:true;
   decode(tokens:readonly string[], header:Readonly<FermataHeader>, structure:AtomicFermataSequence, notes:FermataAtomicNotes):Promise<unknown>;
+  /** Optional complete-context result. No part may be omitted. */
+  decodeSequence?(tokens:readonly string[],header:Readonly<FermataHeader>,structure:AtomicFermataSequence,notes:FermataAtomicNotes):Promise<readonly unknown[]>;
 }
 
 let active=false;
@@ -85,6 +87,12 @@ export async function runNativeFermataSession(
         if(signal.aborted)throw new Error("Генерация остановлена");
         const structure=splitFermataAtomicBars(tokens);
         const notes=decodeFermataAtomicNotes(tokens);
+        if(decoder.decodeSequence){
+          const scores=await decoder.decodeSequence(tokens,header,structure,notes);
+          if(signal.aborted)throw Error("Генерация остановлена");
+          const batch:FermataScoreBatch={kind:"fermata-score-batch",scores};
+          return batch;
+        }
         return decoder.decode(tokens,header,structure,notes);
       },
     },inputs,options.maxScoreWaitMs??120_000);

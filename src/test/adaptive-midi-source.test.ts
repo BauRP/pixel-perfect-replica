@@ -137,6 +137,50 @@ describe("local, instrument-only adaptive model handoff",()=>{
     expect(await next).not.toBeNull();
     expect(generate).toHaveBeenCalledTimes(2);
   });
+  it("consumes a complete composition batch in order without another model call",async()=>{
+    const s=setup();
+    const second=score();second.notes[0]!.pitch=64;
+    const third=score();third.notes[0]!.pitch=67;
+    const generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),second,third]}));
+    const source=new AdaptiveMidiSource({generate},s.inputs);
+    expect(await source.next()).toEqual(score());
+    expect(await source.next()).toEqual(second);
+    expect(await source.next()).toEqual(third);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(await source.next()).toEqual(score());
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+  it("atomically rejects a batch with a forbidden or invalid later part",async()=>{
+    const s=setup(),forbidden=score();
+    forbidden.notes[0]!.program=0;
+    const generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),forbidden]}));
+    const source=new AdaptiveMidiSource({generate},s.inputs);
+    await expect(source.next()).rejects.toThrow("запрещённую");
+    await expect(source.next()).rejects.toThrow("запрещённую");
+    expect(generate).toHaveBeenCalledTimes(2);
+    await expect(new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:[score(),{durationUs:1,notes:[]}]})},s.inputs).next()).rejects.toThrow("неправильную партитуру");
+  });
+  it("revokes queued parts on explicit settings change instead of playing old instruments",async()=>{
+    const s=setup();
+    const generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),score()]}));
+    const source=new AdaptiveMidiSource({generate},s.inputs);
+    await source.next();s.change();
+    await expect(source.next()).rejects.toThrow("Настройки изменились");
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(await source.next()).toEqual(score());
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+  it("does not consume queued music on cancellation and rejects empty or excessive batches",async()=>{
+    const s=setup(),second=score();second.notes[0]!.pitch=65;
+    const source=new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:[score(),second]})},s.inputs);
+    await source.next();
+    const c=new AbortController();c.abort();
+    await expect(source.next(c.signal)).rejects.toThrow("остановлена");
+    expect(await source.next()).toEqual(second);
+    for(const scores of [[],Array.from({length:65},()=>score())]){
+      await expect(new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores})},s.inputs).next()).rejects.toThrow("количество частей");
+    }
+  });
   it("rejects invalid 11-second output instead of accepting fabricated music",async()=>{
     const s=setup();
     const source=new AdaptiveMidiSource({
