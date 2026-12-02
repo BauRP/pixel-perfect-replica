@@ -1293,3 +1293,5 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - APK 46902103042 success (367 Vitest, 130 Python). Exact original KEY metadata now survives projection/partition/validation and MIDI: major/minor standard key meta, other modes exact inert text. No changed notes or timing. Two regressions; #4 93.5%, total 95.74% preliminary, new CI pending.
 - Historical Skia m69 counterpart blobs and LICENSE pinned in docs/fermata-license-review/skia-m69-provenance.md; source similarity corroborates BSD ancestry, no license authorization inferred. #14 99.8%, BLOCKED; original calibration and actual complete offline bundle still required. #2/#3 deferred, production flags unchanged.
+
+- Confirmed prior native run 46902103328 6/6, JNI-only export and actual binary reduction 1,283,760 bytes; Matrix_CV.cpp.o still contributes nonzero linked sections and is extracted. BSD not resolved by export localization. No extra readiness increment for confirmation.
