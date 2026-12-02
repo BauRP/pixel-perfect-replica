@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,74%** · завершено 10 из 14.  
-Прирост справа — за пакет сохранения тональности и уточнения происхождения BSD-кода (2026-12-02).
+**Готовность всех 14 направлений: 95,76%** · завершено 10 из 14.  
+Прирост справа — за пакет нативного допуска оригинальной тональности (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,5% | 🟢 +0,3 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,8% | 🟢 +0,3 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1295,3 +1295,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Historical Skia m69 counterpart blobs and LICENSE pinned in docs/fermata-license-review/skia-m69-provenance.md; source similarity corroborates BSD ancestry, no license authorization inferred. #14 99.8%, BLOCKED; original calibration and actual complete offline bundle still required. #2/#3 deferred, production flags unchanged.
 
 - Confirmed prior native run 46902103328 6/6, JNI-only export and actual binary reduction 1,283,760 bytes; Matrix_CV.cpp.o still contributes nonzero linked sections and is extracted. BSD not resolved by export localization. No extra readiness increment for confirmation.
+
+
+---
+
+## 96. Актуальная точка: строгий нативный допуск оригинального KEY
+
+- On 528bad7, APK 46903868664 failed the stale 570-note meter test (missing key metadata); Fermata 46903869326 convert failed at Java validation of the actual serialized MIDI before Sonivox render. Native tokenizer/runtime/synth succeeded; review-inventory skipped. Fix native SoundWorldSynthMidiPolicy to accept exactly one original-grid key event immediately after tempo at tick zero: signed fifths -7..7 and major/minor byte, or bounded exact modal ASCII key token; rejects arbitrary text, duplicates, wrong mode, late/legacy keys. Legacy and existing note, timing, instrument gates preserved. Update independent 570-note MIDI test to assert actual key bytes. Add Java protocol controls for all supported values and invalid cases. #4 93.8%, total 95.76% preliminary; new CI not yet confirmed.
+- #14 remains 99.8% BLOCKED: linked Matrix_CV and BSD-3-Clause authorization/exclusion unresolved; no approval or production enablement. Original velocity calibration and complete reviewed offline bundle remain required. #2/#3 deferred under §13, SkyTNT and completed directions unchanged. Next confirm actual host rendering with the new native policy, then finish calibration/licensed bundle. No inaccessible manual device checks in programming backlog.

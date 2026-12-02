@@ -39,6 +39,23 @@ public final class SoundWorldSynthMidiPolicyTest {
     byte[] body=b.toByteArray();
     return ByteBuffer.allocate(22+body.length).put(new byte[]{77,84,104,100,0,0,0,6,0,0,0,1,0,24,77,84,114,107}).putInt(body.length).put(body).array();
   }
+  // Insert an isolated metadata event into the existing protocol fixture.
+  private static byte[] insert(byte[] midi,int offset,byte[] event){
+    byte[] result=new byte[midi.length+event.length];
+    System.arraycopy(midi,0,result,0,offset);
+    System.arraycopy(event,0,result,offset,event.length);
+    System.arraycopy(midi,offset,result,offset+event.length,midi.length-offset);
+    ByteBuffer.wrap(result).putInt(18,result.length-22);
+    return result;
+  }
+  private static byte[] key(int fifths,int mode){
+    return new byte[]{0,(byte)255,89,2,(byte)fifths,(byte)mode};
+  }
+  private static byte[] textKey(String text){
+    byte[] bytes=text.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    return ByteBuffer.allocate(4+bytes.length)
+      .put(new byte[]{0,(byte)255,1,(byte)bytes.length}).put(bytes).array();
+  }
   private static void reject(byte[] midi,int frames){
     try{SoundWorldSynthMidiPolicy.validate(midi,frames);}
     catch(IllegalArgumentException expected){return;}
@@ -74,6 +91,26 @@ public final class SoundWorldSynthMidiPolicyTest {
     reject(original(60,1440,-1,3,2,0,false),frames);
     reject(original(60,1440,-1,3,2,52,true),frames);
     reject(original(60,1440,-1,3,2,0,true),frames+1);
+    byte[] keyed=original(60,1440,-1,3,2,0,true);
+    for(int fifths=-7;fifths<=7;fifths++){
+      for(int mode=0;mode<=1;mode++)
+        SoundWorldSynthMidiPolicy.validate(insert(keyed,29,key(fifths,mode)),frames);
+      for(String mode:new String[]{"dorian","phrygian","lydian","mixolydian","none"})
+        SoundWorldSynthMidiPolicy.validate(insert(keyed,29,textKey("<KEY_"+fifths+":"+mode+">")),frames);
+    }
+    reject(insert(keyed,29,key(-8,0)),frames);
+    reject(insert(keyed,29,key(8,0)),frames);
+    reject(insert(keyed,29,key(0,2)),frames);
+    reject(insert(keyed,29,new byte[]{0,(byte)255,89,1,0}),frames);
+    reject(insert(keyed,29,textKey("<KEY_-0:dorian>")),frames);
+    reject(insert(keyed,29,textKey("<KEY_8:none>")),frames);
+    reject(insert(keyed,29,textKey("<KEY_0:major>")),frames);
+    reject(insert(keyed,29,textKey("arbitrary text")),frames);
+    reject(insert(insert(keyed,29,key(-3,0)),35,key(2,1)),frames);
+    reject(insert(keyed,32,key(0,0)),frames);
+    byte[] late=key(0,0);late[0]=1;
+    reject(insert(keyed,29,late),frames);
+    reject(insert(make(0,60000,0,true,false),29,key(0,0)),frames);
     byte[] wrongTempo=original(60,1440,-1,3,2,0,true);wrongTempo[28]++;
     reject(wrongTempo,frames);
     System.out.println("SoundWorld instrumental MIDI admission: OK");

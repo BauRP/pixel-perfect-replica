@@ -3,7 +3,7 @@ package kz.soundworld.ar;
 /**
  * Strict consumer of SoundWorld's format-0 score serializer.
  * Supports the legacy 500 TPQN / 120 BPM grid and original Fermata 24 TPQN
- * with its exact integer BPM and supported bar-aligned meter metadata.
+ * with its exact integer BPM, bounded original key and bar-aligned meter metadata.
  * No running status, SysEx, arbitrary controls, or instrument substitution.
  */
 final class SoundWorldSynthMidiPolicy {
@@ -53,13 +53,29 @@ final class SoundWorldSynthMidiPolicy {
     require(inferred>=5&&inferred<=999&&quarter==Math.round(60_000_000.0/inferred));
     bpm=inferred;
   }
+  // Only the exact two metadata encodings emitted by the TypeScript
+  // serializer, once at tick zero immediately after tempo. No arbitrary text.
+  private void readOriginalKey(int type){
+    require(division==24);
+    int size=delta();
+    if(type==89){
+      require(size==2);
+      int fifths=(byte)next(),mode=next();
+      require(fifths>=-7&&fifths<=7&&(mode==0||mode==1));
+      return;
+    }
+    require(size>=12&&size<=19&&size<=data.length-pos);
+    StringBuilder label=new StringBuilder(size);
+    for(int i=0;i<size;i++)label.append((char)datum());
+    require(label.toString().matches("<KEY_(?:0|-?[1-7]):(?:dorian|phrygian|lydian|mixolydian|none)>"));
+  }
   private void readTrack(int frames){
     int[] programs=new int[16];
     java.util.Arrays.fill(programs,-1);
     int[][] started=new int[16][128];
     for(int[] row:started)java.util.Arrays.fill(row,-1);
     int tick=0,notes=0,active=0,lastRelease=0,meterTick=-1,barTicks=0;
-    boolean tempo=false;
+    boolean tempo=false,keyWindow=true;
     while(pos<data.length){
       int dt=delta();
       require(dt<=120_000-tick);
@@ -69,6 +85,13 @@ final class SoundWorldSynthMidiPolicy {
       require(atUs(tick)<=120_000_000L);
       if(status==255){
         int type=next();
+        if(type==89||type==1){
+          require(keyWindow&&tick==0);
+          readOriginalKey(type);
+          keyWindow=false;
+          continue;
+        }
+        keyWindow=false;
         if(type==88){
           // Initial meter and any subsequent actual BAR-boundary change.
           require(division==24&&next()==4);
@@ -92,6 +115,7 @@ final class SoundWorldSynthMidiPolicy {
         }
         return;
       }
+      keyWindow=false;
       int channel=status&15,kind=status&240;
       if(kind==192){
         int program=datum();

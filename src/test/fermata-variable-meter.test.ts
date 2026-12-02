@@ -32,6 +32,7 @@ describe("real Fermata meter transition",()=>{
     expect(Array.from(score.midi.slice(0,4))).toEqual([77,84,104,100]);
     expect(Array.from(score.midi.slice(12,14))).toEqual([0,24]);
     expect(score.score.fermataTiming).toEqual({tempoBpm:60,ticksPerQuarter:24,
+      keySignature:{fifths:0,mode:"major"},
       meters:[{tick:0,numerator:3,denominator:4},{tick:2160,numerator:4,denominator:4}]});
     // Parse the actual SMF stream and independently verify tempo, meter and
     // count of note on/off records (no invented/deleted musical events).
@@ -42,14 +43,14 @@ describe("real Fermata meter transition",()=>{
       tick+=readVlq();const status=midi[i++]!;
       if(status===255){
         const type=midi[i++]!,len=readVlq();
-        if(type===0x51||type===0x58)timing.push([tick,type,...midi.slice(i,i+len)]);
+        if(type===0x51||type===0x58||type===0x59)timing.push([tick,type,...midi.slice(i,i+len)]);
         i+=len;
       }else if((status&240)===0xc0)i++;
       else if((status&240)===0x90||(status&240)===0x80){
         if((status&240)===0x90)on++;else off++;i+=2;
       }else throw Error("Unexpected MIDI event");
     }
-    expect(timing).toEqual([[0,0x51,15,66,64],[0,0x58,3,2,24,8],[2160,0x58,4,2,24,8]]);
+    expect(timing).toEqual([[0,0x51,15,66,64],[0,0x59,0,0],[0,0x58,3,2,24,8],[2160,0x58,4,2,24,8]]);
     expect([on,off,tick]).toEqual([570,570,2736]);
     expect(validateDecodedMidiScore({...score.score,fermataTiming:{...score.score.fermataTiming!,meters:[{tick:0,numerator:3,denominator:4},{tick:1,numerator:4,denominator:4}]}}).ok).toBe(false);
   });
