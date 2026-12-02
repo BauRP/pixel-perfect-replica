@@ -14,6 +14,7 @@ import {allocateFermataMidiVoices,FermataMidiVoiceCapacityError} from "../lib/sw
 import * as midiEvents from "../lib/sw/decoded-midi-events";
 import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore} from "../lib/sw/fermata-compatible-timeline";
 import * as timelineProjection from "../lib/sw/fermata-compatible-timeline";
+import {verifyFermataDecodedParts} from "../lib/sw/fermata-score-integrity";
 
 const calibration=Array.from({length:16},(_,i)=>4+8*i);
 const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
@@ -338,5 +339,45 @@ describe("reachable partition and error isolation",()=>{
     const full=Array.from({length:16},(_,i)=>({...first,channel:i===15?0:i<9?i:i+1,track:i===15?0:i,program:i===15?0:i}));
     expect(()=>allocateFermataMidiVoices({...raw,notes:full})).toThrow(FermataMidiVoiceCapacityError);
     expect(()=>allocateFermataMidiVoices({durationUs:raw.durationUs,notes:raw.notes})).toThrow("Original Fermata timing");
+  });
+});
+
+describe("original-context integrity before live admission",()=>{
+  it("accepts exact real 252s multi-part and 516-note jazz results",()=>{
+    const cases=[
+      {genre:"classical",ensemble:"solo",tempoBpm:45,numerator:3,programs:[0],drums:false,raw:run43.sequenceEvidence[1]!.tokens},
+      {genre:"jazz",ensemble:"band",tempoBpm:50,numerator:4,programs:[0,33],drums:true,raw:run49.sequenceEvidence[1]!.tokens},
+    ] as const;
+    for(const c of cases){
+      const h=createFermataHeader({...c,keySignature:0,mode:"major",denominator:4});
+      if(!h.ok)throw Error(h.reason);
+      const timeline=decodeFermataCompatibleTimeline(c.raw,h.value);
+      const seq=prepareFermataCompleteSequence(c.raw,h.value,calibration);
+      expect(verifyFermataDecodedParts(timeline,seq.parts.map(p=>p.score))).toEqual(seq.parts.map(p=>p.score));
+      if(seq.parts.length>1)expect(()=>verifyFermataDecodedParts(timeline,seq.parts.slice(0,-1).map(p=>p.score))).toThrow("partition boundary");
+    }
+  });
+  it("rejects loss, replacement, timing change or inconsistent velocity in a real score",()=>{
+    const timeline=decodeFermataCompatibleTimeline(fermataRun39.tokens,header);
+    const score=prepareFermataCompleteSequence(fermataRun39.tokens,header,calibration).parts[0]!.score;
+    const first=score.notes[0]!;
+    expect(()=>verifyFermataDecodedParts(timeline,[{...score,notes:score.notes.slice(1)}])).toThrow();
+    for(const changed of [
+      {...first,pitch:(first.pitch+1)%128},
+      {...first,program:1},
+      {...first,endUs:first.endUs+125000},
+      {...first,velocity:first.velocity+1},
+    ]){
+      expect(()=>verifyFermataDecodedParts(timeline,[{...score,notes:[changed,...score.notes.slice(1)]}])).toThrow();
+    }
+    expect(()=>verifyFermataDecodedParts(timeline,[{durationUs:score.durationUs,notes:score.notes}])).toThrow("original timing missing");
+  });
+  it("accepts independent melodic transport channels but not remapped percussion",()=>{
+    const raw=[...bar(),...bar().slice(2),...many(19),"<EOS>"];
+    const timeline=decodeFermataCompatibleTimeline(raw,header);
+    const score=prepareFermataCompleteSequence(raw,header,calibration).parts[0]!.score;
+    expect(verifyFermataDecodedParts(timeline,[score])[0]?.notes[1]?.channel).toBe(1);
+    const first=score.notes[0]!;
+    expect(()=>verifyFermataDecodedParts(timeline,[{...score,notes:[{...first,channel:9},...score.notes.slice(1)]}])).toThrow("changed or extra note");
   });
 });

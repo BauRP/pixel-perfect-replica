@@ -21,6 +21,8 @@ on:
       - 'scripts/SoundWorldSynthMidiPolicyTest.java'
       - 'src/test/fixtures/fermata-run43.json'
       - 'src/lib/sw/fermata-complete-sequence.ts'
+      - 'src/lib/sw/fermata-score-integrity.ts'
+      - 'src/lib/sw/fermata-session.ts'
       - 'src/lib/sw/fermata-diagnostic-collection.ts'
       - 'scripts/fermata-complete-host-score.ts'
       - 'src/lib/sw/decoded-midi-score.ts'

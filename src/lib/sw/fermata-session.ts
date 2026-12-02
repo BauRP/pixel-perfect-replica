@@ -3,6 +3,7 @@ import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs } from "./fermata-live-inputs";
 import type { FermataHeader } from "./fermata-conditioning";
 import {collectFermataPlayableResult} from "./fermata-diagnostic-collection";
+import {verifyFermataDecodedParts} from "./fermata-score-integrity";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
@@ -92,15 +93,20 @@ export async function runNativeFermataSession(
         if(decoder.decodeSequence){
           const decode=decoder.decodeSequence.bind(decoder);
           const scores=await collectFermataPlayableResult(header,generate,signal,
-            request.preferredInstruments.length>0,async tokens=>
-              decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens)));
+            request.preferredInstruments.length>0,async (tokens,timeline)=>
+              verifyFermataDecodedParts(timeline,
+                await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens))));
           if(signal.aborted)throw Error("Генерация остановлена");
           const batch:FermataScoreBatch={kind:"fermata-score-batch",scores};
           return batch;
         }
-        const tokens=await generate([],4096-header.tokens.length,signal);
-        if(signal.aborted)throw new Error("Генерация остановлена");
-        return decoder.decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens));
+        // The older single-score decoder must meet the same full-context
+        // integrity contract; no truncated BAR or lost suffix may play.
+        return collectFermataPlayableResult(header,generate,signal,
+          request.preferredInstruments.length>0,async (tokens,timeline)=>{
+            const score=await decoder.decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens));
+            return verifyFermataDecodedParts(timeline,[score])[0]!;
+          });
       },
     },inputs,options.maxScoreWaitMs??120_000);
     const renderer=createNativeSonivoxRenderer(()=>nativeSessionId??0);

@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,56%** · завершено 10 из 14.  
-Прирост справа — за пакет раннего допуска партитур и точного лицензионного связывания (2026-12-02).
+**Готовность всех 14 направлений: 95,61%** · завершено 10 из 14.  
+Прирост справа — за пакет проверки подлинности полного результата декодера (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 91,1% | 🟢 +0,4 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 91,7% | 🟢 +0,6 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1244,3 +1244,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - Complete original context: typed all-rest rejection; prefilter exact relative-tick edge rests before projection/voice allocation, using the shared existing 2s limit. Three focused regression cases, no altered notes or timing. #4 91.1%, total 95.56% preliminary. Previous programming commit 6e3cf24 confirmed APK run 46894360895 (353 Vitest, 129 Python tests) and Fermata #55 run 46894361009, 6/6; new code CI pending.
 - Native candidate includes exact flagged source SHA256 from verified compiler receipt. Assembler requires per-source decision matching actual path/hash, authorized terms covered by both library and inventoried notice, owner and source. Policy remains BLOCKED, #14 99.8%, BSD not authorized; no fabricated review. Remaining original velocity mapping, exact linked licenses and complete offline bundle. #2/#3 deferred; production disabled, SkyTNT untouched.
+
+
+---
+
+## 90. Актуальная точка: проверка подлинности результата декодера
+
+- Independent fermata-score-integrity.ts gate compares entire decoded batch to actual parsed complete context: original total ticks, BAR cuts, no crossed notes, exact timing/meter, track/program/percussion/pitch/start/end multisets, consistent increasing observed velocity bins. Melodic transport channels may differ. Both native session decoder paths use it before AdaptiveMidiSource; no diagnostic admission or proof of calibration. Three regression cases; #4 91.7%, total 95.61% preliminary; new CI pending.
+- #14 99.8%, distribution BLOCKED; original velocity mapping and confirmed linked BSD-style MNN license approval/exclusion unresolved. Production flags unchanged, #2/#3 deferred, completed directions untouched.

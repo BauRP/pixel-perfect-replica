@@ -5,7 +5,7 @@
 import type { FermataHeader } from "./fermata-conditioning";
 import { prepareFermataPrefix } from "./fermata-prefix";
 import { decodeFermataAtomicNotes } from "./fermata-atomic-notes";
-import {decodeFermataCompatibleTimeline} from "./fermata-compatible-timeline";
+import {decodeFermataCompatibleTimeline,type FermataCompatibleTimeline} from "./fermata-compatible-timeline";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import {FermataUnrenderableCompositionError} from "./fermata-complete-sequence";
 import { prepareFermataDiagnosticSegment, type FermataSegmentResult } from "./fermata-score-segment";
@@ -94,7 +94,7 @@ export async function collectFermataCompleteContext(
  * projection of the same candidate. */
 export async function collectFermataPlayableResult<T>(
   header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
-  requireAllPlanned:boolean,admit:(raw:readonly string[])=>Promise<T>,
+  requireAllPlanned:boolean,admit:(raw:readonly string[],timeline:FermataCompatibleTimeline)=>Promise<T>,
 ):Promise<T>{
   const started=performance.now();
   for(let attempt=0;attempt<2;attempt++){
@@ -114,7 +114,7 @@ export async function collectFermataPlayableResult<T>(
     else if(missing.length)rejection=Error("Fermata omitted explicitly selected instruments: "+missing.join(", "));
     else{
       try{
-        const value=await admit(raw);
+        const value=await admit(raw,timeline);
         if(signal.aborted)throw Error("Fermata generation cancelled");
         return value;
       }catch(error){
