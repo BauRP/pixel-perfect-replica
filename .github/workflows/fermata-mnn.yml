@@ -225,8 +225,22 @@ jobs:
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
           echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses >/dev/null || true
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "ndk;27.2.12479018" "cmake;3.22.1"
+          # Retry only transient SDK archive/network failures, never replace
+          # the pinned packages or ignore a permanent installation error.
+          sdk_log="$RUNNER_TEMP/sdk-install.log"
+          for attempt in 1 2 3; do
+            if "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "ndk;27.2.12479018" "cmake;3.22.1" >"$sdk_log" 2>&1; then
+              cat "$sdk_log"
+              break
+            fi
+            cat "$sdk_log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq 'Error reading Zip content|unexpected end of (file|stream)|connection reset|timed out|HTTP[^0-9]*(429|502|503|504)' "$sdk_log"; then
+              exit 1
+            fi
+            sleep $((attempt * 5))
+          done
           test -f "$sdk/ndk/27.2.12479018/build/cmake/android.toolchain.cmake"
+          test -x "$sdk/cmake/3.22.1/bin/cmake"
       - name: Build actual Android ARM64 JNI and MNN (no network features)
         run: |
           set -euo pipefail
@@ -274,8 +288,22 @@ jobs:
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
           echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses >/dev/null || true
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "ndk;27.2.12479018" "cmake;3.22.1"
+          # Retry only transient SDK archive/network failures, never replace
+          # the pinned packages or ignore a permanent installation error.
+          sdk_log="$RUNNER_TEMP/sdk-install.log"
+          for attempt in 1 2 3; do
+            if "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "ndk;27.2.12479018" "cmake;3.22.1" >"$sdk_log" 2>&1; then
+              cat "$sdk_log"
+              break
+            fi
+            cat "$sdk_log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq 'Error reading Zip content|unexpected end of (file|stream)|connection reset|timed out|HTTP[^0-9]*(429|502|503|504)' "$sdk_log"; then
+              exit 1
+            fi
+            sleep $((attempt * 5))
+          done
           test -f "$sdk/ndk/27.2.12479018/build/cmake/android.toolchain.cmake"
+          test -x "$sdk/cmake/3.22.1/bin/cmake"
       - name: Verify the actual PCM signal admission contract
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror native/android/sonivox/pcm_signal_test.cpp -o "$RUNNER_TEMP/pcm-signal-test"
