@@ -1204,3 +1204,10 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - #143 Android/#51 Fermata green. Complete sequence excludes unreachable intermediate cuts (both sides must span at least 60s), typed voice capacity error permits alternate partition while unexpected serializer failure propagates. Existing musical contract intact; four targeted regressions. New CI pending, #4 89.2%, total 95.43% preliminary.
 - Full bundle requires exact original upstream model card and conversion MNN license in addition to all native notices. Native compiler evidence captures bounded actual source text clues tied to file hashes and original line numbers, verifies coverage and makes them accessible for review. These clues are not license approval. #14 remains 99.8%, distribution BLOCKED; exact attribution, NDK and velocity open. #2/#3 deferred, SkyTNT untouched, production disabled. Next consume new evidence and resolve remaining review.
+
+---
+
+## 85. Уведомление о завершении поручения (организация разработки, не функция приложения)
+
+- §15 AGENTS2.md устанавливает обязательный явный финальный сигнал пользователю после каждого поручения и уникальную запись COMPLETION-NOTICE в PROGRESS.md. Внешний наблюдатель может прочитать маркер и отправить отдельное уведомление; доставка зависит от доступных средств и разрешений. Маркер не является подтверждением успешной сборки или полного выпуска.
+- Никакого нового Android-компонента, сетевого сервиса или изменения музыкального движка не добавлено. Сохранённая техническая точка §84, приоритеты и оценка 95,43% остаются прежними.
