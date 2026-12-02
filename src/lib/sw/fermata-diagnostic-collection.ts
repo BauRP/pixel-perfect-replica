@@ -101,12 +101,16 @@ export async function collectFermataPlayableResult<T>(
     const raw=await collectFermataCompleteContext(header,generate,signal);
     if(signal.aborted)throw Error("Fermata generation cancelled");
     const timeline=decodeFermataCompatibleTimeline(raw,header);
-    if(!timeline.ended||timeline.unfinishedTokens.length||!timeline.notes.length)
-      throw Error("Fermata complete score has no valid closed notes");
+    if(!timeline.ended||timeline.unfinishedTokens.length)
+      throw Error("Fermata complete score lacks original EOS");
     const durationUs=Math.round(timeline.durationTicks*60_000_000/(24*timeline.tempoBpm));
     const missing=requireAllPlanned?missingFermataPlanParts(header,timeline.notes):[];
     let rejection:Error;
-    if(durationUs<60_000_000)rejection=Error("Fermata complete score is shorter than 60 seconds");
+    // A structurally valid EOS with only rests is a rejected musical
+    // candidate, not a broken decoder. It can use the same ONE bounded
+    // independent retry as a short score. Never admit or pad silence.
+    if(!timeline.notes.length)rejection=Error("Fermata complete score has no valid closed notes");
+    else if(durationUs<60_000_000)rejection=Error("Fermata complete score is shorter than 60 seconds");
     else if(missing.length)rejection=Error("Fermata omitted explicitly selected instruments: "+missing.join(", "));
     else{
       try{

@@ -67,6 +67,10 @@ export function createFermataHeader(input:HeaderInput):FermataHeaderResult {
      typeof input.drums!=="boolean")
     return {ok:false,reason:"Недопустимые инструменты или вокальная партия"};
   const programs=[...new Set(input.programs)];
+  // GM has fifteen melodic transport channels; channel 9 is reserved
+  // for percussion even when the current composition has no drums.
+  if(programs.length>15)
+    return {ok:false,reason:"Fermata поддерживает не более 15 независимых мелодических партий"};
   if(programs.length===0 && !input.drums)
     return {ok:false,reason:"Для инструментальной музыки нужна хотя бы одна партия"};
   const tokens=[
@@ -282,8 +286,13 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   // never treat them as hard bans.
   // For large favorite sets, use successive windows so no favorite is
   // permanently hidden behind the first six. Preserve hard exclusions.
-  const offset=permittedInstruments.length>6?(sequenceIndex*6)%permittedInstruments.length:0;
-  const rotated=[...permittedInstruments.slice(offset),...permittedInstruments.slice(0,offset)];
+  // UI aliases (e.g. grand/acoustic piano) share a single exact GM
+  // program. Count actual distinct playable parts before rotating the
+  // six-part model request, not duplicate aliases that waste its slots.
+  const distinctParts=permittedInstruments.filter((id,i,all)=>
+    all.findIndex(other=>GM_BY_ID[other]===GM_BY_ID[id])===i);
+  const offset=distinctParts.length>6?(sequenceIndex*6)%distinctParts.length:0;
+  const rotated=[...distinctParts.slice(offset),...distinctParts.slice(0,offset)];
   const weakPrograms=new Set([...weakInstruments].map(id=>GM_BY_ID[id]).filter(p=>p!==undefined));
   const preferredParts=permittedInstruments.filter(id=>{
     const program=GM_BY_ID[id];

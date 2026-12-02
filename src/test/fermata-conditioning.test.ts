@@ -100,6 +100,21 @@ describe("Fermata original conditioning tokens without fake notes",()=>{
     expect(first.ok&&first.value.programs.includes(73)).toBe(false);
     expect(second.ok&&second.value.programs.includes(73)).toBe(true);
   });
+  it("uses six distinct real parts even when favorites contain GM aliases",()=>{
+    const s={...active(),favoriteInstrumentIds:["i1-01","i1-02","i1-03","i1-06","i1-05","i3-01","i3-02","i6-06"]};
+    const first=buildFermataConditioning(mk(s),0);
+    expect(first.ok&&first.value.programs).toEqual([0,4,6,25,27,73]);
+    const second=buildFermataConditioning(mk({...s,favoriteInstrumentIds:[...s.favoriteInstrumentIds,"i4-03"]}),1);
+    expect(second.ok&&second.value.programs).toEqual([42,0,4,6,25,27]);
+    const excluded=buildFermataConditioning(mk({...s,dislikes:{"i1-02":"excluded" as const}}),0);
+    expect(excluded.ok&&excluded.value.programs).toEqual([4,6,25,27,73]);
+  });
+  it("rejects a 16th distinct melodic program before expensive inference",()=>{
+    const base={genre:"classical" as const,ensemble:"orchestral" as const,tempoBpm:90,keySignature:0,
+      mode:"major" as const,numerator:4,denominator:4 as const,drums:false};
+    expect(createFermataHeader({...base,programs:Array.from({length:16},(_,i)=>i)}).ok).toBe(false);
+    expect(createFermataHeader({...base,programs:[...Array.from({length:15},(_,i)=>i),0]}).ok).toBe(true);
+  });
   it("never silently substitutes a favorite dombyra with a piano",()=>{
     const s={...active(),favoriteInstrumentIds:["i8-01"]};
     const v=buildFermataConditioning(mk(s));

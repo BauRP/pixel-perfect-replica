@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,50%** · завершено 10 из 14.  
-Прирост справа — за пакет единого сохранения мелодических голосов и исходных данных velocity (2026-12-02).
+**Готовность всех 14 направлений: 95,54%** · завершено 10 из 14.  
+Прирост справа — за пакет точного выбора инструментов и обработки пустой генерации (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 90,2% | 🟢 +0,5 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 90,7% | 🟢 +0,5 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1228,3 +1228,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Previous Android run 46891683171 success (347 Vitest tests, diagnostic APK published); Fermata #53 run 46891683321 six jobs success on 3cffc99. Legacy segment now allocates exact melodic voices using shared original-grid allocator, retains typed percussion/capacity rejection and propagates unexpected failures. New CI pending. #4 90.2%, total 95.50% preliminary.
 - Developer-only pinned original author MIDI velocity evidence script, strict SMF format 0/1, byte/source identity, positive note-ons only, separate drums and melodic histograms, explicit no bin mapping or production approval. Original sample downloads are never app assets. Actual report awaited, velocity remains diagnostic.
 - Original pinned MNN five BSD-style files and unconditional core MNNCV target verified. Optional OpenCV OFF is insufficient evidence of exclusion. Actual run53 review-inventory job 143500437233 confirms mnn/libMNN.a(Matrix_CV.cpp.o) in both nonzero contributing and extracted archive members, and linked CPUImageProcess/ImageProcessFunction/ImageProcessUtils. Skia upstream publishes BSD-3-Clause; historical exact attribution and user approval or safe exclusion still needed. Policy explicitly retains blocker, no license expansion. #14 99.8%, distribution BLOCKED, #2/#3 deferred; SkyTNT, production guards unchanged. Next actual sample and linker evidence, then approved offline bundle.
+
+
+---
+
+## 88. Актуальная точка: уникальные GM-партии и ограниченное восстановление после пустого EOS
+
+- Previous Android 46893022346 success (349 Vitest tests, diagnostic APK published), latest confirmed Fermata #53 6/6. New code: exact GM aliases deduplicated before explicit favorite rotation; impossible 16th melodic program rejected in header. Structurally valid all-rest EOS can trigger the same one independent bounded retry; no silence admission, grammar failures or late retries. Four targeted regression cases; #4 90.7%, total 95.54% preliminary, new CI pending.
+- #14 99.8%, confirmed linked BSD-style MNN source unresolved; author MIDI velocity evidence not yet confirmed; no policy broadening, no production activation. #2/#3 deferred, SkyTNT untouched. Continue from actual evidence, then reviewed complete offline package.

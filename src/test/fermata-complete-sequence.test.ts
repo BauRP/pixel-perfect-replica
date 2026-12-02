@@ -184,6 +184,39 @@ describe("actual 4/4–2/4–4/4 Fermata jazz ensemble",()=>{
 });
 
 describe("bounded complete admission after actual unrenderable output",()=>{
+  it("allows one independent real composition after a structurally valid silent EOS",async()=>{
+    const silence=[...Array(40).fill("<BAR>"),"<EOS>"];
+    let calls=0;
+    const admit=vi.fn(async (tokens:readonly string[])=>prepareFermataCompleteSequence(tokens,header,calibration));
+    const result=await collectFermataPlayableResult(header,async(previous)=>{
+      expect(previous).toEqual([]);return ++calls===1?silence:fermataRun39.tokens;
+    },new AbortController().signal,false,admit);
+    expect(calls).toBe(2);
+    expect(admit).toHaveBeenCalledTimes(1);
+    expect(result.noteCount).toBe(570);
+    expect(result.rawTokens).toEqual(fermataRun39.tokens);
+    const silentGenerator=vi.fn(async()=>silence);
+    await expect(collectFermataPlayableResult(header,silentGenerator,new AbortController().signal,false,admit))
+      .rejects.toThrow("no valid closed notes");
+    expect(silentGenerator).toHaveBeenCalledTimes(2);
+    expect(admit).toHaveBeenCalledTimes(1);
+  });
+  it("does not retry malformed notes or a silent result after the retry time bound",async()=>{
+    const invalid=vi.fn(async()=>["<BAR>","<TRK_0>","<BEAT_0>","<EOS>"]);
+    const admit=vi.fn(async (tokens:readonly string[])=>tokens);
+    await expect(collectFermataPlayableResult(header,invalid,new AbortController().signal,false,admit)).rejects.toThrow();
+    expect(invalid).toHaveBeenCalledTimes(1);
+    const clock=vi.spyOn(performance,"now");
+    let now=0;
+    clock.mockImplementation(()=>now);
+    try{
+      const late=vi.fn(async()=>{now=20_001;return ["<BAR>","<EOS>"];});
+      await expect(collectFermataPlayableResult(header,late,new AbortController().signal,false,admit))
+        .rejects.toThrow("no valid closed notes");
+      expect(late).toHaveBeenCalledTimes(1);
+      expect(admit).not.toHaveBeenCalled();
+    }finally{clock.mockRestore();}
+  });
   it("rejects the original overlapping percussion early and never repairs it",async()=>{
     const h=createFermataHeader({genre:"popular",ensemble:"band",tempoBpm:45,keySignature:0,mode:"major",numerator:4,denominator:4,programs:[0,33],drums:true});
     if(!h.ok)throw Error(h.reason);
