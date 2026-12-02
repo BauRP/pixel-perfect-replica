@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,66%** · завершено 10 из 14.  
-Прирост справа — за пакет устранения лишней сериализации Fermata (2026-12-02).
+**Готовность всех 14 направлений: 95,70%** · завершено 10 из 14.  
+Прирост справа — за пакет импорта парных MIDI-эталонов (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 92,5% | 🟢 +0,4 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,0% | 🟢 +0,5 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1269,3 +1269,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - Last successful APK run 46897652415, 362 Vitest +129 Python tests, previous Fermata #57 6/6. Later run 46897652378 failed SDK CMake archive reading in android-synth; three bounded attempts on recognized transient archive/network errors now shared by both existing SDK install steps, pinned packages unchanged; new CI pending. New code separates exact original score partition from MIDI file materialization; concrete session decoder returns only scores, host saved-long uses full integrity and one MIDI serialization. Existing diagnostic-only and license guards unchanged. Two real-receipt regression tests; #4 92.5%, total 95.66% preliminary; new CI pending.
 - #14 99.8%, policy retains linked BSD-style source blocker and original copyright declarations; separate authorization and exact historical notice needed. Original velocity mapping still unresolved. #2/#3 deferred, completed directions untouched.
+
+
+---
+
+## 93. Актуальная точка: импорт парных MIDI-эталонов
+
+- APK 46899146224 success (364 Vitest, 129 Python), Fermata 46898908129 6/6. Developer-only scripts/fermata-reference-midi.ts parses exact reference MIDI and matches note identity to original token timeline, including short evidence; scripts/fermata-velocity-pairs.ts validates pinned vocab and pair hashes and emits only an unapproved 16-bin candidate. No new runtime dependencies or shipped samples. Three regression tests; #4 93.0%, total 95.70% preliminary, new CI pending.
+- #14 99.8%, BSD license/authorization and authentic reference evidence remain unresolved. Production flags unchanged; #2/#3 deferred.
