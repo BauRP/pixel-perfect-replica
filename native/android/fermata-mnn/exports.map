@@ -1,0 +1,6 @@
+{
+  global:
+    Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds;
+  local:
+    *;
+};

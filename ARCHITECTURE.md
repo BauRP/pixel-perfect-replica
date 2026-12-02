@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,70%** · завершено 10 из 14.  
-Прирост справа — за пакет импорта парных MIDI-эталонов (2026-12-02).
+**Готовность всех 14 направлений: 95,71%** · завершено 10 из 14.  
+Прирост справа — за пакет ограничения нативного ABI и удаления недостижимого кода (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,0% | 🟢 +0,5 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,2% | 🟢 +0,2 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1277,3 +1277,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - APK 46899146224 success (364 Vitest, 129 Python), Fermata 46898908129 6/6. Developer-only scripts/fermata-reference-midi.ts parses exact reference MIDI and matches note identity to original token timeline, including short evidence; scripts/fermata-velocity-pairs.ts validates pinned vocab and pair hashes and emits only an unapproved 16-bin candidate. No new runtime dependencies or shipped samples. Three regression tests; #4 93.0%, total 95.70% preliminary, new CI pending.
 - #14 99.8%, BSD license/authorization and authentic reference evidence remain unresolved. Production flags unchanged; #2/#3 deferred.
+
+
+---
+
+## 94. Актуальная точка: JNI-only ABI и удаление недостижимых секций MNN
+
+- APK 46900886412 success (367 Vitest, 129 Python). Native static MNN bridge now uses exports.map (single actual JNI export) plus --gc-sections; no deleted upstream source or altered operators. CI pins actual upstream revision before compilation, checks exact defined ABI and preserves existing maps/receipts. New native CI not confirmed; size and actual linked license scope not yet proven. #4 93.2%, total 95.71% preliminary.
+- #14 99.8%, BSD unresolved; no weakened review/allowlist, original calibration and complete offline bundle still required. #2/#3 deferred, production flags false, SkyTNT untouched.

@@ -4978,3 +4978,56 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-02 — сокращение экспортируемого ABI Fermata/MNN и недостижимого кода
+
+- Main base c6b101d. [APK run 46900886412](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46900886412) success, 55 Vitest files / 367 tests, 120+9 Python tests, Gradle success, [published diagnostic APK](https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46900886412-1/soundworld-ar-debug.apk). Prior native jobs on 038fe02 run 46899146182 reported success for original-tokenizer, convert, android-runtime, android-synth and review-inventory. Current c6b101d native status not yet confirmed; new code CI pending.
+- №4: native MNN bridge now exposes only its actual JNI method through an anonymous linker version script and explicitly garbage-collects unreachable sections. Static MNN implementation, operator registration, model, runtime version, existing inference and cancellation remain unchanged. Version script participates in link dependencies/cache inputs. Native CI verifies exact defined dynamic ABI and checks exact upstream commit before compilation; existing linker map, archive extraction, pinned NDK and full license evidence requirements retained. One focused source-contract regression test. №4 93.0 → 93.2 (+0.2 п.п., preliminary code estimate). No claim of actual size reduction, successful inference on new binary, or BSD exclusion before native CI.
+- №14 99.8% unchanged. This is a concrete attempt to remove unnecessary exports/sections, NOT a permission to omit any flagged compiler input. If Matrix_CV or other BSD-style code remains linked or incorporated via headers, policy stays BLOCKED; existing exact review requires all flagged compiler inputs even if a linker member disappears. New receipts must show what actually remains and independent review must establish license scope. No source deletion, changes to allowed licenses, relaxed inventory or production flags.
+- Next: inspect new exact linked member/size results once available; if BSD persists, authorization or a proven safe alternative is required. Actual original velocity mapping still missing; paired importer ready but no genuine author pairs. Complete reviewed offline package still required. #2/#3 deferred, ten completed directions and SkyTNT unchanged. No unavailable device checks in programming backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 93.0% | 93.2% | +0.2 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 95.71%, +0.01 п.п. по округлённым значениям; новый CI не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,71%** · завершено 10 из 14.  
+Прирост справа — за пакет ограничения нативного ABI и удаления недостижимого кода (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,2% | 🟢 +0,2 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

@@ -248,6 +248,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --depth 1 --branch 3.6.1 https://github.com/alibaba/MNN.git "$RUNNER_TEMP/MNN"
+          test "$(git -C "$RUNNER_TEMP/MNN" rev-parse HEAD)" = d407447ed56c4121a11ccbd266dc184ca1ead0c2
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
           "$ANDROID_HOME/cmake/3.22.1/bin/cmake" -S native/android/fermata-mnn -B "$RUNNER_TEMP/fermata-arm64" -G "Unix Makefiles" \
             -DMNN_SOURCE="$RUNNER_TEMP/MNN" \
@@ -258,7 +259,12 @@ jobs:
           lib="$RUNNER_TEMP/fermata-arm64/libsoundworld_fermata_mnn.so"
           test -s "$lib"
           "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$lib" | grep -F AArch64
-          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$lib" | grep Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds
+          # Exact defined dynamic ABI, not a substring that could match an
+          # undefined symbol. Internal MNN exports must not anchor dead code.
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only --format=posix "$lib" > "$RUNNER_TEMP/mnn-defined-exports.txt"
+          cat "$RUNNER_TEMP/mnn-defined-exports.txt"
+          test "$(awk '{print $1}' "$RUNNER_TEMP/mnn-defined-exports.txt")" = Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds
+          wc -c "$lib" >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/collect_native_music_evidence.py --kind mnn --source "$RUNNER_TEMP/MNN" --build "$RUNNER_TEMP/fermata-arm64" --library "$lib" --output "$RUNNER_TEMP/fermata-arm64/evidence" --ndk "$ndk" >> "$GITHUB_STEP_SUMMARY"
           echo 'Android ARM64 MNN JNI compiled; not yet packaged or run on a phone.' >> "$GITHUB_STEP_SUMMARY"
       - name: Cache the built ARM64 runtime for eventual verified packaging

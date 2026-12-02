@@ -6,6 +6,23 @@ ROOT=Path(__file__).resolve().parents[1]
 def src(path):return (ROOT/path).read_text(encoding="utf-8")
 
 class FermataNativeContract(unittest.TestCase):
+    def test_mnn_jni_only_dynamic_abi_retains_native_evidence(self):
+        cmake=src("native/android/fermata-mnn/CMakeLists.txt")
+        exports=src("native/android/fermata-mnn/exports.map")
+        cpp=src("native/android/fermata-mnn/fermata_mnn.cpp")
+        workflow=src(".github/workflows/fermata-mnn.yml")
+        self.assertIn("Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds;",exports)
+        self.assertIn("local:",exports)
+        self.assertIn("*;",exports)
+        self.assertEqual(cpp.count('extern "C" JNIEXPORT'),1)
+        self.assertIn("--version-script=",cmake)
+        self.assertIn("--gc-sections",cmake)
+        self.assertIn("LINK_DEPENDS",cmake)
+        self.assertIn("soundworld-link.map",cmake)
+        self.assertIn("--why-extract",cmake)
+        self.assertIn("llvm-nm\" -D --defined-only --format=posix",workflow)
+        self.assertIn("d407447ed56c4121a11ccbd266dc184ca1ead0c2",workflow)
+
     def test_embedded_bank_build_excludes_unreviewed_external_dls(self):
         from scripts.collect_native_music_evidence import require_embedded_bank_only
         for path in ("native/android/sonivox/CMakeLists.txt","scripts/sonivox-host/CMakeLists.txt"):
