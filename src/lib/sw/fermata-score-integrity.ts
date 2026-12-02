@@ -56,6 +56,8 @@ function inspectFermataDecodedParts(
     if(!checked.ok)mismatch(checked.reason);
     const score=checked.value,timing=score.fermataTiming;
     if(!timing||timing.tempoBpm!==bpm||timing.ticksPerQuarter!==24)mismatch("original timing missing");
+    if(timing.keySignature?.fifths!==timeline.keySignature?.fifths||
+       timing.keySignature?.mode!==timeline.keySignature?.mode)mismatch("original key signature");
     const span=fermataTickAtUs(score.durationUs,bpm);
     const through=from+span;
     if(span<1||score.durationUs!==us(span)||through>timeline.durationTicks||

@@ -450,3 +450,44 @@ describe("score-only session preparation",()=>{
     }finally{encode.mockRestore();}
   });
 });
+
+describe("original key conditioning survives MIDI projection and partitioning",()=>{
+  it("preserves E-flat major in every part without changing notes",()=>{
+    const keyHeader=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:-3,
+      mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!keyHeader.ok)throw Error(keyHeader.reason);
+    const raw=[...many(41),"<EOS>"];
+    const timeline=decodeFermataCompatibleTimeline(raw,keyHeader.value);
+    const sequence=prepareFermataCompleteSequence(raw,keyHeader.value,calibration);
+    expect(sequence.parts).toHaveLength(2);
+    expect(verifyFermataDecodedParts(timeline,sequence.parts.map(p=>p.score),calibration)).toHaveLength(2);
+    expect(sequence.parts.flatMap(p=>p.score.notes)).toHaveLength(41);
+    const other=prepareFermataCompleteSequence(raw,header,calibration);
+    for(const [i,p] of sequence.parts.entries()){
+      expect(p.score.fermataTiming?.keySignature).toEqual({fifths:-3,mode:"major"});
+      expect(p.score.notes).toEqual(other.parts[i]?.score.notes);
+      expect(Array.from(p.midi.slice(29,35))).toEqual([0,255,89,2,253,0]);
+    }
+    const changed=sequence.parts.map(p=>p.score);
+    changed[1]={...changed[1]!,fermataTiming:{...changed[1]!.fermataTiming!,keySignature:{fifths:0,mode:"major"}}};
+    expect(()=>verifyFermataDecodedParts(timeline,changed,calibration)).toThrow("original key signature");
+  });
+  it("preserves real run39 notes and distinguishes minor/modal MIDI metadata",()=>{
+    const original=prepareFermataCompleteSequence(fermataRun39.tokens,header,calibration);
+    expect(original.noteCount).toBe(570);
+    for(const mode of ["minor","dorian","none"] as const){
+      const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:2,
+        mode,numerator:3,denominator:4,programs:[0],drums:false});
+      if(!h.ok)throw Error(h.reason);
+      const p=prepareFermataCompleteSequence(fermataRun39.tokens,h.value,calibration).parts[0]!;
+      expect(p.score.notes).toEqual(original.parts[0]?.score.notes);
+      expect(p.score.fermataTiming?.keySignature).toEqual({fifths:2,mode});
+      if(mode==="minor")expect(Array.from(p.midi.slice(29,35))).toEqual([0,255,89,2,2,1]);
+      else {
+        const label="<KEY_2:"+mode+">";
+        expect(Array.from(p.midi.slice(29,33))).toEqual([0,255,1,label.length]);
+        expect(String.fromCharCode(...p.midi.slice(33,33+label.length))).toBe(label);
+      }
+    }
+  });
+});

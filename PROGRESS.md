@@ -5031,3 +5031,56 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-02 — сохранение оригинальной тональности Fermata и историческое происхождение BSD-кода MNN
+
+- Main base e1b1563. [APK run 46902103042](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46902103042) success: 55 Vitest files / 367 tests, 121+9 Python tests, Gradle success, [published diagnostic APK](https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46902103042-1/soundworld-ar-debug.apk). On c6b101d run 46900886658 the five native/convert/tokenizer/inventory statuses were success. New JNI-only native build still unconfirmed at initial check.
+- №4: carry original KEY conditioning (signed fifths and all seven supported modes) from validated header through immutable score timing, every partition, integrity checks, and MIDI encoding. Standard SMF key-signature meta event for major/minor; exact original modal/none token preserved as inert text meta, not falsely labeled major/minor. No alteration of pitch, dynamics, timing, note count, or plan. Official model card documents signed sharps/flats and modes (https://huggingface.co/haster/Fermata-0.2B-v1). Two focused regression cases, including real 570-note run39 and multipart major metadata. №4 93.2 → 93.5 (+0.3 п.п., preliminary). New CI pending.
+- №14: obtained historical Skia chrome/m69 pinned revision e110fd1ebd2d559838c49a8821ebf18986bd6ec2, exact LICENSE blob and five counterpart source blobs. Identical July 13 2018 generated-header timestamps and substantial exact normalized source-line overlap, including 173/174 and 257/259 in the two SkNx files. Documented evidence in docs/fermata-license-review/skia-m69-provenance.md and updated existing blocker. BSD-3-Clause remains unauthorized. No licensing progress awarded for research alone; #14 99.8%.
+- Remaining: confirm actual linked native contents after export restriction; original velocity calibration still requires independent evidence, complete license-approved offline package required. No production activation, no user-license expansion. #2/#3 deferred, ten completed directions and SkyTNT unchanged. No inaccessible device checks in program backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 93.2% | 93.5% | +0.3 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 95.74%, +0.03 п.п. по отображаемым значениям (точный средний прирост 0.02143 п.п.); новый CI не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,74%** · завершено 10 из 14.  
+Прирост справа — за пакет сохранения тональности и уточнения происхождения BSD-кода (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,5% | 🟢 +0,3 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

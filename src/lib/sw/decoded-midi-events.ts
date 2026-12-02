@@ -95,6 +95,19 @@ function encodeScheduledMidiFile(scheduled:MidiScheduleResult):Uint8Array {
   const tickAt=(us:number)=>timing?fermataTickAtUs(us,timing.tempoBpm):Math.round(us/1000);
   const division=timing?timing.ticksPerQuarter:500;
   const body:number[]=[0,0xff,0x51,3,(quarterUs>>>16)&255,(quarterUs>>>8)&255,quarterUs&255];
+  // MIDI's standard key-signature meta event represents major/minor only.
+  // Preserve the exact modal/unspecified conditioning as inert text, never
+  // mislabel it major/minor or transpose the model's notes.
+  const key=timing?.keySignature;
+  if(key){
+    if(key.mode==="major"||key.mode==="minor"){
+      body.push(0,0xff,0x59,2,key.fifths&255,key.mode==="minor"?1:0);
+    }else{
+      const label="<KEY_"+key.fifths+":"+key.mode+">";
+      const ascii=Array.from(label,c=>c.charCodeAt(0));
+      body.push(0,0xff,0x01,ascii.length,...ascii);
+    }
+  }
   for(const [channel,program] of programs)body.push(0,0xc0|channel,program);
   const delta=(value:number)=>{
     if(!Number.isSafeInteger(value)||value<0||value>0x0fffffff)throw new Error("Invalid MIDI delta");

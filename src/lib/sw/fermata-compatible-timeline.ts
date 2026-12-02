@@ -10,7 +10,7 @@
 import type { FermataHeader } from "./fermata-conditioning";
 import { splitFermataAtomicBars } from "./fermata-atomic-bars";
 import { decodeFermataAtomicNotes, fermataMeterTicks } from "./fermata-atomic-notes";
-import type { DecodedMidiScore, FermataScoreTiming } from "./decoded-midi-score";
+import {parseFermataScoreKey,type DecodedMidiScore,type FermataScoreTiming,type FermataScoreKey} from "./decoded-midi-score";
 
 export type FermataTimedNote = Readonly<{
   track: number; channel: number; program: number; pitch: number;
@@ -19,6 +19,7 @@ export type FermataTimedNote = Readonly<{
 export type FermataCompatibleTimeline = Readonly<{
   tempoBpm: number; ticksPerQuarter: 24; ticksPerBar: 48|72|96;
   initialMeter:string;
+  keySignature?:FermataScoreKey;
   completeBars: number; closedTicks: number; durationTicks: number;
   barEndTicks: readonly number[];
   meterChanges: readonly Readonly<{bar:number;meter:string;atTick:number}>[];
@@ -39,9 +40,10 @@ export function decodeFermataCompatibleTimeline(
   const tempo = /^<TEMPO_([1-9][0-9]{0,2})>$/.exec(h[3] ?? "");
   // Only observed meters. 6/8 spans three quarter notes, not six.
   const ticksPerBar = fermataMeterTicks(h[5]);
+  const keySignature=parseFermataScoreKey(h[4]);
   if (!tempo || Number(tempo[1]) < 5 || h[0] !== "<BOS>" ||
       h[1] !== `<GENRE_${header.genre}>` || h[2] !== `<ENSEMBLE_${header.ensemble}>` ||
-      header.ensemble === "choir" || !/^<KEY_-?[0-7]:(?:major|minor|dorian|phrygian|lydian|mixolydian|none)>$/.test(h[4] ?? "") ||
+      header.ensemble === "choir" || !keySignature ||
       ticksPerBar === undefined || h[6] !== "<PLAN>" ||
       !Array.isArray(header.programs) || header.programs.length > melodicChannels.length ||
       !Array.from(header.programs).every(validProgram) || new Set(header.programs).size !== header.programs.length ||
@@ -94,7 +96,7 @@ export function decodeFermataCompatibleTimeline(
     durationTicks = Math.max(durationTicks, endTick);
   }
   notes.sort((a,b) => a.startTick-b.startTick || a.track-b.track);
-  return Object.freeze({tempoBpm:Number(tempo[1]), ticksPerQuarter:24, ticksPerBar,initialMeter:h[5]!,
+  return Object.freeze({tempoBpm:Number(tempo[1]), ticksPerQuarter:24, ticksPerBar,initialMeter:h[5]!,keySignature,
     completeBars:parsed.completeBars, closedTicks, durationTicks,
     barEndTicks:Object.freeze(barEndTicks),meterChanges:Object.freeze(meterChanges),
     ended:parsed.ended, unfinishedTokens:parsed.unfinishedTokens, notes:Object.freeze(notes)});
@@ -125,7 +127,8 @@ export function projectFermataDiagnosticScore(
   };
   addMeter(0,timeline.initialMeter);
   for(const m of timeline.meterChanges)if(m.atTick<timeline.durationTicks)addMeter(m.atTick,m.meter);
-  const fermataTiming:FermataScoreTiming=Object.freeze({tempoBpm:timeline.tempoBpm,ticksPerQuarter:24,meters:Object.freeze(meters)});
+  const fermataTiming:FermataScoreTiming=Object.freeze({tempoBpm:timeline.tempoBpm,ticksPerQuarter:24,meters:Object.freeze(meters),
+    ...(timeline.keySignature?{keySignature:timeline.keySignature}:{})});
   return Object.freeze({durationUs:atUs(timeline.durationTicks),fermataTiming, notes:Object.freeze(timeline.notes.map(n => Object.freeze({
     track:n.track, channel:n.channel, program:n.program, pitch:n.pitch,
     velocity:velocityCalibration[n.velocityBin]!, startUs:atUs(n.startTick), endUs:atUs(n.endTick),

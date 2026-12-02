@@ -20,9 +20,23 @@ export type DecodedMidiNote = Readonly<{
 
 /** Original Fermata musical grid, preserved through the existing score path.
  * Optional for other score sources; never supplied by unverified defaults. */
+export type FermataScoreKey=Readonly<{
+  fifths:number;
+  mode:"major"|"minor"|"dorian"|"phrygian"|"lydian"|"mixolydian"|"none";
+}>;
+const KEY_MODES=new Set(["major","minor","dorian","phrygian","lydian","mixolydian","none"]);
+export function parseFermataScoreKey(token:unknown):FermataScoreKey|null{
+  if(typeof token!=="string")return null;
+  const parts=/^<KEY_(-?[0-7]):(major|minor|dorian|phrygian|lydian|mixolydian|none)>$/.exec(token);
+  if(!parts)return null;
+  return Object.freeze({fifths:Number(parts[1]),mode:parts[2] as FermataScoreKey["mode"]});
+}
+
 export type FermataScoreTiming=Readonly<{
   tempoBpm:number;
   ticksPerQuarter:24;
+  /** Optional for existing generic scores, retained for every parsed Fermata header. */
+  keySignature?:FermataScoreKey;
   meters:readonly Readonly<{tick:number; numerator:2|3|4|6; denominator:4|8}>[];
 }>;
 export type DecodedMidiScore = Readonly<{
@@ -72,7 +86,14 @@ function verifyFermataTiming(input:unknown,durationUs:number,notes:readonly Deco
     barTicks=m.numerator*96/m.denominator;
     meters.push(Object.freeze({tick:m.tick,numerator:m.numerator,denominator:m.denominator}));
   }
-  return Object.freeze({tempoBpm:bpm,ticksPerQuarter:24,meters:Object.freeze(meters)});
+  let keySignature:FermataScoreKey|undefined;
+  if(raw.keySignature!==undefined){
+    const key=raw.keySignature;
+    if(!key||typeof key!=="object"||Array.isArray(key)||
+       !inRange(key.fifths,-7,7)||!KEY_MODES.has(key.mode))return null;
+    keySignature=Object.freeze({fifths:key.fifths,mode:key.mode});
+  }
+  return Object.freeze({tempoBpm:bpm,ticksPerQuarter:24,meters:Object.freeze(meters),...(keySignature?{keySignature}:{})});
 }
 
 export function validateDecodedMidiScore(input: unknown): ScoreCheck {

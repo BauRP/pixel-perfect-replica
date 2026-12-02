@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,71%** · завершено 10 из 14.  
-Прирост справа — за пакет ограничения нативного ABI и удаления недостижимого кода (2026-12-02).
+**Готовность всех 14 направлений: 95,74%** · завершено 10 из 14.  
+Прирост справа — за пакет сохранения тональности и уточнения происхождения BSD-кода (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,2% | 🟢 +0,2 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,5% | 🟢 +0,3 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1285,3 +1285,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - APK 46900886412 success (367 Vitest, 129 Python). Native static MNN bridge now uses exports.map (single actual JNI export) plus --gc-sections; no deleted upstream source or altered operators. CI pins actual upstream revision before compilation, checks exact defined ABI and preserves existing maps/receipts. New native CI not confirmed; size and actual linked license scope not yet proven. #4 93.2%, total 95.71% preliminary.
 - #14 99.8%, BSD unresolved; no weakened review/allowlist, original calibration and complete offline bundle still required. #2/#3 deferred, production flags false, SkyTNT untouched.
+
+
+---
+
+## 95. Актуальная точка: исходная тональность в партитуре и MIDI
+
+- APK 46902103042 success (367 Vitest, 130 Python). Exact original KEY metadata now survives projection/partition/validation and MIDI: major/minor standard key meta, other modes exact inert text. No changed notes or timing. Two regressions; #4 93.5%, total 95.74% preliminary, new CI pending.
+- Historical Skia m69 counterpart blobs and LICENSE pinned in docs/fermata-license-review/skia-m69-provenance.md; source similarity corroborates BSD ancestry, no license authorization inferred. #14 99.8%, BLOCKED; original calibration and actual complete offline bundle still required. #2/#3 deferred, production flags unchanged.
