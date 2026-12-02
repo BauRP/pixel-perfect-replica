@@ -55,9 +55,18 @@ export function prepareFermataCompleteSequence(
   for(let i=last-1;i>=0;i--){
     if(!safe[i])continue;
     const start=boundaries[i]!;
-    for(let j=i+1;j<=last;j++){
-      if(atUs(boundaries[j]!-start)>120_000_000)break;
-      if(atUs(boundaries[j]!-start)<60_000_000||!safe[j]||(j!==last&&!choices.has(j)))continue;
+    // Locate the furthest allowed boundary without serializing shorter
+    // alternatives. Descending search preserves the exact previous preference
+    // while avoiding repeated projection of already feasible candidates.
+    let lo=i+1,hi=last+1;
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2);
+      if(atUs(boundaries[mid]!-start)<=120_000_000)lo=mid+1;
+      else hi=mid;
+    }
+    for(let j=lo-1;j>i;j--){
+      if(atUs(boundaries[j]!-start)<60_000_000)break;
+      if(!safe[j]||(j!==last&&!choices.has(j)))continue;
       if(++attempts>8192)throw Error("Fermata sequence partition complexity limit");
       const end=boundaries[j]!;
       const notes: FermataTimedNote[]=timeline.notes.slice(indices[i],indices[j]).map(n=>
@@ -79,7 +88,8 @@ export function prepareFermataCompleteSequence(
       try{midi=encodeDecodedMidiFile(checked.value);}catch{continue;}
       choices.set(i,{next:j,part:Object.freeze({fromTick:start,throughTick:end,
         fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score:checked.value,midi})});
-      // Prefer the furthest feasible end; later valid j replaces earlier.
+      // This is the furthest feasible end; shorter cuts cannot improve it.
+      break;
     }
   }
   if(!choices.has(0))throw Error("No complete 60–120 second Fermata partition without lost notes or suffix");

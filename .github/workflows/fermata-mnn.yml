@@ -13,6 +13,9 @@ on:
       - 'scripts/fermata_decoder_evidence.py'
       - 'scripts/test_fermata_decoder_evidence.py'
       - 'scripts/fermata-host-diagnostic.ts'
+      - 'scripts/fermata-sequence-host.ts'
+      - 'src/lib/sw/fermata-complete-sequence.ts'
+      - 'src/lib/sw/fermata-diagnostic-collection.ts'
       - 'scripts/fermata-complete-host-score.ts'
       - 'src/lib/sw/decoded-midi-score.ts'
       - 'src/lib/sw/decoded-midi-events.ts'
@@ -102,6 +105,11 @@ jobs:
       - name: Record the original vocabulary structure for the musical decoder
         run: python scripts/report_fermata_vocabulary.py fermata-conversion/mnn/tokenizer/vocab.json >> "$GITHUB_STEP_SUMMARY"
       - uses: oven-sh/setup-bun@v2
+      - name: Generate new complete multi-part Fermata candidates
+        run: |
+          set -euo pipefail
+          python scripts/run_fermata_mnn.py fermata-conversion/mnn --collect-sequence-evidence --output "$RUNNER_TEMP/fermata-sequence-raw.json"
+          bun scripts/fermata-sequence-host.ts "$RUNNER_TEMP/fermata-sequence-raw.json" "$RUNNER_TEMP/fermata-sequence-parts"
       - name: Decode exact previously generated 114-second score
         run: bun scripts/fermata-host-diagnostic.ts saved-long run39 "$RUNNER_TEMP/fermata-long.mid"
       - name: Render real MIDI using the same Sonivox code as Android
@@ -112,19 +120,18 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/sonivox-host-source" rev-parse HEAD)" = d07f6b355fbdfe79d60f0cb9192cbd8a317737e7
           cmake -S scripts/sonivox-host -B "$RUNNER_TEMP/sonivox-host-build" -DCMAKE_BUILD_TYPE=Release -DSONIVOX_SOURCE="$RUNNER_TEMP/sonivox-host-source"
           cmake --build "$RUNNER_TEMP/sonivox-host-build" --target soundworld-sonivox-host -j2
-          for sample in long; do
-            midi="$RUNNER_TEMP/fermata-$sample.mid"
-            if [ ! -f "$midi" ]; then
-              echo "No accepted MIDI for $sample"
-              continue
-            fi
-            pcm="$RUNNER_TEMP/fermata-$sample.pcm"
+          shopt -s nullglob
+          for midi in "$RUNNER_TEMP/fermata-long.mid" "$RUNNER_TEMP"/fermata-sequence-parts/*.mid; do
+            test -s "$midi"
+            sample="$(basename "$midi" .mid)"
+            pcm="${midi%.mid}.pcm"
             frames="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["frames"])' "$midi.json")"
             echo "SONIVOX_HOST_SAMPLE $sample"
             timeout 180 "$RUNNER_TEMP/sonivox-host-build/soundworld-sonivox-host" "$midi" "$pcm" "$frames"
             test "$(stat -c%s "$pcm")" -eq "$((frames*4))"
             sha256sum "$midi" "$pcm"
           done
+          cat "$RUNNER_TEMP/fermata-sequence-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
           echo 'Host-only real PCM with diagnostic velocity; no Android or distribution approval.' >> "$GITHUB_STEP_SUMMARY"
 
   android-runtime:

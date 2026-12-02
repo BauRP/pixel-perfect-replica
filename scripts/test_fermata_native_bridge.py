@@ -360,7 +360,10 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("service.sessionId()==audioSessionId&&service.readyForPcm()",model)
         self.assertIn("operationId:requestedOperation,audioSessionId:currentSession()",adapter)
         self.assertIn("createNativeSonivoxRenderer(()=>nativeSessionId??0)",session)
-        self.assertIn('maxPerformance",[],nativeSessionId??0)',session)
+        # Every complete-context pass must keep the current native audio owner.
+        self.assertIn('maxPerformance",previous,nativeSessionId??0)',session)
+        self.assertIn("collectFermataCompleteContext(header,generate,signal)",session)
+        self.assertIn("generate([],4096-header.tokens.length,signal)",session)
 
     def test_completed_pcm_is_revoked_by_native_session_stop(self):
         model=src("native/android/SoundWorldFermataPlugin.java")

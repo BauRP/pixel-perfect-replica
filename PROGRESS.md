@@ -4016,3 +4016,57 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 3 px, мелкий шрифт названий, номеров, процентов и прироста, минимальные вертикальные интервалы без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+---
+
+# 2026-12-02 — эффективное полное декодирование и реальная многосоставная композиция
+
+- Main, base 49c3d5e, этап 1, приоритет №14/№4. [Fermata №42](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46783078630) 6/6 success: общий complete-context decoder подтвердил настоящую партитуру 114s/570 notes и 5472000 PCM frames, SHA256 6a8b8590d456277cef2f19648859623861a61d81c2e8fcdfadec618e5a9ba9fc. Android №134 failed on one obsolete Python contract assertion out of 119, expecting empty prefix literal after the previous complete-context refactor. Fixed assertion to require current native session owner for every continuation plus both sequence/legacy paths; no protection removed. Last confirmed diagnostic APK №133. New CI not yet verified.
+- Реальная оптимизация fermata-complete-sequence.ts: binary search for last allowed 120s boundary and descending search, accept first valid suffix-reachable cut rather than projecting and serializing every shorter valid alternative. Same maximal-cut preference, all strict gates and 8192 bound preserved. Existing partition tests cover identical outcomes; new CI needed.
+- New full-context MNN developer path in fermata_decoder_evidence.py/run_fermata_mnn.py: two fixed new original prompts (4/4 60 BPM, 3/4 45 BPM), each at most 4096 including header, no repeated old smoke inference. New scripts/fermata-sequence-host.ts accepts only original receipts with natural EOS and valid >=2 parts, exports every actual MIDI with ordered token/tick ranges, hashes and frames. Workflow uses the existing genuine Sonivox renderer for every accepted part and checks exact PCM byte counts. A rejected or single-part probe is honestly recorded, no fabricated multipart result. One new targeted Python test; new CI unconfirmed.
+- №14: independently inspected the remaining 17 exact RapidJSON source headers (all declare MIT); with previous 6, all 23 compiler input declarations reviewed. See docs/fermata-license-review/run-39/RAPIDJSON-COMPLETE-SOURCE-REVIEW.md. Exact bytes and remaining native/NDK review still incomplete, policy BLOCKED; no percentage increase for audit alone. Velocity calibration not independently confirmed. №2/№3 deferred by §13; ten completed directions and SkyTNT unchanged.
+- Updated graph size to readable small (~14px), 4px bars, ~7px intervals according to user's last request; formatting adds no progress.
+- Next: CI for this package, evaluate genuine multipart receipts/PCM; exact velocity calibration and distribution/NDK review, then approved musical ARM64 bundle and integration. No LIVE/generationReady/require_music_bundle activation, no phone/emulator tasks.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 78.0% | 79.0% | +1.0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 94.70%, +0.07 п.п.; новый CI ещё не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 94,70%** · завершено 10 из 14.  
+Прирост справа — за пакет оптимизации полного декодирования и нового многосоставного пути Fermata (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜▪️▪️▪️ | 79,0% | 🟢 +1,0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

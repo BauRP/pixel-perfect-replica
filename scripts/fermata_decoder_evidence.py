@@ -21,6 +21,14 @@ CASES = (
 
 
 LONG_CASES = (("slow-3-4-solo", probe_header("3/4", 60, (0,)), 3072),)
+# New conditioning, not retiming or duplicating an existing sample.
+SEQUENCE_CASES = tuple(
+    (name, header, 4096-len(header))
+    for name, header in (
+        ("sequence-4-4-60", probe_header("4/4", 60, (0,))),
+        ("sequence-3-4-45", probe_header("3/4", 45, (0,))),
+    )
+)
 
 
 def collect_decoder_evidence(runtime, vocab, cases=CASES):

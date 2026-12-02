@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from scripts.fermata_decoder_evidence import CASES, LONG_CASES, collect_decoder_evidence, continue_saved_context
+from scripts.fermata_decoder_evidence import CASES, LONG_CASES, SEQUENCE_CASES, collect_decoder_evidence, continue_saved_context
 
 
 class StubRuntime:
@@ -115,6 +115,23 @@ class LongProbeTests(unittest.TestCase):
         self.assertEqual(runtime.calls[0][0],[vocab[t] for t in header])
         self.assertEqual(runtime.calls[0][1],3072)
         self.assertEqual(result[0]["tokens"],["<BAR>","<EOS>"])
+
+
+class SequenceProbeTests(unittest.TestCase):
+    @patch("builtins.print")
+    def test_new_probes_use_original_full_context_budget(self, _):
+        vocab={t:i for i,t in enumerate(sorted(
+            {t for _,header,_ in SEQUENCE_CASES for t in header}|{"<BAR>","<EOS>"}))}
+        runtime=StubRuntime([([vocab["<BAR>"],vocab["<EOS>"]],False),
+                             ([vocab["<BAR>"]],True)])
+        receipts=collect_decoder_evidence(runtime,vocab,SEQUENCE_CASES)
+        self.assertEqual(len(receipts),2)
+        self.assertTrue(receipts[0]["endsWithEos"])
+        self.assertFalse(receipts[1]["endsWithEos"])
+        for prompt,budget in runtime.calls:
+            self.assertEqual(len(prompt)+budget,4096)
+        self.assertNotEqual(runtime.calls[0][0],runtime.calls[1][0])
+        self.assertTrue(all(not r["audioGenerated"] for r in receipts))
 
 
 if __name__ == "__main__":
