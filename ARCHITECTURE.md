@@ -1089,7 +1089,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,57%** · завершено 10 из 14.  
+**Готовность всех 14 направлений: 95,56%** · завершено 10 из 14.  
 Прирост справа — за пакет раннего допуска партитур и точного лицензионного связывания (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
@@ -1242,5 +1242,5 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 ## 89. Актуальная точка: ранний допуск разбиений и обязательный review flagged native inputs
 
-- Complete original context: typed all-rest rejection; prefilter exact relative-tick edge rests before projection/voice allocation, using the shared existing 2s limit. Three focused regression cases, no altered notes or timing. #4 91.1%, total 95.57% preliminary. Previous confirmed APK run 46893022346 and Fermata #54; new CI pending.
+- Complete original context: typed all-rest rejection; prefilter exact relative-tick edge rests before projection/voice allocation, using the shared existing 2s limit. Three focused regression cases, no altered notes or timing. #4 91.1%, total 95.56% preliminary. Previous programming commit 6e3cf24 confirmed APK run 46894360895 (353 Vitest, 129 Python tests) and Fermata #55 run 46894361009, 6/6; new code CI pending.
 - Native candidate includes exact flagged source SHA256 from verified compiler receipt. Assembler requires per-source decision matching actual path/hash, authorized terms covered by both library and inventoried notice, owner and source. Policy remains BLOCKED, #14 99.8%, BSD not authorized; no fabricated review. Remaining original velocity mapping, exact linked licenses and complete offline bundle. #2/#3 deferred; production disabled, SkyTNT untouched.

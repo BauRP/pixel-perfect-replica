@@ -4719,7 +4719,7 @@
 
 # 2026-12-02 — ранний допуск оригинальных партитур и точный лицензионный контроль исходников
 
-- Main base 87b30fe. Последняя подтверждённая APK: [run 46893022346](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46893022346), 349 Vitest + 129 Python tests, [диагностическая APK](https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46893022346-1/soundworld-ar-debug.apk). Fermata №54 6/6, включая три отдельных Python tests авторского MIDI. Для 6e3cf24 на момент сверки статусы отсутствовали. Новый CI не подтверждён.
+- Main base 87b30fe. Предыдущий программный commit 6e3cf24: [APK run 46894360895](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46894360895) success, 54 Vitest files / 353 tests, 120+9 Python tests, Gradle success, [опубликованная диагностическая APK](https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46894360895-1/soundworld-ar-debug.apk). [Fermata №55](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46894361009) 6/6 jobs success. Новый программный commit 0c73668: CI ещё не подтверждён.
 - №4: complete sequence now classifies all-rest complete output as typed unrenderable candidate, and filters impossible leading/trailing rests at every original safe cut before projection or MIDI allocation, sharing the exact existing two-second limit and relative tick rounding. No changed music, note timing, duration policy, or artificial audio. Three regression cases, including exact allowed 2s edge. №4 90.7 → 91.1 (+0.4 п.п., preliminary engineering estimate).
 - №14: exact flagged native input paths AND source SHA256 are propagated from verified receipts into candidate fingerprint. Bundle assembler requires one exact independently reviewed record for each flagged compiler input, with authorized license, owner/source, and inventory notice covering the same terms as the native library. Reject omitted, modified, unauthorized or mismatched entries. No actual BSD approval or inferred exclusion; conservative until a different verified build removes the source. One targeted Python test with negative cases. Existing policy BLOCKED remains; #14 stays 99.8%. This is an additional assembly guard, not a legal decision or proof of playback.
 - Remaining real blockers: linked BSD-style Matrix_CV source and exact attribution/authorization; independent velocity mapping (all 3842 demo notes use 67, cannot resolve 16 bins); approved local music bundle and full runtime path. No change to production flags, completed ten directions, deferred #2/#3 or SkyTNT. Manual device/computer checks not in program backlog.
@@ -4741,10 +4741,10 @@
 | 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
 | 3 | Android 12–17 | 57.5% | 57.5% | 0 |
 
-**Предварительная инженерная оценка: 95.57%, +0.03 п.п.; новый CI не подтверждён.**
+**Предварительная инженерная оценка: 95.56%, +0.02 п.п. по отображаемой округлённой готовности (точный средний прирост 0.02857 п.п.); новый CI не подтверждён.**
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,57%** · завершено 10 из 14.  
+**Готовность всех 14 направлений: 95,56%** · завершено 10 из 14.  
 Прирост справа — за пакет раннего допуска партитур и точного лицензионного связывания (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
