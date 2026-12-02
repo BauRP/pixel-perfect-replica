@@ -4174,3 +4174,55 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+---
+
+# 2026-12-02 — точная мелодическая полифония и закреплённый RapidJSON inventory
+
+- Main base f54f383, этап 1. Fermata №44 complete success; review job 143146183002 contains all 23 previously inspected RapidJSON headers and no four excluded DLS inputs. Android №136 failed at Gradle dependency fetch Maven Central HTTP 429 after three attempts (not a demonstrated code failure). Fermata №45 convert/Android synth/original tokenizer jobs successful at initial check; Android runtime and Android №137 still running at initial check. Last confirmed diagnostic APK №135.
+- Реальная разработка: fermata-midi-voices.ts independently assigns additional free GM melodic channels only when same-pitch original notes overlap; all note pitch, program, original track, velocity and original tick times retained, no extra notes. Reserved original instrument channels are never stolen, channel 9 never reassigned, exhaustion and overlapping percussion rejected. Complete sequence partition uses the same allocator before actual MIDI serialization; legacy standalone segment behavior unchanged. Host diagnostic uses shared allocator instead of old millisecond-based local mapping. Existing original #38 receipt proves one actual overlapping note, additional controls for full sequence, percussion and channel exhaustion. No arbitrary tokenizer semantics or production admission inferred. New CI pending.
+- License: scripts/rapidjson_compiled_inventory.json pins 23 exact SHA256 values recorded in run44 for the same pinned MNN revision and previously inspected MIT declarations. Capture and verify enforce equality for that revision; new or changed input fails closed, existing original notices and DLS gate preserved. New targeted unit case. This is actual integrity enforcement, not independent recomputation or legal clearance; remaining NDK/source review and exact velocity calibration still open, #14 99.8% unchanged. #4 preliminary +1.0; overall 95.00%. #2/#3 deferred; SkyTNT untouched. No LIVE/generationReady/require_music_bundle activation. No manual device/emulator work.
+- Next: confirm new CI, exact native/NDK review and independently supported velocity map, approved offline ARM64 bundle. Do not rerun old inference merely for this package.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 82.2% | 83.2% | +1.0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 95.00%, +0.07 п.п.; новый CI ещё не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,00%** · завершено 10 из 14.  
+Прирост справа — за пакет сохранения мелодической полифонии и точного контроля RapidJSON (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 83,2% | 🟢 +1,0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

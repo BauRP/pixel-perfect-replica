@@ -128,6 +128,19 @@ def require_embedded_bank_only(kind, paths):
     if kind=="sonivox" and any(Path(path).name in DLS_EXCLUDED for path in paths):
         raise ValueError("Unreviewed external DLS source in embedded-bank-only build")
 
+def require_pinned_rapidjson_inventory(kind, revision, inputs):
+    """Bind the inspected source declarations to the actual recorded build
+    inputs; this is not an independent distribution or legal clearance."""
+    if kind!="mnn" or revision!="d407447ed56c4121a11ccbd266dc184ca1ead0c2":
+        return
+    receipt=json.loads(Path(__file__).with_name("rapidjson_compiled_inventory.json").read_text(encoding="utf-8"))
+    if receipt.get("schemaVersion")!=1 or receipt.get("sourceRevision")!=revision:
+        raise ValueError("Invalid pinned RapidJSON review inventory")
+    expected=receipt["inputs"]
+    actual=[item for item in inputs if item["path"].startswith("3rd_party/rapidjson/")]
+    if len(expected)!=23 or len(actual)!=23 or sorted(actual,key=lambda x:x["path"])!=sorted(expected,key=lambda x:x["path"]):
+        raise ValueError("Pinned RapidJSON compiler inputs changed; new license review required")
+
 def capture(kind,source,build,library,output,ndk):
     revision=subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()
     expected=(subprocess.check_output(["git","-C",str(source),"rev-parse","3.6.1^{commit}"],text=True).strip()
@@ -166,6 +179,7 @@ def capture(kind,source,build,library,output,ndk):
     flagged=[path for path in inputs if any(part.lower() in ("msinttypes","jsonchecker","json_checker")
                                             for part in path.split("/"))]
     inventory=[{"path":path,"sha256":digest(source/path)} for path in inputs]
+    require_pinned_rapidjson_inventory(kind,revision,inventory)
     receipt={"schemaVersion":1,"kind":kind,"sourceRevision":revision,
              "librarySha256":digest(library),"reviewStatus":"UNAPPROVED",
              "scope":"compiler-inputs-not-final-link-inclusion",
@@ -189,6 +203,7 @@ def verify_evidence(kind,folder,library,revision=None):
         not value.get("compiledInputs")):
         raise ValueError("Native evidence does not match actual library/source")
     require_embedded_bank_only(kind,(item["path"] for item in value["compiledInputs"]))
+    require_pinned_rapidjson_inventory(kind,value["sourceRevision"],value["compiledInputs"])
     notices=value.get("notices",{})
     required={**REQUIRED[kind],**NDK_REQUIRED}
     allowed={**required,**({"MNN_NOTICE":"NOTICE"} if kind=="mnn" else {})}

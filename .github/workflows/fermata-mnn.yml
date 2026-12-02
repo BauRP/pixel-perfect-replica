@@ -34,6 +34,8 @@ on:
       - 'scripts/fetch_fermata_vocabulary.py'
       - 'scripts/create_music_review_candidate.py'
       - 'scripts/collect_native_music_evidence.py'
+      - 'scripts/rapidjson_compiled_inventory.json'
+      - 'src/lib/sw/fermata-midi-voices.ts'
       - 'scripts/test_create_music_review_candidate.py'
       - 'native/android/fermata-mnn/**'
       - 'native/android/sonivox/**'

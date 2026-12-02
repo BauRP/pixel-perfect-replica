@@ -3,6 +3,9 @@ import {createFermataHeader} from "../lib/sw/fermata-conditioning";
 import {prepareFermataCompleteSequence,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
 import {fermataRun39} from "./fixtures/fermata-run39";
 import run43 from "./fixtures/fermata-run43.json";
+import {fermataRun38} from "./fixtures/fermata-run38";
+import {allocateFermataMidiVoices} from "../lib/sw/fermata-midi-voices";
+import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore} from "../lib/sw/fermata-compatible-timeline";
 
 const calibration=Array.from({length:16},(_,i)=>4+8*i);
 const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
@@ -72,4 +75,33 @@ it("preserves the actual 252-second run43 sequence in three complete parts",asyn
   const source=createFermataDiagnosticSequenceSource(seq);
   for(const part of seq.parts)expect(await source.next()).toBe(part.score);
   expect(await source.next()).toBeNull();
+});
+
+describe("independent original-grid melodic voice allocation",()=>{
+  it("keeps the actual #38 overlapping note and every original note field",()=>{
+    const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:90,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!h.ok)throw Error(h.reason);
+    const raw=projectFermataDiagnosticScore(decodeFermataCompatibleTimeline(fermataRun38.tokens,h.value),calibration);
+    const result=allocateFermataMidiVoices(raw);
+    expect(result.reassignedNotes).toBe(1);
+    expect(result.score.notes).toHaveLength(194);
+    expect(result.score.notes.map(({channel,...n})=>n)).toEqual(raw.notes.map(({channel,...n})=>n));
+    expect(result.score.fermataTiming).toEqual(raw.fermataTiming);
+  });
+  it("keeps an overlapping melodic note in the complete sequence rather than dropping it",()=>{
+    // Control vector only; not a generated composition.
+    const raw=[...bar(),...bar().slice(2),...many(19),"<EOS>"];
+    const result=prepareFermataCompleteSequence(raw,header,calibration);
+    expect(result.noteCount).toBe(21);
+    expect(result.parts).toHaveLength(1);
+    expect(result.parts[0]?.score.notes.slice(0,2).map(n=>n.channel)).toEqual([0,1]);
+    expect(result.parts[0]?.score.notes.slice(0,2).map(n=>[n.pitch,n.program,n.startUs,n.endUs])).toEqual([[60,0,0,3000000],[60,0,0,3000000]]);
+  });
+  it("never reassigns percussion or substitutes a channel owned by another instrument",()=>{
+    const raw=projectFermataDiagnosticScore(decodeFermataCompatibleTimeline([...many(20),"<EOS>"],header),calibration);
+    const first=raw.notes[0]!;
+    expect(()=>allocateFermataMidiVoices({...raw,notes:[{...first,channel:9},{...first,channel:9}]})).toThrow("percussion");
+    const full=Array.from({length:16},(_,i)=>({...first,channel:i===15?0:i<9?i:i+1,track:i===15?0:i,program:i===15?0:i}));
+    expect(()=>allocateFermataMidiVoices({...raw,notes:full})).toThrow("No free melodic channel");
+  });
 });

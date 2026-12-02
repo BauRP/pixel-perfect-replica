@@ -135,6 +135,16 @@ class CandidateTests(TestCase):
                 candidate.export_review_inputs(actual,model,root/"mnn",root/"sonivox",root/"changed")
             self.assertFalse((root/"changed").exists())
 
+    def test_exact_rapidjson_compiler_inputs_are_pinned_not_approved(self):
+        review=json.loads(Path(evidence.__file__).with_name("rapidjson_compiled_inventory.json").read_text())
+        revision=review["sourceRevision"]
+        inputs=review["inputs"]
+        evidence.require_pinned_rapidjson_inventory("mnn",revision,inputs)
+        for changed in (inputs[:-1],inputs+[{"path":"3rd_party/rapidjson/msinttypes/stdint.h","sha256":"a"*64}],
+                        [{**inputs[0],"sha256":"0"*64},*inputs[1:]]):
+            with self.assertRaisesRegex(ValueError,"new license review"):
+                evidence.require_pinned_rapidjson_inventory("mnn",revision,changed)
+
     def test_capture_original_notice_and_bind_to_library(self):
         with TemporaryDirectory() as temp:
             root=Path(temp)

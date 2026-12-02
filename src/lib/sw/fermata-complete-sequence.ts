@@ -7,6 +7,7 @@ import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore,type Ferma
 import {fermataMeterTicks} from "./fermata-atomic-notes";
 import {validateDecodedMidiScore,type DecodedMidiScore} from "./decoded-midi-score";
 import {encodeDecodedMidiFile} from "./decoded-midi-events";
+import {allocateFermataMidiVoices} from "./fermata-midi-voices";
 import type {RealScoreSource} from "./continuous-midi-scores";
 
 export type FermataSequencePart=Readonly<{
@@ -84,10 +85,13 @@ export function prepareFermataCompleteSequence(
         meterChanges:Object.freeze(meterChanges),notes:Object.freeze(notes)};
       const checked=validateDecodedMidiScore(projectFermataDiagnosticScore(sub,frozen));
       if(!checked.ok)continue;
-      let midi:Uint8Array;
-      try{midi=encodeDecodedMidiFile(checked.value);}catch{continue;}
+      let midi:Uint8Array,score:DecodedMidiScore;
+      try{
+        score=allocateFermataMidiVoices(checked.value).score;
+        midi=encodeDecodedMidiFile(score);
+      }catch{continue;}
       choices.set(i,{next:j,part:Object.freeze({fromTick:start,throughTick:end,
-        fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score:checked.value,midi})});
+        fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score,midi})});
       // This is the furthest feasible end; shorter cuts cannot improve it.
       break;
     }

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "d407447ed56c4121a11ccbd266dc184ca1ead0c2",
+  "sourceRun": 46788465110,
+  "sourceJob": 143146183002,
+  "scope": "recorded-compiler-inputs-and-reviewed-source-declarations-not-final-license-approval",
+  "inputs": [
+    {
+      "path": "3rd_party/rapidjson/allocators.h",
+      "sha256": "af8df398d1863a1d300e26dcc1fea813143ca11c12f13242c2eccad558f85884"
+    },
+    {
+      "path": "3rd_party/rapidjson/document.h",
+      "sha256": "e26772ed7bdc9693469d8b6419c5eff8afaf2ff310746b526c83c92d801c0d89"
+    },
+    {
+      "path": "3rd_party/rapidjson/encodedstream.h",
+      "sha256": "ac15a6f9b872f129d019947505c212db502dcbdb9d9c8806fef8fc2afe3922a7"
+    },
+    {
+      "path": "3rd_party/rapidjson/encodings.h",
+      "sha256": "e83626ecf17f424c3979ff850ca188721e9ea96d9d5973f47302d5e5ab07f6b0"
+    },
+    {
+      "path": "3rd_party/rapidjson/error/en.h",
+      "sha256": "5d040327a5b7b50367f5862fe88e9d742bcefcff52450279bfebb89a30072d2d"
+    },
+    {
+      "path": "3rd_party/rapidjson/error/error.h",
+      "sha256": "85bc3e758f3463971eb85e0c4639bc22168863227dd6fc38940fc34e533bf472"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/biginteger.h",
+      "sha256": "b311ad68b7b1f971d87f10ad636994377ff7f51f0205887b8df8bb0285dcc859"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/diyfp.h",
+      "sha256": "b7086c604d1e24a64e7a83fb23690e34e28397e82e80f29de115a522e498d806"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/dtoa.h",
+      "sha256": "77f2a85c791347e2df5823486651b7c64182b076522a0241bbb443646270d2d8"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/ieee754.h",
+      "sha256": "7e4456bf81b86de2e4639cbf1a80d76f852978511e506c20d0acd79ecd31f7e1"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/itoa.h",
+      "sha256": "ab0b5d49d2671156463ba03c1cbbe32bd186d3220caec3ad2a9654ccc9955f12"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/meta.h",
+      "sha256": "52eb6de01e95e9c9e88bd70e050c985d7b37e7ac62a2320a4a06df665ecd4b9a"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/pow10.h",
+      "sha256": "6b8787ecc984887cc2579d7043c08ac57614b8c59e09073565538890dcd1ff21"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/stack.h",
+      "sha256": "2ab58804815bf418898da95e4466173876038528024ae6474aca4df7739e0954"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/strfunc.h",
+      "sha256": "07f1a7fbf266154f9638bc75876391e1d020bd5c891d639901150f3c53127ec2"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/strtod.h",
+      "sha256": "973a6a567707b5d706422d432681eb6d55b33fb6a58f081ea35f1f0f0610232a"
+    },
+    {
+      "path": "3rd_party/rapidjson/internal/swap.h",
+      "sha256": "1403bd099a25621c63a1234ca61daae0444f1538c4be7b193694cf41a76f14ac"
+    },
+    {
+      "path": "3rd_party/rapidjson/memorystream.h",
+      "sha256": "5381dd5981676dc6194cb384af6bcf623d9dee46b9b1508bd1e62c7cf3efac9f"
+    },
+    {
+      "path": "3rd_party/rapidjson/rapidjson.h",
+      "sha256": "240f786071b64c28c0a1dae3e3b05fc3ca93fa4882b1e36e56ee49fee3037b0a"
+    },
+    {
+      "path": "3rd_party/rapidjson/reader.h",
+      "sha256": "9312d9cb66f4de4308d01b097e390318128734777f0f26276a1c95e2fe5114bf"
+    },
+    {
+      "path": "3rd_party/rapidjson/stream.h",
+      "sha256": "c6cead9dffa8e5972a9e6c9a52cee754411b9eda674cbab5c86a2c78146254e1"
+    },
+    {
+      "path": "3rd_party/rapidjson/stringbuffer.h",
+      "sha256": "57fc25405c5a97b941c4ce2cdc9cb4ec502c4936196c368c7d78c1e5096d69e7"
+    },
+    {
+      "path": "3rd_party/rapidjson/writer.h",
+      "sha256": "012aee1720a98987ec479f78a1e9c31de1c4ec06a7ef29c92171c3db990cfe97"
+    }
+  ]
+}
