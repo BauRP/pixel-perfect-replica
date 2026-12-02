@@ -4070,3 +4070,55 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+---
+
+# 2026-12-02 — реальная многосоставная музыка и исключение неподтверждённого DLS из Sonivox
+
+- Main base 8d7084c, этап 1. [Android №135](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46785582354) success: 119+9 Python, 54 Vitest files/319 tests, diagnostic APK publication. [Fermata №43](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46785582341) 6/6 success, convert job 143134548328: actual 3/4 45 BPM composition with natural EOS, 803 tokens, 136 notes, 4536 ticks, 252 seconds in three parts 120/72/60s, 12096000 frames total. Sonivox PCM SHA256: 590e073d36d305ffc7e648dd0a67f799a4116bfd0f4378d5457f58a567bd42ae, ff5306b15d169e019b1571bf9ebe19aef96a70730475e681aa68a734bf7be06c, 9727f9d130d7be0f5c60cce065f66fe1f46a92d7b3b8a4b22f74a01350594d86. Other 4/4 60 BPM probe valid single score, not multipart. Prior tests passed; no new CI result yet.
+- Реальный лицензионный блокер: run43 contains optional DLS parser headers from Sonic Foundry/Microsoft with public-use declarations, not independently established authorized expression. Shared embedded-bank-only.cmake removes DLS_SYNTHESIZER and exactly eas_mdls.c/eas_dlssynth.c from pinned object target for host and ARM64. Embedded GM bank, original source/hash, all user-facing instrument options and real synthesis path preserved; no external bank feature was promised or used. New evidence capture/verification rejects the four DLS inputs. Policy remains BLOCKED pending actual new binary and remaining exact review. Source evidence docs/fermata-license-review/run-43/SONIVOX-DLS-REVIEW.md. No license permission expanded; #14 unchanged 99.8% until new evidence.
+- Saved both exact run43 model receipts in src/test/fixtures/fermata-run43.json; CI verifies original vocab ID/token pairs before replay, no repeated inference for same proof. New developer-only fermata-sequence-playback.ts streams the three actual Sonivox PCM files through existing continuous MIDI/PCM bridge, checks matching MIDI bytes, ordered complete frame ranges and aggregate hash/length. Actual #43 regression and DLS policy test added. New CI must confirm embedded-bank-only render and continuous bridge; not Android playback approval. #4 preliminary +1.2 for confirmed multipart result and implemented continuous real path; total 94.79%. #2/#3 deferred, ten completed directions and SkyTNT unchanged.
+- Next: new CI, exact new Sonivox/NDK review and independent velocity calibration; only then full ARM64 package and live admission. No phone/emulator tasks; generationReady=false, require_music_bundle=false and LIVE disabled.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 79.0% | 80.2% | +1.2 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 94.79%, +0.09 п.п.; новый CI не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 94,79%** · завершено 10 из 14.  
+Прирост справа — за пакет встроенного банка Sonivox и непрерывного пути Fermata (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 80,2% | 🟢 +1,2 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

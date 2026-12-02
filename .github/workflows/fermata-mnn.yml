@@ -14,6 +14,8 @@ on:
       - 'scripts/test_fermata_decoder_evidence.py'
       - 'scripts/fermata-host-diagnostic.ts'
       - 'scripts/fermata-sequence-host.ts'
+      - 'scripts/fermata-sequence-playback.ts'
+      - 'src/test/fixtures/fermata-run43.json'
       - 'src/lib/sw/fermata-complete-sequence.ts'
       - 'src/lib/sw/fermata-diagnostic-collection.ts'
       - 'scripts/fermata-complete-host-score.ts'
@@ -105,11 +107,20 @@ jobs:
       - name: Record the original vocabulary structure for the musical decoder
         run: python scripts/report_fermata_vocabulary.py fermata-conversion/mnn/tokenizer/vocab.json >> "$GITHUB_STEP_SUMMARY"
       - uses: oven-sh/setup-bun@v2
-      - name: Generate new complete multi-part Fermata candidates
+      - name: Replay exact previously generated multi-part original output
         run: |
           set -euo pipefail
-          python scripts/run_fermata_mnn.py fermata-conversion/mnn --collect-sequence-evidence --output "$RUNNER_TEMP/fermata-sequence-raw.json"
-          bun scripts/fermata-sequence-host.ts "$RUNNER_TEMP/fermata-sequence-raw.json" "$RUNNER_TEMP/fermata-sequence-parts"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.prepare_fermata_mnn import original_vocabulary
+          vocab=original_vocabulary(Path("fermata-conversion/mnn/tokenizer/vocab.json"))
+          raw=json.loads(Path("src/test/fixtures/fermata-run43.json").read_text())
+          for sample in raw["sequenceEvidence"]:
+              if len(sample["tokens"])!=len(sample["ids"]) or any(vocab.get(t)!=i for t,i in zip(sample["tokens"],sample["ids"])):
+                  raise ValueError("Saved original token IDs changed")
+          PY
+          bun scripts/fermata-sequence-host.ts src/test/fixtures/fermata-run43.json "$RUNNER_TEMP/fermata-sequence-parts"
       - name: Decode exact previously generated 114-second score
         run: bun scripts/fermata-host-diagnostic.ts saved-long run39 "$RUNNER_TEMP/fermata-long.mid"
       - name: Render real MIDI using the same Sonivox code as Android
@@ -131,6 +142,7 @@ jobs:
             test "$(stat -c%s "$pcm")" -eq "$((frames*4))"
             sha256sum "$midi" "$pcm"
           done
+          bun scripts/fermata-sequence-playback.ts src/test/fixtures/fermata-run43.json "$RUNNER_TEMP/fermata-sequence-parts" | tee -a "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/fermata-sequence-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
           echo 'Host-only real PCM with diagnostic velocity; no Android or distribution approval.' >> "$GITHUB_STEP_SUMMARY"
 

@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 94,70%** · завершено 10 из 14.  
-Прирост справа — за пакет оптимизации полного декодирования и нового многосоставного пути Fermata (2026-12-02).
+**Готовность всех 14 направлений: 94,79%** · завершено 10 из 14.  
+Прирост справа — за пакет встроенного банка Sonivox и непрерывного пути Fermata (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1106,7 +1106,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
 | 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
-| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜▪️▪️▪️ | 79,0% | 🟢 +1,0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 80,2% | 🟢 +1,2 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
@@ -1128,3 +1128,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Complete sequence partition binary-searches last duration-eligible boundary and selects first feasible descending cut. No shorter candidates serialized after success; previous maximal-cut semantics, no note loss and all bounds retained. Android #134 obsolete literal-prefix assertion corrected to retain native audio owner on every pass; previous Fermata #42 6/6 and actual 114s PCM confirmed.
 - New SEQUENCE_CASES exact 4/4 60 and 3/4 45 BPM use full original context budget; separate run_fermata_mnn.py mode avoids repeated old probes. fermata-sequence-host.ts uses existing strict decoder, accepts only genuine natural EOS and multiple valid 60–120s parts, emits ordered MIDI + per-part token/tick ranges, hash/frame receipts. CI renders all accepted parts using real Sonivox and verifies PCM bytes; rejection is visible and not equivalent to multi-part success. New CI pending. #4 79.0% preliminary, total 94.70%.
 - All 23 RapidJSON compiler-header MIT declarations reviewed (17 new, six previous); exact native/NDK review and velocity still outstanding; #14 unchanged 99.8%, BLOCKED, no production activation. #2/#3 deferred, SkyTNT unchanged. Report font increased slightly per user, §14 AGENTS2.md.
+
+
+---
+
+## 76. Актуальная точка: встроенный GM-банк без внешнего DLS, реальная 252s последовательность
+
+- Fermata #43 6/6 actual 803 tokens/136 notes/4536 ticks, three complete 120/72/60s parts, 12096000 actual PCM frames, hashes in PROGRESS. Android #135 green 319 Vitest and 119+9 Python, diagnostic APK. Exact saved run43 fixture and ID check avoid repeated inference. Host continuous bridge reads real PCM from Sonivox and verifies identical MIDI, order, full frame count and cumulative hash. New package CI unconfirmed.
+- Sonivox optional DLS headers have unresolved public-use terms; shared CMake embedded-bank-only configuration removes DLS_SYNTHESIZER and two optional sources from upstream object target, not the pinned embedded GM bank. Native evidence capture/verify now rejects those four source paths. No external DLS feature used by app; no change to instruments or model. New real compilation inventory and PCM required. Policy stays BLOCKED, #14 99.8%. #4 80.2% preliminary; total 94.79%. Next exact native/NDK and velocity review, approved music bundle. #2/#3 deferred, SkyTNT untouched, no LIVE activation.

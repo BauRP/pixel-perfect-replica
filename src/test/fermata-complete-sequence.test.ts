@@ -2,6 +2,7 @@ import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
 import {prepareFermataCompleteSequence,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
 import {fermataRun39} from "./fixtures/fermata-run39";
+import run43 from "./fixtures/fermata-run43.json";
 
 const calibration=Array.from({length:16},(_,i)=>4+8*i);
 const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
@@ -55,4 +56,20 @@ describe("complete Fermata sequence without a discarded suffix",()=>{
     await expect(source.next(c.signal)).rejects.toThrow("cancelled");
     expect(await source.next()).toBe(x.parts[0]?.score);
   });
+});
+
+it("preserves the actual 252-second run43 sequence in three complete parts",async()=>{
+  const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:45,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+  if(!h.ok)throw Error(h.reason);
+  const raw=run43.sequenceEvidence[1]!;
+  expect(raw.header).toEqual(h.value.tokens);
+  const seq=prepareFermataCompleteSequence(raw.tokens,h.value,calibration);
+  expect(seq.parts.map(p=>p.score.durationUs)).toEqual([120000000,72000000,60000000]);
+  expect(seq.parts.map(p=>p.score.notes.length)).toEqual([67,38,31]);
+  expect(seq.parts.flatMap(p=>seq.rawTokens.slice(p.fromToken,p.throughToken))).toEqual(raw.tokens);
+  expect(seq.durationTicks).toBe(4536);
+  expect(seq.productionApproved).toBe(false);
+  const source=createFermataDiagnosticSequenceSource(seq);
+  for(const part of seq.parts)expect(await source.next()).toBe(part.score);
+  expect(await source.next()).toBeNull();
 });

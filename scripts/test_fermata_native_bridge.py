@@ -6,6 +6,18 @@ ROOT=Path(__file__).resolve().parents[1]
 def src(path):return (ROOT/path).read_text(encoding="utf-8")
 
 class FermataNativeContract(unittest.TestCase):
+    def test_embedded_bank_build_excludes_unreviewed_external_dls(self):
+        from scripts.collect_native_music_evidence import require_embedded_bank_only
+        for path in ("native/android/sonivox/CMakeLists.txt","scripts/sonivox-host/CMakeLists.txt"):
+            self.assertIn("soundworld_embedded_bank_only()",src(path))
+        cmake=src("native/android/sonivox/embedded-bank-only.cmake")
+        self.assertIn("list(REMOVE_ITEM defs DLS_SYNTHESIZER)",cmake)
+        self.assertIn("eas_mdls|eas_dlssynth",cmake)
+        require_embedded_bank_only("sonivox",["arm-wt-22k/lib_src/wt_22khz.c"])
+        for name in ("dls.h","dls2.h","eas_mdls.c","eas_dlssynth.c"):
+            with self.assertRaisesRegex(ValueError,"Unreviewed external DLS"):
+                require_embedded_bank_only("sonivox",["arm-wt-22k/lib_src/"+name])
+
     def test_registered_and_staged_in_all_workflows(self):
         self.assertIn("registerPlugin(SoundWorldFermataPlugin.class)",
                       src("native/android/MainActivity.java"))

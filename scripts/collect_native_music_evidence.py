@@ -122,6 +122,12 @@ def ndk_evidence(ndk,linked):
     return {"revision":NDK_REVISION,"archives":archives,
             "scope":"linked-archives-not-independent-license-approval"}
 
+DLS_EXCLUDED={"dls.h","dls2.h","eas_mdls.c","eas_dlssynth.c"}
+
+def require_embedded_bank_only(kind, paths):
+    if kind=="sonivox" and any(Path(path).name in DLS_EXCLUDED for path in paths):
+        raise ValueError("Unreviewed external DLS source in embedded-bank-only build")
+
 def capture(kind,source,build,library,output,ndk):
     revision=subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()
     expected=(subprocess.check_output(["git","-C",str(source),"rev-parse","3.6.1^{commit}"],text=True).strip()
@@ -131,6 +137,7 @@ def capture(kind,source,build,library,output,ndk):
     if subprocess.check_output(["git","-C",str(source),"status","--porcelain","--untracked-files=no"],text=True).strip():
         raise ValueError("Tracked upstream source modified")
     inputs=compiled_inputs(source,build)
+    require_embedded_bank_only(kind,inputs)
     if kind=="sonivox" and "arm-wt-22k/lib_src/wt_22khz.c" not in inputs:
         raise ValueError("Actual wavetable compilation input missing")
     output.mkdir(parents=True,exist_ok=False)
@@ -181,6 +188,7 @@ def verify_evidence(kind,folder,library,revision=None):
         (revision is not None and value.get("sourceRevision")!=revision) or
         not value.get("compiledInputs")):
         raise ValueError("Native evidence does not match actual library/source")
+    require_embedded_bank_only(kind,(item["path"] for item in value["compiledInputs"]))
     notices=value.get("notices",{})
     required={**REQUIRED[kind],**NDK_REQUIRED}
     allowed={**required,**({"MNN_NOTICE":"NOTICE"} if kind=="mnn" else {})}

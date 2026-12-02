@@ -49,6 +49,15 @@
         "https://llvm.org/docs/DeveloperPolicy.html",
         "https://spdx.org/licenses/LLVM-exception.html"
       ]
+    },
+    {
+      "component": "Sonivox optional external DLS parser",
+      "license": "UNREVIEWED",
+      "reason": "Run 43 compiled dls.h and dls2.h, declaring public use rather than an authorized SPDX expression. Embedded-bank-only configuration now excludes the optional DLS parser and synth sources; require new actual compilation/link inventory and PCM evidence before clearing. No change to approved license list.",
+      "sources": [
+        "https://github.com/M-HT/sonivox/blob/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7/arm-wt-22k/lib_src/dls.h",
+        "https://github.com/M-HT/sonivox/blob/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7/arm-wt-22k/lib_src/dls2.h"
+      ]
     }
   ],
   "allowedLicenses": [
