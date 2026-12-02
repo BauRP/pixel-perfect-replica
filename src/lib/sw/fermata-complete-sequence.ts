@@ -5,7 +5,7 @@
 import type {FermataHeader} from "./fermata-conditioning";
 import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore,type FermataTimedNote} from "./fermata-compatible-timeline";
 import {fermataMeterTicks} from "./fermata-atomic-notes";
-import {validateDecodedMidiScore,type DecodedMidiScore} from "./decoded-midi-score";
+import {validateDecodedMidiScore,MAX_EDGE_REST_US,type DecodedMidiScore} from "./decoded-midi-score";
 import {encodeDecodedMidiFile} from "./decoded-midi-events";
 import {allocateFermataMidiVoices,FermataMidiVoiceCapacityError} from "./fermata-midi-voices";
 import type {RealScoreSource} from "./continuous-midi-scores";
@@ -43,6 +43,8 @@ export function prepareFermataCompleteSequence(
     Array.from(calibration).some((v,i)=>!Number.isSafeInteger(v)||v<1||v>127||(i>0&&v<=calibration[i-1]!)))
     throw Error("Invalid Fermata velocity calibration");
   const frozen=Object.freeze([...calibration]);
+  if(!timeline.notes.length)
+    throw new FermataUnrenderableCompositionError("No complete Fermata partition: no closed notes");
   // Every legal cut is outside active notes, so an overlapping identical
   // percussion key anywhere in the original context cannot be repaired by
   // partitioning. Reject once, before costly repeated score projection.
@@ -59,13 +61,13 @@ export function prepareFermataCompleteSequence(
   const tokenOffsets=[...starts,tokens.length];
   // A cut is legal only if no note is still active at that tick. Keep
   // note indices alongside the boundary, including multiple equal onsets.
-  const safe:boolean[]=[],indices:number[]=[];
+  const safe:boolean[]=[],indices:number[]=[],ends:number[]=[];
   let noteIndex=0,latestEnd=0;
   for(const tick of boundaries){
     while(noteIndex<timeline.notes.length&&timeline.notes[noteIndex]!.startTick<tick){
       latestEnd=Math.max(latestEnd,timeline.notes[noteIndex++]!.endTick);
     }
-    safe.push(latestEnd<=tick);indices.push(noteIndex);
+    safe.push(latestEnd<=tick);indices.push(noteIndex);ends.push(latestEnd);
   }
   const last=boundaries.length-1;
   // Prefer the longest feasible first part, but follow only the path
@@ -99,8 +101,14 @@ export function prepareFermataCompleteSequence(
     }
     if(!safe[j]||dead.has(j)||indices[j]===indices[i]||
       (j!==last&&atUs(timeline.durationTicks-boundaries[j]!)<60_000_000))continue;
-    if(++attempts>8192)throw Error("Fermata sequence partition complexity limit");
     const end=boundaries[j]!;
+    // Exact same relative-tick rounding and edge-rest limit as the score
+    // validator. A safe start has no note carried in from its predecessor;
+    // with at least one new note, the maximum end belongs to this part.
+    // Reject impossible cuts before copying, projecting or encoding notes.
+    if(atUs(timeline.notes[indices[i]!]!.startTick-start)>MAX_EDGE_REST_US||
+       atUs(end-start)-atUs(ends[j]!-start)>MAX_EDGE_REST_US)continue;
+    if(++attempts>8192)throw Error("Fermata sequence partition complexity limit");
     const notes: FermataTimedNote[]=timeline.notes.slice(indices[i],indices[j]).map(n=>
       Object.freeze({...n,startTick:n.startTick-start,endTick:n.endTick-start}));
     if(!notes.length)continue;

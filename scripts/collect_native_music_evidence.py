@@ -350,7 +350,10 @@ def verify_evidence(kind,folder,library,revision=None):
             "receiptSha256":digest(manifest),"compiledInputCount":len(value["compiledInputs"]),
             "sourceDeclarationSummary":declaration_summary,
             "scope":value["scope"],"thirdPartyGroups":value["thirdPartyGroups"],
-            "additionalLicenseReviewPaths":value["additionalLicenseReviewPaths"],"notices":notices,"linkEvidence":linked,"ndkEvidence":toolchain}
+            "additionalLicenseReviewPaths":value["additionalLicenseReviewPaths"],
+            "additionalLicenseReviewInputs":[item for item in value["compiledInputs"]
+                if item["path"] in value["additionalLicenseReviewPaths"]],
+            "notices":notices,"linkEvidence":linked,"ndkEvidence":toolchain}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

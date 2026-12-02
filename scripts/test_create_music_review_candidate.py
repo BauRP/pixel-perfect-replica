@@ -6,7 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from scripts import create_music_review_candidate as candidate
 from scripts import collect_native_music_evidence as evidence
-from scripts.assemble_reviewed_music_bundle import preflight, build_evidence_fingerprint, require_matching_build_review, require_exact_native_notices, require_exact_upstream_notices
+from scripts.assemble_reviewed_music_bundle import preflight, build_evidence_fingerprint, require_matching_build_review, require_exact_native_notices, require_exact_upstream_notices, require_reviewed_native_inputs
 
 class CandidateTests(TestCase):
     def test_inventory_is_bound_to_real_bytes_but_never_approved(self):
@@ -51,6 +51,35 @@ class CandidateTests(TestCase):
                 with self.assertRaises(ValueError):preflight(data)
                 synth.write_bytes(b"different")
                 with self.assertRaisesRegex(ValueError,"does not match"):candidate.build_candidate(model,mnn,synth,bank,root/'mnn-evidence',root/'synth-evidence')
+
+    def test_flagged_native_inputs_require_exact_authorized_decisions(self):
+        sha="a"*64
+        actual={"nativeBuildEvidence":{
+            "mnn":{"additionalLicenseReviewPaths":["source/cv/Matrix_CV.cpp"],
+                   "additionalLicenseReviewInputs":[{"path":"source/cv/Matrix_CV.cpp","sha256":sha}]},
+            "sonivox":{"additionalLicenseReviewPaths":[],"additionalLicenseReviewInputs":[]}}}
+        review={"files":[
+            {"path":"libsoundworld_fermata_mnn.so","role":"mnn-arm64","license":"Apache-2.0 AND MIT"},
+            {"path":"licenses/NOTICE","role":"notice","license":"MIT"}],
+            "reviewedNativeInputs":[{"kind":"mnn","path":"source/cv/Matrix_CV.cpp","sha256":sha,
+                "license":"MIT","noticePath":"licenses/NOTICE","owner":"test fixture owner",
+                "sourceUrl":"https://example.invalid/source"}]}
+        # Synthetic authorized control only, NOT a license decision for MNN.
+        require_reviewed_native_inputs(review,actual)
+        for field,value in (("sha256","b"*64),("path","other.cpp"),("license","BSD-3-Clause"),
+                            ("noticePath","missing"),("owner","")):
+            modified=copy.deepcopy(review);modified["reviewedNativeInputs"][0][field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                require_reviewed_native_inputs(modified,actual)
+        modified=copy.deepcopy(review);modified["reviewedNativeInputs"]=[]
+        with self.assertRaisesRegex(ValueError,"Exact flagged native input review required"):
+            require_reviewed_native_inputs(modified,actual)
+        modified=copy.deepcopy(review);modified["files"][0]["license"]="Apache-2.0"
+        with self.assertRaisesRegex(ValueError,"not covered"):
+            require_reviewed_native_inputs(modified,actual)
+        changed=copy.deepcopy(actual);changed["nativeBuildEvidence"]["mnn"]["additionalLicenseReviewInputs"]=[]
+        with self.assertRaisesRegex(ValueError,"Incomplete flagged native input evidence"):
+            require_reviewed_native_inputs(review,changed)
 
     def test_distribution_requires_exact_original_native_notices(self):
         notice={"sha256":"a"*64,"sizeBytes":12}

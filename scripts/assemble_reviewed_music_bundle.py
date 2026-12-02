@@ -143,6 +143,60 @@ def require_matching_build_review(review,candidate):
     if runtime_inventory(review)!=runtime_inventory(candidate):
         raise ValueError("Reviewed runtime inventory differs from actual build evidence")
 
+def require_reviewed_native_inputs(review,candidate):
+    """Require an explicit decision for every flagged compiled input.
+
+    Until exact exclusion is established by a different verified build, a
+    source present in compiler evidence must not disappear from the review.
+    This conservative gate does not infer rights from source paths.
+    """
+    expected={}
+    for kind,library in (("mnn","libsoundworld_fermata_mnn.so"),
+                         ("sonivox","libsoundworld_sonivox.so")):
+        native=candidate["nativeBuildEvidence"][kind]
+        paths=native.get("additionalLicenseReviewPaths")
+        inputs=native.get("additionalLicenseReviewInputs")
+        if not isinstance(paths,list) or not isinstance(inputs,list):
+            raise ValueError("Missing exact flagged native input evidence")
+        seen=set()
+        for item in inputs:
+            path=item.get("path")
+            sha=item.get("sha256")
+            if (not isinstance(path,str) or path in seen or path not in paths
+                    or not isinstance(sha,str) or not re.fullmatch(r"[a-f0-9]{64}",sha)):
+                raise ValueError("Invalid flagged native input evidence")
+            seen.add(path)
+            expected[(kind,path)]=(sha,library)
+        if len(paths)!=len(seen) or set(paths)!=seen:
+            raise ValueError("Incomplete flagged native input evidence")
+    decisions=review.get("reviewedNativeInputs")
+    if not isinstance(decisions,list) or len(decisions)!=len(expected):
+        raise ValueError("Exact flagged native input review required")
+    files={item["path"]:item for item in review["files"]}
+    seen=set()
+    for decision in decisions:
+        if not isinstance(decision,dict):
+            raise ValueError("Invalid native input decision")
+        kind,path=decision.get("kind"),decision.get("path")
+        if not isinstance(kind,str) or not isinstance(path,str):
+            raise ValueError("Invalid native input decision")
+        key=(kind,path)
+        if key not in expected or key in seen or decision.get("sha256")!=expected[key][0]:
+            raise ValueError("Native input review differs from actual source bytes")
+        seen.add(key)
+        library=files.get(expected[key][1],{})
+        notice=files.get(decision.get("noticePath"),{}) if isinstance(decision.get("noticePath"),str) else {}
+        license=decision.get("license")
+        if (license not in ALLOWED_LICENSES or library.get("role")!=kind.replace("sonivox","synth")+"-arm64"
+                or notice.get("role")!="notice"
+                or not isinstance(decision.get("sourceUrl"),str) or not decision["sourceUrl"].startswith("https://")
+                or not isinstance(decision.get("owner"),str) or not decision["owner"].strip()):
+            raise ValueError("Native input review lacks authorized attribution or notice")
+        if (not license_terms(license)<=license_terms(library.get("license"))
+                or not license_terms(license)<=license_terms(notice.get("license"))):
+            raise ValueError("Native input license not covered by library and notice")
+
+
 def require_exact_native_notices(review,candidate):
     """Bind distributed original notices to actual native build evidence.
 
@@ -200,6 +254,7 @@ def assemble(args):
     candidate=build_candidate(args.conversion,args.mnn,args.synth,args.bank_evidence,
                               args.mnn_evidence,args.synth_evidence)
     require_matching_build_review(data,candidate)
+    require_reviewed_native_inputs(data,candidate)
     require_exact_native_notices(data,candidate)
     require_exact_upstream_notices(data,candidate)
     target=Path("offline-music").resolve()

@@ -13,6 +13,7 @@ import {fermataRun38} from "./fixtures/fermata-run38";
 import {allocateFermataMidiVoices,FermataMidiVoiceCapacityError} from "../lib/sw/fermata-midi-voices";
 import * as midiEvents from "../lib/sw/decoded-midi-events";
 import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore} from "../lib/sw/fermata-compatible-timeline";
+import * as timelineProjection from "../lib/sw/fermata-compatible-timeline";
 
 const calibration=Array.from({length:16},(_,i)=>4+8*i);
 const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
@@ -274,6 +275,29 @@ describe("bounded complete admission after actual unrenderable output",()=>{
 });
 
 describe("reachable partition and error isolation",()=>{
+  it("rejects an all-rest complete context as an unrenderable musical candidate",()=>{
+    expect(()=>prepareFermataCompleteSequence([...Array(20).fill("<BAR>"),"<EOS>"],header,calibration))
+      .toThrow(FermataUnrenderableCompositionError);
+  });
+  it("skips impossible edge rests before projecting any MIDI notes",()=>{
+    const project=vi.spyOn(timelineProjection,"projectFermataDiagnosticScore");
+    try{
+      expect(()=>prepareFermataCompleteSequence(["<BAR>",...many(39),"<EOS>"],header,calibration))
+        .toThrow(FermataUnrenderableCompositionError);
+      expect(project).not.toHaveBeenCalled();
+      expect(()=>prepareFermataCompleteSequence([...many(19),"<BAR>","<EOS>"],header,calibration))
+        .toThrow(FermataUnrenderableCompositionError);
+      // A 60s natural ending with a 3s silent tail cannot be projected.
+      expect(project).not.toHaveBeenCalled();
+    }finally{project.mockRestore();}
+  });
+  it("preserves the exact two-second leading rest admitted by the shared score gate",()=>{
+    const first=bar(24);first[2]="<BEAT_2>";
+    const x=prepareFermataCompleteSequence([...first,...many(19),"<EOS>"],header,calibration);
+    expect(x.parts[0]?.score.notes[0]?.startUs).toBe(2_000_000);
+    expect(x.parts[0]?.score.durationUs).toBe(60_000_000);
+    expect(x.noteCount).toBe(20);
+  });
   it("serializes only the three selected parts of the actual 252s composition",()=>{
     const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:45,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
     if(!h.ok)throw Error(h.reason);

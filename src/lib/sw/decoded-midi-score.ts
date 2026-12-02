@@ -42,7 +42,7 @@ const MAX_NOTES = 50_000;
 // minute of empty timeline while claiming a 120s finished composition.
 // This does not replace acoustic testing after real MIDI synthesis.
 const MAX_INTERNAL_REST_US = 8_000_000;
-const MAX_EDGE_REST_US = 2_000_000;
+export const MAX_EDGE_REST_US = 2_000_000;
 
 const inRange = (value: unknown, from: number, through: number): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) &&
