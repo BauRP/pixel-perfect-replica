@@ -8,6 +8,7 @@ import {prepareFermataDiagnosticSegment} from "../src/lib/sw/fermata-score-segme
 import {fermataRun37} from "../src/test/fixtures/fermata-run37";
 import {fermataRun38} from "../src/test/fixtures/fermata-run38";
 import {fermataRun39} from "../src/test/fixtures/fermata-run39";
+import {collectFermataCompleteContext} from "../src/lib/sw/fermata-diagnostic-collection";
 import {createCompatibleFermataSessionDecoder} from "../src/lib/sw/fermata-session-decoder";
 import {splitFermataAtomicBars} from "../src/lib/sw/fermata-atomic-bars";
 import {decodeFermataAtomicNotes} from "../src/lib/sw/fermata-atomic-notes";
@@ -38,7 +39,13 @@ if(mode==="export-prefix"&&input&&!output){
   if(!h.ok)throw Error(h.reason);
   if(JSON.stringify(h.value.tokens)!==JSON.stringify(fermataRun39.header))throw Error("Saved long header mismatch");
   const decoder=createCompatibleFermataSessionDecoder(Array.from({length:16},(_,i)=>4+8*i));
-  const decoded=await decoder.decode(fermataRun39.tokens,h.value,splitFermataAtomicBars(fermataRun39.tokens),decodeFermataAtomicNotes(fermataRun39.tokens));
+  // Replay the real saved receipt through the same complete-context
+  // collector and sequence contract as the guarded native session.
+  const raw=await collectFermataCompleteContext(h.value,async()=>fermataRun39.tokens,new AbortController().signal);
+  const parts=await decoder.decodeSequence!(raw,h.value,splitFermataAtomicBars(raw),decodeFermataAtomicNotes(raw));
+  if(parts.length!==1)throw Error("Expected one complete original run39 score");
+  const decoded=decoder.prepareSequence(raw,h.value).parts[0]!.score;
+  if(JSON.stringify(parts[0])!==JSON.stringify(decoded))throw Error("Sequence contract changed original score");
   const x=decoder.prepare(fermataRun39.tokens,h.value);
   if(x.status!=="ready")throw Error(x.reason);
   const midi=encodeDecodedMidiFile(decoded);

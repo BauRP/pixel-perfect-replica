@@ -1,7 +1,8 @@
 import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
-import {collectFermataDiagnosticSegment} from "../lib/sw/fermata-diagnostic-collection";
+import {collectFermataDiagnosticSegment,collectFermataCompleteContext} from "../lib/sw/fermata-diagnostic-collection";
 import {fermataRun37} from "./fixtures/fermata-run37";
+import {fermataRun39} from "./fixtures/fermata-run39";
 const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:90,keySignature:0,
   mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
 if(!h.ok)throw Error(h.reason);
@@ -76,5 +77,46 @@ describe("bounded Fermata diagnostic collection",()=>{
     expect(x.passes).toBe(4);
     expect(x.result.status).toBe("rejected");
     expect(x.rawTokens).toHaveLength(28);
+  });
+});
+
+describe("complete original context collection",()=>{
+  it("keeps the full actual run39 receipt, even after a playable intermediate boundary",async()=>{
+    const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,
+      mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!h.ok)throw Error(h.reason);
+    const full=fermataRun39.tokens;
+    const bars=full.flatMap((t,i)=>t==="<BAR>"?[i]:[]);
+    const prefix=full.slice(0,bars[24]!);
+    let calls=0;
+    const result=await collectFermataCompleteContext(h.value,async(previous,budget)=>{
+      calls++;
+      expect(previous).toEqual(calls===1?[]:prefix);
+      expect(budget).toBe(4096-h.value.tokens.length-previous.length);
+      return calls===1?prefix:full;
+    },signal());
+    expect(calls).toBe(2);
+    expect(result).toEqual(full);
+    expect(Object.isFrozen(result)).toBe(true);
+  });
+  it("never extends a genuine short EOS",async()=>{
+    let calls=0;
+    const raw=[...testBars(2),"<EOS>"];
+    const result=await collectFermataCompleteContext(header,async()=>{calls++;return raw;},signal());
+    expect(result).toEqual(raw);expect(calls).toBe(1);
+  });
+  it("rejects changed prefixes, missing progress, and data after EOS",async()=>{
+    for(const invalid of [["<BAR>","<TRK_1>"],["<BAR>","<TRK_0>"]]){
+      let calls=0;
+      await expect(collectFermataCompleteContext(header,async()=>++calls===1?["<BAR>","<TRK_0>"]:invalid,signal())).rejects.toThrow("original prefix");
+    }
+    await expect(collectFermataCompleteContext(header,async()=>[...testBars(2),"<EOS>","<BAR>"],signal())).rejects.toThrow();
+  });
+  it("rejects four open passes and cancellation without manufacturing EOS",async()=>{
+    let calls=0;
+    await expect(collectFermataCompleteContext(header,async(previous)=>{calls++;return [...previous,...testBar];},signal())).rejects.toThrow("natural EOS");
+    expect(calls).toBe(4);
+    const c=new AbortController();
+    await expect(collectFermataCompleteContext(header,async()=>{c.abort();return [...testBars(2),"<EOS>"];},c.signal)).rejects.toThrow("cancelled");
   });
 });

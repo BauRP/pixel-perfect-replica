@@ -4,6 +4,7 @@
  */
 import type { FermataHeader } from "./fermata-conditioning";
 import { prepareFermataPrefix } from "./fermata-prefix";
+import { decodeFermataAtomicNotes } from "./fermata-atomic-notes";
 import { prepareFermataDiagnosticSegment, type FermataSegmentResult } from "./fermata-score-segment";
 
 export type FermataPrefixGenerator = (
@@ -54,4 +55,29 @@ export async function collectFermataDiagnosticSegment(
   return Object.freeze({result:Object.freeze({status:"rejected" as const,
     reason:"Fermata diagnostic continuation budget exhausted",remainingContext:4096-header.tokens.length-raw.length}),
     rawTokens:raw,passes});
+}
+
+/** Retain the entire original context until natural EOS for sequence decoders.
+ * A usable intermediate BAR is not a complete composition. Request the
+ * available context first; only extend a genuinely open, growing prefix.
+ * The caller owns the single overall deadline and cancellation. */
+export async function collectFermataCompleteContext(
+  header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
+):Promise<readonly string[]>{
+  let raw:readonly string[]=Object.freeze([]);
+  for(let pass=0;pass<4;pass++){
+    if(signal.aborted)throw Error("Fermata generation cancelled");
+    const budget=4096-header.tokens.length-raw.length;
+    if(budget<1)break;
+    const previous=prepareFermataPrefix(header,raw,budget);
+    const next=await generate(previous,budget,signal);
+    if(signal.aborted)throw Error("Fermata generation cancelled");
+    if(!Array.isArray(next)||next.length<=previous.length||next.length>previous.length+budget||
+       previous.some((token,index)=>next[index]!==token))
+      throw Error("Fermata extension changed its original prefix or exceeded its budget");
+    raw=Object.freeze([...next]);
+    const parsed=decodeFermataAtomicNotes(raw);
+    if(parsed.ended)return raw;
+  }
+  throw Error("Fermata complete context ended without natural EOS");
 }

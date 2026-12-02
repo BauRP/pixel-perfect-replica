@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 94,56%** · завершено 10 из 14.  
-Прирост справа — за последний пакет разработки (`ddb177f`), не за изменение оформления.
+**Готовность всех 14 направлений: 94,63%** · завершено 10 из 14.  
+Прирост справа — за пакет полного оригинального контекста Fermata (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1106,8 +1106,16 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
 | 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
-| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜▪️▪️▪️ | 77,0% | 🟢 +1,5 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜▪️▪️▪️ | 78,0% | 🟢 +1,0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 3 px, мелкий шрифт названий, номеров, процентов и прироста, минимальные вертикальные интервалы без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+## 74. Актуальная точка: полный оригинальный контекст до EOS
+
+- collectFermataCompleteContext in fermata-diagnostic-collection.ts requests remaining original 4096-token budget, retains exact prefix and extends only open contexts, maximum four calls; validates atomic grammar, growth, cancellation and natural EOS, no manufactured ending or sliding-window CONTINUE. The existing overall AdaptiveMidiSource deadline and native ownership remain authoritative.
+- fermata-session.ts uses the complete collector for decodeSequence only; legacy single score path unchanged. No new production registration; diagnosticOnly, generationReady and license guards remain. Host saved-long now exercises same collector and decodeSequence on original #39 (114 seconds) before actual Sonivox rendering. Four additional targeted Vitest scenarios. Android #132 previous diagnostic APK and checks successfully completed; new CI unconfirmed. #4 78.0% preliminary, total 94.63%. #14 99.8% unchanged; no independent final license/velocity evidence. Next: actual multi-part receipt and PCM, exact license review and calibration. #2/#3 deferred; SkyTNT untouched.
