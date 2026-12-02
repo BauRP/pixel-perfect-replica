@@ -4122,3 +4122,55 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+---
+
+# 2026-12-02 — нативный допуск оригинального MIDI Fermata
+
+- Main base f15ce0e, этап 1 №14/№4. Fermata №44 convert job 143144452000 success: embedded-bank-only Sonivox preserved all four original PCM hashes (#39 and all three #43 parts); real continuous bridge completed 3 scores, 12096000 frames, 48384000 bytes, SHA256 a9e138201debce017239b4e5f34681c6210742374948d06ea04ecb2d3495bf36. Android-synth job 143144451477 success with new DLS exclusion gate; full Fermata #44 and Android #136 still running at initial check. Previous Android #135 green. No final distribution clearance.
+- Critical integration blocker fixed: SoundWorldSynthMidiPolicy accepted only legacy 500 TPQN / 120 BPM, while original decoder emits 24 TPQN and meter metadata. Native gate now accepts exactly two format-0 variants. Original 24 TPQN requires canonical rounded integer BPM 5..999, initial supported meter and actual BAR-aligned 3/4, 4/4, 6/8 changes, exact PCM frame count computed from same microsecond grid as TS, strict 60–120s and silence rules. Legacy fixed tempo and frame tolerance preserved. Instrument/voice/channel constraints, overlap rejection, note pairing, no arbitrary control/SysEx/running status and strict end remain. No generationReady or license changes.
+- Expanded Java contract vectors for valid original grid and malformed tempo, meter changes, unsupported programs and incorrect frame count. Fermata workflow invokes the actual Android Java admission policy on each original MIDI before real Sonivox renders, rather than testing only independent host path. Local GitHub clone unavailable due DNS; new CI not confirmed. #4 preliminary 82.2% (+2.0), total 94.93% (+0.14). #14 unchanged 99.8% (exact remaining native/NDK notices, velocity pending); #2/#3 deferred. SkyTNT untouched, no phone/emulator backlog.
+- Next: confirm new native MIDI gate and #44 full result, close independent velocity calibration and exact package review, then approved offline ARM64 music bundle. No LIVE activation or require_music_bundle change.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 80.2% | 82.2% | +2.0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 94.93%, +0.14 п.п.; новый CI ещё не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 94,93%** · завершено 10 из 14.  
+Прирост справа — за пакет нативного допуска оригинальной музыкальной сетки Fermata (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 82,2% | 🟢 +2,0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

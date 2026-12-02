@@ -15,6 +15,8 @@ on:
       - 'scripts/fermata-host-diagnostic.ts'
       - 'scripts/fermata-sequence-host.ts'
       - 'scripts/fermata-sequence-playback.ts'
+      - 'native/android/SoundWorldSynthMidiPolicy.java'
+      - 'scripts/SoundWorldSynthMidiPolicyTest.java'
       - 'src/test/fixtures/fermata-run43.json'
       - 'src/lib/sw/fermata-complete-sequence.ts'
       - 'src/lib/sw/fermata-diagnostic-collection.ts'
@@ -131,12 +133,15 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/sonivox-host-source" rev-parse HEAD)" = d07f6b355fbdfe79d60f0cb9192cbd8a317737e7
           cmake -S scripts/sonivox-host -B "$RUNNER_TEMP/sonivox-host-build" -DCMAKE_BUILD_TYPE=Release -DSONIVOX_SOURCE="$RUNNER_TEMP/sonivox-host-source"
           cmake --build "$RUNNER_TEMP/sonivox-host-build" --target soundworld-sonivox-host -j2
+          javac -d "$RUNNER_TEMP/sw-midi-policy" native/android/SoundWorldSynthMidiPolicy.java scripts/SoundWorldSynthMidiPolicyTest.java
+          java -cp "$RUNNER_TEMP/sw-midi-policy" kz.soundworld.ar.SoundWorldSynthMidiPolicyTest
           shopt -s nullglob
           for midi in "$RUNNER_TEMP/fermata-long.mid" "$RUNNER_TEMP"/fermata-sequence-parts/*.mid; do
             test -s "$midi"
             sample="$(basename "$midi" .mid)"
             pcm="${midi%.mid}.pcm"
             frames="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["frames"])' "$midi.json")"
+            java -cp "$RUNNER_TEMP/sw-midi-policy" kz.soundworld.ar.SoundWorldSynthMidiPolicyTest "$midi" "$frames"
             echo "SONIVOX_HOST_SAMPLE $sample"
             timeout 180 "$RUNNER_TEMP/sonivox-host-build/soundworld-sonivox-host" "$midi" "$pcm" "$frames"
             test "$(stat -c%s "$pcm")" -eq "$((frames*4))"
