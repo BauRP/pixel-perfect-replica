@@ -4606,3 +4606,57 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-02 — единое сохранение мелодических голосов и оригинальные MIDI velocity
+
+- Main base a721db0. Предыдущий программный commit 3cffc99: [Android APK](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46891683171) success, 54 Vitest files/347 tests, 120+9 Python tests, Gradle build success, verified publication [diagnostic APK](https://github.com/BauRP/pixel-perfect-replica/releases/download/soundworld-ar-build-46891683171-1/soundworld-ar-debug.apk). Fermata №52 last confirmed 6/6; newer Fermata status not yet confirmed. No production activation.
+- №4: legacy single-score/diagnostic segment now uses the same independent exact-grid voice allocator as the full original composition. Overlapping melodic notes preserve source track, instrument, pitch, velocity and both times on independent transport channels instead of rejecting an otherwise valid score. Typed percussion overlap retains strict rejection without reassigning drum notes; actual voice-capacity rejection permits other original boundaries, unexpected serializer/programming failures propagate. Three targeted Vitest scenarios. #4 89.7 → 90.2 (+0.5 p.p., preliminary); new CI unconfirmed.
+- Independent velocity evidence: developer-only bounded SMF reader measures positive note-on velocity distributions separately for melodic and drum channels from both original author samples at exact model revision 18b647098f579ee41db67c0ad4c7f7f39ce0eac1. Fetch verifies upstream revision, path, byte count and LFS SHA256 or Git blob identity; report includes SHA256 and compares observed values with diagnostic alphabet. The original card states the samples were produced by the model pipeline, but unpaired MIDI cannot establish the token mapping or rule out postprocessing. Never install or distribute sample MIDI, do not change calibration or enable production. Three Python unit cases; workflow integrated into existing original-tokenizer job, actual samples not yet fetched in current environment (network unavailable locally). No extra inference of previously accepted outputs.
+- №14: independently read actual five upstream files and CMakeLists.txt at pinned MNN d407447. Explicit BSD-style declarations confirmed; core MNNCV target is unconditional even with optional OpenCV API OFF. Updated existing unresolved policy with exact links and build fact; do not authorize BSD or remove necessary code without evidence. Need actual linker member/source scope, applicable attribution/license and independent velocity confirmation; #14 stays 99.8%, policy BLOCKED. #2/#3 deferred by §13; 10 completed directions and SkyTNT unchanged. No telephone/emulator/computer manual checks in programming backlog.
+- Next: consume actual author velocity receipt, obtain linked Matrix_CV and header attribution evidence; if BSD code is indispensable, request explicit approval of exact applicable terms before distribution. Finish full offline bundle after both gates. New CI not confirmed at save.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 89.7% | 90.2% | +0.5 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 95.50%, +0.04 п.п.; новый CI ещё не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,50%** · завершено 10 из 14.  
+Прирост справа — за пакет единого сохранения мелодических голосов и исходных данных velocity (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 90,2% | 🟢 +0,5 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

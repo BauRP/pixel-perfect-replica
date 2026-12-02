@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,46%** · завершено 10 из 14.  
-Прирост справа — за пакет экономного разбиения реальных партитур и точного лицензионного инвентаря (2026-12-02).
+**Готовность всех 14 направлений: 95,50%** · завершено 10 из 14.  
+Прирост справа — за пакет единого сохранения мелодических голосов и исходных данных velocity (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,7% | 🟢 +0,5 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 90,2% | 🟢 +0,5 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1219,3 +1219,12 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - Android #144 failed TypeScript test exactOptionalPropertyTypes; fixed test by omitting optional property. Fermata #52 six jobs success; new CI pending. Complete-sequence forward bounded backtracking, explicit stack, dead-suffix memo, original timing and candidate guards unchanged. Real 252s regression checks exactly three MIDI serializations, #4 89.7% preliminary, total 95.46%.
 - Run52 actual MNN compiler declaration evidence reveals five BSD-style paths (Matrix.h, Rect.h, Matrix_CV.cpp, SkNx.h, SkNx_neon.h). Explicit unresolved policy blocker; exact compiler review paths recalculated on restore; actual nonzero contributing and extracted archive member names preserved in verified linker receipt. Not proof of header inclusion or license approval. #14 99.8%, BLOCKED. Next actual linker/source rights and independent velocity evidence, then complete bundle. #2/#3 deferred, SkyTNT untouched, production disabled.
+
+
+---
+
+## 87. Актуальная точка: общий допуск мелодических голосов и авторские MIDI velocity
+
+- Previous Android run 46891683171 success (347 Vitest tests, diagnostic APK published); Fermata #52 last confirmed. Legacy segment now allocates exact melodic voices using shared original-grid allocator, retains typed percussion/capacity rejection and propagates unexpected failures. New CI pending. #4 90.2%, total 95.50% preliminary.
+- Developer-only pinned original author MIDI velocity evidence script, strict SMF format 0/1, byte/source identity, positive note-ons only, separate drums and melodic histograms, explicit no bin mapping or production approval. Original sample downloads are never app assets. Actual report awaited, velocity remains diagnostic.
+- Original pinned MNN five BSD-style files and unconditional core MNNCV target verified. Optional OpenCV OFF is insufficient evidence of exclusion. Policy explicitly retains blocker, no license expansion. #14 99.8%, distribution BLOCKED, #2/#3 deferred; SkyTNT, production guards unchanged. Next actual sample and linker evidence, then approved offline bundle.

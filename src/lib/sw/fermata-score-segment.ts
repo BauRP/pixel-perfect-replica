@@ -6,6 +6,7 @@ import type { FermataHeader } from "./fermata-conditioning";
 import { decodeFermataCompatibleTimeline, projectFermataDiagnosticScore } from "./fermata-compatible-timeline";
 import { validateDecodedMidiScore, type DecodedMidiScore } from "./decoded-midi-score";
 import { encodeDecodedMidiFile } from "./decoded-midi-events";
+import { allocateFermataMidiVoices, FermataMidiVoiceCapacityError, FermataPercussionOverlapError } from "./fermata-midi-voices";
 
 export type FermataSegmentResult =
   | Readonly<{status:"ready"; boundary:"bar"|"eos"; score:DecodedMidiScore;
@@ -44,10 +45,18 @@ export function prepareFermataDiagnosticSegment(
     const projected=projectFermataDiagnosticScore({...timeline,durationTicks:candidate.tick,notes},velocityCalibration);
     const checked=validateDecodedMidiScore(projected);
     if(!checked.ok){reason=checked.reason;continue;}
-    let midi:Uint8Array;
-    try{midi=encodeDecodedMidiFile(checked.value);}
-    catch(error){reason=error instanceof Error?error.message:"MIDI serialization failed";continue;}
-    return Object.freeze({status:"ready",boundary:candidate.boundary,score:checked.value,midi,
+    let midi:Uint8Array,score:DecodedMidiScore;
+    try{
+      // Same exact original-grid voice allocation as the complete-context
+      // decoder. Distinct transport channels preserve overlapping melodic
+      // notes, without changing the instrument, pitch, velocity or timing.
+      score=allocateFermataMidiVoices(checked.value).score;
+      midi=encodeDecodedMidiFile(score);
+    }catch(error){
+      if(!(error instanceof FermataMidiVoiceCapacityError||error instanceof FermataPercussionOverlapError))throw error;
+      reason=error.message;continue;
+    }
+    return Object.freeze({status:"ready",boundary:candidate.boundary,score,midi,
       consumedTokenCount:candidate.index,remainingTokens:Object.freeze(tokens.slice(candidate.index))});
   }
   // A full window, real EOS or already-overlong closed prefix cannot be

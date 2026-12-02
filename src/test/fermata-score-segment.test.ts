@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import * as midiEvents from "../lib/sw/decoded-midi-events";
 import { createFermataHeader } from "../lib/sw/fermata-conditioning";
 import { prepareFermataDiagnosticSegment, type FermataSegmentResult } from "../lib/sw/fermata-score-segment";
 
@@ -54,9 +55,29 @@ describe("Fermata diagnostic score segment",()=>{
     expect(x.score.durationUs).toBe(60_000_000);
     expect(x.remainingTokens.at(-1)).toBe("<EOS>");
   });
-  it("rejects overlapping identical notes rather than silently removing voices",()=>{
+  it("retains identical overlapping melodic notes through separate MIDI voices",()=>{
     const b=bar();
-    expect(prepare([...b,...b.slice(2),...many(29),"<EOS>"]).status).toBe("rejected");
+    const x=ready(prepare([...b,...b.slice(2),...many(29),"<EOS>"]));
+    expect(x.boundary).toBe("eos");
+    expect(x.score.notes).toHaveLength(31);
+    expect(x.score.notes.slice(0,2).map(n=>n.channel)).toEqual([0,1]);
+    expect(x.score.notes.slice(0,2).map(n=>[n.track,n.program,n.pitch,n.velocity,n.startUs,n.endUs]))
+      .toEqual([[0,0,60,76,0,2_000_000],[0,0,60,76,0,2_000_000]]);
+  });
+  it("never reassigns overlapping identical percussion",()=>{
+    const h=createFermataHeader({genre:"popular",ensemble:"band",tempoBpm:120,keySignature:0,
+      mode:"minor",numerator:4,denominator:4,programs:[0],drums:true});
+    if(!h.ok)throw Error(h.reason);
+    const drum=["<BEAT_0>","<SUBPOS_0>","<DRUM_NOTE_43>","<DURATION_24>","<VELOCITY_9>"];
+    const result=prepareFermataDiagnosticSegment([...bar(),"<TRK_1>",...drum,...drum,...many(29),"<EOS>"],h.value,calibration);
+    expect(result).toMatchObject({status:"rejected",reason:"Overlapping percussion cannot be reassigned"});
+  });
+  it("does not misclassify a broken MIDI serializer as an extendable candidate",()=>{
+    const spy=vi.spyOn(midiEvents,"encodeDecodedMidiFile").mockImplementation(()=>{throw Error("serializer failure");});
+    try{
+      expect(()=>prepare([...many(30),"<EOS>"])).toThrow("serializer failure");
+      expect(spy).toHaveBeenCalledTimes(1);
+    }finally{spy.mockRestore();}
   });
   it("does not repair an invalid closed bar or a missing first BAR",()=>{
     expect(()=>prepare(["<BAR>","<TRK_0>","<BEAT_0>","<EOS>"])).toThrow();

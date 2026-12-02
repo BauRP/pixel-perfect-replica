@@ -11,6 +11,8 @@ on:
       - 'scripts/run_fermata_mnn.py'
       - 'scripts/test_run_fermata_mnn.py'
       - 'scripts/fermata_decoder_evidence.py'
+      - 'scripts/fermata_author_velocity_evidence.py'
+      - 'scripts/test_fermata_author_velocity_evidence.py'
       - 'scripts/test_fermata_decoder_evidence.py'
       - 'scripts/fermata-host-diagnostic.ts'
       - 'scripts/fermata-sequence-host.ts'
@@ -28,6 +30,7 @@ on:
       - 'src/lib/sw/fermata-atomic-notes.ts'
       - 'src/lib/sw/fermata-compatible-timeline.ts'
       - 'src/lib/sw/fermata-score-segment.ts'
+      - 'scripts/music_license_policy.json'
       - 'scripts/assemble_reviewed_music_bundle.py'
       - 'scripts/sonivox-host/**'
       - 'scripts/report_fermata_vocabulary.py'
@@ -64,6 +67,12 @@ jobs:
           set -o pipefail
           python scripts/fetch_fermata_vocabulary.py | tee "$RUNNER_TEMP/fermata-vocabulary.txt"
           cat "$RUNNER_TEMP/fermata-vocabulary.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Inspect velocities from the original author MIDI samples
+        run: |
+          set -euo pipefail
+          python -m unittest scripts.test_fermata_author_velocity_evidence
+          python -m scripts.fermata_author_velocity_evidence --output "$RUNNER_TEMP/fermata-author-velocity.json"
+          cat "$RUNNER_TEMP/fermata-author-velocity.json" >> "$GITHUB_STEP_SUMMARY"
   convert:
     runs-on: ubuntu-latest
     timeout-minutes: 45
