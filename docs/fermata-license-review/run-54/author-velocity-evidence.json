@@ -1,0 +1,79 @@
+{
+  "workflowRunId": 46893022318,
+  "jobId": 143501904286,
+  "binMappingVerified": false,
+  "diagnosticValues": [
+    4,
+    12,
+    20,
+    28,
+    36,
+    44,
+    52,
+    60,
+    68,
+    76,
+    84,
+    92,
+    100,
+    108,
+    116,
+    124
+  ],
+  "diagnosticValuesNotObserved": [
+    4,
+    12,
+    20,
+    28,
+    36,
+    44,
+    52,
+    60,
+    68,
+    76,
+    84,
+    92,
+    100,
+    108,
+    116,
+    124
+  ],
+  "model": "haster/Fermata-0.2B-v1",
+  "observedVelocityValues": [
+    67
+  ],
+  "outsideDiagnosticAlphabet": [
+    67
+  ],
+  "productionApproved": false,
+  "revision": "18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+  "samples": [
+    {
+      "drums": {
+        "67": 733
+      },
+      "format": 1,
+      "melodic": {
+        "67": 1778
+      },
+      "path": "samples/promo_rock.mid",
+      "sha256": "ab26168b37d67039442478a25c56fcb39e19311647fc8049c7f01750794c21fc",
+      "sizeBytes": 15401,
+      "ticksPerQuarter": 220,
+      "tracks": 5
+    },
+    {
+      "drums": {},
+      "format": 1,
+      "melodic": {
+        "67": 1331
+      },
+      "path": "samples/promo_piano_concerto.mid",
+      "sha256": "9e9c628f86c68381d59fd1c8c0ca01f3a164d69fec75d001dd1103c586ec56e7",
+      "sizeBytes": 8525,
+      "ticksPerQuarter": 220,
+      "tracks": 4
+    }
+  ],
+  "scope": "author-midi-note-on-values-not-paired-token-proof"
+}
