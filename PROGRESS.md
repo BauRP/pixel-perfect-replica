@@ -4819,3 +4819,56 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-02 — точная привязка громкости к декодированным нотам и восстановление CI
+
+- Main base e78175f. [APK run 46895181528](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46895181528): 356/356 Vitest passed; Gradle failed all three attempts due to Maven Central HTTP 429 for Kotlin and HTTP components. No dependency version/security changes. [APK run 46896055746](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46896055746) failed one stale Python assertion expecting old session decoder callback and direct legacy generation. Updated test to require both complete-context collectors, native owner propagation, both integrity gates and no direct legacy bypass; no protection disabled. [Fermata run 46896055684](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46896055684) 6/6 success. Last published APK run 46894360895. New CI not confirmed.
+- №4: implemented immutable explicit sixteen-bin calibration snapshot, exact per-note velocity match against it in both session paths, rejection before native package preparation if missing/invalid. Added paired-reference candidate derivation from exact original-context comparisons across compositions, requires all 16 bins, rejects conflicts/non-monotonic evidence; no interpolation or fabricated mapping. Three focused regression tests use synthetic arithmetic controls, not author's evidence. Existing diagnostic decoder remains rejected, production registration and all guards unchanged. This is implemented runtime/decoder functionality, not proof of the actual author calibration. №4 91.7 → 92.1 (+0.4 п.п., preliminary).
+- №14 unchanged 99.8%, linked BSD-style MNN license pending separate authorization or proven exclusion; actual unpaired author demos still cannot prove calibration. No change to allowed licenses, no repeated inference or unavailable device checks. #2/#3 deferred by §13; ten finished directions unchanged, SkyTNT reserve untouched.
+- Next: confirm new CI, obtain actual independently sourced paired references or authoritative velocity mapping, resolve BSD approval and exact attribution, assemble actual reviewed offline bundle. Do not assign progress merely for more review or repeated tests.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 91.7% | 92.1% | +0.4 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 95.64%, +0.03 п.п.; новый CI не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,64%** · завершено 10 из 14.  
+Прирост справа — за пакет точной привязки громкости и восстановления сборки (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 92,1% | 🟢 +0,4 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

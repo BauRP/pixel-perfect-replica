@@ -14,7 +14,7 @@ import {allocateFermataMidiVoices,FermataMidiVoiceCapacityError} from "../lib/sw
 import * as midiEvents from "../lib/sw/decoded-midi-events";
 import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore} from "../lib/sw/fermata-compatible-timeline";
 import * as timelineProjection from "../lib/sw/fermata-compatible-timeline";
-import {verifyFermataDecodedParts} from "../lib/sw/fermata-score-integrity";
+import {verifyFermataDecodedParts,deriveFermataVelocityCandidate,freezeFermataVelocityCalibration} from "../lib/sw/fermata-score-integrity";
 
 const calibration=Array.from({length:16},(_,i)=>4+8*i);
 const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
@@ -379,5 +379,39 @@ describe("original-context integrity before live admission",()=>{
     expect(verifyFermataDecodedParts(timeline,[score])[0]?.notes[1]?.channel).toBe(1);
     const first=score.notes[0]!;
     expect(()=>verifyFermataDecodedParts(timeline,[{...score,notes:[{...first,channel:9},...score.notes.slice(1)]}])).toThrow("changed or extra note");
+  });
+});
+
+describe("exact velocity table binding and paired candidate recovery",()=>{
+  // Synthetic arithmetic controls only; no claim of original author mapping.
+  const pair=(bins:readonly number[],table:readonly number[]=calibration)=>{
+    const raw=[...Array.from({length:20},(_,i)=>{
+      const b=bar();b[6]="<VELOCITY_"+bins[i%bins.length]+">";return b;
+    }).flat(),"<EOS>"];
+    return {timeline:decodeFermataCompatibleTimeline(raw,header),
+      parts:prepareFermataCompleteSequence(raw,header,table).parts.map(p=>p.score)};
+  };
+  it("requires actual observations of all sixteen bins across paired references",()=>{
+    const low=pair(Array.from({length:8},(_,i)=>i));
+    const high=pair(Array.from({length:8},(_,i)=>i+8));
+    expect(()=>deriveFermataVelocityCandidate([low])).toThrow("8/16");
+    const result=deriveFermataVelocityCandidate([low,high]);
+    expect(result).toEqual(calibration);
+    expect(Object.isFrozen(result)).toBe(true);
+  });
+  it("rejects conflicting pairs and a consistent but different calibration",()=>{
+    const shifted=calibration.map(v=>v+1);
+    const first=pair([0,1,2]);
+    const second=pair([0,1,2],shifted);
+    expect(()=>deriveFermataVelocityCandidate([first,second])).toThrow("conflicting velocity");
+    expect(()=>verifyFermataDecodedParts(second.timeline,second.parts,calibration)).toThrow("explicit calibration");
+    expect(verifyFermataDecodedParts(first.timeline,first.parts,calibration)).toEqual(first.parts);
+  });
+  it("snapshots the explicit table and rejects incomplete or invalid values",()=>{
+    const values=[...calibration];const frozen=freezeFermataVelocityCalibration(values);
+    values[0]=1;
+    expect(frozen[0]).toBe(4);
+    for(const bad of [undefined,calibration.slice(1),Array(16).fill(67),[...calibration.slice(0,15),128]])
+      expect(()=>freezeFermataVelocityCalibration(bad)).toThrow();
   });
 });

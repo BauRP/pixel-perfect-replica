@@ -10,6 +10,14 @@ import {validateDecodedMidiScore,fermataTickAtUs,type DecodedMidiScore} from "./
 function mismatch(detail:string):never{
   throw Error("Fermata decoded score differs from original context: "+detail);
 }
+/** Explicit immutable 16-bin table; no guessed/default mapping. The caller
+ * still needs independent provenance and production admission. */
+export function freezeFermataVelocityCalibration(value:unknown):readonly number[]{
+  if(!Array.isArray(value)||value.length!==16||
+    Array.from(value).some((v,i)=>!Number.isSafeInteger(v)||v<1||v>127||(i>0&&v<=value[i-1])))
+    throw Error("Fermata velocity calibration must contain 16 increasing MIDI values");
+  return Object.freeze([...value] as number[]);
+}
 type NoteGroup={bins:number[];velocities:number[]};
 const key=(track:number,program:number,drum:boolean,pitch:number,start:number,end:number)=>
   [track,program,drum?1:0,pitch,start,end].join(":");
@@ -20,7 +28,15 @@ const key=(track:number,program:number,drum:boolean,pitch:number,start:number,en
  */
 export function verifyFermataDecodedParts(
   timeline:FermataCompatibleTimeline,parts:readonly unknown[],
+  expectedCalibration?:readonly number[],
 ):readonly DecodedMidiScore[]{
+  const calibration=expectedCalibration===undefined?undefined:freezeFermataVelocityCalibration(expectedCalibration);
+  return inspectFermataDecodedParts(timeline,parts,calibration).scores;
+}
+
+function inspectFermataDecodedParts(
+  timeline:FermataCompatibleTimeline,parts:readonly unknown[],calibration?:readonly number[],
+):Readonly<{scores:readonly DecodedMidiScore[];observed:ReadonlyMap<number,number>}>{
   if(!timeline.ended||timeline.unfinishedTokens.length||!timeline.notes.length||
      !Array.isArray(parts)||parts.length<1||parts.length>64)mismatch("incomplete score batch");
   const boundaries=new Set(timeline.barEndTicks.slice(0,-1));
@@ -80,6 +96,7 @@ export function verifyFermataDecodedParts(
     group.bins.sort((a,b)=>a-b);group.velocities.sort((a,b)=>a-b);
     for(let i=0;i<group.bins.length;i++){
       const bin=group.bins[i]!,velocity=group.velocities[i]!;
+      if(calibration&&velocity!==calibration[bin])mismatch("velocity differs from the explicit calibration");
       const prior=observed.get(bin);
       if(prior!==undefined&&prior!==velocity)mismatch("inconsistent velocity bin");
       observed.set(bin,velocity);
@@ -87,5 +104,28 @@ export function verifyFermataDecodedParts(
   }
   const ordered=[...observed].sort(([a],[b])=>a-b);
   if(ordered.some(([,v],i)=>i>0&&v<=ordered[i-1]![1]))mismatch("non-increasing velocity bins");
-  return Object.freeze(scores);
+  return Object.freeze({scores:Object.freeze(scores),observed});
+}
+
+/** Derive an exact candidate table from externally supplied paired original
+ * timelines and reference MIDI-derived scores, never from unpaired demo
+ * histograms. Every bin must have an observation; conflicting evidence
+ * is rejected instead of averaged or interpolated. This is only arithmetic
+ * evidence: independently establish the actual origin of every pair.
+ */
+export function deriveFermataVelocityCandidate(
+  pairs:readonly Readonly<{timeline:FermataCompatibleTimeline;parts:readonly unknown[]}>[],
+):readonly number[]{
+  if(!Array.isArray(pairs)||pairs.length<1||pairs.length>64)
+    throw Error("Fermata requires bounded paired velocity evidence");
+  const observed=new Map<number,number>();
+  for(const pair of pairs){
+    const result=inspectFermataDecodedParts(pair.timeline,pair.parts);
+    for(const [bin,velocity] of result.observed){
+      if(observed.has(bin)&&observed.get(bin)!==velocity)mismatch("conflicting velocity across reference pairs");
+      observed.set(bin,velocity);
+    }
+  }
+  if(observed.size!==16)throw Error("Incomplete Fermata velocity evidence: "+observed.size+"/16 bins");
+  return freezeFermataVelocityCalibration(Array.from({length:16},(_,i)=>observed.get(i)));
 }

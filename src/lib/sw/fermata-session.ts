@@ -3,7 +3,7 @@ import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs } from "./fermata-live-inputs";
 import type { FermataHeader } from "./fermata-conditioning";
 import {collectFermataPlayableResult} from "./fermata-diagnostic-collection";
-import {verifyFermataDecodedParts} from "./fermata-score-integrity";
+import {verifyFermataDecodedParts,freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
@@ -19,6 +19,9 @@ import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, o
 export interface OriginalFermataDecoder {
   /** Explicit diagnostics cannot be installed for actual live playback. */
   readonly diagnosticOnly?:true;
+  /** An independently verified table must be supplied before any future
+   * production decoder can be used. The table itself is not authorization. */
+  readonly velocityCalibration?:readonly number[];
   decode(tokens:readonly string[], header:Readonly<FermataHeader>, structure:AtomicFermataSequence, notes:FermataAtomicNotes):Promise<unknown>;
   /** Optional complete-context result. No part may be omitted. */
   decodeSequence?(tokens:readonly string[],header:Readonly<FermataHeader>,structure:AtomicFermataSequence,notes:FermataAtomicNotes):Promise<readonly unknown[]>;
@@ -35,6 +38,9 @@ export async function runNativeFermataSession(
     return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен к воспроизведению",completedScores:0,totalFrames:0};
   if(active||options.signal?.aborted||options.isCancelled?.())
     return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс уже занят или остановлен",completedScores:0,totalFrames:0};
+  let calibration:readonly number[];
+  try{calibration=freezeFermataVelocityCalibration(decoder.velocityCalibration);}
+  catch{return {ok:false,code:"UNAVAILABLE",message:"Не подтверждена полная шкала громкости Fermata",completedScores:0,totalFrames:0};}
   active=true;
   const session=createNativeGeneratedPcmSession(settings,genres);
   let opened=false;
@@ -95,7 +101,7 @@ export async function runNativeFermataSession(
           const scores=await collectFermataPlayableResult(header,generate,signal,
             request.preferredInstruments.length>0,async (tokens,timeline)=>
               verifyFermataDecodedParts(timeline,
-                await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens))));
+                await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens)),calibration));
           if(signal.aborted)throw Error("Генерация остановлена");
           const batch:FermataScoreBatch={kind:"fermata-score-batch",scores};
           return batch;
@@ -105,7 +111,7 @@ export async function runNativeFermataSession(
         return collectFermataPlayableResult(header,generate,signal,
           request.preferredInstruments.length>0,async (tokens,timeline)=>{
             const score=await decoder.decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens));
-            return verifyFermataDecodedParts(timeline,[score])[0]!;
+            return verifyFermataDecodedParts(timeline,[score],calibration)[0]!;
           });
       },
     },inputs,options.maxScoreWaitMs??120_000);

@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,61%** · завершено 10 из 14.  
-Прирост справа — за пакет проверки подлинности полного результата декодера (2026-12-02).
+**Готовность всех 14 направлений: 95,64%** · завершено 10 из 14.  
+Прирост справа — за пакет точной привязки громкости и восстановления сборки (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 91,7% | 🟢 +0,6 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 92,1% | 🟢 +0,4 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1252,3 +1252,12 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - Independent fermata-score-integrity.ts gate compares entire decoded batch to actual parsed complete context: original total ticks, BAR cuts, no crossed notes, exact timing/meter, track/program/percussion/pitch/start/end multisets, consistent increasing observed velocity bins. Melodic transport channels may differ. Both native session decoder paths use it before AdaptiveMidiSource; no diagnostic admission or proof of calibration. Three regression cases; #4 91.7%, total 95.61% preliminary; new CI pending.
 - #14 99.8%, distribution BLOCKED; original velocity mapping and confirmed linked BSD-style MNN license approval/exclusion unresolved. Production flags unchanged, #2/#3 deferred, completed directions untouched.
+
+
+---
+
+## 91. Актуальная точка: неизменяемая полная шкала громкости и точное сопоставление
+
+- APK 46895181528: 356 Vitest success, Maven HTTP 429 Gradle failure; APK 46896055746 stale source-contract Python assertion failure, updated to preserve both complete-context paths and native ownership. Fermata 46896055684 6/6 success. New CI pending.
+- Session requires explicit frozen 16-bin calibration before package preparation and checks every decoded note against it. Paired-reference derivation requires complete exact note identity, all sixteen observed bins and no conflicts across pairs. This does not certify actual provenance or grant production activation. Diagnostic decoder still rejected. #4 92.1%, overall 95.64% preliminary.
+- #14 99.8%, BLOCKED; actual author velocity mapping and BSD terms/approval remain unresolved. #2/#3 deferred; no production flags changed.
