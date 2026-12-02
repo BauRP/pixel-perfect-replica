@@ -23,7 +23,7 @@ export type DecodedMidiNote = Readonly<{
 export type FermataScoreTiming=Readonly<{
   tempoBpm:number;
   ticksPerQuarter:24;
-  meters:readonly Readonly<{tick:number; numerator:3|4|6; denominator:4|8}>[];
+  meters:readonly Readonly<{tick:number; numerator:2|3|4|6; denominator:4|8}>[];
 }>;
 export type DecodedMidiScore = Readonly<{
   durationUs: number;
@@ -66,7 +66,7 @@ function verifyFermataTiming(input:unknown,durationUs:number,notes:readonly Deco
     if(!entry||typeof entry!=="object"||Array.isArray(entry))return null;
     const m=entry as Partial<FermataScoreTiming["meters"][number]>;
     if(!inRange(m.tick,0,end-1)||m.tick<=previous||
-      !(m.numerator===3&&m.denominator===4||m.numerator===4&&m.denominator===4||m.numerator===6&&m.denominator===8)||
+      !((m.numerator===2||m.numerator===3||m.numerator===4)&&m.denominator===4||m.numerator===6&&m.denominator===8)||
       (previous<0?m.tick!==0:(m.tick-previous)%barTicks!==0))return null;
     previous=m.tick;
     barTicks=m.numerator*96/m.denominator;

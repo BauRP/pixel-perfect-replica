@@ -2,6 +2,8 @@
  * Evidence: CI #36 job 142799203008 and #37 job 142843960195.
  * 3/4 and 6/8 output uses quarter-note BEAT positions within 72 ticks;
  * the complete 6/8 sample violates its plan and must still be rejected.
+ * Actual run #49 jazz output changes 4/4 -> 2/4 -> 4/4;
+ * 2/4 is exactly 48 ticks at original 24 TPQN.
  * This is not the author's decoder. No velocity calibration or production
  * admission is inferred from the third-party reconstruction.
  */
@@ -15,7 +17,7 @@ export type FermataTimedNote = Readonly<{
   startTick: number; endTick: number; velocityBin: number;
 }>;
 export type FermataCompatibleTimeline = Readonly<{
-  tempoBpm: number; ticksPerQuarter: 24; ticksPerBar: 72|96;
+  tempoBpm: number; ticksPerQuarter: 24; ticksPerBar: 48|72|96;
   initialMeter:string;
   completeBars: number; closedTicks: number; durationTicks: number;
   barEndTicks: readonly number[];
@@ -114,9 +116,9 @@ export function projectFermataDiagnosticScore(
   const atUs = (tick: number) => Math.round(tick * 60_000_000 / (24 * timeline.tempoBpm));
   const meters:FermataScoreTiming["meters"][number][]=[];
   const addMeter=(tick:number,token:string)=>{
-    const parts=/^<METER_(3|4|6)\/(4|8)>$/.exec(token);
+    const parts=/^<METER_(2|3|4|6)\/(4|8)>$/.exec(token);
     if(!parts||fermataMeterTicks(token)===undefined)throw Error("Unsupported original meter");
-    const numerator=Number(parts[1]) as 3|4|6,denominator=Number(parts[2]) as 4|8;
+    const numerator=Number(parts[1]) as 2|3|4|6,denominator=Number(parts[2]) as 4|8;
     const entry=Object.freeze({tick,numerator,denominator});
     if(meters.at(-1)?.tick===tick)meters[meters.length-1]=entry;
     else meters.push(entry);

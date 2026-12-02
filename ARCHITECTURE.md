@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,21%** · завершено 10 из 14.  
-Прирост справа — за пакет сохранения выбранных инструментов в полной композиции (2026-12-02).
+**Готовность всех 14 направлений: 95,29%** · завершено 10 из 14.  
+Прирост справа — за пакет оригинального размера 2/4 и полного джазового ансамбля (2026-12-02).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1106,7 +1106,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
 | 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
-| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 86,2% | 🟢 +1,0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 87,2% | 🟢 +1,0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
@@ -1178,3 +1178,12 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - #140 Android/#48 Fermata green. Actual original 75s piano/cello duet, 194 notes, 3600000 genuine PCM frames; short actual band rejected. Both exact receipts saved with vocabulary check. New popular/jazz drum full-context prompts only; accepted results must contain planned instruments and drums. No retiming or invented notes.
 - Shared missingFermataPlanParts separates percussion from melodic programs. Explicit favorite plan checked across entire native complete context and atomic adaptive batch; one independent fresh retry for missing parts under existing time bound; automatic arrangements remain preferences. All protective gates preserved. Four new Vitest cases; CI pending. #4 86.2%, total 95.21% preliminary.
 - Four other MNN third-party source portions reviewed; final attribution, exact remaining native/NDK scope and velocity pending. #14 99.8% and distribution BLOCKED. #2/#3 deferred; SkyTNT untouched. No production activation. Next actual accepted drum receipt and complete independent review.
+
+
+---
+
+## 82. Актуальная точка: наблюдаемый размер 2/4 в оригинальной джазовой композиции
+
+- Actual run49 convert successful but both new band candidates initially rejected. Saved full 3081/2683-token receipts. Jazz changes 4/4 → 2/4 → 4/4, 516 notes/2256 ticks/112.8 seconds, no identical-key overlap observed. Popular band has 7 identical percussion overlaps; strict rejection retained.
+- Added 48-tick 2/4 to original grammar, timeline, prefix, score timing and Java synth MIDI gate, preserving existing restrictions. New actual jazz regression and native control vectors, CI replay requires accepted jazz score then actual Sonivox PCM. New CI not confirmed. #4 87.2%, overall 95.29% preliminary.
+- #14 unchanged 99.8%; exact remaining license and velocity mapping pending. No production activation; #2/#3 deferred, SkyTNT untouched, no manual devices in backlog.

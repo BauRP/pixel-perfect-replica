@@ -28,11 +28,11 @@ function numberToken(token:string|undefined,prefix:string,min:number,max:number)
   return value;
 }
 /** Only explicit, observed meters; no implicit tempo or key changes. */
-export function fermataMeterTicks(token:string|undefined):72|96|undefined{
-  return token==="<METER_4/4>"?96:
+export function fermataMeterTicks(token:string|undefined):48|72|96|undefined{
+  return token==="<METER_2/4>"?48:token==="<METER_4/4>"?96:
     token==="<METER_3/4>"||token==="<METER_6/8>"?72:undefined;
 }
-type OpenBarContext=Readonly<{meterTicks:72|96;melodicSlots:number;drums:boolean}>;
+type OpenBarContext=Readonly<{meterTicks:48|72|96;melodicSlots:number;drums:boolean}>;
 function parseBar(tokens:readonly string[],index:number,notes:FermataAtomicNote[],meterChanges:{bar:number;meter:string}[],open?:OpenBarContext):void{
   let track:number|null=null;
   let previous=-1;

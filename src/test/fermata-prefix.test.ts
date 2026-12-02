@@ -55,3 +55,9 @@ describe("early rejection of irreparable original continuations",()=>{
     expect(()=>prepareFermataPrefix(header,["<BAR>","<TRK_1>","<BAR>"],32)).toThrow("Undeclared Fermata track slot");
   });
 });
+
+it("checks the actual 2/4 meter before spending another inference pass",()=>{
+  const open=["<BAR>","<METER_2/4>","<TRK_0>","<BEAT_1>","<SUBPOS_23>"];
+  expect(prepareFermataPrefix(header,open,32)).toEqual(open);
+  expect(()=>prepareFermataPrefix(header,["<BAR>","<METER_2/4>","<TRK_0>","<BEAT_2>"],32)).toThrow("outside declared bar");
+});

@@ -140,11 +140,27 @@ jobs:
                   raise ValueError("Saved original ensemble token IDs changed")
           PY
           bun scripts/fermata-sequence-host.ts src/test/fixtures/fermata-run48.json "$RUNNER_TEMP/fermata-ensemble-parts" ensemble
-      - name: Generate new original drum ensemble compositions
+      - name: Decode exact run49 original drum ensemble receipts with observed meter changes
         run: |
           set -euo pipefail
-          python scripts/run_fermata_mnn.py fermata-conversion/mnn --collect-drum-evidence --output "$RUNNER_TEMP/fermata-drum-raw.json"
-          bun scripts/fermata-sequence-host.ts "$RUNNER_TEMP/fermata-drum-raw.json" "$RUNNER_TEMP/fermata-drum-parts" drums
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.prepare_fermata_mnn import original_vocabulary
+          vocab=original_vocabulary(Path("fermata-conversion/mnn/tokenizer/vocab.json"))
+          raw=json.loads(Path("src/test/fixtures/fermata-run49.json").read_text())
+          for sample in raw["sequenceEvidence"]:
+              if len(sample["tokens"])!=len(sample["ids"]) or any(vocab.get(t)!=i for t,i in zip(sample["tokens"],sample["ids"])):
+                  raise ValueError("Saved original drum token IDs changed")
+          PY
+          bun scripts/fermata-sequence-host.ts src/test/fixtures/fermata-run49.json "$RUNNER_TEMP/fermata-drum-parts" drums
+          python - "$RUNNER_TEMP/fermata-drum-parts/sequence-receipts.json" <<'PY'
+          import json,sys
+          receipts=json.load(open(sys.argv[1]))
+          jazz=next(r for r in receipts if r["case"]=="drum-jazz-4-4-50")
+          if jazz["status"]!="ready" or jazz["notes"]!=516 or jazz["durationTicks"]!=2256 or jazz["actualPrograms"]!=[0,33] or jazz["drumNotes"]<1:
+              raise ValueError("Actual jazz ensemble did not pass complete score admission")
+          PY
       - name: Decode exact previously generated 114-second score
         run: bun scripts/fermata-host-diagnostic.ts saved-long run39 "$RUNNER_TEMP/fermata-long.mid"
       - name: Render real MIDI using the same Sonivox code as Android

@@ -73,7 +73,7 @@ final class SoundWorldSynthMidiPolicy {
           // Initial meter and any subsequent actual BAR-boundary change.
           require(division==24&&next()==4);
           int numerator=next(),power=next(),clock=next(),subdivision=next();
-          require(((numerator==3||numerator==4)&&power==2&&clock==24)||
+          require(((numerator==2||numerator==3||numerator==4)&&power==2&&clock==24)||
                   (numerator==6&&power==3&&clock==36));
           require(subdivision==8);
           require(meterTick<0 ? tick==0&&notes==0 :

@@ -63,6 +63,9 @@ public final class SoundWorldSynthMidiPolicyTest {
     SoundWorldSynthMidiPolicy.validate(original(60,1440,-1,3,2,0,true),frames);
     SoundWorldSynthMidiPolicy.validate(original(45,2160,720,4,2,0,true),120*48000);
     SoundWorldSynthMidiPolicy.validate(original(60,1440,720,6,3,0,true),frames);
+    SoundWorldSynthMidiPolicy.validate(original(60,1440,720,2,2,0,true),frames);
+    reject(original(60,1440,721,2,2,0,true),frames);
+    reject(original(60,1440,720,2,3,0,true),frames);
     SoundWorldSynthMidiPolicy.validate(original(97,2328,720,4,2,0,true),frames);
     reject(original(60,1440,721,4,2,0,true),frames);
     reject(original(60,1440,720,5,2,0,true),frames);

@@ -4,6 +4,7 @@ import {prepareFermataCompleteSequence,createFermataDiagnosticSequenceSource} fr
 import {fermataRun39} from "./fixtures/fermata-run39";
 import run43 from "./fixtures/fermata-run43.json";
 import run48 from "./fixtures/fermata-run48.json";
+import run49 from "./fixtures/fermata-run49.json";
 import {missingFermataPlanParts} from "../lib/sw/fermata-plan-coverage";
 import {collectFermataPlayableContext} from "../lib/sw/fermata-diagnostic-collection";
 import {fermataRun38} from "./fixtures/fermata-run38";
@@ -146,5 +147,35 @@ describe("real ensemble receipts and exact selected instrument coverage",()=>{
     expect(()=>prepareFermataCompleteSequence(raw.tokens,h.value,calibration)).toThrow("shorter than 60");
     expect(missingFermataPlanParts(h.value,[{channel:9,program:0},{channel:1,program:33}])).toEqual(["<TRACK_0>"]);
     expect(missingFermataPlanParts(h.value,[{channel:0,program:0},{channel:1,program:33}])).toEqual(["<DRUM_TRACK>"]);
+  });
+});
+
+describe("actual 4/4–2/4–4/4 Fermata jazz ensemble",()=>{
+  it("preserves all 516 notes, 2256 ticks and both actual meter changes",()=>{
+    const h=createFermataHeader({genre:"jazz",ensemble:"band",tempoBpm:50,keySignature:0,mode:"major",numerator:4,denominator:4,programs:[0,33],drums:true});
+    if(!h.ok)throw Error(h.reason);
+    const raw=run49.sequenceEvidence[1]!;
+    expect(raw.header).toEqual(h.value.tokens);
+    const timeline=decodeFermataCompatibleTimeline(raw.tokens,h.value);
+    expect(timeline.meterChanges.map(m=>m.meter)).toEqual(["<METER_2/4>","<METER_4/4>"]);
+    expect(timeline.durationTicks).toBe(2256);
+    expect(timeline.notes).toHaveLength(516);
+    const seq=prepareFermataCompleteSequence(raw.tokens,h.value,calibration);
+    expect(seq.parts).toHaveLength(1);
+    expect(seq.parts[0]?.score.durationUs).toBe(112_800_000);
+    expect(seq.parts[0]?.score.fermataTiming?.meters.map(m=>m.numerator)).toEqual([4,2,4]);
+    expect(seq.noteCount).toBe(516);
+    expect(missingFermataPlanParts(h.value,seq.parts.flatMap(p=>p.score.notes))).toEqual([]);
+    expect(seq.rawTokens).toEqual(raw.tokens);
+    expect(seq.productionApproved).toBe(false);
+  });
+  it("retains rejection of actual overlapping percussion without shortening notes",()=>{
+    const h=createFermataHeader({genre:"popular",ensemble:"band",tempoBpm:45,keySignature:0,mode:"major",numerator:4,denominator:4,programs:[0,33],drums:true});
+    if(!h.ok)throw Error(h.reason);
+    const raw=run49.sequenceEvidence[0]!;
+    expect(raw.header).toEqual(h.value.tokens);
+    const timeline=decodeFermataCompatibleTimeline(raw.tokens,h.value);
+    expect(timeline.notes).toHaveLength(594);
+    expect(()=>prepareFermataCompleteSequence(raw.tokens,h.value,calibration)).toThrow("No complete");
   });
 });
