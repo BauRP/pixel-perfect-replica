@@ -27,3 +27,31 @@ describe("exact within-window continuation",()=>{
     expect(prepareFermataPrefix(header,[],4096-header.tokens.length)).toEqual([]);
   });
 });
+
+describe("early rejection of irreparable original continuations",()=>{
+  it("allows every genuinely incomplete prefix of a valid note",()=>{
+    const note=["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_12>","<PITCH_60>","<DURATION_24>","<VELOCITY_9>"];
+    for(let i=1;i<=note.length;i++)expect(prepareFermataPrefix(header,note.slice(0,i),32)).toEqual(note.slice(0,i));
+  });
+  it("rejects wrong instrument slots, repeated tracks, invalid positions and wrong fields before inference",()=>{
+    for(const body of [
+      ["<BAR>","<TRK_1>"],
+      ["<BAR>","<TRK_0>","<TRK_0>"],
+      ["<BAR>","<TRK_0>","<BEAT_4>"],
+      ["<BAR>","<TRK_0>","<BEAT_0>","<PITCH_60>"],
+      ["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<DRUM_NOTE_37>"],
+      ["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_128>"],
+      ["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_0>"],
+      ["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_24>","<METER_3/4>"],
+    ])expect(()=>prepareFermataPrefix(header,body,32)).toThrow();
+  });
+  it("preserves the inherited real meter and checks a new actual change",()=>{
+    const start=["<BAR>","<METER_3/4>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_72>","<VELOCITY_9>","<BAR>"];
+    expect(()=>prepareFermataPrefix(header,[...start,"<TRK_0>","<BEAT_3>"],32)).toThrow("outside declared bar");
+    const next=[...start,"<METER_4/4>","<TRK_0>","<BEAT_3>","<SUBPOS_12>"];
+    expect(prepareFermataPrefix(header,next,32)).toEqual(next);
+  });
+  it("checks closed plan slots even if the final open bar is empty",()=>{
+    expect(()=>prepareFermataPrefix(header,["<BAR>","<TRK_1>","<BAR>"],32)).toThrow("Undeclared Fermata track slot");
+  });
+});

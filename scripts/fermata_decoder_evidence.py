@@ -31,6 +31,21 @@ SEQUENCE_CASES = tuple(
 )
 
 
+# These are new authentic model requests for the app's existing instruments,
+# not transposed, copied or retimed piano samples.
+ENSEMBLE_CASES = tuple(
+    (name, header, 4096-len(header))
+    for name, header in (
+        ("ensemble-duo-3-4-60", ("<BOS>", "<GENRE_classical>", "<ENSEMBLE_duo>",
+          "<TEMPO_60>", "<KEY_0:major>", "<METER_3/4>", "<PLAN>",
+          "<TRACK_0>", "<TRACK_42>", "<PLAN_END>")),
+        ("ensemble-band-4-4-60", ("<BOS>", "<GENRE_popular>", "<ENSEMBLE_band>",
+          "<TEMPO_60>", "<KEY_0:major>", "<METER_4/4>", "<PLAN>",
+          "<TRACK_0>", "<TRACK_33>", "<DRUM_TRACK>", "<PLAN_END>")),
+    )
+)
+
+
 def collect_decoder_evidence(runtime, vocab, cases=CASES):
     """Run each fixed prompt once and retain the whole real output.
 

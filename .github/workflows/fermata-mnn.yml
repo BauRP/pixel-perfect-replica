@@ -126,6 +126,11 @@ jobs:
                   raise ValueError("Saved original token IDs changed")
           PY
           bun scripts/fermata-sequence-host.ts src/test/fixtures/fermata-run43.json "$RUNNER_TEMP/fermata-sequence-parts"
+      - name: Generate new original multi-instrument compositions
+        run: |
+          set -euo pipefail
+          python scripts/run_fermata_mnn.py fermata-conversion/mnn --collect-ensemble-evidence --output "$RUNNER_TEMP/fermata-ensemble-raw.json"
+          bun scripts/fermata-sequence-host.ts "$RUNNER_TEMP/fermata-ensemble-raw.json" "$RUNNER_TEMP/fermata-ensemble-parts" ensemble
       - name: Decode exact previously generated 114-second score
         run: bun scripts/fermata-host-diagnostic.ts saved-long run39 "$RUNNER_TEMP/fermata-long.mid"
       - name: Render real MIDI using the same Sonivox code as Android
@@ -139,7 +144,7 @@ jobs:
           javac -d "$RUNNER_TEMP/sw-midi-policy" native/android/SoundWorldSynthMidiPolicy.java scripts/SoundWorldSynthMidiPolicyTest.java
           java -cp "$RUNNER_TEMP/sw-midi-policy" kz.soundworld.ar.SoundWorldSynthMidiPolicyTest
           shopt -s nullglob
-          for midi in "$RUNNER_TEMP/fermata-long.mid" "$RUNNER_TEMP"/fermata-sequence-parts/*.mid; do
+          for midi in "$RUNNER_TEMP/fermata-long.mid" "$RUNNER_TEMP"/fermata-sequence-parts/*.mid "$RUNNER_TEMP"/fermata-ensemble-parts/*.mid; do
             test -s "$midi"
             sample="$(basename "$midi" .mid)"
             pcm="${midi%.mid}.pcm"
@@ -152,6 +157,7 @@ jobs:
           done
           bun scripts/fermata-sequence-playback.ts src/test/fixtures/fermata-run43.json "$RUNNER_TEMP/fermata-sequence-parts" | tee -a "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/fermata-sequence-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/fermata-ensemble-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
           echo 'Host-only real PCM with diagnostic velocity; no Android or distribution approval.' >> "$GITHUB_STEP_SUMMARY"
 
   android-runtime:

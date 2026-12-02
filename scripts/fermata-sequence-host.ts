@@ -6,18 +6,24 @@ import {join} from "node:path";
 import {createFermataHeader} from "../src/lib/sw/fermata-conditioning";
 import {prepareFermataCompleteSequence} from "../src/lib/sw/fermata-complete-sequence";
 
-const [input,output]=process.argv.slice(2);
-if(!input||!output)throw Error("Usage: fermata-sequence-host.ts receipt.json output-directory");
+const [input,output,mode]=process.argv.slice(2);
+if(!input||!output||(mode!==undefined&&mode!=="ensemble"))throw Error("Usage: fermata-sequence-host.ts receipt.json output-directory [ensemble]");
 const data=JSON.parse(readFileSync(input,"utf8"));
 if(!Array.isArray(data.sequenceEvidence)||data.sequenceEvidence.length!==2)
   throw Error("Expected two original sequence probes");
 mkdirSync(output,{recursive:false});
-const probes=[{name:"sequence-4-4-60",tempo:60,meter:4},{name:"sequence-3-4-45",tempo:45,meter:3}] as const;
+const probes=mode==="ensemble"?[
+  {name:"ensemble-duo-3-4-60",tempo:60,meter:3,genre:"classical",ensemble:"duo",programs:[0,42],drums:false},
+  {name:"ensemble-band-4-4-60",tempo:60,meter:4,genre:"popular",ensemble:"band",programs:[0,33],drums:true},
+] as const:[
+  {name:"sequence-4-4-60",tempo:60,meter:4,genre:"classical",ensemble:"solo",programs:[0],drums:false},
+  {name:"sequence-3-4-45",tempo:45,meter:3,genre:"classical",ensemble:"solo",programs:[0],drums:false},
+] as const;
 const receipts:unknown[]=[];
 for(const [index,probe] of probes.entries()){
   const raw=data.sequenceEvidence[index];
-  const header=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:probe.tempo,
-    numerator:probe.meter,denominator:4,keySignature:0,mode:"major",programs:[0],drums:false});
+  const header=createFermataHeader({genre:probe.genre,ensemble:probe.ensemble,tempoBpm:probe.tempo,
+    numerator:probe.meter,denominator:4,keySignature:0,mode:"major",programs:probe.programs,drums:probe.drums});
   if(!header.ok)throw Error(header.reason);
   if(raw?.case!==probe.name||JSON.stringify(raw.header)!==JSON.stringify(header.value.tokens))
     throw Error("Original sequence probe header mismatch");
@@ -27,7 +33,13 @@ for(const [index,probe] of probes.entries()){
        raw.tokens.length!==raw.ids.length||raw.ids.some((id:unknown)=>typeof id!=="number"||!Number.isSafeInteger(id)||id<0||id>=9507))
       throw Error("No valid original model receipt");
     seq=prepareFermataCompleteSequence(raw.tokens,header.value,Array.from({length:16},(_,i)=>4+8*i));
-    if(seq.parts.length<2)throw Error("Original complete score does not require multiple parts");
+    if(mode!=="ensemble"&&seq.parts.length<2)throw Error("Original complete score does not require multiple parts");
+    if(mode==="ensemble"){
+      const notes=seq.parts.flatMap(p=>p.score.notes);
+      if(probe.programs.some(program=>!notes.some(n=>n.channel!==9&&n.program===program))||
+          (probe.drums&&!notes.some(n=>n.channel===9)))
+        throw Error("Original composition omitted a planned instrument or drum part");
+    }
   }catch(e){
     const receipt={case:probe.name,status:"rejected",reason:e instanceof Error?e.message:String(e),productionApproved:false};
     receipts.push(receipt);console.log("FERMATA_SEQUENCE_RECEIPT",JSON.stringify(receipt));continue;
@@ -48,6 +60,8 @@ for(const [index,probe] of probes.entries()){
   }
   const receipt={case:probe.name,status:"ready",parts,sourceTokens:seq.rawTokens.length,
     durationTicks:seq.durationTicks,notes:seq.noteCount,productionApproved:false,
+    actualPrograms:[...new Set(seq.parts.flatMap(p=>p.score.notes.filter(n=>n.channel!==9).map(n=>n.program)))].sort((a,b)=>a-b),
+    drumNotes:seq.parts.reduce((count,p)=>count+p.score.notes.filter(n=>n.channel===9).length,0),
     velocityCalibration:"diagnostic-linear-midpoints-not-verified"};
   receipts.push(receipt);console.log("FERMATA_SEQUENCE_RECEIPT",JSON.stringify(receipt));
 }

@@ -4,7 +4,8 @@
  * CONTINUE instruction format, which is still unverified.
  */
 import type {FermataHeader} from "./fermata-conditioning";
-import {decodeFermataAtomicNotes} from "./fermata-atomic-notes";
+import {fermataMeterTicks,validateFermataOpenBar} from "./fermata-atomic-notes";
+import {decodeFermataCompatibleTimeline} from "./fermata-compatible-timeline";
 export function prepareFermataPrefix(header:Readonly<FermataHeader>,
     previous:readonly string[],maxNewTokens:number):readonly string[]{
   if(!Number.isSafeInteger(maxNewTokens)||maxNewTokens<1||
@@ -13,8 +14,15 @@ export function prepareFermataPrefix(header:Readonly<FermataHeader>,
      header.tokens.length+previous.length+maxNewTokens>4096)
     throw new Error("Fermata context exceeds original limit");
   if(previous.length){
-    const parsed=decodeFermataAtomicNotes(previous);
-    if(parsed.ended)throw new Error("Cannot extend a completed Fermata sequence");
+    // Check the closed bars against their actual instrument plan/timing,
+    // then validate the present fields of the final incomplete bar.
+    // Never ask MNN to continue an already irreparable original prefix.
+    const timeline=decodeFermataCompatibleTimeline(previous,header);
+    if(timeline.ended)throw new Error("Cannot extend a completed Fermata sequence");
+    const meter=fermataMeterTicks(timeline.meterChanges.at(-1)?.meter??timeline.initialMeter);
+    if(meter===undefined)throw Error("Unsupported Fermata continuation meter");
+    validateFermataOpenBar(timeline.unfinishedTokens,{meterTicks:meter,
+      melodicSlots:header.programs.length,drums:header.drums});
   }
   return Object.freeze([...previous]);
 }

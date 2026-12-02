@@ -4278,3 +4278,57 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-02 — ранняя проверка оригинального продолжения и путь настоящих ансамблей
+
+- Main base bb1cf99, этап 1 №14/№4. Android [№139](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46845704116) success: 54 Vitest files/328 tests; Python logs show 120+9 tests; diagnostic APK. Fermata [№47](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46845703869) 6/6 success. New CI not yet confirmed.
+- Реальная разработка: fermata-atomic-notes.ts shares closed-bar grammar with strict open-bar prefix validation. fermata-prefix.ts checks all existing closed bars against original header/plan, validates every actually present field in the last open bar, inherited meter and actual meter changes; rejects repeated/undeclared tracks, wrong melodic/percussion type, impossible positions and malformed records before more native inference. Valid missing suffix remains untouched; no partial note emitted or repaired. Four targeted test cases. Existing exact context, deadline, cancellation and natural EOS policy remain. #4 preliminary +1.0 to 85.2%, total 95.14%.
+- Added genuine full-context ensemble requests to the host pipeline: classical piano+cello and popular piano+bass+drums. Separate model mode, no substitute instruments, no altered old samples. New receipt validation requires each planned instrument and drums to actually appear, all original valid parts are submitted to the same Android MIDI admission and real Sonivox renderer; rejected outputs remain visible. No claim new ensemble inference succeeded until actual CI logs. Next cycle save real accepted receipts if available rather than repeat those inferences.
+- License review: ten additional exact Sonivox compiler inputs opened from pinned revision (seven Apache-2.0 declarations, two empty files, one trivial compatibility header without file-specific license). See docs/fermata-license-review/run-47/SONIVOX-SOURCE-REVIEW.md. Source declarations and actual compiler hashes documented; no final independent native/NDK clearance, no velocity calibration approval. #14 unchanged 99.8%. #2/#3 deferred by §13, ten completed directions unchanged, SkyTNT untouched. generationReady=false, require_music_bundle=false, LIVE disabled. No manual device/emulator tasks.
+- Next: confirm new CI, save any actual new ensemble receipts and finish exact remaining source/NDK review and original velocity evidence; then assemble/admit full offline ARM64 package.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 4 | Fermata / MNN | 84.2% | 85.2% | +1.0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+**Предварительная инженерная оценка: 95.14%, +0.07 п.п.; новый CI ещё не подтверждён.**
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,14%** · завершено 10 из 14.  
+Прирост справа — за пакет раннего допуска продолжений и оригинальных ансамблей Fermata (2026-12-02).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 13 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 85,2% | 🟢 +1,0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

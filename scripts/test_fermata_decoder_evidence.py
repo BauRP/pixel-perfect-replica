@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from scripts.fermata_decoder_evidence import CASES, LONG_CASES, SEQUENCE_CASES, collect_decoder_evidence, continue_saved_context
+from scripts.fermata_decoder_evidence import CASES, LONG_CASES, SEQUENCE_CASES, ENSEMBLE_CASES, collect_decoder_evidence, continue_saved_context
 
 
 class StubRuntime:
@@ -131,6 +131,20 @@ class SequenceProbeTests(unittest.TestCase):
         for prompt,budget in runtime.calls:
             self.assertEqual(len(prompt)+budget,4096)
         self.assertNotEqual(runtime.calls[0][0],runtime.calls[1][0])
+        self.assertTrue(all(not r["audioGenerated"] for r in receipts))
+
+
+class EnsembleProbeTests(unittest.TestCase):
+    @patch("builtins.print")
+    def test_original_ensemble_requests_keep_programs_and_drum_plan(self, _):
+        vocab={t:i for i,t in enumerate(sorted(
+            {t for _,header,_ in ENSEMBLE_CASES for t in header}|{"<BAR>","<EOS>"}))}
+        runtime=StubRuntime([([vocab["<BAR>"],vocab["<EOS>"]],False),
+                             ([vocab["<BAR>"],vocab["<EOS>"]],False)])
+        receipts=collect_decoder_evidence(runtime,vocab,ENSEMBLE_CASES)
+        self.assertEqual(receipts[0]["header"][7:-1],["<TRACK_0>","<TRACK_42>"])
+        self.assertEqual(receipts[1]["header"][7:-1],["<TRACK_0>","<TRACK_33>","<DRUM_TRACK>"])
+        self.assertTrue(all(len(prompt)+budget==4096 for prompt,budget in runtime.calls))
         self.assertTrue(all(not r["audioGenerated"] for r in receipts))
 
 
