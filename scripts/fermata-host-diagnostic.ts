@@ -8,7 +8,8 @@ import {prepareFermataDiagnosticSegment} from "../src/lib/sw/fermata-score-segme
 import {fermataRun37} from "../src/test/fixtures/fermata-run37";
 import {fermataRun38} from "../src/test/fixtures/fermata-run38";
 import {fermataRun39} from "../src/test/fixtures/fermata-run39";
-import {collectFermataCompleteContext} from "../src/lib/sw/fermata-diagnostic-collection";
+import {collectFermataPlayableResult} from "../src/lib/sw/fermata-diagnostic-collection";
+import {verifyFermataDecodedParts} from "../src/lib/sw/fermata-score-integrity";
 import {createCompatibleFermataSessionDecoder} from "../src/lib/sw/fermata-session-decoder";
 import {splitFermataAtomicBars} from "../src/lib/sw/fermata-atomic-bars";
 import {decodeFermataAtomicNotes} from "../src/lib/sw/fermata-atomic-notes";
@@ -38,21 +39,20 @@ if(mode==="export-prefix"&&input&&!output){
     mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
   if(!h.ok)throw Error(h.reason);
   if(JSON.stringify(h.value.tokens)!==JSON.stringify(fermataRun39.header))throw Error("Saved long header mismatch");
-  const decoder=createCompatibleFermataSessionDecoder(Array.from({length:16},(_,i)=>4+8*i));
-  // Replay the real saved receipt through the same complete-context
-  // collector and sequence contract as the guarded native session.
-  const raw=await collectFermataCompleteContext(h.value,async()=>fermataRun39.tokens,new AbortController().signal);
-  const parts=await decoder.decodeSequence!(raw,h.value,splitFermataAtomicBars(raw),decodeFermataAtomicNotes(raw));
+  const calibration=Array.from({length:16},(_,i)=>4+8*i);
+  const decoder=createCompatibleFermataSessionDecoder(calibration);
+  // Same full-context and integrity contract as the guarded native session.
+  // No duplicate partition, legacy segment projection or MIDI serialization.
+  const parts=await collectFermataPlayableResult(h.value,async()=>fermataRun39.tokens,new AbortController().signal,
+    true,async(raw,timeline)=>verifyFermataDecodedParts(timeline,
+      await decoder.decodeSequence!(raw,h.value,splitFermataAtomicBars(raw),decodeFermataAtomicNotes(raw)),calibration));
   if(parts.length!==1)throw Error("Expected one complete original run39 score");
-  const decoded=decoder.prepareSequence(raw,h.value).parts[0]!.score;
-  if(JSON.stringify(parts[0])!==JSON.stringify(decoded))throw Error("Sequence contract changed original score");
-  const x=decoder.prepare(fermataRun39.tokens,h.value);
-  if(x.status!=="ready")throw Error(x.reason);
+  const decoded=parts[0]!;
   const midi=encodeDecodedMidiFile(decoded);
   writeFileSync(output,midi,{flag:"wx"});
-  const receipt={status:"ready",frames:Math.round(x.score.durationUs*48000/1000000),
-    durationUs:x.score.durationUs,notes:x.score.notes.length,boundary:x.boundary,
-    tempoBpm:x.score.fermataTiming?.tempoBpm,meters:x.score.fermataTiming?.meters,
+  const receipt={status:"ready",frames:Math.round(decoded.durationUs*48000/1000000),
+    durationUs:decoded.durationUs,notes:decoded.notes.length,boundary:"eos",
+    tempoBpm:decoded.fermataTiming?.tempoBpm,meters:decoded.fermataTiming?.meters,
     source:"run39 exact original output",velocityCalibration:"diagnostic-linear-midpoints-not-verified",
     productionApproved:false,audioGenerated:false};
   console.log("FERMATA_HOST_MIDI_RECEIPT",JSON.stringify(receipt));

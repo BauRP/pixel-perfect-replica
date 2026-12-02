@@ -16,23 +16,29 @@ export class FermataUnrenderableCompositionError extends Error{
   constructor(message:string){super(message);this.name="FermataUnrenderableCompositionError";}
 }
 
-export type FermataSequencePart=Readonly<{
+export type FermataScorePart=Readonly<{
   fromTick:number; throughTick:number; fromToken:number; throughToken:number;
-  score:DecodedMidiScore; midi:Uint8Array;
+  score:DecodedMidiScore;
 }>;
-export type FermataCompleteSequence=Readonly<{
-  parts:readonly FermataSequencePart[]; rawTokens:readonly string[];
+export type FermataSequencePart=FermataScorePart&Readonly<{midi:Uint8Array}>;
+export type FermataCompleteScores=Readonly<{
+  parts:readonly FermataScorePart[]; rawTokens:readonly string[];
   durationTicks:number; noteCount:number; productionApproved:false;
+}>;
+export type FermataCompleteSequence=Omit<FermataCompleteScores,"parts">&Readonly<{
+  parts:readonly FermataSequencePart[];
 }>;
 
 /** Find a complete partition, preferring the longest valid next segment.
  * Search only from the original start, backtracking on an impossible suffix.
- * Memoize dead suffixes and never serialize independent unreachable alternatives.
+ * Memoize dead suffixes. Retain only validated score parts while searching,
+ * so abandoned branches never allocate MIDI buffers. The native score
+ * consumer serializes the selected scores when it actually renders them.
  * Bounds follow the original 4096-token context.
  */
-export function prepareFermataCompleteSequence(
+export function prepareFermataCompleteScores(
   tokens:readonly string[],header:FermataHeader,calibration:readonly number[],
-):FermataCompleteSequence{
+):FermataCompleteScores{
   const timeline=decodeFermataCompatibleTimeline(tokens,header);
   if(!timeline.ended||timeline.unfinishedTokens.length)
     throw Error("Fermata sequence requires original complete EOS");
@@ -72,7 +78,7 @@ export function prepareFermataCompleteSequence(
   const last=boundaries.length-1;
   // Prefer the longest feasible first part, but follow only the path
   // reached from tick zero. An explicit stack avoids recursion depth and
-  // stores MIDI bytes only for the current candidate path.
+  // stores only scores for the current candidate path.
   const furthest=(i:number)=>{
     let lo=i+1,hi=last+1;
     while(lo<hi){
@@ -83,7 +89,7 @@ export function prepareFermataCompleteSequence(
     return lo-1;
   };
   const dead=new Set<number>();
-  const parts:FermataSequencePart[]=[];
+  const parts:FermataScorePart[]=[];
   const stack=[{i:0,j:furthest(0)}];
   let attempts=0;
   let complete=false;
@@ -124,19 +130,17 @@ export function prepareFermataCompleteSequence(
       meterChanges:Object.freeze(meterChanges),notes:Object.freeze(notes)};
     const checked=validateDecodedMidiScore(projectFermataDiagnosticScore(sub,frozen));
     if(!checked.ok)continue;
-    let midi:Uint8Array,score:DecodedMidiScore;
+    let score:DecodedMidiScore;
     try{
       score=allocateFermataMidiVoices(checked.value).score;
-      midi=encodeDecodedMidiFile(score);
     }catch(error){
-      // Only a known musical voice-capacity limitation can make an
-      // alternative cut useful. Programming/serializer failures must
-      // propagate, not become a false candidate failure and retry.
+      // Only known musical voice capacity can make another cut useful.
+      // Unexpected programming failures still propagate.
       if(error instanceof FermataMidiVoiceCapacityError)continue;
       throw error;
     }
     parts.push(Object.freeze({fromTick:start,throughTick:end,
-      fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score,midi}));
+      fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score}));
     if(j===last){complete=true;break;}
     stack.push({i:j,j:furthest(j)});
   }
@@ -147,10 +151,22 @@ export function prepareFermataCompleteSequence(
     durationTicks:timeline.durationTicks,noteCount:timeline.notes.length,productionApproved:false});
 }
 
+/** Materialize MIDI only after the entire partition is selected. Do not
+ * catch serialization errors as retryable musical failures. The diagnostic
+ * file bridge still returns all MIDI bytes or nothing.
+ */
+export function prepareFermataCompleteSequence(
+  tokens:readonly string[],header:FermataHeader,calibration:readonly number[],
+):FermataCompleteSequence{
+  const sequence=prepareFermataCompleteScores(tokens,header,calibration);
+  const parts=sequence.parts.map(part=>Object.freeze({...part,midi:encodeDecodedMidiFile(part.score)}));
+  return Object.freeze({...sequence,parts:Object.freeze(parts)});
+}
+
 /** Feed the existing continuous-score contract once, in order. Diagnostic
  * source only; no registration, live activation, or native calls here.
  */
-export function createFermataDiagnosticSequenceSource(sequence:FermataCompleteSequence):RealScoreSource{
+export function createFermataDiagnosticSequenceSource(sequence:FermataCompleteScores):RealScoreSource{
   let index=0;
   return {async next(signal){
     if(signal?.aborted)throw Error("Fermata sequence cancelled");

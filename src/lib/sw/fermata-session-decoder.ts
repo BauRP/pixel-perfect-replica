@@ -5,20 +5,19 @@
 import type {OriginalFermataDecoder} from "./fermata-session";
 import type {FermataHeader} from "./fermata-conditioning";
 import {prepareFermataDiagnosticSegment} from "./fermata-score-segment";
-import {prepareFermataCompleteSequence} from "./fermata-complete-sequence";
+import {prepareFermataCompleteSequence,prepareFermataCompleteScores} from "./fermata-complete-sequence";
+import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 
 export function createCompatibleFermataSessionDecoder(calibration:readonly number[]){
-  if(!Array.isArray(calibration)||calibration.length!==16||
-    Array.from(calibration).some((v,i)=>!Number.isSafeInteger(v)||v<1||v>127||(i>0&&v<=calibration[i-1]!)))
-    throw Error("Fermata velocity calibration must contain 16 increasing MIDI values");
-  const frozen=Object.freeze([...calibration]);
+  const frozen=freezeFermataVelocityCalibration(calibration);
   const prepare=(tokens:readonly string[],header:Readonly<FermataHeader>)=>
     prepareFermataDiagnosticSegment(tokens,header,frozen);
   const prepareSequence=(tokens:readonly string[],header:Readonly<FermataHeader>)=>prepareFermataCompleteSequence(tokens,header,frozen);
   const decoder:OriginalFermataDecoder={
     diagnosticOnly:true,
+    velocityCalibration:frozen,
     async decodeSequence(tokens,header){
-      const sequence=prepareSequence(tokens,header);
+      const sequence=prepareFermataCompleteScores(tokens,header,frozen);
       return Object.freeze(sequence.parts.map(part=>part.score));
     },
     async decode(tokens,header){

@@ -1,6 +1,9 @@
 import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
-import {prepareFermataCompleteSequence,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
+import {prepareFermataCompleteSequence,prepareFermataCompleteScores,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
+import {createCompatibleFermataSessionDecoder} from "../lib/sw/fermata-session-decoder";
+import {splitFermataAtomicBars} from "../lib/sw/fermata-atomic-bars";
+import {decodeFermataAtomicNotes} from "../lib/sw/fermata-atomic-notes";
 import {fermataRun39} from "./fixtures/fermata-run39";
 import run43 from "./fixtures/fermata-run43.json";
 import run48 from "./fixtures/fermata-run48.json";
@@ -413,5 +416,37 @@ describe("exact velocity table binding and paired candidate recovery",()=>{
     expect(frozen[0]).toBe(4);
     for(const bad of [undefined,calibration.slice(1),Array(16).fill(67),[...calibration.slice(0,15),128]])
       expect(()=>freezeFermataVelocityCalibration(bad)).toThrow();
+  });
+});
+
+describe("score-only session preparation",()=>{
+  it("retains exact real multipart results without encoding discarded or unused MIDI",()=>{
+    const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:45,keySignature:0,
+      mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!h.ok)throw Error(h.reason);
+    const raw=run43.sequenceEvidence[1]!.tokens;
+    const expected=prepareFermataCompleteSequence(raw,h.value,calibration);
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile");
+    try{
+      const scores=prepareFermataCompleteScores(raw,h.value,calibration);
+      expect(scores.parts).toEqual(expected.parts.map(({midi,...part})=>part));
+      expect(scores.noteCount).toBe(136);
+      expect(encode).not.toHaveBeenCalled();
+      expect(prepareFermataCompleteSequence(raw,h.value,calibration).parts.map(p=>p.midi)).toEqual(expected.parts.map(p=>p.midi));
+      expect(encode).toHaveBeenCalledTimes(3);
+    }finally{encode.mockRestore();}
+  });
+  it("runs the real 114-second session decoder without allocating any unused MIDI",async()=>{
+    const decoder=createCompatibleFermataSessionDecoder(calibration);
+    const raw=fermataRun39.tokens;
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile");
+    try{
+      const parts=await decoder.decodeSequence!(raw,header,splitFermataAtomicBars(raw),decodeFermataAtomicNotes(raw));
+      const timeline=decodeFermataCompatibleTimeline(raw,header);
+      expect(verifyFermataDecodedParts(timeline,parts,calibration)[0]?.notes.length).toBe(570);
+      expect(encode).not.toHaveBeenCalled();
+      expect(decoder.diagnosticOnly).toBe(true);
+      expect(decoder.velocityCalibration).toEqual(calibration);
+    }finally{encode.mockRestore();}
   });
 });
