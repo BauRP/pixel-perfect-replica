@@ -18,7 +18,7 @@ import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermat
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
-import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, validPlaybackObservation, confirmNativeAudioReleased, authorizedNativeAudioSessionId, setNativeRetainedPause, recoverNativeAudioRelease } from "./native-pcm";
+import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, validPlaybackObservation, confirmNativeAudioReleased, authorizedNativeAudioSessionId, setNativeRetainedPause, recoverNativeAudioRelease, matchesAuthorizedNativeAudioStatus } from "./native-pcm";
 
 /** Integration point for the actual original-format codec.
  * Only called from an explicitly authorized Play after package and decoder
@@ -242,7 +242,7 @@ export async function runNativeFermataSession(
           }
           const first=await currentAudioSinkStatus();
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
-          if(!first?.readyForPcm||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0||
+          if(!first?.readyForPcm||!matchesAuthorizedNativeAudioStatus(first)||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0||
              first.sessionId!==nativeSessionId||first.sessionId!==authorizedNativeAudioSessionId()){
             interrupt();
             return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};
@@ -272,7 +272,7 @@ export async function runNativeFermataSession(
               if(cancelled())return;
               if(!status){if(++missed>=2)interrupt();return;}
               missed=0;
-              if(!status.serviceActive||!status.readyForPcm||status.lastAudioError||
+              if(!matchesAuthorizedNativeAudioStatus(status)||!status.serviceActive||!status.readyForPcm||status.lastAudioError||
                  !Number.isSafeInteger(status.sessionId)||status.sessionId<=0||
                  (nativeSessionId!==null&&nativeSessionId!==status.sessionId))interrupt();
               else {

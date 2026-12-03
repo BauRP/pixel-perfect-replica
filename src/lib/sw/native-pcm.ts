@@ -25,6 +25,7 @@ const native = registerPlugin<PCMPlugin>("SoundWorldPlayback");
 // A process-wide PCM bridge is allowed to write only to the foreground
 // Android session that the user actually started and Android confirmed.
 let activeSessionId:number|null = null;
+let activeStartRequestId:number|null=null;
 let requestGeneration = 0;
 let retainedHold=false,retainedTransition=false;
 export function authorizedNativeAudioSessionId():number|null{return activeSessionId;}
@@ -78,7 +79,7 @@ export async function observeNativeAudioStop(onStop:(id:number)=>void):Promise<(
     if(closed||delivered||generation!==requestGeneration||
        !matchingPcmSession(id,event?.sessionId)||activeSessionId!==id)return;
     delivered=true;
-    activeSessionId=null;retainedHold=retainedTransition=false;
+    activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
     clearAudioAbort();
     onStop(id);
   });
@@ -94,6 +95,12 @@ export async function observeNativeAudioStop(onStop:(id:number)=>void):Promise<(
 export async function currentAudioSinkStatus(timeoutMs=1500) {
   if(Capacitor.getPlatform()!=="android"||!Number.isFinite(timeoutMs)||timeoutMs<=0) return null;
   try {return await boundedNativeCall(()=>native.status(),Math.min(timeoutMs,1500));}catch{return null;}
+}
+
+/** A numeric session ID alone is not proof of the same Android START. */
+export function matchesAuthorizedNativeAudioStatus(status:Awaited<ReturnType<typeof currentAudioSinkStatus>>):boolean{
+  return status!==null&&matchingPcmSession(activeSessionId,status.sessionId)&&
+    activeStartRequestId!==null&&status.startRequestId===activeStartRequestId;
 }
 
 /** New Play authorizes only an empty, active, matching, healthy audio sink. */
@@ -116,7 +123,7 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
   if(retainedHold||retainedTransition)return Promise.resolve(unavailable("Сначала завершите сохранённую паузу"));
   clearAudioAbort();
   const generation = ++requestGeneration;
-  activeSessionId=null;retainedHold=retainedTransition=false;
+  activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
   // Revoke this exact startup, even if its caller times out while awaiting
   // Android. Never stop a newer generation from a stale AbortSignal.
   const abortStart=()=>{
@@ -149,6 +156,7 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
       if(performance.now()>=statusDeadline)break;
       if(status&&confirmedNativeAudioStart(status,startRequestId)) {
         activeSessionId=status.sessionId;
+        activeStartRequestId=startRequestId;
         return {ok:true,value:"preparing"};
       }
       if(status?.startRequestId===startRequestId&&status.lastAudioError) {
@@ -280,7 +288,7 @@ export function setNativeRetainedPause(held:boolean):Promise<Result<void>>{
       if(!current())return unavailable("Музыкальная сессия сменилась");
       const status=await currentAudioSinkStatus();
       if(!current())return unavailable("Музыкальная сессия сменилась");
-      if(receipt?.sessionId!==id||receipt.held!==held||status?.sessionId!==id||
+      if(receipt?.sessionId!==id||receipt.held!==held||!status||!matchesAuthorizedNativeAudioStatus(status)||status.sessionId!==id||
          status.serviceActive!==true||status.readyForPcm!==true||status.retainedPause!==held||status.lastAudioError||
          (held&&status.audible!==false))throw Error("Android не подтвердил сохранённую паузу");
       retainedHold=held;
@@ -294,7 +302,7 @@ export function setNativeRetainedPause(held:boolean):Promise<Result<void>>{
 }
 export function pauseNativeAudioSink():Promise<void>{
   // Revoke immediately; the native pause must run AFTER an in-flight START.
-  activeSessionId=null;retainedHold=retainedTransition=false;
+  activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
   clearAudioAbort();
   requestGeneration++;
   if(Capacitor.getPlatform()!=="android")return Promise.resolve();
@@ -305,7 +313,7 @@ export function confirmedAudioStop(response:{requested?:boolean}|null|undefined)
 }
 export function stopNativeAudioSink():Promise<void>{
   // Invalidate packets now; serialize Android STOP after every pending START.
-  activeSessionId=null;retainedHold=retainedTransition=false;
+  activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
   clearAudioAbort();
   requestGeneration++;
   if(Capacitor.getPlatform()!=="android")return Promise.resolve();
@@ -395,7 +403,7 @@ export async function drainNativeAudioSink(expectedFrames:number,cancelled:()=>b
     const status=await currentAudioSinkStatus(deadline-performance.now());
     if(!current())return unavailable("Воспроизведение прервано");
     if(performance.now()>=deadline)break;
-    if(!status||status.sessionId!==id||!status.serviceActive||status.lastAudioError)
+    if(!status||!matchesAuthorizedNativeAudioStatus(status)||status.sessionId!==id||!status.serviceActive||status.lastAudioError)
       return {ok:false,code:"ERROR",message:status?.lastAudioError||"Аудиосессия потеряна"};
     if(!status.readyForPcm)return unavailable("Android остановил аудиосеанс");
     if(confirmedAudioDrain(status,id,expectedFrames))

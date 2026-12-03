@@ -81,6 +81,17 @@ describe("Android real PCM lifecycle ordering",()=>{
       expect(driver.events).toEqual(["start","hold","resume"]);
     }finally{await stopNativeAudioSink();}
   });
+  it("rejects a retained hold receipt from a different Android START with the same session ID",async()=>{
+    driver.events.length=0;
+    const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await start).ok).toBe(true);
+    try{
+      driver.statusRequestOverride=driver.startRequestId+1;
+      expect(await setNativeRetainedPause(true)).toMatchObject({ok:false,code:"ERROR"});
+      expect(authorizedNativeAudioSessionId()).toBeNull();
+      expect(await appendRealPcm(new Uint8Array(4))).toMatchObject({ok:false});
+    }finally{driver.statusRequestOverride=null;await stopNativeAudioSink();}
+  });
   it("requires the Android service and hardware writer both to release ownership",async()=>{
     vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
     try{

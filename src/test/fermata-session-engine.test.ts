@@ -260,3 +260,40 @@ describe("typed admitted Fermata session ownership",()=>{
     expect(run).not.toHaveBeenCalled();
   });
 });
+
+
+it("rejects an authorization receipt after the monotonic admission deadline before inspecting the package",async()=>{
+  let now=0;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  const inspect=vi.fn(async()=>pack),run=vi.fn(async()=>stopped);
+  try{
+    const engine=createFermataSessionEngine({authorize:async()=>{now=10001;return allowed();},inspect,favorites:()=>[],run});
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"TIMEOUT"});
+    expect(inspect).not.toHaveBeenCalled();expect(run).not.toHaveBeenCalled();
+  }finally{clock.mockRestore();}
+});
+it("rejects late package inspection even when the timeout callback has not executed",async()=>{
+  let now=0;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  const run=vi.fn(async()=>stopped);
+  try{
+    const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>{now=10001;return pack;},favorites:()=>[],run});
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"TIMEOUT"});
+    expect(run).not.toHaveBeenCalled();
+  }finally{clock.mockRestore();}
+});
+it("does not deliver an older hardware position after a reentrant newer observation",async()=>{
+  let finish!:(v:SequenceOutcome)=>void;
+  let position!:(frames:number)=>void;
+  const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+    async(_s,_g,_f,_d,_options,_controls,_audible,frames)=>{
+      position=frames!;return new Promise(resolve=>{finish=resolve;});
+    };
+  const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+  engine.observePlaybackState(p=>{if(p.positionSec===1)position(96000);});
+  const later=vi.fn();engine.observePlaybackState(later);
+  expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+  position(48000);
+  expect(later.mock.calls).toEqual([[{positionSec:2,segmentSec:120}]]);
+  const stopping=engine.stopLiveSession();finish(stopped);expect(await stopping).toMatchObject({ok:true});
+});

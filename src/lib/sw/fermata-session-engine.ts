@@ -46,7 +46,8 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     current.playedFrames=frames;
     current.everAudible=true; // Matching hardware frames remain evidence during buffering.
     for(const cb of [...playbackListeners]){
-      if(owner!==current||current.abort.signal.aborted)break;
+      if(owner!==current||current.abort.signal.aborted||current.playedFrames!==frames)break;
+      if(!playbackListeners.has(cb))continue;
       try{cb(playbackAt(frames));}catch{/* observer isolation */}
     }
   };
@@ -60,16 +61,22 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       try{cb(next);}catch{/* observer isolation */}
     }
   };
-  const admit=async(signal?:AbortSignal):Promise<Result<OriginalFermataDecoder>>=>{
+  const admissionTimeout=():Result<OriginalFermataDecoder>=>({ok:false,code:"TIMEOUT",message:"Не получен допуск Fermata вовремя"});
+  const admit=async(signal:AbortSignal,deadline:number):Promise<Result<OriginalFermataDecoder>>=>{
     try{
+      if(signal.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
+      if(performance.now()>=deadline)return admissionTimeout();
       const allowed=await deps.authorize();
-      if(signal?.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
+      if(signal.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
+      if(performance.now()>=deadline)return admissionTimeout();
       if(!allowed.ok)return allowed;
       if(allowed.value.diagnosticOnly===true)
         return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен"};
       const calibration=freezeFermataVelocityCalibration(allowed.value.velocityCalibration);
+      if(performance.now()>=deadline)return admissionTimeout();
       const pack=await inspect();
-      if(signal?.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
+      if(signal.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
+      if(performance.now()>=deadline)return admissionTimeout();
       if(!matchesReviewedFermataCalibration(pack,calibration))
         return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён полный музыкальный пакет"};
       return allowed;
@@ -91,8 +98,11 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     const revoke=()=>admissionAbort.abort();
     signal.addEventListener("abort",revoke,{once:true});
     if(signal.aborted)revoke();
+    const deadline=performance.now()+10000;
     try{
-      return await withTimeout(Promise.race([admit(admissionAbort.signal),abort]),10000);
+      const result=await withTimeout(Promise.race([admit(admissionAbort.signal,deadline),abort]),10000);
+      if(signal.aborted)return cancelled;
+      return performance.now()>=deadline?admissionTimeout():result;
     }finally{
       admissionAbort.abort();
       signal.removeEventListener("abort",revoke);
