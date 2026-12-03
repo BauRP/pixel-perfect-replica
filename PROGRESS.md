@@ -1,7 +1,7 @@
 <!-- CURRENT-WORK:BEGIN -->
 # Актуальное состояние и точка продолжения — 03.12.2026
 
-Программный HEAD: текущий атомарный main-коммит с этой записью (родитель 0965bb96e727d3267182ec504f171c579b6742ba). Предварительная инженерная оценка 97,10% (1456,5/15), было 96,98% (1454,7/15), прирост +0,120000 п.п. 10 из 15 завершено.
+Программный HEAD: текущий main-коммит с уточнением cleanup (родитель ec792839eb68870aeff25bb1090155e68299dc1b). Предварительная инженерная оценка 97,10% (1456,5/15), было 96,98% (1454,7/15), прирост +0,120000 п.п. 10 из 15 завершено.
 
 | ID | Направление | Готовность |
 |---:|---|---:|
@@ -21,7 +21,7 @@
 | 15 | Автономная и адаптивная генерация музыки | 84,6% |
 | 3 | Android 12–17 | 75,2% |
 
-**CI:** APK №214 (47108790778) success; Fermata №108 (47108792569) success. Новый пакет: terminal Pause до первого реального звука даже при уже зарегистрированных retained controls; fresh Play vacancy barrier и строгое подтверждение пустой matching native startup; monotonic startup/release/drain deadlines с ограничением каждого status wait. Изолированный JS-стенд startup receipt 10/10; добавлены Vitest/Python регрессии, новый CI ещё не подтверждён. Полная локальная сборка недоступна.
+**CI:** APK №214 (47108790778) success; Fermata №108 (47108792569) success. Новый пакет: terminal Pause до первого реального звука даже при уже зарегистрированных retained controls; fresh Play vacancy barrier и строгое подтверждение пустой matching native startup; monotonic startup/release/drain deadlines с ограничением каждого status wait. Изолированный JS-стенд startup receipt 10/10; добавлены Vitest/Python регрессии, новый CI ещё не подтверждён. Полная локальная сборка недоступна. Уточнение того же пакета §157: общий consumer.stop при отказе до openingAttempted возвращает подтверждение отсутствия собственной cleanup-работы, не вызывает global native Stop. Source contract добавлен. Дополнительный прирост 0 (устранение обнаруженного дефекта нового preflight).
 
 **Следующий функциональный пакет:** №15 долгий адаптивный поток, интеграция допущенного Play и cleanup; №3 Android API 31–37 lifecycle/resource/route/recovery; №2 диагностическая доставка полностью подтверждена APK №214, остаток production package/signing зависит от независимых допусков. Не добавлять новые проверки доставки без конкретной регрессии; освободившуюся долю использовать по №3/15. Notification открывает Activity, Resume только явным действием в RESUMED. 4 с system Pause fallback, 120 с hold, 15 с packet lease. Независимые velocity/license gates неизменны.
 
@@ -7768,6 +7768,8 @@ CI предыдущего кода d57087124989cf4c72e24c26a0448fbd2abc660b: APK
 - №4 97,2%, №14 99,9%: новых независимых доказательств нет. BLOCKED, generationReady=false, LIVE off, require_music_bundle=false, production Engine UNAVAILABLE, SkyTNT резерв. 10 завершённых направлений сохранены.
 
 Предварительная инженерная оценка 1456,5/15=97,10%, прирост +0,120000 п.п. Ручная приёмка отдельно. Следующая точка: №15 долгий адаптивный поток, интеграция допущенного Play и cleanup; №3 Android API 31–37 lifecycle/resource/route/recovery; №2 диагностическая доставка полностью подтверждена APK №214, остаток production package/signing зависит от независимых допусков. Не добавлять новые проверки доставки без конкретной регрессии; освободившуюся долю использовать по №3/15. Notification открывает Activity, Resume только явным действием в RESUMED. 4 с system Pause fallback, 120 с hold, 15 с packet lease. Независимые velocity/license gates неизменны.
+
+Уточнение того же пакета §157: общий consumer.stop при отказе до openingAttempted возвращает подтверждение отсутствия собственной cleanup-работы, не вызывает global native Stop. Source contract добавлен. Дополнительный прирост 0 (устранение обнаруженного дефекта нового preflight).
 
 <!-- PROGRESS-GRAPH:BEGIN -->
 **Готовность всех 15 направлений: 97,10%** · завершено 10 из 15.  

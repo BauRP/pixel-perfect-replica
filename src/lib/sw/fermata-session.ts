@@ -304,7 +304,9 @@ export async function runNativeFermataSession(
         if(admit&&!admit())return revokedPcm();
         return session.submit(bytes,admit);
       },
-      stop:()=>session.stop(),
+      // A failed preflight owns neither Android output nor a WAV. The
+      // generic renderer failure cleanup must not stop the unknown owner.
+      stop:()=>openingAttempted?session.stop():Promise.resolve({ok:true,value:undefined}),
     },sessionOptions);
     // No next composition needs sensor evidence once the producer ends.
     stopCapture();

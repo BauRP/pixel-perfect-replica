@@ -355,6 +355,7 @@ class FermataNativeContract(unittest.TestCase):
         session=src("src/lib/sw/fermata-session.ts")
         self.assertLess(session.index("const vacant=await confirmNativeAudioReleased()"),session.index("openingAttempted=true;"))
         self.assertLess(session.index("if(!vacant.ok)return"),session.index("openingAttempted=true;"))
+        self.assertIn("stop:()=>openingAttempted?session.stop():Promise.resolve({ok:true,value:undefined})",session)
 
     def test_synth_requires_real_variable_pcm_and_mnn_total_deadline(self):
         synth=src("native/android/sonivox/sonivox_pcm.cpp")
