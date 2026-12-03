@@ -5240,3 +5240,56 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — сквозной допуск проверенной шкалы громкости
+
+- Main base c04360d. Previous [APK run 47028595081](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47028595081) and [Fermata run 47028595082](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47028595082) completed success. No increment for verification alone.
+- №4: scripts/fermata-velocity-pairs.ts includes pinned original vocabulary SHA in candidate output; new independent manifest calibration review binds exact reportJson bytes to reviewedReportSha256, explicit separate reviewer/date, pinned original model/revision/vocabulary, complete 16-bin monotonic values and distinct source pair receipts. Candidate retains unapproved flags; no false evidence generated. See ARCHITECTURE §99 for manifest contract. Python assembly refuses to copy real music assets without the review, Node full staging validates it, final APK/AAB verification validates it independently of previous checks. No extra runtime asset/third-party samples, no changes to approved licenses.
+- Native SoundWorldFermataPlugin.inspectPackage reads the same exact report only for complete reviewed package, verifies digest and content; typed bridge accepts only immutable valid table; runNativeFermataSession compares the decoder table before any preparation/capture. Missing or mismatched table explicitly unavailable; existing diagnostic-only rejection, license and readiness gates remain. This closes the real packaging-to-runtime calibration admission path, not original calibration evidence itself.
+- Node exact source blob c5bb394fbe127c4543c99658ec8484e50f51c307 confirmed by git hash-object; node --check and local seven assertions for review admission passed (missing review, exact valid values, immutability, digest mismatch, invalid values, revision mismatch, repeated receipt). Python/Node/TS focused regressions added; full new CI/Android build not confirmed. #4 94.6 → 95.1 (+0.5 pp preliminary) for implemented admission path.
+- №14 unchanged: no actual independently authenticated paired report or approved BSD-3-Clause exclusion/authorization; complete offline package and real end-to-end production path remain blocked. No expansion of license policy, no fabricated review, no LIVE or require_music_bundle enablement. #2/#3 deferred under §13; SkyTNT reserved, ten completed directions unchanged. No manual device/PC tests in programming backlog.
+- Overall engineering estimate 95.85% (+0.04 pp), new CI pending.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 94.6% | 95.1% | +0.5 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,85%** · завершено 10 из 14.  
+Прирост справа — за пакет сквозного допуска проверенной шкалы громкости (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 95,1% | 🟢 +0,5 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

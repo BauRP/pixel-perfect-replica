@@ -11,6 +11,7 @@ import {prepareFermataPrefix} from "./fermata-prefix";
 import {splitFermataAtomicBars} from "./fermata-atomic-bars";
 import {collectFermataDiagnosticSegment, type FermataDiagnosticCollection} from "./fermata-diagnostic-collection";
 import { encodeDecodedMidiFile } from "./decoded-midi-events";
+import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import type { VerifiedMidiRenderer } from "./verified-midi-pcm-bridge";
 
 export type FermataPackageStatus = {
@@ -26,6 +27,8 @@ export type FermataPackageStatus = {
   packageComplete:boolean;
   arm64Supported:boolean;
   generationReady:false;
+  /** Present only after independent calibration review, not Play readiness. */
+  velocityCalibration?:readonly number[];
 };
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string;audioSessionId:number}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string;audioSessionId:number;timeoutMs:number}):Promise<unknown>;
   cancelGeneration(input:{operationId:string}):Promise<void>;
@@ -67,9 +70,21 @@ export function parseFermataPackageStatus(value:unknown):FermataPackageStatus|nu
   // preparation or rendering through the typed bridge.
   if(status["packageComplete"]===true&&fields.some(field=>field!=="arm64Supported"&&status[field]!==true))
     return null;
+  if(data.velocityCalibration!==undefined){
+    if(status.packageComplete!==true)return null;
+    try{status.velocityCalibration=freezeFermataVelocityCalibration(data.velocityCalibration);}
+    catch{return null;}
+  }
   // A malicious/broken bridge claiming "generationReady" must never
   // enable AI until genuine model inference and PCM are integrated.
   return status as FermataPackageStatus;
+}
+
+/** A caller-provided decoder table cannot establish its own provenance. */
+export function matchesReviewedFermataCalibration(status:FermataPackageStatus|null,values:readonly number[]):boolean{
+  const reviewed=status?.velocityCalibration;
+  return status?.packageComplete===true&&status.arm64Supported&&reviewed!==undefined&&
+    reviewed.length===16&&values.length===16&&reviewed.every((v,i)=>v===values[i]);
 }
 
 export async function inspectFermataPackage():Promise<FermataPackageStatus|null> {

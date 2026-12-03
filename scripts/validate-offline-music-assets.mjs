@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, mkdirSync, copyFileSync, createReadStream, openSync, readSync, closeSync } from "node:fs";
 import { join, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { requireReviewedVelocityCalibration } from "./fermata-velocity-review.mjs";
 
 const root = resolve("offline-music");
 const manifestFile = join(root, "manifest.json");
@@ -203,6 +204,7 @@ if (requireComplete || targetIndex !== -1) {
       JSON.stringify(policy.allowedExpressions)!==JSON.stringify(allowedLicenses) ||
       policy.status!=="CLEARED" || !Array.isArray(policy.blockers) || policy.blockers.length!==0)
     fail("distribution blocked pending complete authorized license evidence (see music_license_policy.json)");
+  requireReviewedVelocityCalibration(manifest);
 }
 
 if (targetIndex !== -1) {

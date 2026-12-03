@@ -1,9 +1,11 @@
 """Pure developer-side preflight tests; fixtures are metadata, not music."""
 import unittest
+import hashlib
+import json
 import tempfile
 from pathlib import Path
 import zipfile
-from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance
+from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance, require_reviewed_velocity_calibration
 from scripts.verify_android_apk import verify_music_inventory, require_packaged_music_manifest, packaged_music_entries, native_abi_inventory, verify_native_abis
 from scripts.verify_diagnostic_aab import verify as verify_aab
 
@@ -17,6 +19,41 @@ def reviewed_fixture():
             for path,role in paths.items()]}
 
 class BundlePreflight(unittest.TestCase):
+    def test_velocity_review_binds_exact_candidate_bytes_and_pinned_identity(self):
+        report={"model":"haster/Fermata-0.2B-v1","revision":"18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+                "originalVocabularySha256":"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224",
+                "scope":"paired-midi-arithmetic-candidate","values":list(range(1,17)),
+                "provenanceVerified":False,"productionApproved":False,
+                "receipts":[{"sourceUrl":"https://example.invalid/test-only","receiptSha256":"a"*64,
+                             "midiSha256":"b"*64,"noteCount":16}]}
+        manifest=reviewed_fixture()
+        def bind():
+            raw=json.dumps(report)
+            manifest["velocityCalibration"]={"schemaVersion":1,"reviewedBy":"test-only",
+                "reviewedAt":"2026-12-03","reportJson":raw,
+                "reviewedReportSha256":hashlib.sha256(raw.encode()).hexdigest()}
+        with self.assertRaisesRegex(ValueError,"review required"):
+            require_reviewed_velocity_calibration(manifest)
+        bind()
+        self.assertEqual(require_reviewed_velocity_calibration(manifest),list(range(1,17)))
+        manifest["velocityCalibration"]["reportJson"]+=" "
+        with self.assertRaisesRegex(ValueError,"digest differs"):
+            require_reviewed_velocity_calibration(manifest)
+        report["values"][1]=1
+        bind()
+        with self.assertRaisesRegex(ValueError,"velocity values"):
+            require_reviewed_velocity_calibration(manifest)
+        report["values"][1]=2
+        report["revision"]="wrong"
+        bind()
+        with self.assertRaisesRegex(ValueError,"original evidence"):
+            require_reviewed_velocity_calibration(manifest)
+        report["revision"]="18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+        report["receipts"].append(report["receipts"][0])
+        bind()
+        with self.assertRaisesRegex(ValueError,"evidence receipt"):
+            require_reviewed_velocity_calibration(manifest)
+
     def test_complete_metadata_is_only_preflight(self):
         self.assertEqual(len(preflight(reviewed_fixture())),len(REQUIRED)+1)
 

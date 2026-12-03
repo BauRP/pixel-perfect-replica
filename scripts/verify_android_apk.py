@@ -10,9 +10,9 @@ import json
 import sys
 import zipfile
 try:
-    from .assemble_reviewed_music_bundle import require_music_license_clearance, preflight
+    from .assemble_reviewed_music_bundle import require_music_license_clearance, preflight, require_reviewed_velocity_calibration
 except ImportError:
-    from assemble_reviewed_music_bundle import require_music_license_clearance, preflight
+    from assemble_reviewed_music_bundle import require_music_license_clearance, preflight, require_reviewed_velocity_calibration
 
 def u16(b,p): return struct.unpack_from("<H",b,p)[0]
 def u32(b,p): return struct.unpack_from("<I",b,p)[0]
@@ -87,6 +87,7 @@ def verify_packaged_music(z,music_entries,root=""):
         raise ValueError("Oversized packaged music manifest")
     manifest=json.loads(z.read(manifest_name))
     inventory=verify_music_inventory(z,manifest,music_entries,root)
+    require_reviewed_velocity_calibration(manifest)
     for item in inventory.values():
         name=packaged_music_path(item,root)
         if z.getinfo(name).file_size!=item["sizeBytes"]:

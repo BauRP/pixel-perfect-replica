@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, existsSync 
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { requireReviewedVelocityCalibration } from "./fermata-velocity-review.mjs";
 import { spawnSync } from "node:child_process";
 
 const validator = resolve("scripts/validate-offline-music-assets.mjs");
@@ -168,4 +169,32 @@ test("a missing optional bundle still permits a diagnostic APK",()=>{
     assert.match(p.stdout,/SHELL_ONLY/);
     assert.equal(existsSync(target),false);
   }finally{rmSync(folder,{recursive:true,force:true});}
+});
+
+test("reviewed original velocity evidence is exact, immutable and never auto-approved",()=>{
+  const report={model:"haster/Fermata-0.2B-v1",revision:"18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+    originalVocabularySha256:"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224",
+    scope:"paired-midi-arithmetic-candidate",values:Array.from({length:16},(_,i)=>i+1),
+    provenanceVerified:false,productionApproved:false,
+    receipts:[{sourceUrl:"https://example.invalid/test-only",receiptSha256:"a".repeat(64),
+      midiSha256:"b".repeat(64),noteCount:16}]};
+  const bind=()=>{
+    const reportJson=JSON.stringify(report);
+    return {velocityCalibration:{schemaVersion:1,reviewedBy:"test-only",reviewedAt:"2026-12-03",
+      reportJson,reviewedReportSha256:hash(Buffer.from(reportJson))}};
+  };
+  assert.throws(()=>requireReviewedVelocityCalibration({}),/independent review required/);
+  const manifest=bind();
+  const values=requireReviewedVelocityCalibration(manifest);
+  assert.deepEqual(values,report.values);assert.equal(Object.isFrozen(values),true);
+  manifest.velocityCalibration.reportJson+=" ";
+  assert.throws(()=>requireReviewedVelocityCalibration(manifest),/report digest/);
+  report.values[1]=1;
+  assert.throws(()=>requireReviewedVelocityCalibration(bind()),/invalid velocity values/);
+  report.values[1]=2;
+  report.originalVocabularySha256="a".repeat(64);
+  assert.throws(()=>requireReviewedVelocityCalibration(bind()),/original evidence/);
+  report.originalVocabularySha256="40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224";
+  report.receipts.push(report.receipts[0]);
+  assert.throws(()=>requireReviewedVelocityCalibration(bind()),/invalid paired evidence receipt/);
 });

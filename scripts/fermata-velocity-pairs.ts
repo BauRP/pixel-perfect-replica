@@ -49,4 +49,4 @@ const pairs=index.map(item=>{
 });
 const values=recoverFermataReferenceCalibration(pairs);
 writeFileSync(output,JSON.stringify({model:"haster/Fermata-0.2B-v1",revision:"18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
-  scope:"paired-midi-arithmetic-candidate",values,receipts,provenanceVerified:false,productionApproved:false},null,2)+"\n",{flag:"wx"});
+  scope:"paired-midi-arithmetic-candidate",originalVocabularySha256:sha(vocabBytes),values,receipts,provenanceVerified:false,productionApproved:false},null,2)+"\n",{flag:"wx"});

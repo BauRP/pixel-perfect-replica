@@ -7,7 +7,7 @@ import {verifyFermataDecodedParts,freezeFermataVelocityCalibration} from "./ferm
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
-import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, prepareNativeFermataModel } from "./fermata-native";
+import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, prepareNativeFermataModel, matchesReviewedFermataCalibration } from "./fermata-native";
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
@@ -62,6 +62,8 @@ export async function runNativeFermataSession(
     const packageState=await inspectFermataPackage();
     if(!packageState?.packageComplete||!packageState.arm64Supported)
       return {ok:false,code:"UNAVAILABLE",message:"Полный локальный музыкальный пакет отсутствует",completedScores:0,totalFrames:0};
+    if(!matchesReviewedFermataCalibration(packageState,calibration))
+      return {ok:false,code:"UNAVAILABLE",message:"Шкала громкости декодера не совпадает с независимым заключением для локального пакета",completedScores:0,totalFrames:0};
     // Extraction of large verified assets is separate from the first
     // score's inference deadline. Never start sensors while unpacking.
     let prepareTimer:ReturnType<typeof setTimeout>|undefined;

@@ -96,6 +96,50 @@ def preflight(data):
                 raise ValueError("License evidence does not cover declared terms: "+name)
     return inventory
 
+def require_reviewed_velocity_calibration(manifest):
+    """Bind independently reviewed calibration to the exact original pair report.
+    Arithmetic candidate flags stay false; only a human reviewer can establish
+    provenance. No report, table, or approval is generated here."""
+    review=manifest.get("velocityCalibration")
+    if (not isinstance(review,dict) or type(review.get("schemaVersion")) is not int
+        or review["schemaVersion"]!=1
+        or not isinstance(review.get("reviewedBy"),str) or not review["reviewedBy"].strip()
+        or not isinstance(review.get("reviewedAt"),str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",review["reviewedAt"])
+        or not isinstance(review.get("reviewedReportSha256"),str)
+        or not re.fullmatch(r"[a-f0-9]{64}",review["reviewedReportSha256"])
+        or not isinstance(review.get("reportJson"),str)):
+        raise ValueError("Independent Fermata velocity calibration review required")
+    raw=review["reportJson"].encode("utf-8")
+    if not 1<=len(raw)<=65536 or hashlib.sha256(raw).hexdigest()!=review["reviewedReportSha256"]:
+        raise ValueError("Fermata velocity report digest differs from review")
+    report=json.loads(raw)
+    vocab="40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224"
+    if (not isinstance(report,dict) or report.get("model")!="haster/Fermata-0.2B-v1"
+        or report.get("revision")!="18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+        or report.get("originalVocabularySha256")!=vocab
+        or report.get("scope")!="paired-midi-arithmetic-candidate"
+        or report.get("provenanceVerified") is not False or report.get("productionApproved") is not False):
+        raise ValueError("Fermata velocity report does not identify original evidence")
+    values=report.get("values")
+    if (not isinstance(values,list) or len(values)!=16
+        or any(type(v) is not int or not 1<=v<=127 for v in values)
+        or any(a>=b for a,b in zip(values,values[1:]))):
+        raise ValueError("Invalid original Fermata velocity values")
+    receipts=report.get("receipts")
+    if not isinstance(receipts,list) or not 1<=len(receipts)<=64:
+        raise ValueError("Missing original paired velocity evidence")
+    seen=set()
+    for item in receipts:
+        if (not isinstance(item,dict) or not isinstance(item.get("sourceUrl"),str)
+            or not item["sourceUrl"].startswith("https://")
+            or any(not isinstance(item.get(k),str) or not re.fullmatch(r"[a-f0-9]{64}",item[k])
+                   for k in ("receiptSha256","midiSha256"))
+            or item["receiptSha256"] in seen or type(item.get("noteCount")) is not int
+            or not 1<=item["noteCount"]<=50000):
+            raise ValueError("Invalid paired velocity evidence receipt")
+        seen.add(item["receiptSha256"])
+    return values
+
 def read_music_license_policy():
     policy=json.loads(Path(__file__).with_name("music_license_policy.json").read_text(encoding="utf-8"))
     if (policy.get("schemaVersion")!=1 or policy.get("runtime")!="Alibaba/MNN"
@@ -257,6 +301,7 @@ def assemble(args):
     require_reviewed_native_inputs(data,candidate)
     require_exact_native_notices(data,candidate)
     require_exact_upstream_notices(data,candidate)
+    require_reviewed_velocity_calibration(data)
     target=Path("offline-music").resolve()
     if target.exists():
         raise ValueError("Refusing to overwrite an existing music bundle")

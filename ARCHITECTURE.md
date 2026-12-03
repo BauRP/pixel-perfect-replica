@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,81%** · завершено 10 из 14.  
-Прирост справа — за пакет нативного допуска продолжения и восстановления после исчерпания контекста (2026-12-03).
+**Готовность всех 14 направлений: 95,85%** · завершено 10 из 14.  
+Прирост справа — за пакет сквозного допуска проверенной шкалы громкости (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 94,6% | 🟢 +0,4 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 95,1% | 🟢 +0,5 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1323,3 +1323,13 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Android SoundWorldFermataPromptPolicy validates header and original body prefix in both encodeHeader and direct generateIds paths before token encoding/native inference. Enforces fifteen melodic slots plus optional drum slot, supported 2/4, 3/4, 4/4, 6/8 meters, actual inherited meter, field order, bounded numeric values, declared slots, per-bar track uniqueness, monotonic onsets and correct pitched/drum type. Only a final incomplete note may be extended; no new BAR/track repairs a broken note. Exact changed Java policy and test blobs compiled and executed locally successfully (066ecf16 and dc986072). Plugin integration and TS regressions require new CI.
 - Complete receipt collector returns the already validated timeline internally, without re-parsing the same EOS in admission. A structurally valid original full 4096-token window lacking natural EOS has its own failure type and can trigger one independent new attempt only under the existing 20-second retry budget. No artificial EOS, discarded suffix passed to playback, partial-window/grammar/native failure retries, or extra attempt after slow exhaustion. Regression covers actual run39 following a full-window control vector; malformed, slow, four short passes and two exhausted windows remain failures. #4 94.6%, total 95.81% preliminary; new CI pending.
 - #14 99.8% unchanged: no authorization of BSD-3-Clause or proven exclusion, and no verified 16-bin original calibration. Complete reviewed offline music bundle remains blocked. No license relaxation or changes to model, production readiness, LIVE or require_music_bundle. #2/#3 deferred, SkyTNT reserved, completed directions untouched. Manual device acceptance outside programming backlog.
+
+
+---
+
+## 99. Актуальная точка: сквозной допуск независимо проверенной шкалы громкости
+
+- Previous main c04360d confirmed both workflows completed success: APK [47028595081](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47028595081), Fermata [47028595082](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47028595082). Confirmation alone grants no readiness increment.
+- Developer pair importer now identifies the exact original vocabulary SHA256 in its unapproved arithmetic candidate report. Independent calibration review is an additional field of the existing manifest, not a new runtime asset or license. Contract: velocityCalibration = {schemaVersion:1, reviewedBy, reviewedAt, reviewedReportSha256, reportJson}; reportJson contains the exact UTF-8 paired evidence report (max 65536 bytes), SHA256 bound to the independent reviewer decision. Report remains provenanceVerified:false and productionApproved:false; the separate reviewer is responsible for authenticating original paired MIDI/token sources before attesting. No automatic reviewer, guessed mapping, or redistribution of source MIDI. Report includes pinned model/revision/vocab hash, 16 increasing MIDI values and unique bounded pair receipts with their exact hashes. An actual independent report and review have not been obtained.
+- scripts/assemble_reviewed_music_bundle.py requires the calibration review before copying any assets; scripts/fermata-velocity-review.mjs enforces the same admission in full staging; scripts/verify_android_apk.py applies it in final APK/AAB verification via shared verify_packaged_music. Generic inventory-only checks and shell-only diagnostic APK remain unchanged; license clearance is still independently required. Android inspectPackage returns the verified table only from the complete package after verifying the embedded report digest, original identity, scope, values and paired receipts. TypeScript copies/freezes the table, and the future runNativeFermataSession refuses any decoder calibration differing from the reviewed package before model preparation or capture. diagnosticOnly, generationReady=false, LIVE and require_music_bundle=false unchanged. This is a real admission path, not proof of the missing original mapping or production activation.
+- Node helper exact blob c5bb394fbe127c4543c99658ec8484e50f51c307 verified via git hash-object, node --check and local arithmetic admission assertions PASS. Added corresponding Python, Node and TypeScript regression cases; full new CI pending. #4 95.1%, total 95.85% preliminary. #14 stays 99.8% BLOCKED: BSD-3-Clause authorization or proven exclusion and full independently reviewed distribution evidence remain necessary. #2/#3 deferred under §13; no changes to the completed directions or SkyTNT. Manual acceptance excluded from programming backlog.

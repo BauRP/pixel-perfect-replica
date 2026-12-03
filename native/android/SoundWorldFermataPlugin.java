@@ -252,6 +252,45 @@ public final class SoundWorldFermataPlugin extends Plugin {
     return false;
   }
 
+  /** Verify the exact reviewed arithmetic report, not an arbitrary runtime
+   * table. The independent reviewer, not this method, establishes provenance.
+   * Does not authorize playback or relax package/license admission. */
+  private static JSONArray reviewedVelocityCalibration(JSONObject manifest) throws Exception {
+    JSONObject review=manifest.optJSONObject("velocityCalibration");
+    if(review==null||!Integer.valueOf(1).equals(review.opt("schemaVersion"))||
+       !(review.opt("reviewedBy") instanceof String)||review.optString("reviewedBy").trim().isEmpty()||
+       !(review.opt("reviewedAt") instanceof String)||!review.optString("reviewedAt").matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")||
+       !(review.opt("reviewedReportSha256") instanceof String)||!review.optString("reviewedReportSha256").matches("[a-f0-9]{64}")||
+       !(review.opt("reportJson") instanceof String))return null;
+    byte[] raw=review.getString("reportJson").getBytes(StandardCharsets.UTF_8);
+    if(raw.length<1||raw.length>65536||
+       !review.getString("reviewedReportSha256").equals(hexDigest(MessageDigest.getInstance("SHA-256").digest(raw))))return null;
+    JSONObject report=new JSONObject(new String(raw,StandardCharsets.UTF_8));
+    if(!"haster/Fermata-0.2B-v1".equals(report.optString("model"))||
+       !"18b647098f579ee41db67c0ad4c7f7f39ce0eac1".equals(report.optString("revision"))||
+       !"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224".equals(report.optString("originalVocabularySha256"))||
+       !"paired-midi-arithmetic-candidate".equals(report.optString("scope"))||
+       !Boolean.FALSE.equals(report.opt("provenanceVerified"))||!Boolean.FALSE.equals(report.opt("productionApproved")))return null;
+    JSONArray values=report.optJSONArray("values"),receipts=report.optJSONArray("receipts");
+    if(values==null||values.length()!=16||receipts==null||receipts.length()<1||receipts.length()>64)return null;
+    int previous=0;
+    for(int i=0;i<values.length();i++){
+      Object value=values.opt(i);
+      if(!(value instanceof Integer)||(Integer)value<=previous||(Integer)value>127)return null;
+      previous=(Integer)value;
+    }
+    Set<String> seen=new HashSet<>();
+    for(int i=0;i<receipts.length();i++){
+      JSONObject item=receipts.optJSONObject(i);
+      if(item==null||!(item.opt("sourceUrl") instanceof String)||!item.optString("sourceUrl").startsWith("https://")||
+         !(item.opt("receiptSha256") instanceof String)||!item.optString("receiptSha256").matches("[a-f0-9]{64}")||
+         !(item.opt("midiSha256") instanceof String)||!item.optString("midiSha256").matches("[a-f0-9]{64}")||
+         !seen.add(item.optString("receiptSha256"))||!(item.opt("noteCount") instanceof Integer)||
+         item.getInt("noteCount")<1||item.getInt("noteCount")>50000)return null;
+    }
+    return values;
+  }
+
   private static JSObject inspectPackage(Context context) {
     return inspectPackage(context,null);
   }
@@ -390,6 +429,12 @@ public final class SoundWorldFermataPlugin extends Plugin {
         roles.contains("tokenizer") && roles.contains("mnn-arm64") &&
         roles.contains("synth-arm64") && embeddedBank &&
         roles.contains("notice"));
+      // The file-inventory receipt is separate from calibration admission.
+      // Never expose a calibration from an incomplete package.
+      if(out.optBoolean("packageComplete")){
+        JSONArray calibration=reviewedVelocityCalibration(manifest);
+        if(calibration!=null)out.put("velocityCalibration",calibration);
+      }
     }catch(Exception ignored) {
       // Missing or corrupt package: fail closed; never claim that Fermata ran.
     }
