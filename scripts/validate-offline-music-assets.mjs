@@ -204,6 +204,25 @@ if (requireComplete || targetIndex !== -1) {
       JSON.stringify(policy.allowedExpressions)!==JSON.stringify(allowedLicenses) ||
       policy.status!=="CLEARED" || !Array.isArray(policy.blockers) || policy.blockers.length!==0)
     fail("distribution blocked pending complete authorized license evidence (see music_license_policy.json)");
+  const pin=JSON.parse(readFileSync(fileURLToPath(new URL("./fermata_text_only_confirmed_evidence.json",import.meta.url)),"utf8"));
+  const mnn=manifest.files.find(item=>item.path==="libsoundworld_fermata_mnn.so");
+  const variant=manifest.candidateVariant;
+  if(variant===undefined||variant===null){
+    if(mnn?.sha256===pin.arm64LibrarySha256)fail("modified MNN requires its explicit candidate variant");
+  }else{
+    if(variant!=="isolated-text-only-mnn"||mnn?.sha256!==pin.arm64LibrarySha256)
+      fail("unknown or changed text-only MNN variant");
+    const notice=manifest.files.find(item=>item.path==="licenses/MNN_TEXT_ONLY_MODIFICATIONS.txt"&&item.role==="notice");
+    const clearance=policy.textOnlyClearance;
+    const fingerprint=manifest.reviewedBuildEvidenceSha256;
+    if(typeof fingerprint!=="string"||!shaPattern.test(fingerprint)||
+       !notice||!clearance||Object.keys(clearance).length!==4||
+       clearance.reviewedBuildEvidenceSha256!==fingerprint||
+       clearance.librarySha256!==mnn.sha256||
+       clearance.modificationNoticeSha256!==notice.sha256||
+       clearance.modificationNoticeSizeBytes!==notice.sizeBytes)
+      fail("independent exact text-only MNN distribution clearance required");
+  }
   requireReviewedVelocityCalibration(manifest);
 }
 

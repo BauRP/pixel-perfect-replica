@@ -5,7 +5,7 @@ import json
 import tempfile
 from pathlib import Path
 import zipfile
-from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance, require_reviewed_velocity_calibration
+from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance, require_reviewed_velocity_calibration, require_candidate_variant_clearance, TEXT_ONLY_VARIANT, TEXT_ONLY_NOTICE
 from scripts.verify_android_apk import verify_music_inventory, require_packaged_music_manifest, packaged_music_entries, native_abi_inventory, verify_native_abis
 from scripts.verify_diagnostic_aab import verify as verify_aab
 
@@ -68,6 +68,32 @@ class BundlePreflight(unittest.TestCase):
         preflight(reviewed_fixture())
         with self.assertRaisesRegex(ValueError,"Exact distribution evidence"):
             require_music_license_clearance()
+
+    def test_modified_runtime_needs_exact_separate_clearance(self):
+        pin=json.loads(Path(__file__).with_name("fermata_text_only_confirmed_evidence.json").read_text())
+        manifest=reviewed_fixture()
+        library=next(item for item in manifest["files"] if item["path"]=="libsoundworld_fermata_mnn.so")
+        library["sha256"]=pin["arm64LibrarySha256"]
+        policy={"status":"CLEARED","blockers":[]}
+        with self.assertRaisesRegex(ValueError,"explicit candidate variant"):
+            require_candidate_variant_clearance(manifest,policy)
+        manifest["candidateVariant"]=TEXT_ONLY_VARIANT
+        manifest["reviewedBuildEvidenceSha256"]="b"*64
+        notice={**manifest["files"][-1],"path":TEXT_ONLY_NOTICE,"sha256":"c"*64}
+        manifest["files"].append(notice)
+        with self.assertRaisesRegex(ValueError,"exact text-only"):
+            require_candidate_variant_clearance(manifest,policy)
+        policy["textOnlyClearance"]={"reviewedBuildEvidenceSha256":"b"*64,
+            "librarySha256":library["sha256"],"modificationNoticeSha256":"c"*64,
+            "modificationNoticeSizeBytes":notice["sizeBytes"]}
+        require_candidate_variant_clearance(manifest,policy) # synthetic gate contract, not approval
+        notice["sha256"]="d"*64
+        with self.assertRaisesRegex(ValueError,"exact text-only"):
+            require_candidate_variant_clearance(manifest,policy)
+        notice["sha256"]="c"*64
+        policy["status"]="BLOCKED"
+        with self.assertRaisesRegex(ValueError,"exact text-only"):
+            require_candidate_variant_clearance(manifest,policy)
 
     def test_required_artifact_and_license_are_mandatory(self):
         data=reviewed_fixture()

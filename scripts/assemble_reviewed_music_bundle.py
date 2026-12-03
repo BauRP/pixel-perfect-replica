@@ -157,6 +157,33 @@ def require_music_license_clearance():
     if policy.get("status")!="CLEARED" or policy["blockers"]:
         raise ValueError("Music distribution blocked pending complete authorized license evidence: "
                          +", ".join(b["component"]+" ("+b["license"]+")" for b in policy["blockers"]))
+    return policy
+
+TEXT_ONLY_VARIANT="isolated-text-only-mnn"
+TEXT_ONLY_NOTICE="licenses/MNN_TEXT_ONLY_MODIFICATIONS.txt"
+
+def require_candidate_variant_clearance(manifest,policy):
+    """The modified MNN is a distinct distribution, never implied by general clearance."""
+    pin=json.loads(Path(__file__).with_name("fermata_text_only_confirmed_evidence.json").read_text(encoding="utf-8"))
+    library=next((item for item in manifest["files"] if item["path"]=="libsoundworld_fermata_mnn.so"),{})
+    variant=manifest.get("candidateVariant")
+    if variant is None:
+        if library.get("sha256")==pin["arm64LibrarySha256"]:
+            raise ValueError("Modified MNN requires its explicit candidate variant")
+        return
+    if variant!=TEXT_ONLY_VARIANT or library.get("sha256")!=pin["arm64LibrarySha256"]:
+        raise ValueError("Unknown or changed text-only MNN variant")
+    notice=next((item for item in manifest["files"] if item["path"]==TEXT_ONLY_NOTICE and item["role"]=="notice"),{})
+    fingerprint=manifest.get("reviewedBuildEvidenceSha256")
+    if (policy.get("status")!="CLEARED" or policy.get("blockers")!=[]
+        or not isinstance(fingerprint,str) or not re.fullmatch(r"[a-f0-9]{64}",fingerprint)
+        or not isinstance(notice.get("sha256"),str) or not re.fullmatch(r"[a-f0-9]{64}",notice["sha256"])
+        or type(notice.get("sizeBytes")) is not int or not 1<=notice["sizeBytes"]<=500000
+        or policy.get("textOnlyClearance")!={"reviewedBuildEvidenceSha256":fingerprint,
+            "librarySha256":library["sha256"],"modificationNoticeSha256":notice["sha256"],
+            "modificationNoticeSizeBytes":notice["sizeBytes"]}):
+        raise ValueError("Independent exact text-only MNN distribution clearance required")
+
 
 def runtime_inventory(data):
     """Exact non-notice distribution artifacts; review labels are separate."""
@@ -290,15 +317,36 @@ def assemble(args):
     review=args.review.resolve()
     data=json.loads(review.read_text(encoding="utf-8"))
     preflight(data)
-    require_music_license_clearance()
+    policy=require_music_license_clearance()
+    require_candidate_variant_clearance(data,policy)
     # Reconstruct evidence from the exact restored artifacts before copying.
     # A previous review cannot silently approve a different native build.
-    if __package__:
-        from .create_music_review_candidate import build_candidate
+    text_only_receipt=getattr(args,"text_only_receipt",None)
+    if bool(text_only_receipt)==bool(args.mnn_evidence):
+        raise ValueError("Provide exactly one ordinary or text-only MNN evidence source")
+    if text_only_receipt:
+        if data.get("candidateVariant")!=TEXT_ONLY_VARIANT:
+            raise ValueError("Text-only receipt requires explicit reviewed variant")
+        if __package__:
+            from .create_text_only_music_review import build_text_only_review, modification_notice
+        else:
+            from create_text_only_music_review import build_text_only_review, modification_notice
+        candidate=build_text_only_review(args.conversion,args.mnn,args.synth,args.bank_evidence,
+                                         args.synth_evidence,text_only_receipt)
+        expected_notice=modification_notice(candidate)
+        notice=next(item for item in data["files"] if item["path"]==TEXT_ONLY_NOTICE)
+        if (notice["sha256"]!=hashlib.sha256(expected_notice).hexdigest()
+            or notice["sizeBytes"]!=len(expected_notice)):
+            raise ValueError("Reviewed text-only modification notice differs from actual source changes")
     else:
-        from create_music_review_candidate import build_candidate
-    candidate=build_candidate(args.conversion,args.mnn,args.synth,args.bank_evidence,
-                              args.mnn_evidence,args.synth_evidence)
+        if data.get("candidateVariant") is not None:
+            raise ValueError("Ordinary MNN evidence cannot authorize a modified variant")
+        if __package__:
+            from .create_music_review_candidate import build_candidate
+        else:
+            from create_music_review_candidate import build_candidate
+        candidate=build_candidate(args.conversion,args.mnn,args.synth,args.bank_evidence,
+                                  args.mnn_evidence,args.synth_evidence)
     require_matching_build_review(data,candidate)
     require_reviewed_native_inputs(data,candidate)
     require_exact_native_notices(data,candidate)
@@ -355,8 +403,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for flag in ("review","conversion","mnn","synth"):
         p.add_argument("--"+flag,type=Path,required=True)
-    for flag in ("bank-evidence","mnn-evidence","synth-evidence"):
+    for flag in ("bank-evidence","synth-evidence"):
         p.add_argument("--"+flag,type=Path,required=True)
+    native=p.add_mutually_exclusive_group(required=True)
+    native.add_argument("--mnn-evidence",type=Path)
+    native.add_argument("--text-only-receipt",type=Path)
     assemble(p.parse_args())
 
 if __name__=="__main__":

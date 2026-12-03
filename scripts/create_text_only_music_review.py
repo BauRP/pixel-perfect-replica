@@ -1,18 +1,22 @@
 """Build a combined, unapproved inventory from the actual text-only candidate.
 
-This module is not imported by the production assembler. The original
-assembler still requires its own ordinary native evidence and license gate.
+This module cannot approve a distribution. The assembler can reconstruct
+this distinct inventory only after explicit independent variant clearance.
 """
-import json
+import argparse
+import re
 from pathlib import Path
 
-from scripts.create_music_review_candidate import (
-    _build_candidate_inventory, SONIVOX_REVISION,
-)
-from scripts.prepare_fermata_mnn import read_json, verify_conversion_files
-from scripts.collect_native_music_evidence import (
-    digest, verify_evidence, verify_source_declarations,
-)
+if __package__:
+    from .create_music_review_candidate import _build_candidate_inventory, SONIVOX_REVISION
+    from .prepare_fermata_mnn import read_json, verify_conversion_files
+    from .collect_native_music_evidence import digest, verify_evidence, verify_source_declarations
+    from .assemble_reviewed_music_bundle import build_evidence_fingerprint, TEXT_ONLY_VARIANT
+else:
+    from create_music_review_candidate import _build_candidate_inventory, SONIVOX_REVISION
+    from prepare_fermata_mnn import read_json, verify_conversion_files
+    from collect_native_music_evidence import digest, verify_evidence, verify_source_declarations
+    from assemble_reviewed_music_bundle import build_evidence_fingerprint, TEXT_ONLY_VARIANT
 
 
 def bind_confirmed_evidence(review, confirmed, library_sha, conversion_sha):
@@ -83,5 +87,62 @@ def build_text_only_review(conversion, mnn, synth, bank, synth_evidence,
     # This exact native evidence (including the host scope and modified
     # source identity) becomes part of the existing build fingerprint.
     data = _build_candidate_inventory(conversion, mnn, synth, bank, metadata, native)
-    data["candidateVariant"] = "isolated-text-only-mnn"
+    data["candidateVariant"] = TEXT_ONLY_VARIANT
     return data
+
+
+def modification_notice(candidate):
+    """Exact deterministic attribution of the four changed sources and derived registration.
+
+    It is a description of changes, not a substitute for the original license,
+    third-party notices, independent approval, or actual runtime evidence.
+    """
+    if (candidate.get("candidateVariant") != TEXT_ONLY_VARIANT
+            or candidate.get("reviewStatus") != "UNAPPROVED"
+            or candidate.get("buildEvidenceSha256") != build_evidence_fingerprint(candidate)):
+        raise ValueError("Exact unapproved text-only candidate inventory required")
+    pin = read_json(Path(__file__).with_name("fermata_text_only_confirmed_evidence.json"))
+    native = candidate["nativeBuildEvidence"]["mnn"]
+    changes = native["candidateSourceChanges"]
+    derived = native["derivedRegistration"]
+    library = next((item for item in candidate["files"] if item["path"] == "libsoundworld_fermata_mnn.so"), {})
+    if (native.get("sourceRevision") != pin["sourceRevision"]
+            or native.get("librarySha256") != pin["arm64LibrarySha256"]
+            or library.get("sha256") != pin["arm64LibrarySha256"]
+            or native.get("confirmedHostComparison") != pin
+            or len(changes) != 4 or {x["path"]:x["candidateSha256"] for x in changes} != pin["candidateSourceHashes"]
+            or derived.get("candidateSha256") != pin["derivedRegistrationSha256"]
+            or derived.get("removedImageRegistrationLines") != 2
+            or not isinstance(derived.get("originalPath"), str)
+            or not re.fullmatch(r"[A-Za-z0-9_./-]+", derived["originalPath"])):
+        raise ValueError("Modification notice source identity differs from confirmed candidate")
+    lines = ["MNN 3.6.1 - Sound World AR text-only modifications",
+             "Upstream: https://github.com/alibaba/MNN/tree/" + pin["sourceRevision"],
+             "Modified by the Sound World AR project to exclude image/CV code.",
+             "Original license and third-party notices remain applicable.",
+             "This notice describes modifications only; it is not license approval.",
+             "ARM64 library SHA-256: " + pin["arm64LibrarySha256"], ""]
+    for item in sorted([*changes, {"path": derived["originalPath"],
+                                 "originalSha256": derived.get("originalSha256"),
+                                 "candidateSha256": derived["candidateSha256"]}], key=lambda x:x["path"]):
+        if not isinstance(item.get("originalSha256"), str) or not re.fullmatch(r"[a-f0-9]{64}",item["originalSha256"]):
+            raise ValueError("Missing original modified source hash")
+        lines.extend([item["path"], "  original SHA-256: "+item["originalSha256"],
+                      "  modified SHA-256: "+item["candidateSha256"]])
+    lines.append("Derived registration: exactly two image registration lines removed.")
+    return ("\n".join(lines)+"\n").encode("utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Export unapproved text-only MNN modification attribution")
+    parser.add_argument("--candidate", type=Path, required=True)
+    parser.add_argument("--notice-output", type=Path, required=True)
+    args = parser.parse_args()
+    data = modification_notice(read_json(args.candidate))
+    with args.notice_output.open("xb") as stream:
+        stream.write(data)
+    print("Exported modification attribution only; independent clearance is still required.")
+
+
+if __name__ == "__main__":
+    main()

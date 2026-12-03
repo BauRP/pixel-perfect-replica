@@ -1090,7 +1090,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 <!-- PROGRESS-GRAPH:BEGIN -->
 **Готовность всех 14 направлений: 95,99%** · завершено 10 из 14.  
-Прирост справа — за пакет точного совместного комплекта облегчённого Fermata и Sonivox для рассмотрения (2026-12-03).
+Прирост справа — за пакет отдельного пути сборки облегчённого MNN (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1104,7 +1104,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
-| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 🟢 +0,1 |
 | 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,0% | 0 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
@@ -1495,3 +1495,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - Base 05620bb: [APK №177](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47047255503) completed success. [Text-only licensing candidate №5](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47047255433) restored both exact caches, passed its focused inventory contract and installed the SDK/NDK; actual native build was still running when observed. Fermata conversion №76 in progress. Do not restart unchanged workflows.
 - #4: propagated the same existing monotonic composition deadline through all three native decoder paths into the complete context collector and score admission. Checks occur before prefix preparation, before and after inference, after parsing the immutable receipt, before decoder admission, after admission, and before a fresh retry. A late callback cannot spend more decoder work or return an admitted result just because a WebView abort timer is delayed. Cancellation and original 20-second retry restriction preserved; diagnostics without an explicit deadline remain compatible. No changed model, grammar, audio, license policy or production activation. Four focused Vitest control-flow regressions added (expired before inference, late callback, late decoder, timely admission); local full execution not claimed; new CI required. #4 remains 97.0%, #14 99.8%, overall 95.99%: no double credit for extending the existing deadline protection pending integration results. Independent original 16-bin calibration, full exact distribution review and actual production music inference/PCM remain necessary. generationReady=false, LIVE off, require_music_bundle=false. #2/#3 deferred under §13, ten completed directions and SkyTNT untouched; manual phone/emulator/PC acceptance excluded from programming backlog.
+
+
+---
+
+## 117. Актуальная точка: отдельный путь сборки облегчённого MNN
+
+- Base b5830ff: [APK №178](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47047983500) completed success; [Text-only licensing candidate №5](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47047255433) and [Fermata conversion №76](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47047255453) completed success, confirming actual combined candidate and original model build. Conversion №77 was still in progress when checked. No repeat of unchanged diagnostics.
+- #14: implemented the previously missing explicit assembly route for the exact modified text-only MNN (new --text-only-receipt, mutually exclusive with ordinary evidence). Before any runtime asset is copied it requires the existing global clearance AND independent variant-specific policy binding to the reviewed build fingerprint, exact pinned ARM64 library, exact modification notice hash and size; then reconstructs the actual combined inventory and checks all existing review, notice, calibration and copied-byte gates. Both Node staging and final APK/AAB verification enforce the same variant clearance; removing the variant label cannot admit the known modified binary. Added deterministic modification attribution export from the verified unapproved inventory, describing four source changes and derived registration, without inventing approval or replacing original notices. The policy file, license allowlist, caches, selected runtime and production workflows are unchanged. No text-only release or production activation. Two targeted regression methods added; new CI required, local full execution not claimed. #14 99.8 → 99.9% (+0.1 pp preliminary engineering estimate) for the actual newly implemented conditional distribution assembly path, not for repeated checks or independent approval. #4 remains 97.0%, overall 95.99% rounded (unrounded +0.007142857 pp). Independent exact distribution clearance, original 16-bin velocity evidence and genuine production inference/PCM still required; generationReady=false, LIVE off, require_music_bundle=false. #2/#3 deferred under §13; ten completed directions and SkyTNT untouched; unavailable manual device checks outside programming backlog.

@@ -1,7 +1,8 @@
 import copy
 from pathlib import Path
 from unittest import TestCase
-from scripts.create_text_only_music_review import bind_confirmed_evidence
+from scripts.create_text_only_music_review import bind_confirmed_evidence, modification_notice
+from scripts.assemble_reviewed_music_bundle import build_evidence_fingerprint
 from scripts.prepare_fermata_mnn import read_json
 
 
@@ -63,3 +64,23 @@ class TextOnlyReviewTests(TestCase):
             pin[key] = value
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.bind(pin=pin)
+
+    def test_modification_notice_is_exact_and_never_approval(self):
+        changes=[{**item,"originalSha256":"a"*64} for item in self.review["candidateSourceChanges"]]
+        native={"sourceRevision":self.pin["sourceRevision"],"librarySha256":self.pin["arm64LibrarySha256"],
+                "confirmedHostComparison":self.pin,"candidateSourceChanges":changes,
+                "derivedRegistration":{**self.review["derivedRegistration"],"originalPath":"source/backend/cpu/CPUOPRegister.cpp","originalSha256":"b"*64}}
+        candidate={"schemaVersion":1,"model":"haster/Fermata-0.2B-v1","runtime":"Alibaba/MNN",
+                   "sourceWeightsSha256":"a"*64,"sourceVocabularySha256":"b"*64,"mnnRevision":self.pin["sourceRevision"],
+                   "bankEvidence":{},"upstreamEvidence":[],"nativeBuildEvidence":{"mnn":native},
+                   "files":[{"path":"libsoundworld_fermata_mnn.so","role":"mnn-arm64","sizeBytes":1,"sha256":self.pin["arm64LibrarySha256"]}],
+                   "candidateVariant":"isolated-text-only-mnn","reviewStatus":"UNAPPROVED"}
+        candidate["buildEvidenceSha256"]=build_evidence_fingerprint(candidate)
+        notice=modification_notice(candidate)
+        self.assertIn(b"not license approval",notice)
+        for item in changes:
+            self.assertIn(item["path"].encode(),notice)
+        self.assertEqual(notice,modification_notice(candidate))
+        candidate["reviewStatus"]="APPROVED"
+        with self.assertRaises(ValueError):
+            modification_notice(candidate)
