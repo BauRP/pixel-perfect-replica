@@ -332,13 +332,15 @@ export function validPlaybackObservation(played:number|null,previous:number,audi
 }
 
 /** STOP acknowledgement is a request, not proof that the old writer has released AudioTrack. */
-export async function confirmNativeAudioReleased():Promise<Result<void>>{
+export async function confirmNativeAudioReleased(stillCurrent:()=>boolean=()=>true):Promise<Result<void>>{
   if(Capacitor.getPlatform()!=="android")return unavailable("Нет Android аудиослужбы");
   const deadline=performance.now()+4000;
   do{
+    if(!stillCurrent())return unavailable("Ожидание освобождения аудиовыхода отменено");
     const remaining=deadline-performance.now();
     if(remaining<=0)break;
     const status=await currentAudioSinkStatus(remaining);
+    if(!stillCurrent())return unavailable("Ожидание освобождения аудиовыхода отменено");
     if(performance.now()>=deadline)break;
     if(status!==null&&status.serviceActive===false&&status.writerActive===false&&status.sessionId===0&&
        status.readyForPcm===false&&status.audible===false)return {ok:true,value:undefined};
@@ -367,7 +369,7 @@ export async function recoverNativeAudioRelease(expectedSession:number|null,sign
     }
   }
   if(!current())return unavailable("Аудиосеанс изменился");
-  const released=await confirmNativeAudioReleased();
+  const released=await confirmNativeAudioReleased(current);
   return current()?released:unavailable("Аудиосеанс изменился");
 }
 
@@ -383,17 +385,18 @@ export function confirmedAudioDrain(status:Awaited<ReturnType<typeof currentAudi
  * inserting silence or treating a queue receipt as audible completion.
  * A user Stop or focus loss invalidates the session immediately. */
 export async function drainNativeAudioSink(expectedFrames:number,cancelled:()=>boolean):Promise<Result<void>>{
-  const id=activeSessionId;
+  const id=activeSessionId,generation=requestGeneration;
+  const current=()=>generation===requestGeneration&&matchingPcmSession(activeSessionId,id??0)&&!cancelled();
   if(id===null||!Number.isSafeInteger(expectedFrames)||expectedFrames<1)
     return unavailable("Нет подтверждённой сессии для завершения звука");
   const deadline=performance.now()+15000;
   while(performance.now()<deadline){
-    if(cancelled()||!matchingPcmSession(activeSessionId,id))return unavailable("Воспроизведение прервано");
+    if(!current())return unavailable("Воспроизведение прервано");
     const status=await currentAudioSinkStatus(deadline-performance.now());
+    if(!current())return unavailable("Воспроизведение прервано");
     if(performance.now()>=deadline)break;
     if(!status||status.sessionId!==id||!status.serviceActive||status.lastAudioError)
       return {ok:false,code:"ERROR",message:status?.lastAudioError||"Аудиосессия потеряна"};
-    if(cancelled()||!matchingPcmSession(activeSessionId,id))return unavailable("Воспроизведение прервано");
     if(!status.readyForPcm)return unavailable("Android остановил аудиосеанс");
     if(confirmedAudioDrain(status,id,expectedFrames))
       return {ok:true,value:undefined};

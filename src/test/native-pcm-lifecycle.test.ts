@@ -16,6 +16,7 @@ const driver=vi.hoisted(()=>({
   statusRequestOverride: null as number|null,
   stopListener: null as null|((event:{sessionId:number})=>void),
   held:false,
+  statusOverride:null as null|(()=>Promise<{serviceActive:boolean;writerActive:boolean;sessionId:number;readyForPcm:boolean;audible:boolean;drained?:boolean;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;retainedPause?:boolean;systemPauseRequested?:boolean;lastAudioError?:string}>),
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
@@ -30,7 +31,7 @@ vi.mock("@capacitor/core",()=>({
       driver.releaseStart=()=>resolve({preparing:true,startRequestId:request});
       if(driver.hangStart)driver.releaseStart=null;
     }),
-    status:()=>driver.hangStatus?new Promise<never>(()=>{}):
+    status:()=>driver.statusOverride?driver.statusOverride():driver.hangStatus?new Promise<never>(()=>{}):
       Promise.resolve(driver.releaseStatus??{readyForPcm:true,serviceActive:true,audible:false,retainedPause:driver.held,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:"",queuedChunks:0,acceptedFrames:0,writtenFrames:0,playedFrames:0,systemPauseRequested:false}),
     appendPcm:({base64}:{base64:string})=>{
       driver.packetValues.push(base64);
@@ -52,7 +53,7 @@ vi.mock("@capacitor/core",()=>({
     pause:async()=>{driver.events.push("pause");return {audible:false};},
   }),
 }));
-import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm,observeNativeAudioStop,confirmNativeAudioReleased,setNativeRetainedPause,authorizedNativeAudioSessionId,recoverNativeAudioRelease} from "../lib/sw/native-pcm";
+import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm,observeNativeAudioStop,confirmNativeAudioReleased,setNativeRetainedPause,authorizedNativeAudioSessionId,recoverNativeAudioRelease,drainNativeAudioSink} from "../lib/sw/native-pcm";
 
 // The real bridge serializes lifecycle calls across multiple microtasks.
 // Wait until the native mock actually receives START, not a fixed one-tick guess.
@@ -94,6 +95,42 @@ describe("Android real PCM lifecycle ordering",()=>{
       await vi.advanceTimersByTimeAsync(4200);
       expect(await blocked).toMatchObject({ok:false,code:"TIMEOUT"});
     }finally{driver.releaseStatus=null;vi.useRealTimers();}
+  });
+  it("cancels vacancy polling before accepting a late empty service receipt",async()=>{
+    let current=true;
+    let complete!:()=>void;
+    driver.statusOverride=()=>new Promise(resolve=>{
+      complete=()=>resolve({serviceActive:false,writerActive:false,sessionId:0,readyForPcm:false,audible:false});
+    });
+    try{
+      const checking=confirmNativeAudioReleased(()=>current);
+      for(let tick=0;tick<20&&!complete;tick++)await Promise.resolve();
+      expect(complete).toBeTypeOf("function");
+      current=false;complete();
+      expect(await checking).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    }finally{driver.statusOverride=null;}
+  });
+  it("rejects a final drain receipt belonging to an older start with the same session number",async()=>{
+    driver.events.length=0;
+    try{
+      const first=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+      expect((await first).ok).toBe(true);
+      let complete!:()=>void;
+      driver.statusOverride=()=>new Promise(resolve=>{
+        complete=()=>resolve({serviceActive:true,writerActive:true,sessionId:91,readyForPcm:true,audible:false,drained:true,
+          acceptedFrames:100,writtenFrames:100,playedFrames:100,retainedPause:false,systemPauseRequested:false,lastAudioError:""});
+      });
+      const draining=drainNativeAudioSink(100,()=>false);
+      for(let tick=0;tick<20&&!complete;tick++)await Promise.resolve();
+      expect(complete).toBeTypeOf("function");
+      driver.statusOverride=null;
+      await stopNativeAudioSink();
+      const next=requestNativeAudioSink();await waitForNativeStart(2);driver.releaseStart?.();
+      expect((await next).ok).toBe(true);
+      complete();
+      expect(await draining).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(authorizedNativeAudioSessionId()).toBe(91);
+    }finally{driver.statusOverride=null;await stopNativeAudioSink();}
   });
   it("recovers only the recorded abandoned session and never issues global STOP",async()=>{
     await stopNativeAudioSink();

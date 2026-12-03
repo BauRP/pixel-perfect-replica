@@ -207,7 +207,7 @@ export async function runNativeFermataSession(
           // The JS owner may have been recreated while an Android service or
           // writer still exists. Never attach fresh PCM to an unknown owner.
           // No global Stop is sent on this preflight failure.
-          const vacant=await confirmNativeAudioReleased();
+          const vacant=await confirmNativeAudioReleased(()=>!cancelled());
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           if(!vacant.ok)return {ok:false,code:"UNAVAILABLE",message:vacant.message};
           openingAttempted=true;

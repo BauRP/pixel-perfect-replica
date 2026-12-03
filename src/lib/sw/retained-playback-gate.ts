@@ -10,6 +10,7 @@ type Phase="open"|"pausing"|"held"|"resuming"|"closed";
  * excluded from the outer render deadline. No packet is retried on uncertainty. */
 export class RetainedPlaybackGate {
   private phase:Phase="open";
+  private readonly closure=new AbortController();
   private phaseVersion=0;
   private setPhase(next:Phase){this.phase=next;this.phaseVersion++;}
   get stableState():Readonly<{phase:"open"|"held";version:number}>|null{
@@ -90,10 +91,32 @@ export class RetainedPlaybackGate {
     if(this.heldAt!==null){this.heldTotal+=Math.max(0,this.now()-this.heldAt);this.heldAt=null;}
   }
   close=()=>{
+    if(this.phase==="closed")return;
     this.endHold();this.setPhase("closed");this.accepting=false;
+    this.closure.abort();
     this.signal.removeEventListener("abort",this.close);
     this.notify();
   };
+  // A terminal Stop/expiry revokes an outstanding transition immediately.
+  // Native/capture cleanup still owns its real operation and is not retried.
+  // Late rejection is observed by Promise.race, never by a new owner.
+  private async duringTransition<T>(operation:()=>Promise<T>):Promise<T>{
+    const signal=this.closure.signal;
+    if(signal.aborted)throw Error("Музыкальный поток остановлен");
+    let detach=()=>{};
+    const closed=new Promise<never>((_,reject)=>{
+      const abort=()=>reject(Error("Музыкальный поток остановлен"));
+      signal.addEventListener("abort",abort,{once:true});
+      detach=()=>signal.removeEventListener("abort",abort);
+      if(signal.aborted)abort();
+    });
+    try{
+      return await Promise.race([Promise.resolve().then(()=>{
+        if(signal.aborted)throw Error("Музыкальный поток остановлен");
+        return operation();
+      }),closed]);
+    }finally{detach();}
+  }
   private failed(error:unknown):Result{
     this.close();
     this.fatal();
@@ -115,19 +138,19 @@ export class RetainedPlaybackGate {
       if(!this.canCommitPause())
         return unavailable("Музыкальный поток остановлен");
       if(this.now()>=deadline)throw Error("PCM не освободил границу пакета");
-      const result=await this.nativeHold(true);
+      const result=await this.duringTransition(()=>this.nativeHold(true));
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(!result.ok)throw Error(result.message);
       this.heldAt=this.now();
       // The Android writer enforces the same upper bound independently.
       this.holdTimer=setTimeout(()=>{this.close();this.fatal();},120000);
       // Revoke sensor evidence before publishing PAUSED; no hidden capture.
-      await this.suspendCapture();
+      await this.duringTransition(()=>this.suspendCapture());
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
       this.setPhase("held");
       return ok();
-    }catch(error){return this.signal.aborted?unavailable("Музыкальный поток остановлен"):this.failed(error);}
+    }catch(error){return this.closure.signal.aborted?unavailable("Музыкальный поток остановлен"):this.failed(error);}
   };
   private holdExpired(){return this.heldAt===null||this.now()-this.heldAt>=120000;}
   resume=async():Promise<Result>=>{
@@ -135,7 +158,7 @@ export class RetainedPlaybackGate {
     this.setPhase("resuming");
     try{
       if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
-      const result=await this.nativeHold(false);
+      const result=await this.duringTransition(()=>this.nativeHold(false));
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(!result.ok)throw Error(result.message);
       if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
@@ -144,6 +167,6 @@ export class RetainedPlaybackGate {
       this.notify();
       this.resumeCapture(); // Optional capture must not delay sound.
       return ok();
-    }catch(error){return this.signal.aborted?unavailable("Музыкальный поток остановлен"):this.failed(error);}
+    }catch(error){return this.closure.signal.aborted?unavailable("Музыкальный поток остановлен"):this.failed(error);}
   };
 }

@@ -131,3 +131,51 @@ it("does not report a successful hold after delayed sensor cleanup",async()=>{
     expect(gate.stableState).toBeNull();
   }finally{gate.close();}
 });
+
+
+it("revokes a hanging native hold command on terminal close without a second fatal stop",async()=>{
+  const abort=new AbortController();
+  let complete!:(r:Result)=>void;
+  const native=vi.fn((_held:boolean)=>new Promise<Result>(resolve=>{complete=resolve;}));
+  const suspend=vi.fn(async()=>{}),resume=vi.fn(),fatal=vi.fn();
+  const gate=new RetainedPlaybackGate(abort.signal,native,suspend,resume,fatal);
+  const pending=gate.pause();
+  await Promise.resolve();
+  expect(native).toHaveBeenCalledTimes(1);
+  gate.close();
+  expect(await pending).toMatchObject({ok:false,code:"UNAVAILABLE"});
+  complete(ok());await Promise.resolve();
+  expect(suspend).not.toHaveBeenCalled();expect(resume).not.toHaveBeenCalled();
+  expect(fatal).not.toHaveBeenCalled();
+});
+it("revokes a pending sensor suspension when Stop closes the retained gate",async()=>{
+  const abort=new AbortController();
+  let complete!:()=>void;
+  const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
+  const suspend=vi.fn(()=>new Promise<void>(resolve=>{complete=resolve;}));
+  const resume=vi.fn(),fatal=vi.fn();
+  const gate=new RetainedPlaybackGate(abort.signal,native,suspend,resume,fatal);
+  const pending=gate.pause();
+  for(let tick=0;tick<20&&!complete;tick++)await Promise.resolve();
+  expect(suspend).toHaveBeenCalledTimes(1);
+  abort.abort();
+  expect(await pending).toMatchObject({ok:false,code:"UNAVAILABLE"});
+  complete();await Promise.resolve();
+  expect(gate.stableState).toBeNull();expect(resume).not.toHaveBeenCalled();
+  expect(fatal).not.toHaveBeenCalled();
+});
+it("revokes a hanging resume and does not reopen capture after terminal Stop",async()=>{
+  const abort=new AbortController();
+  let complete!:(r:Result)=>void;
+  const native=vi.fn((held:boolean)=>held?Promise.resolve(ok()):new Promise<Result>(resolve=>{complete=resolve;}));
+  const resume=vi.fn(),fatal=vi.fn();
+  const gate=new RetainedPlaybackGate(abort.signal,native,async()=>{},resume,fatal);
+  expect(await gate.pause()).toMatchObject({ok:true});
+  const pending=gate.resume();await Promise.resolve();
+  expect(native.mock.calls).toEqual([[true],[false]]);
+  abort.abort();
+  expect(await pending).toMatchObject({ok:false,code:"UNAVAILABLE"});
+  complete(ok());await Promise.resolve();
+  expect(gate.isOpen).toBe(false);expect(resume).not.toHaveBeenCalled();
+  expect(fatal).not.toHaveBeenCalled();
+});

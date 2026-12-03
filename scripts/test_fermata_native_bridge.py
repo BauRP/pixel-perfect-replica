@@ -355,7 +355,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("status.acceptedFrames===0&&status.writtenFrames===0&&status.playedFrames===0",bridge)
         self.assertIn("if(performance.now()>=statusDeadline)break;",bridge)
         session=src("src/lib/sw/fermata-session.ts")
-        self.assertLess(session.index("const vacant=await confirmNativeAudioReleased()"),session.index("openingAttempted=true;"))
+        self.assertLess(session.index("const vacant=await confirmNativeAudioReleased(()=>!cancelled())"),session.index("openingAttempted=true;"))
         self.assertLess(session.index("if(!vacant.ok)return"),session.index("openingAttempted=true;"))
         self.assertIn("stop:()=>openingAttempted?session.stop():Promise.resolve({ok:true,value:undefined})",session)
 
@@ -545,9 +545,11 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("matchesSession(pcmSessionId,expectedSession)",recovery)
         self.assertNotIn("revokeStartRequests()",recovery)
         self.assertIn("status.writerActive===false",adapter)
-        release=adapter.split("export async function confirmNativeAudioReleased()",1)[1].split("export async function drainNativeAudioSink",1)[0]
+        release=adapter.split("export async function confirmNativeAudioReleased(",1)[1].split("export async function drainNativeAudioSink",1)[0]
         self.assertIn("status!==null&&status.serviceActive===false",release)
         self.assertIn("status.sessionId===0",release)
+        self.assertGreaterEqual(release.count("if(!stillCurrent())return unavailable"),2)
+        self.assertIn("confirmNativeAudioReleased(current)",release)
         self.assertIn("status.readyForPcm===false&&status.audible===false",release)
 
     def test_original_codec_cancellation_does_not_publish_partial_dictionary(self):
