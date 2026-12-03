@@ -3,7 +3,7 @@
 <!-- CURRENT-WORK:BEGIN -->
 ## Актуальная архитектура и рабочий приоритет — 03.12.2026
 
-Программный HEAD: текущий main-коммит с актуализацией lifecycle fixtures (родитель f793e32676564283ce6b70e6da42c80f71df21e4); последняя архитектурная точка §158, §§140–156 — предыдущие пакеты. Старые сведения ниже — история.
+Программный HEAD: текущий main-коммит с актуализацией lifecycle fixtures (родитель f793e32676564283ce6b70e6da42c80f71df21e4); последняя архитектурная точка §159, §§140–156 — предыдущие пакеты. Старые сведения ниже — история.
 
 Существующий путь: явный Play → MusicEngine (новая фабрика fermata-session-engine.ts пока не зарегистрирована) → внешний независимый допуск + inspectFermataPackage/calibration → fermata-session.ts → базовый запрос MusicControlPlanner/buildMusicRequest/conditioning без ожидания датчиков → AdaptiveMidiSource → MNN → собственный REMI+ / MIDI → Sonivox → verified-midi-pcm-bridge → GeneratedPcmSession → native-pcm/Android AudioTrack + существующее WAV-хранилище. Необязательные сенсоры через fermata-live-inputs.ts уточняют следующую композицию, не блокируют первый запрос. continuous-midi-scores ограничивает очередь/отмену/предзагрузку, fermata-prefetch-policy ограничивает дополнительную нагрузку по реальным ресурсам.
 
@@ -23,6 +23,8 @@
 **Дополнительное уточнение рабочего цикла:** §141 применяет утверждённые 11 исключений, 16 сокращений и 12 объединений по AGENTS2.md §17.6 к затронутому коду, проверкам, точным кешам, CI, безопасному сохранению и выпуску. Это предыдущее документальное уточнение; текущая точка — §157.
 
 Пакет §158: подтверждённые hardware frames сохраняют право на retained Pause между композициями, включая первый системный Pause до audible callback; до первого аппаратного кадра прежняя terminal Pause сохранена. Монотонные deadlines проверяются при dispatch и при получении model/render receipt; просроченный результат не учитывается, confirmed hold исключается только из render deadline. Добавлены 3 теста и расширен сценарий Pause/Resume. APK №217 для родителя success; новый CI не подтверждён. Полная локальная сборка недоступна. №15 +0,5 п.п. (85,1%), №3 +0,2 п.п. (75,4%), остальные без изменений; независимые допуски не изменены.
+
+§159: Android PCM — каждый пакет привязан к generation START и sessionId, старый callback не подтверждает и не останавливает новый owner даже при совпадении числового ID. Все повторные backpressure попытки имеют единый 9-секундный монотонный бюджет; отдельный receipt не более 3 с, просроченные native command/PCM ответы отклоняются даже при задержке таймера. Добавлены 2 lifecycle регрессии. APK №218 (47127956455) failure: 158/159 Python/Java contracts, старое строковое условие system Pause; контракт согласован с §158, проверки реального поведения сохранены. Новый CI не подтверждён; полная локальная сборка недоступна. №3 75,4→75,9 (+0,5 п.п.), №15 85,1→85,4 (+0,3 п.п.) за общий срок передачи и защиту потока; исправление теста без прироста. Остальные без изменений. Допуски №4/14 неизменны.
 <!-- CURRENT-WORK:END -->
 
 > **Действующая точка на 2026-12-01 — §62 в конце документа.** Пользователь утвердил собственный совместимый декодер Fermata на основе найденной реконструкции RSE. Сохранены оригинальный формат, Fermata/MNN, управление жанрами и защитные условия. Сведения о прежних блокерах, APK и CI ниже являются историческими; не считать ожидание автора обязательным условием реализации.
@@ -1984,3 +1986,12 @@ APK №198 (47075272416) остановилась на test_startup_cancellation
 - Explicit Pause accepts PREPARING only with real previous hardware evidence; a pre-audible owner still cancels terminally. Native system Pause first publishes the already verified matching played position, then rechecks cancellation before invoking the retained gate.
 - Model fetch and renderer settlement reject expired monotonic receipts even if WebView timers are delayed. Cancellation wins; confirmed hold time is subtracted only from render duration. No new retry or fabricated score.
 - Следующая точка: №15 устойчивый адаптивный поток и допущенный Play; №3 API 31–37 recovery/resource/route; №2 production package после независимых №4/14. Ручная приёмка отдельно.
+
+
+## 159. PCM generation fence and bounded packet backpressure (03.12.2026)
+
+§159: Android PCM — каждый пакет привязан к generation START и sessionId, старый callback не подтверждает и не останавливает новый owner даже при совпадении числового ID. Все повторные backpressure попытки имеют единый 9-секундный монотонный бюджет; отдельный receipt не более 3 с, просроченные native command/PCM ответы отклоняются даже при задержке таймера. Добавлены 2 lifecycle регрессии. APK №218 (47127956455) failure: 158/159 Python/Java contracts, старое строковое условие system Pause; контракт согласован с §158, проверки реального поведения сохранены. Новый CI не подтверждён; полная локальная сборка недоступна. №3 75,4→75,9 (+0,5 п.п.), №15 85,1→85,4 (+0,3 п.п.) за общий срок передачи и защиту потока; исправление теста без прироста. Остальные без изменений. Допуски №4/14 неизменны.
+
+- Before and after native dispatch, and before any error-triggered Stop, both requestGeneration and sessionId must match. Late acknowledgement of an obsolete request cannot affect a newer owner. No retry of ambiguous PCM receipt.
+- The packet attempt loop uses one monotonic 9000 ms budget inside the existing 12000 ms WAV operation and 15000 ms packet lease; each native receipt is limited to remaining time and 3000 ms. Native lifecycle commands independently reject late success. Existing 25-attempt limit retained. No new native component or license gate.
+- Следующая точка: §159, №15 долгий адаптивный поток, №3 lifecycle/resource/route/recovery. №2 production package после независимых допусков. Ручная приёмка отдельно.

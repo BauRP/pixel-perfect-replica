@@ -47,11 +47,19 @@ class NativeCallTimeout extends Error {}
 /** A broken Capacitor callback must not hold the serial audio lifecycle
  * forever. Stop is still requested natively and no PCM is re-authorized. */
 async function boundedNativeCall<T>(action:()=>Promise<T>,timeoutMs=AUDIO_NATIVE_CALL_MS):Promise<T>{
+  const expires=performance.now()+timeoutMs;
   let timer:ReturnType<typeof setTimeout>|undefined;
   const deadline=new Promise<never>((_resolve,reject)=>{
     timer=setTimeout(()=>reject(new NativeCallTimeout("Android не ответил на аудиокоманду")),timeoutMs);
   });
-  try{return await Promise.race([Promise.resolve().then(action),deadline]);}
+  try{
+    const result=await Promise.race([Promise.resolve().then(()=>{
+      if(performance.now()>=expires)throw new NativeCallTimeout("Android не ответил на аудиокоманду");
+      return action();
+    }),deadline]);
+    if(performance.now()>=expires)throw new NativeCallTimeout("Android не ответил на аудиокоманду");
+    return result;
+  }
   finally{if(timer!==undefined)clearTimeout(timer);}
 }
 export function matchingPcmSession(active:number|null,requested:number):boolean {
@@ -185,12 +193,16 @@ type QueueReceipt={queued:boolean;backpressure?:boolean};
 /** An unknown native acknowledgement must NEVER be retried: Android might
  * already have queued the packet. Cancel the session instead of duplicating sound.
  */
-async function boundedPcmReceipt(request:Promise<QueueReceipt>):Promise<QueueReceipt|null> {
+async function boundedPcmReceipt(request:()=>Promise<QueueReceipt>,timeoutMs:number):Promise<QueueReceipt|null> {
+  const expires=performance.now()+timeoutMs;
   let timer:ReturnType<typeof setTimeout>|undefined;
   const deadline=new Promise<null>(resolve=>{
-    timer=setTimeout(()=>resolve(null),PCM_ACK_TIMEOUT_MS);
+    timer=setTimeout(()=>resolve(null),timeoutMs);
   });
-  try{return await Promise.race([request,deadline]);}
+  try{
+    const receipt=await Promise.race([request(),deadline]);
+    return performance.now()>=expires?null:receipt;
+  }
   finally{if(timer!==undefined)clearTimeout(timer);}
 }
 
@@ -198,7 +210,8 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
   if(Capacitor.getPlatform()!=="android") return unavailable("Аудиовывод Android недоступен");
   if(!validatePcmChunk(pcm))return {ok:false,code:"ERROR",message:"Неверный размер или формат PCM"};
   // Capture session and payload BEFORE waiting; a reusable model buffer may be overwritten.
-  const sessionId=activeSessionId;
+  const sessionId=activeSessionId,generation=requestGeneration;
+  const current=()=>generation===requestGeneration&&matchingPcmSession(activeSessionId,sessionId??0);
   if(sessionId===null)return unavailable("Нет подтверждённой музыкальной аудиосессии");
   if(retainedHold||retainedTransition)return unavailable("PCM приостановлен");
   if(pendingPcmWrites>=MAX_PENDING_PCM_WRITES)
@@ -209,16 +222,24 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
     return await pcmWriteQueue.enqueue(async():Promise<Result<"queued">>=>{
       try {
         // A negative, explicit backpressure is the ONLY retryable outcome.
+        // A packet must finish within the enclosing WAV/producer budget.
+        // Backpressure retries share this single monotonic deadline.
+        const packetDeadline=performance.now()+9000;
         for(let attempt=0;attempt<25;attempt++){
-          if(!matchingPcmSession(activeSessionId,sessionId))
+          if(!current())
             return unavailable("Музыкальная сессия сменилась во время передачи PCM");
           // Revalidate immediately before the actual native dispatch. A
           // previous negative backpressure receipt did not accept any bytes.
           if(admit&&!admit())return revokedPcm();
-          const acknowledgment=await boundedPcmReceipt(native.appendPcm({base64:encoded,sessionId}));
-          if(!matchingPcmSession(activeSessionId,sessionId))
+          const remaining=packetDeadline-performance.now();
+          if(remaining<=0){
+            if(current())void stopNativeAudioSink().catch(()=>undefined);
+            return {ok:false,code:"TIMEOUT",message:"Исчерпан срок передачи PCM"};
+          }
+          const acknowledgment=await boundedPcmReceipt(()=>native.appendPcm({base64:encoded,sessionId}),Math.min(PCM_ACK_TIMEOUT_MS,remaining));
+          if(!current())
             return unavailable("Музыкальная сессия остановлена до подтверждения PCM");
-          if(acknowledgment===null){
+          if(acknowledgment===null||performance.now()>=packetDeadline){
             // A late successful callback is ambiguous. Stop the native session,
             // rather than risking a duplicated packet or a silent frozen writer.
             void stopNativeAudioSink().catch(()=>undefined);
@@ -227,18 +248,18 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
           if(positivePcmAcknowledgment(acknowledgment))
             return {ok:true,value:"queued"};
           if(!retryablePcmBackpressure(acknowledgment)){
-            if(matchingPcmSession(activeSessionId,sessionId))void stopNativeAudioSink().catch(()=>undefined);
+            if(current())void stopNativeAudioSink().catch(()=>undefined);
             return {ok:false,code:"ERROR",message:"Android не подтвердил приём PCM"};
           }
           if(attempt===24){
-            if(matchingPcmSession(activeSessionId,sessionId))void stopNativeAudioSink().catch(()=>undefined);
+            if(current())void stopNativeAudioSink().catch(()=>undefined);
             return {ok:false,code:"TIMEOUT",message:"Очередь настоящего PCM не освободилась"};
           }
           await new Promise<void>(resolve=>setTimeout(resolve,100));
         }
         return {ok:false,code:"TIMEOUT",message:"Очередь PCM недоступна"};
       }catch(e){
-        if(matchingPcmSession(activeSessionId,sessionId))void stopNativeAudioSink().catch(()=>undefined);
+        if(current())void stopNativeAudioSink().catch(()=>undefined);
         return {ok:false,code:"ERROR",message:String(e)};
       }
     });

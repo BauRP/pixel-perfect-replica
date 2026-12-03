@@ -162,6 +162,41 @@ describe("Android real PCM lifecycle ordering",()=>{
       expect(driver.events).toContain("stop");
     }finally{driver.backpressure=false;await stopNativeAudioSink();vi.useRealTimers();}
   });
+  it("rejects a late positive PCM receipt even before its timer callback",async()=>{
+    driver.events.length=0;driver.receipts.length=0;driver.holdPackets=true;
+    let now=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    try{
+      const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+      expect((await start).ok).toBe(true);
+      const writing=appendRealPcm(new Uint8Array(4));
+      for(let tick=0;tick<20&&!driver.receipts.length;tick++)await Promise.resolve();
+      expect(driver.receipts).toHaveLength(1);
+      now=3001;
+      driver.receipts.shift()?.();
+      expect(await writing).toMatchObject({ok:false,code:"TIMEOUT"});
+      expect(authorizedNativeAudioSessionId()).toBeNull();
+    }finally{clock.mockRestore();driver.holdPackets=false;await stopNativeAudioSink();}
+  });
+  it("does not admit an old packet acknowledgement when a new START reuses the session number",async()=>{
+    driver.events.length=0;driver.receipts.length=0;driver.holdPackets=true;
+    try{
+      const first=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+      expect((await first).ok).toBe(true);
+      const old=appendRealPcm(new Uint8Array(4));
+      for(let tick=0;tick<20&&!driver.receipts.length;tick++)await Promise.resolve();
+      expect(driver.receipts).toHaveLength(1);
+      await stopNativeAudioSink();
+      const second=requestNativeAudioSink();await waitForNativeStart(2);driver.releaseStart?.();
+      expect((await second).ok).toBe(true);
+      driver.receipts.shift()?.();
+      expect(await old).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(authorizedNativeAudioSessionId()).toBe(91);
+      driver.holdPackets=false;
+      expect(await appendRealPcm(new Uint8Array(4))).toMatchObject({ok:true});
+      expect(driver.events).toEqual(["start","stop","start"]);
+    }finally{driver.holdPackets=false;await stopNativeAudioSink();}
+  });
   it("STOP is not trapped behind an unresponsive Android start callback",async()=>{
     vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
     try{
