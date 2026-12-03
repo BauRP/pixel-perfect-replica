@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,93%** · завершено 10 из 14.  
-Прирост справа — за пакет передачи подготовленного MIDI в Sonivox без повторной сериализации (2026-12-03).
+**Готовность всех 14 направлений: 95,95%** · завершено 10 из 14.  
+Прирост справа — за пакет проверки оригинальных токенов непосредственно во время MNN inference (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,2% | 🟢 +0,2 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,5% | 🟢 +0,3 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1382,3 +1382,14 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Previous main 87ed20a: [APK 47034601999](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47034601999) failed at Python test_native_music_operations_cancel_when_bound_audio_session_ends, job 144007531461, because the previous static assertion counted two complete-context admission branches while there are now three. TypeScript reached Python tests. The assertion now covers all three branches and explicitly verifies the new receipt path and final original-note integrity gate. Existing session ownership/cancellation assertions retained. [Fermata 47034602021](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47034602021) was still in progress when checked.
 - New src/lib/sw/fermata-prepared-midi.ts validates each score and serializes genuine MIDI before adaptive queue admission. The immutable validator-created score identity is the key of a private weak map holding its base64 representation; an admitted score consumes its exact prepared string once at the existing native beginScore boundary. No strong retention of discarded compositions or caller-provided bytes. Copies and standalone callers follow the same original full serializer, not the prepared cache. Rejects files over the existing Android 1,000,000-byte bound before queue admission. Native renderMidi still checks actual MIDI policy, package licensing, audio-session ownership, PCM length and cancellation; no changes to musical content, synth, general playback or readiness flags. Existing atomic batch and instrument-plan checks retained. Added focused Vitest for byte-exact handoff, one-time reuse, original input mutation, and rejection of copied invalid scores.
 - #4 96.0 → 96.2 (+0.2 pp preliminary) for the implemented handoff and earlier native size admission. #14 99.8% unchanged. Full new CI not confirmed; no local execution claim. Original calibration, exact reviewed music bundle and BSD-3-Clause authorization or proven exclusion still block production. No new licenses or activation. #2/#3 deferred per §13, ten completed directions and SkyTNT unchanged. Manual device acceptance outside programming backlog.
+
+
+---
+
+## 105. Актуальная точка: проверка оригинального вывода внутри MNN inference
+
+- Previous main b491f84: [APK 47035221654](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47035221654) completed success. Job 144009601595 confirms TypeScript/important tests, offline web verification, APK verification, publication contract and diagnostic APK publication success. This is not reviewed music packaging.
+- Native SoundWorldFermataPromptPolicy now shares a stateful PrefixState between supplied-prefix admission and GeneratedOutputGuard. The latter uses the original verified 9507-ID vocabulary and carries meter, declared track, note-field position and EOS state across incremental batches. JNI calls accept(int[]) on the same worker for each actual new batch of at most 16 IDs before requesting another MNN batch. Illegal tracks, positions, note fields, premature EOS, unknown IDs and post-EOS output fail closed; no sample rewriting, synthetic EOS, note deletion or extra inference retry. The existing first-BAR short rejection and TS bounded retry remain unchanged. Original full-context and calibration verification remain mandatory.
+- Renamed the JNI entry point to generateMnnIdsGuarded in Java, C++, export map and exact ABI assertion in the Fermata workflow. This prevents a mismatched older native library from silently accepting the new Java call without executing the guard. Native source hash changes invalidate the existing hash-keyed runtime cache. No changes to upstream model/runtime source or packaging admission.
+- Local Java compilation and execution of exact source/test blobs 7aa3c4138892ca1e3990b9163ed5eaea95edeee6 and c57713a968d9632e46f424f1adb10d0f6342eb30 passed after correcting a duplicate test variable. Existing prefix controls and new valid split-batch, resumed note, meter, premature EOS, unknown/undeclared token and post-EOS cases passed. This is not Android JNI compilation or actual guarded MNN inference. New full CI not confirmed.
+- #4 96.2 → 96.5 (+0.3 pp preliminary) for early native output rejection, not a measured inference speed increase. #14 remains 99.8% BLOCKED: BSD-3-Clause authorization or proven exclusion, independent original 16-bin calibration, and full reviewed package still outstanding. No model substitution, new license, LIVE/generationReady/require_music_bundle activation or independent Android directions work. Ten completed directions and SkyTNT untouched; manual device acceptance excluded.

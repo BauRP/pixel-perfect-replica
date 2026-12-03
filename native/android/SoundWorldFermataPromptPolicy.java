@@ -64,34 +64,49 @@ public final class SoundWorldFermataPromptPolicy {
    * occur only at the tail. Neither a fresh BAR nor a track change repairs it.
    * No new vocabulary IDs, guessed notes or inferred velocity values. */
   public static void validatePrefix(List<String> header,List<String> tokens){
-    int meter=meterTicks(header.get(5));
-    boolean drums="<DRUM_TRACK>".equals(header.get(header.size()-2));
-    int slots=header.size()-8;
-    if(tokens.isEmpty())return;
-    if(!"<BAR>".equals(tokens.get(0)))throw new IllegalArgumentException("Invalid original musical prefix");
-    boolean[] seen=new boolean[slots];
-    int track=-1,field=0,beat=0,previous=-1,position=0;
-    boolean meterAllowed=false;
-    for(String token:tokens){
-      if(token==null)throw new IllegalArgumentException("Invalid atomic prefix token");
+    PrefixState state=new PrefixState(header);
+    for(String token:tokens)state.accept(token,false);
+  }
+
+  /** Shared incremental grammar for both supplied prefixes and generated
+   * output. A complete note must end before a BAR or natural EOS. */
+  private static final class PrefixState {
+    private int meter,track=-1,field=0,beat=0,previous=-1,position=0;
+    private final boolean drums;
+    private final int slots;
+    private final boolean[] seen;
+    private boolean meterAllowed=false,started=false,ended=false;
+    PrefixState(List<String> header){
+      meter=meterTicks(header.get(5));
+      drums="<DRUM_TRACK>".equals(header.get(header.size()-2));
+      slots=header.size()-8;
+      seen=new boolean[slots];
+    }
+    void accept(String token,boolean allowEos){
+      if(token==null||ended)throw new IllegalArgumentException("Invalid atomic prefix token");
+      if(!started){
+        if(!"<BAR>".equals(token))throw new IllegalArgumentException("Invalid original musical prefix");
+        started=true;
+      }
       if(field==0){
+        if("<EOS>".equals(token)&&allowEos){ended=true;return;}
         if("<BAR>".equals(token)){
-          Arrays.fill(seen,false);track=-1;previous=-1;meterAllowed=true;continue;
+          Arrays.fill(seen,false);track=-1;previous=-1;meterAllowed=true;return;
         }
         if(token.startsWith("<METER_")){
           if(!meterAllowed)throw new IllegalArgumentException("Invalid Fermata meter change position");
-          meter=meterTicks(token);meterAllowed=false;continue;
+          meter=meterTicks(token);meterAllowed=false;return;
         }
         meterAllowed=false;
         if(token.startsWith("<TRK_")){
           track=bodyNumber(token,"<TRK_",0,slots-1);
           if(seen[track])throw new IllegalArgumentException("Repeated Fermata track in bar");
-          seen[track]=true;previous=-1;continue;
+          seen[track]=true;previous=-1;return;
         }
         if(track<0)throw new IllegalArgumentException("Missing Fermata track slot");
         beat=bodyNumber(token,"<BEAT_",0,4095);
         if(beat*24>=meter)throw new IllegalArgumentException("Fermata position outside declared bar");
-        field=1;continue;
+        field=1;return;
       }
       if(field==1){
         position=beat*24+bodyNumber(token,"<SUBPOS_",0,23);
@@ -106,6 +121,39 @@ public final class SoundWorldFermataPromptPolicy {
         previous=position;
       }
       field=(field+1)%5;
+    }
+  }
+
+  /** Called synchronously by JNI on the same inference worker. Only new
+   * original IDs are inspected, with the supplied prefix applied once.
+   * This is not a decoder or permission to play the generated music. */
+  public static final class GeneratedOutputGuard {
+    private final PrefixState state;
+    private final String[] vocabulary;
+    private int remaining;
+    private boolean failed=false;
+    public GeneratedOutputGuard(List<String> prompt,String[] vocabulary){
+      validatePrompt(prompt);
+      if(vocabulary==null||vocabulary.length!=9507)
+        throw new IllegalArgumentException("Missing original vocabulary");
+      this.vocabulary=vocabulary;
+      int end=prompt.indexOf("<PLAN_END>");
+      state=new PrefixState(prompt.subList(0,end+1));
+      for(String token:prompt.subList(end+1,prompt.size()))state.accept(token,false);
+      remaining=4096-prompt.size();
+    }
+    // Native lookup uses this exact signature. Invalid output terminates
+    // inference; no repair, artificial EOS or discarded suffix is returned.
+    public void accept(int[] ids){
+      if(failed||ids==null||ids.length<1||ids.length>16||ids.length>remaining)
+        throw new IllegalArgumentException("Invalid generated Fermata batch");
+      try{
+        for(int id:ids){
+          if(id<0||id>=vocabulary.length)throw new IllegalArgumentException("Unknown original token ID");
+          state.accept(vocabulary[id],true);
+          remaining--;
+        }
+      }catch(IllegalArgumentException error){failed=true;throw error;}
     }
   }
   public static void validatePrompt(List<String> tokens){

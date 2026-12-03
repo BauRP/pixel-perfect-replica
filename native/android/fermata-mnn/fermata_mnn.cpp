@@ -17,8 +17,8 @@ static void fail(JNIEnv* env, const char* text) {
 }
 
 extern "C" JNIEXPORT jintArray JNICALL
-Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
-    JNIEnv* env,jclass,jstring configPath,jintArray input,jint maximum,jint threads,jint diversity,jint requiredFirstId,jint timeoutMs,jobject cancelled) {
+Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIdsGuarded(
+    JNIEnv* env,jclass,jstring configPath,jintArray input,jint maximum,jint threads,jint diversity,jint requiredFirstId,jint timeoutMs,jobject cancelled,jobject outputGuard) {
     try {
         if(!configPath||!input||maximum<1||maximum>4096||threads<1||threads>4||diversity<0||diversity>2||
            requiredFirstId< -1||requiredFirstId>=9507||timeoutMs<1||timeoutMs>110000)
@@ -29,6 +29,12 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
         jmethodID getFlag=env->GetMethodID(flagType,"get","()Z");
         env->DeleteLocalRef(flagType);
         if(!getFlag)throw std::runtime_error("Missing cancellation method");
+        if(!outputGuard)throw std::runtime_error("Missing original output guard");
+        jclass guardType=env->GetObjectClass(outputGuard);
+        if(!guardType)throw std::runtime_error("Missing output guard type");
+        jmethodID acceptBatch=env->GetMethodID(guardType,"accept","([I)V");
+        env->DeleteLocalRef(guardType);
+        if(!acceptBatch)throw std::runtime_error("Missing output guard method");
         // One monotonic deadline covers model load and ALL decode batches.
         // The native library may block within one call; reject late results
         // immediately once control returns instead of granting another budget.
@@ -78,6 +84,7 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
         // For continuation, preserve the existing prefill/batch path.
         const int firstBatch=requiredFirstId>=0?1:std::min(static_cast<int>(maximum),chunk);
         model->generate(ids,firstBatch);
+        size_t checked=0;
         for(;;){
             checkCancelled();
             const auto* context=model->getContext();
@@ -91,6 +98,21 @@ Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds(
             // vocabulary. A wrong first token is returned unchanged as a
             // short rejected sample, instead of spending the whole budget.
             if(requiredFirstId>=0&&context->output_tokens.front()!=requiredFirstId)break;
+            // Inspect each actual new token before another costly MNN batch.
+            // Preserve the existing short first-BAR rejection for TS retry.
+            if(size<checked||size-checked>static_cast<size_t>(chunk))
+                throw std::runtime_error("Invalid MNN output increment");
+            if(size>checked){
+                std::vector<jint> batch(context->output_tokens.begin()+checked,context->output_tokens.end());
+                jintArray batchIds=env->NewIntArray(static_cast<jsize>(batch.size()));
+                if(!batchIds||env->ExceptionCheck())return nullptr;
+                env->SetIntArrayRegion(batchIds,0,static_cast<jsize>(batch.size()),batch.data());
+                if(!env->ExceptionCheck())env->CallVoidMethod(outputGuard,acceptBatch,batchIds);
+                env->DeleteLocalRef(batchIds);
+                if(env->ExceptionCheck())return nullptr;
+                checked=size;
+            }
+            checkCancelled();
             if(context->status==LlmStatus::NORMAL_FINISHED)break;
             if(size==static_cast<size_t>(maximum))break;
             model->generate(std::min(chunk,static_cast<int>(maximum-size)));

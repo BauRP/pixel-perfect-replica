@@ -141,7 +141,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
     }
   }
   private final java.util.concurrent.atomic.AtomicReference<RenderRequest> generationCancellation = new java.util.concurrent.atomic.AtomicReference<>();
-  private static native int[] generateMnnIds(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, int requiredFirstId, int timeoutMs, java.util.concurrent.atomic.AtomicBoolean cancelled);
+  private static native int[] generateMnnIdsGuarded(String configPath, int[] inputIds, int maxTokens, int threads, int diversity, int requiredFirstId, int timeoutMs, java.util.concurrent.atomic.AtomicBoolean cancelled, SoundWorldFermataPromptPolicy.GeneratedOutputGuard outputGuard);
   private final ThreadPoolExecutor inspector = new ThreadPoolExecutor(
     1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), r -> {
       Thread t = new Thread(r, "SoundWorld-Fermata-Package");
@@ -954,6 +954,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
           }
           // Independently validate direct ID callers, not just the encoder.
           SoundWorldFermataPromptPolicy.validatePrompt(promptTokens);
+          final SoundWorldFermataPromptPolicy.GeneratedOutputGuard outputGuard=
+              new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(promptTokens,byId);
           // Detect a header-only prompt using the verified original IDs.
           // The native early-exit rule must not constrain a continuation.
           JSONObject vocabulary=cachedVocabulary;
@@ -1028,7 +1030,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(cancelled.get())throw new IllegalStateException("Cancelled model");
             long remaining=timeoutMs-(android.os.SystemClock.elapsedRealtime()-generationStarted);
             if(remaining<1)throw new IllegalStateException("MNN generation deadline expired");
-            output=generateMnnIds(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,(int)remaining,cancelled);
+            output=generateMnnIdsGuarded(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,(int)remaining,cancelled,outputGuard);
           }finally{
             if(memoryWatcher!=null)memoryWatcher.shutdownNow();
             if(thermalRegistered)power.removeThermalStatusListener(thermalListener);

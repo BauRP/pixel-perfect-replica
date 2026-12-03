@@ -11,7 +11,7 @@ class FermataNativeContract(unittest.TestCase):
         exports=src("native/android/fermata-mnn/exports.map")
         cpp=src("native/android/fermata-mnn/fermata_mnn.cpp")
         workflow=src(".github/workflows/fermata-mnn.yml")
-        self.assertIn("Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds;",exports)
+        self.assertIn("Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIdsGuarded;",exports)
         self.assertIn("local:",exports)
         self.assertIn("*;",exports)
         self.assertEqual(cpp.count('extern "C" JNIEXPORT'),1)
@@ -125,7 +125,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('systemStopReason.compareAndSet(null,"Fermata остановлена из-за перегрева устройства")',native)
         self.assertIn("power.addThermalStatusListener(Runnable::run,thermalListener)",native)
         self.assertIn("power.removeThermalStatusListener(thermalListener)",native)
-        self.assertLess(native.index("power.addThermalStatusListener"),native.index("output=generateMnnIds"))
+        self.assertLess(native.index("power.addThermalStatusListener"),native.index("output=generateMnnIdsGuarded"))
 
     def test_power_mode_update_is_not_lost_during_refresh(self):
         native=src("native/android/SoundWorldSensorsPlugin.java")
@@ -542,6 +542,10 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("const int firstBatch=requiredFirstId>=0?1:",cpp)
         self.assertIn("model->generate(ids,firstBatch)",cpp)
         self.assertLess(cpp.index("context->output_tokens.front()!=requiredFirstId"),cpp.index("model->generate(std::min(chunk"))
+        self.assertLess(cpp.index("CallVoidMethod(outputGuard,acceptBatch,batchIds)"),cpp.index("model->generate(std::min(chunk"))
+        self.assertIn("context->output_tokens.begin()+checked",cpp)
+        self.assertIn('GetMethodID(guardType,"accept","([I)V")',cpp)
+        self.assertIn("cancelled,outputGuard);",src("native/android/SoundWorldFermataPlugin.java"))
 
     def test_prepared_session_generation_reuses_model_but_native_still_checks_identity(self):
         adapter=src("src/lib/sw/fermata-native.ts")
@@ -550,7 +554,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(!reusePreparedModel)await prepareNativeFermataModel(signal,audioSessionId)",adapter)
         self.assertIn("previous,nativeSessionId??0,true)",session)
         generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
-        self.assertLess(generation.index("if(dir==null||!preparedFilesUnchanged())"),generation.index("output=generateMnnIds("))
+        self.assertLess(generation.index("if(dir==null||!preparedFilesUnchanged())"),generation.index("output=generateMnnIdsGuarded("))
 
     def test_model_preparation_releases_native_owner_before_either_receipt(self):
         native=src("native/android/SoundWorldFermataPlugin.java")

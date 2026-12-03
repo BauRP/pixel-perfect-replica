@@ -263,7 +263,7 @@ jobs:
           # undefined symbol. Internal MNN exports must not anchor dead code.
           "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only --format=posix "$lib" > "$RUNNER_TEMP/mnn-defined-exports.txt"
           cat "$RUNNER_TEMP/mnn-defined-exports.txt"
-          test "$(awk '{print $1}' "$RUNNER_TEMP/mnn-defined-exports.txt")" = Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIds
+          test "$(awk '{print $1}' "$RUNNER_TEMP/mnn-defined-exports.txt")" = Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIdsGuarded
           wc -c "$lib" >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/collect_native_music_evidence.py --kind mnn --source "$RUNNER_TEMP/MNN" --build "$RUNNER_TEMP/fermata-arm64" --library "$lib" --output "$RUNNER_TEMP/fermata-arm64/evidence" --ndk "$ndk" >> "$GITHUB_STEP_SUMMARY"
           echo 'Android ARM64 MNN JNI compiled; not yet packaged or run on a phone.' >> "$GITHUB_STEP_SUMMARY"

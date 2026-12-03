@@ -12,6 +12,10 @@ public final class SoundWorldFermataPromptPolicyTest {
     try{SoundWorldFermataPromptPolicy.validatePrompt(tokens);}catch(IllegalArgumentException expected){return;}
     throw new AssertionError("Invalid prompt accepted: "+tokens);
   }
+  private static void rejectBatch(SoundWorldFermataPromptPolicy.GeneratedOutputGuard guard,int[] ids){
+    try{guard.accept(ids);}catch(IllegalArgumentException expected){return;}
+    throw new AssertionError("Invalid generated batch accepted");
+  }
   public static void main(String[] args){
     SoundWorldFermataPromptPolicy.validatePrompt(header("<TRACK_30>","<TRACK_29>","<DRUM_TRACK>"));
     SoundWorldFermataPromptPolicy.validatePrompt(header("<DRUM_TRACK>"));
@@ -49,6 +53,28 @@ public final class SoundWorldFermataPromptPolicyTest {
     SoundWorldFermataPromptPolicy.validatePrompt(drums);
     List<String> tooMany=header(java.util.stream.IntStream.range(0,16).mapToObj(p->"<TRACK_"+p+">").toArray(String[]::new));reject(tooMany);
     List<String> unsupported=header("<TRACK_0>");unsupported.set(5,"<METER_5/4>");reject(unsupported);
-    System.out.println("Fermata prompt policy: strict continuation cases passed");
+    // Synthetic grammar controls only, not real model samples or music.
+    String[] vocab=new String[9507];
+    String[] known={"<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_24>","<VELOCITY_9>","<EOS>","<TRK_1>","<METER_6/8>"};
+    System.arraycopy(known,0,vocab,0,known.length);
+    var guard=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
+    guard.accept(new int[]{0,1,2});guard.accept(new int[]{3,4,5,6});guard.accept(new int[]{7});
+    rejectBatch(guard,new int[]{0});
+    var incomplete=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
+    incomplete.accept(new int[]{0,1,2});rejectBatch(incomplete,new int[]{7});
+    rejectBatch(incomplete,new int[]{3,4,5,6});
+    var continuation=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(continued,vocab);
+    continuation.accept(new int[]{3,4,5,6,7});
+    var badTrack=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
+    rejectBatch(badTrack,new int[]{0,8});
+    var badId=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
+    rejectBatch(badId,new int[]{0,9507});
+    var unknown=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
+    rejectBatch(unknown,new int[]{0,42});
+    var meterGuard=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
+    meterGuard.accept(new int[]{0,9,1,2,3,4,5,6,7});
+    var missingBarGuard=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
+    rejectBatch(missingBarGuard,new int[]{7});
+    System.out.println("Fermata prompt policy: strict continuation and generated batch cases passed");
   }
 }
