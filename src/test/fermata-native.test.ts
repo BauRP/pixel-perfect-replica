@@ -1,4 +1,5 @@
 import {describe,it,expect} from "vitest";
+import {readNativeFermataGenerationReceipt} from "../lib/sw/fermata-generation-receipt";
 import {explainFermataAvailability,parseFermataPackageStatus,matchesReviewedFermataCalibration} from "../lib/sw/fermata-native";
 
 const status={
@@ -46,5 +47,25 @@ describe("real Fermata package gate (no invented music)",()=>{
     expect(explainFermataAvailability({...base,manifestPresent:false})).toContain("не входят в APK");
     expect(explainFermataAvailability({...base,packageComplete:false})).toContain("неполный");
     expect(explainFermataAvailability({...base,arm64Supported:false})).toContain("ARM64");
+  });
+});
+
+describe("single original generation receipt",()=>{
+  it("retains immutable actual tokens in the returned order",()=>{
+    const tokens=["<BAR>","<TRK_0>","<BAR>"];
+    const result=readNativeFermataGenerationReceipt({operationId:"op",tokenIds:[2,3,2],tokens},"op",3);
+    expect(result).toEqual(tokens);
+    expect(Object.isFrozen(result)).toBe(true);
+    tokens[0]="changed";
+    expect(result[0]).toBe("<BAR>");
+  });
+  it("rejects missing, inconsistent, sparse or oversized replies",()=>{
+    const valid={operationId:"op",tokenIds:[2,3,2],tokens:["<BAR>","<TRK_0>","<BAR>"]};
+    for(const invalid of [null,{...valid,operationId:"stale"},{...valid,tokens:undefined},
+      {...valid,tokens:["<BAR>"]},{...valid,tokenIds:[2,3,9507]},{...valid,tokenIds:[2,,2]},
+      {...valid,tokens:["<BAR>","<TRK_0>","<EOS>"]},{...valid,tokens:["<BAR>","<BAR>","<BAR>"]},
+      {...valid,tokens:["<BAR>","","<BAR>"]},{...valid,tokenIds:[],tokens:[]}])
+      expect(()=>readNativeFermataGenerationReceipt(invalid,"op",3)).toThrow();
+    expect(()=>readNativeFermataGenerationReceipt(valid,"op",2)).toThrow();
   });
 });

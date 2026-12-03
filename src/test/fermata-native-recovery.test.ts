@@ -29,22 +29,22 @@ beforeEach(()=>{
   vi.resetAllMocks();
   driver.prepare.mockImplementation(async({operationId})=>({operationId,modelDirectory:"/private/fermata-mnn-v1"}));
   driver.encode.mockImplementation(async({tokens,prefixTokens})=>({tokenIds:[...tokens,...prefixTokens].map(()=>1)}));
-  driver.generate.mockImplementation(async({operationId})=>({operationId,tokenIds:[1,2]}));
+  driver.generate.mockImplementation(async({operationId})=>({operationId,tokenIds:[1,2],tokens:["<BAR>","<TRK_0>"]}));
   driver.cancel.mockResolvedValue(undefined);
 });
 describe("Fermata first BAR recovery",()=>{
   it("retries a rejected first fragment with a distinct native operation",async()=>{
-    driver.decode.mockResolvedValueOnce({tokens:["<PITCH_60>","<DURATION_24>"]})
-      .mockResolvedValueOnce({tokens:["<BAR>","<TRK_0>"]});
+    driver.generate.mockImplementationOnce(async({operationId})=>({operationId,tokenIds:[1],tokens:["<PITCH_60>"]}));
     await expect(generateNativeFermataTokens(header,16)).resolves.toEqual(["<BAR>","<TRK_0>"]);
     expect(driver.prepare).toHaveBeenCalledTimes(1);
     expect(driver.generate).toHaveBeenCalledTimes(2);
+    expect(driver.decode).not.toHaveBeenCalled();
     expect(driver.generate.mock.calls[0]![0].operationId).not.toBe(driver.generate.mock.calls[1]![0].operationId);
     expect(driver.generate.mock.calls[0]![0].timeoutMs).toBeLessThanOrEqual(110_000);
     expect(driver.generate.mock.calls[1]![0].timeoutMs).toBeLessThanOrEqual(driver.generate.mock.calls[0]![0].timeoutMs);
   });
   it("rejects two invalid starts without inserting or trimming a BAR",async()=>{
-    driver.decode.mockResolvedValue({tokens:["<PITCH_60>","<BAR>"]});
+    driver.generate.mockImplementation(async({operationId})=>({operationId,tokenIds:[1],tokens:["<PITCH_60>"]}));
     await expect(generateNativeFermataTokens(header,16)).rejects.toThrow("must start");
     expect(driver.generate).toHaveBeenCalledTimes(2);
   });
@@ -55,7 +55,7 @@ describe("Fermata first BAR recovery",()=>{
     try{
       driver.generate.mockImplementation(async({operationId})=>{
         time+=110_001;
-        return {operationId,tokenIds:[1,2]};
+        return {operationId,tokenIds:[1,2],tokens:["<BAR>","<TRK_0>"]};
       });
       await expect(generateNativeFermataTokens(header,16)).rejects.toThrow("Истекло время");
       expect(driver.generate).toHaveBeenCalledTimes(1);
@@ -67,12 +67,18 @@ describe("Fermata first BAR recovery",()=>{
     let time=1000;
     clock.mockImplementation(()=>time);
     try{
-      driver.decode.mockImplementationOnce(async()=>{
-        time+=8000;return {tokens:["<PITCH_60>","<BAR>"]};
-      }).mockResolvedValueOnce({tokens:["<BAR>","<TRK_0>"]});
+      driver.generate.mockImplementationOnce(async({operationId})=>{
+        time+=8000;return {operationId,tokenIds:[1],tokens:["<PITCH_60>"]};
+      });
       await expect(generateNativeFermataTokens(header,16)).resolves.toEqual(["<BAR>","<TRK_0>"]);
       expect(driver.generate.mock.calls.map(c=>c[0].timeoutMs)).toEqual([110_000,102_000]);
     }finally{clock.mockRestore();}
+  });
+  it("rejects a missing same-operation token receipt without a second bridge call",async()=>{
+    driver.generate.mockImplementation(async({operationId})=>({operationId,tokenIds:[1,2]}));
+    await expect(generateNativeFermataTokens(header,16)).rejects.toThrow("не вернула настоящие");
+    expect(driver.generate).toHaveBeenCalledTimes(1);
+    expect(driver.decode).not.toHaveBeenCalled();
   });
   it("does not retry a native inference failure",async()=>{
     driver.generate.mockRejectedValue(new Error("Native failure"));
@@ -81,8 +87,8 @@ describe("Fermata first BAR recovery",()=>{
   });
   it("does not retry after cancellation",async()=>{
     const controller=new AbortController();
-    driver.decode.mockImplementation(async()=>{
-      controller.abort();return {tokens:["<PITCH_60>","<BAR>"]};
+    driver.generate.mockImplementation(async({operationId})=>{
+      controller.abort();return {operationId,tokenIds:[1],tokens:["<PITCH_60>"]};
     });
     await expect(generateNativeFermataTokens(header,16,"moderate",controller.signal)).rejects.toThrow("остановлена");
     expect(driver.generate).toHaveBeenCalledTimes(1);

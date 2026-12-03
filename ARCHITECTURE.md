@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,96%** · завершено 10 из 14.  
-Прирост справа — за пакет импорта числовых оригинальных токенов и исключения повторных источников (2026-12-03).
+**Готовность всех 14 направлений: 95,97%** · завершено 10 из 14.  
+Прирост справа — за пакет единой передачи оригинальных токенов MNN в декодер (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,6% | 🟢 +0,1 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,8% | 🟢 +0,2 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1404,3 +1404,13 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - №14: duplicate MIDI digests are independently rejected in the Python bundle assembly/final package validation, Node staging and native Android review inspection (scripts/assemble_reviewed_music_bundle.py, scripts/fermata-velocity-review.mjs, native/android/SoundWorldFermataPlugin.java). Existing report format and independent provenance/approval requirements retained; added Python regression for same MIDI with different receipt hash. Canonical context deduplication applies in the importer; independent reviewer still establishes source authenticity. No new license authorization or complete independent original mapping; #14 remains 99.8% BLOCKED.
 - Local isolated TypeScript strict compilation of the new receipt module against the original header constructor and 10 targeted Node assertions passed (numeric input, unknown/ambiguous IDs, mismatched supplied strings, duplicate contexts/MIDI, independent source, empty/oversized context). Not a full repository test run. New CI pending. #4 96.5 → 96.6 (+0.1 pp preliminary) only for added import functionality, not for confirmed original calibration. Overall 95.96%. No progress credited for duplicate checks alone.
 - Real release blockers remain: actual independently sourced paired original MIDI/token evidence or authoritative original 16-bin calibration; explicit BSD-3-Clause authorization for confirmed linked MNN components or safe proven exclusion; complete independently reviewed exact distribution and real offline production path. No repeated general audit or guessed calibration. generationReady=false, LIVE off, require_music_bundle=false. Android #2/#3 remain deferred under AGENTS2 §13; all ten completed directions and SkyTNT untouched. Manual phone/emulator/PC acceptance is outside programming backlog.
+
+
+---
+
+## 107. Актуальная точка: единая передача оригинальных токенов MNN в декодер
+
+- Base 9209d2e: GitHub Actions [APK №168](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47037345387) and [Fermata №74](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47037345425) completed success. These are not a reviewed production music package or phone inference evidence.
+- #4: Native generation now returns both original numeric IDs and corresponding token strings from the same already verified cachedTokensById used by GeneratedOutputGuard, while the operation still owns the model. No new sampling, vocabulary, altered musical event or simulated result. The same operation ID, cancellation, session ownership, deadline and output length guards remain. The TypeScript adapter uses readNativeFermataGenerationReceipt to validate matching arrays, bounded actual IDs, nonempty strings, consistent one-to-one mapping within a reply and immutable snapshot. The second asynchronous decodeTokens bridge invocation is removed from the generation path; the standalone decoder API remains for other callers. The existing first-BAR retry and original-context admission remain unchanged. An older/incomplete response without token strings fails closed; no fake fallback. No measured speed claim.
+- Updated command-routing and failure regression tests for the same-operation receipt, plus targeted Python native contract assertions. Exact new pure TypeScript helper compiled locally with strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes and noPropertyAccessFromIndexSignature; 14 Node assertions passed (source git blob 26e4d20ac281ab19695d9bff5662e59f4ea047c4). Full repository CI and Android JNI/device inference for this commit are not confirmed yet. #4 96.6 → 96.8 (+0.2 pp preliminary engineering estimate) for the implemented handoff; total 95.97%.
+- #14 99.8% remains blocked: no new BSD-3-Clause authorization or safe proven exclusion, no independent original 16-bin calibration, no full reviewed offline distribution. No approval invented, no changes to license allowlist, model, generationReady=false, LIVE off, require_music_bundle=false. #2/#3 remain deferred under AGENTS2 §13 until #14 and #4 complete; all ten finished directions and SkyTNT untouched. Manual phone/emulator/PC acceptance remains outside programming backlog. Next: actual independent original calibration evidence and authorization/exclusion of confirmed linked BSD component, then exact reviewed package and complete real offline path; do not substitute repeated routine audits for these blockers.

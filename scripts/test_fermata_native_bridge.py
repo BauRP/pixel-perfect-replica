@@ -546,6 +546,12 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("context->output_tokens.begin()+checked",cpp)
         self.assertIn('GetMethodID(guardType,"accept","([I)V")',cpp)
         self.assertIn("cancelled,outputGuard);",src("native/android/SoundWorldFermataPlugin.java"))
+        self.assertIn("resultTokens.put(byId[id]);",src("native/android/SoundWorldFermataPlugin.java"))
+        self.assertIn('result.put("tokens",resultTokens);',src("native/android/SoundWorldFermataPlugin.java"))
+        adapter=src("src/lib/sw/fermata-native.ts")
+        generation=adapter.split("export async function generateNativeFermataTokens(",1)[1].split("export async function collectNativeFermataDiagnosticSegment(",1)[0]
+        self.assertIn("readNativeFermataGenerationReceipt(value,operationId,maxTokens)",generation)
+        self.assertNotIn("await decodeNativeFermataTokens(",generation)
 
     def test_prepared_session_generation_reuses_model_but_native_still_checks_identity(self):
         adapter=src("src/lib/sw/fermata-native.ts")

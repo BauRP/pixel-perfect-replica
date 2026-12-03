@@ -26,7 +26,7 @@ vi.mock("@capacitor/core",()=>({
     generateIds:async({operationId,audioSessionId}:{operationId:string;audioSessionId:number})=>{
       driver.generationRequests.push({operationId,audioSessionId});
       if(driver.rejectGeneration)throw Error("Model must be verified again");
-      return {operationId,tokenIds:driver.outputTokens.map((_,i)=>100+i)};
+      return {operationId,tokenIds:driver.outputTokens.map((_,i)=>100+i),tokens:driver.outputTokens};
     },
     decodeTokens:async()=>({tokens:driver.outputTokens}),
   }),

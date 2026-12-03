@@ -1040,13 +1040,17 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
           if(output==null||output.length<1||output.length>maximum)
             throw new IllegalStateException("No actual model output");
-          JSONArray resultIds=new JSONArray();
+          JSONArray resultIds=new JSONArray(),resultTokens=new JSONArray();
           for(int id:output){
-            if(id<0||id>=9507)throw new IllegalStateException("Invalid model output");
+            request.checkAudioSession();
+            if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
+            if(id<0||id>=9507||byId[id]==null)throw new IllegalStateException("Invalid model output");
             resultIds.put(id);
+            resultTokens.put(byId[id]);
           }
           JSObject result=new JSObject();
           result.put("tokenIds",resultIds);
+          result.put("tokens",resultTokens);
           result.put("operationId",operationId);
           if(android.os.SystemClock.elapsedRealtime()-generationStarted>=timeoutMs)
             throw new IllegalStateException("MNN generation deadline expired");

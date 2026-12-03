@@ -5654,3 +5654,54 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — единая передача оригинальных токенов MNN в декодер
+
+- Base 9209d2e: GitHub Actions [APK №168](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47037345387) and [Fermata №74](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47037345425) completed success. These are not a reviewed production music package or phone inference evidence.
+- #4: Native generation now returns both original numeric IDs and corresponding token strings from the same already verified cachedTokensById used by GeneratedOutputGuard, while the operation still owns the model. No new sampling, vocabulary, altered musical event or simulated result. The same operation ID, cancellation, session ownership, deadline and output length guards remain. The TypeScript adapter uses readNativeFermataGenerationReceipt to validate matching arrays, bounded actual IDs, nonempty strings, consistent one-to-one mapping within a reply and immutable snapshot. The second asynchronous decodeTokens bridge invocation is removed from the generation path; the standalone decoder API remains for other callers. The existing first-BAR retry and original-context admission remain unchanged. An older/incomplete response without token strings fails closed; no fake fallback. No measured speed claim.
+- Updated command-routing and failure regression tests for the same-operation receipt, plus targeted Python native contract assertions. Exact new pure TypeScript helper compiled locally with strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes and noPropertyAccessFromIndexSignature; 14 Node assertions passed (source git blob 26e4d20ac281ab19695d9bff5662e59f4ea047c4). Full repository CI and Android JNI/device inference for this commit are not confirmed yet. #4 96.6 → 96.8 (+0.2 pp preliminary engineering estimate) for the implemented handoff; total 95.97%.
+- #14 99.8% remains blocked: no new BSD-3-Clause authorization or safe proven exclusion, no independent original 16-bin calibration, no full reviewed offline distribution. No approval invented, no changes to license allowlist, model, generationReady=false, LIVE off, require_music_bundle=false. #2/#3 remain deferred under AGENTS2 §13 until #14 and #4 complete; all ten finished directions and SkyTNT untouched. Manual phone/emulator/PC acceptance remains outside programming backlog. Next: actual independent original calibration evidence and authorization/exclusion of confirmed linked BSD component, then exact reviewed package and complete real offline path; do not substitute repeated routine audits for these blockers.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 96.6% | 96.8% | +0.2 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,97%** · завершено 10 из 14.  
+Прирост справа — за пакет единой передачи оригинальных токенов MNN в декодер (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,8% | 🟢 +0,2 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

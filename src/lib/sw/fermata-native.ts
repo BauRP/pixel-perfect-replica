@@ -12,6 +12,7 @@ import {splitFermataAtomicBars} from "./fermata-atomic-bars";
 import {collectFermataDiagnosticSegment, type FermataDiagnosticCollection} from "./fermata-diagnostic-collection";
 import {consumePreparedFermataMidi} from "./fermata-prepared-midi";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
+import {readNativeFermataGenerationReceipt} from "./fermata-generation-receipt";
 import type { VerifiedMidiRenderer } from "./verified-midi-pcm-bridge";
 
 export type FermataPackageStatus = {
@@ -206,12 +207,9 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   }
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   if(performance.now()>=samplingDeadline)throw new Error("Истекло время музыкальной генерации");
-  const receipt=value as {tokenIds?:unknown;operationId?:unknown}|null;
-  const output=receipt?.tokenIds;
-  if(receipt?.operationId!==operationId||!Array.isArray(output)||output.length<1||output.length>maxTokens||
-     output.some(id=>typeof id!=="number"||!Number.isSafeInteger(id)||id<0||id>=9507))
-    throw new Error("MNN не вернула настоящие музыкальные токены");
-  const decoded=await decodeNativeFermataTokens(output as number[]);
+  // The original dictionary was already verified and used by the native
+  // output guard. Take both representations from that same operation.
+  const decoded=readNativeFermataGenerationReceipt(value,operationId,maxTokens);
   if(performance.now()>=samplingDeadline)throw new Error("Истекло время музыкальной генерации");
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   const combined=Object.freeze([...prefix,...decoded]);
