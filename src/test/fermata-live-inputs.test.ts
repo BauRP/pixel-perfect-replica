@@ -290,3 +290,31 @@ it("does not turn duplicate or out-of-order bird observations into new musical e
     expect(live.inputs.currentPlan().directorEffects).toContain("brighter-melody");
   }finally{await live.close();}
 });
+
+
+it("revalidates a changed microphone preference even while the first capture is opening",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  let finishStart!:(r:Result)=>void;
+  let finishRoute!:(r:Result)=>void;
+  const start=vi.fn(()=>new Promise<Result>(resolve=>{finishStart=resolve;}));
+  const route=vi.fn(()=>new Promise<Result>(resolve=>{finishRoute=resolve;}));
+  registerAdapters({environment:{...previous.environment,startCapture:start,stopCapture:async()=>ok(),
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}},router:{...previous.router,chooseBestSupportedRoute:route}});
+  const live=createLiveFermataInputs(()=>[]);
+  const rain=()=>emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+  try{
+    const opening=live.startCapture();
+    for(let tick=0;tick<30&&!finishStart;tick++)await Promise.resolve();
+    expect(start).toHaveBeenCalledTimes(1);
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    finishStart(ok());await opening;
+    for(let tick=0;tick<40&&!finishRoute;tick++)await Promise.resolve();
+    expect(route).toHaveBeenCalledTimes(1);
+    rain();expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    finishRoute(ok());
+    for(let tick=0;tick<20;tick++)await Promise.resolve();
+    rain();expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+  }finally{finishStart?.(ok());finishRoute?.(ok());await live.close();}
+});

@@ -202,8 +202,9 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         // Genre/mood or an unrelated UI update cannot repeatedly request
         // denied sensors or queue another native capture start.
         if(modeChanged||routeChanged)void reconcile().catch(()=>undefined);
-        if(visible()&&!settings.musicOnlyMode&&ownsMic&&
-           (lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting)){
+        // The old route may still be opening. Fence its evidence now and
+        // verify the latest preference after the ordered capture settles.
+        if(visible()&&!settings.musicOnlyMode&&routeChanged){
           invalidateAmbient();
           const route=++routeRevision;
           routePending=true;
@@ -211,7 +212,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
           void lifecycle.enqueue(async()=>{
             if(route!==routeRevision)return;
             try{
-              if(requested&&!closed&&visible()&&ownsMic&&!getSettingsSnapshot().musicOnlyMode){
+              if(requested&&!closed&&visible()&&ownsMic&&micEpoch===captureEpoch&&!getSettingsSnapshot().musicOnlyMode){
                 const selected=await adapters.router.chooseBestSupportedRoute();
                 if(!selected.ok){await stopMic();}
               }

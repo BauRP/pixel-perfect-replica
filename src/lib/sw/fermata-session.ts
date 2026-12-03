@@ -124,22 +124,35 @@ export async function runNativeFermataSession(
     let prepareTimer:ReturnType<typeof setTimeout>|undefined;
     let preparePoll:ReturnType<typeof setInterval>|undefined;
     const preparationController=new AbortController();
-    const abortPreparation=()=>preparationController.abort();
-    options.signal?.addEventListener("abort",abortPreparation,{once:true});
+    const preparationDeadline=performance.now()+120_000;
+    let rejectPreparation:((error:Error)=>void)|undefined;
+    const abortPreparation=()=>{
+      preparationController.abort();
+      rejectPreparation?.(new Error("Музыка остановлена"));
+    };
+    sessionAbort.signal.addEventListener("abort",abortPreparation,{once:true});
     try{
       if(cancelled())throw new Error("Музыка остановлена");
-      await Promise.race([prepareNativeFermataModel(preparationController.signal),new Promise<never>((_,reject)=>{
+      const preparationGuard=new Promise<never>((_,reject)=>{
+        rejectPreparation=reject;
         prepareTimer=setTimeout(()=>{
-          abortPreparation();
+          preparationController.abort();
           reject(new Error("Подготовка модели не завершилась вовремя"));
         },120_000);
-        preparePoll=setInterval(()=>{if(cancelled()){abortPreparation();reject(new Error("Музыка остановлена"));}},100);
-      })]);
+        preparePoll=setInterval(()=>{if(cancelled())abortPreparation();},100);
+      });
+      await Promise.race([prepareNativeFermataModel(preparationController.signal),preparationGuard]);
+      if(cancelled())throw new Error("Музыка остановлена");
+      if(performance.now()>=preparationDeadline){
+        preparationController.abort();
+        throw new Error("Подготовка модели не завершилась вовремя");
+      }
     }catch(error){
       return {ok:false,code:cancelled()?"UNAVAILABLE":"ERROR",
         message:error instanceof Error?error.message:"Ошибка подготовки Fermata",completedScores:0,totalFrames:0};
     }finally{
-      options.signal?.removeEventListener("abort",abortPreparation);
+      sessionAbort.signal.removeEventListener("abort",abortPreparation);
+      rejectPreparation=undefined;
       if(prepareTimer!==undefined)clearTimeout(prepareTimer);
       if(preparePoll!==undefined)clearInterval(preparePoll);
     }

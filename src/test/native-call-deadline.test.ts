@@ -13,6 +13,25 @@ describe("bounded native sensor bridge",()=>{
       await assertion;
     }finally{vi.useRealTimers();}
   });
+  it("rejects late native success even when the timeout callback has not executed",async()=>{
+    let now=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    try{
+      await expect(withNativeDeadline(async()=>{now=101;return {started:true};},100))
+        .rejects.toBeInstanceOf(NativeCallDeadlineExceeded);
+    }finally{clock.mockRestore();}
+  });
+  it("does not dispatch a native command after its monotonic budget expired",async()=>{
+    let now=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const work=vi.fn(async()=>true);
+    try{
+      const result=withNativeDeadline(work,100);
+      now=100;
+      await expect(result).rejects.toBeInstanceOf(NativeCallDeadlineExceeded);
+      expect(work).not.toHaveBeenCalled();
+    }finally{clock.mockRestore();}
+  });
   it("preserves rejection and validates deadlines",async()=>{
     await expect(withNativeDeadline(async()=>{throw new Error("Android denied");},200))
       .rejects.toThrow("Android denied");
