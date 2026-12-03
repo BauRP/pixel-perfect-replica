@@ -4,7 +4,11 @@ This module cannot approve a distribution. The assembler can reconstruct
 this distinct inventory only after explicit independent variant clearance.
 """
 import argparse
+import hashlib
+import json
 import re
+import shutil
+import tempfile
 from pathlib import Path
 
 if __package__:
@@ -131,6 +135,77 @@ def modification_notice(candidate):
                       "  modified SHA-256: "+item["candidateSha256"]])
     lines.append("Derived registration: exactly two image registration lines removed.")
     return ("\n".join(lines)+"\n").encode("utf-8")
+
+
+def export_text_only_review_inputs(candidate, conversion, source, ndk, library_folder,
+                                   receipt, synth_evidence, output):
+    """Preserve actual original notices and linker receipts, never runtime binaries.
+    Shared notices must be byte-identical. No license decisions are inferred.
+    """
+    attribution = modification_notice(candidate)
+    if output.exists() or output.is_symlink() or "offline-music" in output.parts:
+        raise ValueError("Review input directory must be new and non-runtime")
+    records = {}
+    with tempfile.TemporaryDirectory(prefix="text-only-review-", dir=output.parent) as temp:
+        staging = Path(temp) / "review-inputs"
+        staging.mkdir()
+        def preserve(path, relative, expected):
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("Missing original review input: " + relative)
+            target = staging / relative
+            if target.exists():
+                if (target.stat().st_size != path.stat().st_size or digest(target) != digest(path)):
+                    raise ValueError("Conflicting original review input: " + relative)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+            item = {"path": relative, "sha256": digest(target), "sizeBytes": target.stat().st_size}
+            if (item["sha256"] != expected["sha256"]
+                    or ("sizeBytes" in expected and item["sizeBytes"] != expected["sizeBytes"])):
+                raise ValueError("Original review input changed: " + relative)
+            records[relative] = item
+
+        def filename(value):
+            if not isinstance(value,str) or not re.fullmatch(r"[A-Za-z0-9_.-]+",value) or value in (".",".."):
+                raise ValueError("Invalid original review filename")
+            return value
+
+        for item in candidate["upstreamEvidence"]:
+            name = filename(item["name"])
+            preserve(conversion.parent / name, "licenses/" + name, item)
+        for kind, folder, receipt_file in (
+                ("mnn", library_folder, receipt),
+                ("sonivox", synth_evidence, synth_evidence / "receipt.json")):
+            ev = candidate["nativeBuildEvidence"][kind]
+            preserve(receipt_file, "evidence/" + kind + "/receipt.json", {"sha256":ev["receiptSha256"]})
+            for name,item in ev["notices"].items():
+                name = filename(name)
+                if kind == "mnn":
+                    relative = Path(item["sourcePath"])
+                    if relative.is_absolute() or ".." in relative.parts:
+                        raise ValueError("Invalid original notice source")
+                    root = ndk if name in ("NDK_NOTICE","NDK_TOOLCHAIN_NOTICE") else source
+                    path = root / relative
+                else:
+                    path = folder / name
+                preserve(path,"licenses/" + name,item)
+            for item in ev["linkEvidence"]["files"].values():
+                name = filename(item["path"])
+                preserve(folder / name,"evidence/" + kind + "/" + name,item)
+        notice = "licenses/MNN_TEXT_ONLY_MODIFICATIONS.txt"
+        target = staging / notice
+        if target.exists():
+            raise ValueError("Modification attribution conflicts with original notice")
+        target.parent.mkdir(parents=True,exist_ok=True)
+        target.write_bytes(attribution)
+        records[notice] = {"path":notice,"sha256":hashlib.sha256(attribution).hexdigest(),"sizeBytes":len(attribution)}
+        (staging / "candidate-unapproved.json").write_text(json.dumps(candidate,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+        index = {"schemaVersion":1,"reviewStatus":"UNAPPROVED","candidateVariant":TEXT_ONLY_VARIANT,
+                 "buildEvidenceSha256":candidate["buildEvidenceSha256"],
+                 "files":[records[key] for key in sorted(records)]}
+        (staging / "review-input-index.json").write_text(json.dumps(index,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+        staging.rename(output)
+    return index
 
 
 def main():

@@ -164,7 +164,7 @@ def main():
     p.add_argument("--library", type=Path, required=True)
     p.add_argument("--ndk", type=Path)
     p.add_argument("--review-output", type=Path)
-    for name in ("conversion", "synth", "bank", "synth-evidence", "combined-output"):
+    for name in ("conversion", "synth", "bank", "synth-evidence", "combined-output", "review-inputs"):
         p.add_argument("--" + name, type=Path)
     args = p.parse_args()
     if bool(args.ndk) != bool(args.review_output):
@@ -172,6 +172,8 @@ def main():
     combined = (args.conversion, args.synth, args.bank, args.synth_evidence, args.combined_output)
     if any(combined) and (not all(combined) or not args.review_output):
         p.error("Combined review requires all five inputs and --review-output")
+    if args.review_inputs and not all(combined):
+        p.error("Review input export requires complete combined inventory")
     if args.combined_output and (args.combined_output.name == "manifest.json"
             or "offline-music" in args.combined_output.parts):
         p.error("Unapproved combined review is not a runtime manifest")
@@ -188,7 +190,7 @@ def main():
             stream.write("\n")
         print("UNAPPROVED candidate review inventory SHA256:", digest(args.review_output))
         if args.combined_output:
-            from scripts.create_text_only_music_review import build_text_only_review
+            from scripts.create_text_only_music_review import build_text_only_review, export_text_only_review_inputs
             combined_review = build_text_only_review(
                 args.conversion, args.library, args.synth, args.bank,
                 args.synth_evidence, args.review_output)
@@ -196,6 +198,10 @@ def main():
                 json.dump(combined_review, stream, indent=2, sort_keys=True)
                 stream.write("\n")
             print("UNAPPROVED combined review inventory SHA256:", digest(args.combined_output))
+            if args.review_inputs:
+                index=export_text_only_review_inputs(combined_review,args.conversion,args.source,args.ndk,
+                    args.library.parent,args.review_output,args.synth_evidence,args.review_inputs)
+                print("UNAPPROVED exact review input index:", json.dumps(index,sort_keys=True))
 
 
 if __name__ == "__main__":

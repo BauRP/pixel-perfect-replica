@@ -50,4 +50,4 @@ python3 -m scripts.fermata_text_only_evidence --source "$source" --build "$build
   --synth "$RUNNER_TEMP/sonivox-arm64/libsoundworld_sonivox.so" \
   --bank "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json" \
   --synth-evidence "$RUNNER_TEMP/sonivox-arm64/evidence" \
-  --combined-output "$combined" | tee -a "$GITHUB_STEP_SUMMARY"
+  --combined-output "$combined" --review-inputs "$RUNNER_TEMP/text-only-review-inputs" | tee -a "$GITHUB_STEP_SUMMARY"

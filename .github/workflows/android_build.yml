@@ -184,7 +184,7 @@ jobs:
               mnn_args=(--mnn "$RUNNER_TEMP/fermata-arm64/libsoundworld_fermata_mnn.so" --mnn-evidence "$RUNNER_TEMP/fermata-arm64/evidence")
               ;;
             text-only)
-              mnn_args=(--mnn "$RUNNER_TEMP/fermata-text-only/runtime/libsoundworld_fermata_mnn.so" --text-only-receipt "$RUNNER_TEMP/text-only-review.json")
+              mnn_args=(--mnn "$RUNNER_TEMP/fermata-text-only/runtime/libsoundworld_fermata_mnn.so" --text-only-receipt "$RUNNER_TEMP/text-only-review.json" --text-only-review-inputs "$RUNNER_TEMP/text-only-review-inputs")
               ;;
             *) echo "::error::Missing independently cleared MNN variant"; exit 1 ;;
           esac

@@ -313,6 +313,44 @@ def require_exact_upstream_notices(review,candidate):
             raise ValueError("Missing or changed original upstream notice: "+path)
 
 
+def text_only_notice_sources(candidate, folder):
+    """Only exact original notice paths may come from generated review inputs.
+    All other notices must remain with the independent reviewed manifest.
+    """
+    index_path=folder/"review-input-index.json"
+    if folder.is_symlink() or not folder.is_dir() or index_path.is_symlink() or not index_path.is_file():
+        raise ValueError("Missing exact text-only review input index")
+    index=json.loads(index_path.read_text(encoding="utf-8"))
+    if (index.get("schemaVersion")!=1 or index.get("reviewStatus")!="UNAPPROVED"
+            or index.get("candidateVariant")!=TEXT_ONLY_VARIANT
+            or index.get("buildEvidenceSha256")!=candidate["buildEvidenceSha256"]
+            or not isinstance(index.get("files"),list)):
+        raise ValueError("Text-only review inputs differ from actual candidate")
+    names={TEXT_ONLY_NOTICE}
+    names.update("licenses/"+item["name"] for item in candidate["upstreamEvidence"])
+    for kind in ("mnn","sonivox"):
+        names.update("licenses/"+name for name in candidate["nativeBuildEvidence"][kind]["notices"])
+    inventory={}
+    for item in index["files"]:
+        name=item.get("path")
+        if name in names:
+            if name in inventory:
+                raise ValueError("Duplicate text-only review input: "+name)
+            inventory[name]=item
+    if set(inventory)!=names:
+        raise ValueError("Incomplete original text-only notice inputs")
+    sources={}
+    for name,item in inventory.items():
+        if not re.fullmatch(r"licenses/[A-Za-z0-9_.-]+",name):
+            raise ValueError("Invalid original text-only notice path")
+        path=folder/name
+        if (path.is_symlink() or path.parent.is_symlink() or not path.is_file()
+                or path.stat().st_size!=item.get("sizeBytes") or digest(path)!=item.get("sha256")):
+            raise ValueError("Text-only review input changed: "+name)
+        sources[name]=path
+    return sources
+
+
 def assemble(args):
     review=args.review.resolve()
     data=json.loads(review.read_text(encoding="utf-8"))
@@ -352,6 +390,10 @@ def assemble(args):
     require_exact_native_notices(data,candidate)
     require_exact_upstream_notices(data,candidate)
     require_reviewed_velocity_calibration(data)
+    review_inputs=getattr(args,"text_only_review_inputs",None)
+    if review_inputs and not text_only_receipt:
+        raise ValueError("Text-only review inputs require explicit text-only receipt")
+    notice_sources=text_only_notice_sources(candidate,review_inputs) if review_inputs else {}
     target=Path("offline-music").resolve()
     if target.exists():
         raise ValueError("Refusing to overwrite an existing music bundle")
@@ -383,7 +425,7 @@ def assemble(args):
                     raise ValueError("Exact embedded bank build evidence required")
                 source=args.bank_evidence
             elif role=="notice":
-                source=review.parent/name
+                source=notice_sources.get(name,review.parent/name)
             else:
                 raise ValueError("Unknown reviewed asset role/path: "+name)
             if not source.is_file() or source.stat().st_size!=item["sizeBytes"] or digest(source)!=item["sha256"]:
@@ -408,6 +450,7 @@ def main():
     native=p.add_mutually_exclusive_group(required=True)
     native.add_argument("--mnn-evidence",type=Path)
     native.add_argument("--text-only-receipt",type=Path)
+    p.add_argument("--text-only-review-inputs",type=Path)
     assemble(p.parse_args())
 
 if __name__=="__main__":

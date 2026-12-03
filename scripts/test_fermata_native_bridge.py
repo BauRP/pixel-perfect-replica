@@ -410,9 +410,14 @@ class FermataNativeContract(unittest.TestCase):
         self.assertEqual(session.count("request.preferredInstruments.length>0,async (tokens,timeline)=>"),2)
         self.assertEqual(session.count("collectFermataPlayableResult(header,generate,signal,"),3)
         self.assertIn("request.preferredInstruments.length>0,async (_tokens,timeline,receipt)=>",session)
-        self.assertIn("verifyFermataDecodedParts(timeline,await decode(receipt),calibration)",session)
+        self.assertIn("const decodeBudget:FermataDecodeBudget={signal,deadline:compositionDeadline}",session)
+        receipt_branch=session.split("if(decoder.decodeValidatedContext)",1)[1].split("if(decoder.decodeSequence)",1)[0]
+        sequence_branch=session.split("if(decoder.decodeSequence)",1)[1].split("// The older single-score decoder",1)[0]
+        for branch,call in ((receipt_branch,"await decode(receipt,decodeBudget)"),
+                            (sequence_branch,"await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens),decodeBudget)")):
+            self.assertLess(branch.index(call),branch.index("assertFermataDecodeBudget(decodeBudget)"))
+            self.assertLess(branch.index("assertFermataDecodeBudget(decodeBudget)"),branch.index("verifyFermataDecodedParts(timeline,decoded,calibration)"))
         self.assertIn("verifyFermataDecodedParts(timeline,[score],calibration)",session)
-        self.assertIn("await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens)),calibration)",session)
         self.assertIn("freezeFermataVelocityCalibration(decoder.velocityCalibration)",session)
         self.assertLess(session.index("freezeFermataVelocityCalibration(decoder.velocityCalibration)"),
                         session.index("await inspectFermataPackage()"))
