@@ -194,6 +194,10 @@ class FermataNativeContract(unittest.TestCase):
         service=src("native/android/SoundWorldPlaybackService.java")
         self.assertIn(".putExtra(EXTRA_SESSION,pcmSessionId)",service)
         self.assertIn("intent.getIntExtra(EXTRA_SESSION,0)",service)
+        self.assertIn("java.util.UUID.randomUUID().toString()",service)
+        self.assertEqual(service.count(".setIdentifier(PROCESS_ID+\":\"+pcmSessionId)"),2)
+        self.assertEqual(service.count(".putExtra(EXTRA_PROCESS,PROCESS_ID)"),2)
+        self.assertIn("!PROCESS_ID.equals(intent.getStringExtra(EXTRA_PROCESS))",service)
         self.assertIn("canStartFresh(writerActive.get())",service)
         self.assertIn("public synchronized int onStartCommand",service)
 

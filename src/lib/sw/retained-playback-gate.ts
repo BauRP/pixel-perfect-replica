@@ -114,6 +114,7 @@ export class RetainedPlaybackGate {
       // close() may wake a busy lease without aborting the caller's signal.
       if(!this.canCommitPause())
         return unavailable("Музыкальный поток остановлен");
+      if(this.now()>=deadline)throw Error("PCM не освободил границу пакета");
       const result=await this.nativeHold(true);
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(!result.ok)throw Error(result.message);
@@ -123,17 +124,21 @@ export class RetainedPlaybackGate {
       // Revoke sensor evidence before publishing PAUSED; no hidden capture.
       await this.suspendCapture();
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
+      if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
       this.setPhase("held");
       return ok();
     }catch(error){return this.signal.aborted?unavailable("Музыкальный поток остановлен"):this.failed(error);}
   };
+  private holdExpired(){return this.heldAt===null||this.now()-this.heldAt>=120000;}
   resume=async():Promise<Result>=>{
     if(this.phase!=="held"||this.signal.aborted)return unavailable("Нет сохранённой паузы");
     this.setPhase("resuming");
     try{
+      if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
       const result=await this.nativeHold(false);
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(!result.ok)throw Error(result.message);
+      if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
       this.endHold();
       this.setPhase("open");
       this.notify();

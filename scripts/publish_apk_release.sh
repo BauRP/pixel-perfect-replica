@@ -55,8 +55,20 @@ gh release create "$tag" "$apk" "$checksum" \
   --prerelease --latest=false
 trap cleanup_incomplete_release EXIT
 
+read_release_api() {
+  local path="$1" attempt response
+  for attempt in 1 2 3; do
+    if response="$(gh api "$path")"; then
+      printf '%s\n' "$response"
+      return 0
+    fi
+    if (( attempt < 3 )); then sleep 1; fi
+  done
+  return 1
+}
+
 verify_assets() {
-  gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" | \
+  read_release_api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" | \
     python3 -c '
 import hashlib, json, sys
 from pathlib import Path
@@ -90,7 +102,7 @@ print(url)
 
 download_url="$(verify_assets false)"
 # GitHub ignores --target for an existing tag. Check the actual git ref.
-gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" | python3 -c '
+read_release_api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" | python3 -c '
 import json, sys
 ref = json.load(sys.stdin)
 tag, sha = sys.argv[1:]

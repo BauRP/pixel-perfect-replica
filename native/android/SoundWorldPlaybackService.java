@@ -42,6 +42,9 @@ public final class SoundWorldPlaybackService extends Service {
   public static final String ACTION_STOP = "kz.soundworld.ar.AUDIO_STOP";
   private static final String CHANNEL = "soundworld_music";
   private static final String EXTRA_SESSION = "soundworld.session";
+  // PendingIntents may outlive the process that allocated a numeric session ID.
+  private static final String EXTRA_PROCESS = "soundworld.process";
+  private static final String PROCESS_ID = java.util.UUID.randomUUID().toString();
   public static final String EXTRA_START_REQUEST = "soundworld.start_request";
   private static final AtomicInteger START_REQUEST = new AtomicInteger();
   private volatile int activeStartRequest = 0;
@@ -208,11 +211,15 @@ public final class SoundWorldPlaybackService extends Service {
 
   private Notification notification(String message) {
     Intent pause = new Intent(this, SoundWorldPlaybackService.class).setAction(ACTION_PAUSE)
-      .putExtra(EXTRA_SESSION,pcmSessionId);
+      .putExtra(EXTRA_SESSION,pcmSessionId)
+      .putExtra(EXTRA_PROCESS,PROCESS_ID)
+      .setIdentifier(PROCESS_ID+":"+pcmSessionId);
     PendingIntent pauseIntent = PendingIntent.getService(
       this, pcmSessionId, pause, PendingIntent.FLAG_IMMUTABLE);
     Intent stop = new Intent(this, SoundWorldPlaybackService.class).setAction(ACTION_STOP)
-      .putExtra(EXTRA_SESSION,pcmSessionId);
+      .putExtra(EXTRA_SESSION,pcmSessionId)
+      .putExtra(EXTRA_PROCESS,PROCESS_ID)
+      .setIdentifier(PROCESS_ID+":"+pcmSessionId);
     PendingIntent stopIntent = PendingIntent.getService(
       this, pcmSessionId, stop, PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder builder=new Notification.Builder(this, CHANNEL)
@@ -229,8 +236,9 @@ public final class SoundWorldPlaybackService extends Service {
 
   @Override public synchronized int onStartCommand(Intent intent, int flags, int startId) {
     String action = intent == null ? ACTION_STOP : intent.getAction();
-    if(intent!=null&&intent.hasExtra(EXTRA_SESSION)&&
-       !SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,intent.getIntExtra(EXTRA_SESSION,0))){
+    if(intent!=null&&(ACTION_PAUSE.equals(action)||ACTION_STOP.equals(action))&&
+       (!PROCESS_ID.equals(intent.getStringExtra(EXTRA_PROCESS))||
+        !SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,intent.getIntExtra(EXTRA_SESSION,0)))){
       // A notification from an old session must not stop a new one, or
       // leave a newly-created but idle service alive.
       if(!foregroundReady.get())stopSelf(startId);

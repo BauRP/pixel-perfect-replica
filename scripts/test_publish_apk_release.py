@@ -32,6 +32,12 @@ elif args[:2] == ["release", "edit"]:
 elif args[:2] == ["release", "delete"]:
     Path("deleted").touch()
 elif args[0] == "api":
+    if mode == "transient_api":
+        marker = Path("first-api-" + ("tag" if "/git/ref/tags/" in args[1] else "assets"))
+        if not marker.exists():
+            marker.touch()
+            print("HTTP 503: temporary verification failure", file=sys.stderr)
+            sys.exit(1)
     if mode == "api":
         print("HTTP 500: verification request failed", file=sys.stderr)
         sys.exit(1)
@@ -142,6 +148,14 @@ class ApkReleasePublishingTests(unittest.TestCase):
         result, _, summary, outputs = self.run_publisher(failure="url")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((summary, outputs), ("", ""))
+
+    def test_transient_verification_failure_retries_reads_not_release_creation(self):
+        result,calls,summary,outputs=self.run_publisher(failure="transient_api")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(sum(c[:2]==["release","create"] for c in calls),1)
+        self.assertEqual(sum(c[0]=="api" for c in calls),4)
+        self.assertIn("Download APK",summary)
+        self.assertIn("download_url=",outputs)
 
     def test_release_verification_http_failure_never_reports_success(self):
         result, _, summary, outputs = self.run_publisher(failure="api")

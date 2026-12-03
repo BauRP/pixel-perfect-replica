@@ -90,3 +90,44 @@ it("does not issue native pause if close and packet release wake a pending pause
   expect(native).not.toHaveBeenCalled();
   expect(fatal).not.toHaveBeenCalled();
 });
+
+it("rejects a packet release arriving after its deadline even if the timer is delayed",async()=>{
+  const abort=new AbortController();
+  let now=0;
+  const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
+  const fatal=vi.fn(()=>abort.abort());
+  const gate=new RetainedPlaybackGate(abort.signal,native,async()=>{},()=>{},fatal,()=>now);
+  try{
+    const release=await gate.enter();
+    const pending=gate.pause();
+    now=15000;release();
+    expect(await pending).toMatchObject({ok:false,code:"ERROR"});
+    expect(native).not.toHaveBeenCalled();expect(fatal).toHaveBeenCalledTimes(1);
+  }finally{gate.close();}
+});
+it("does not resume an expired hold even when the expiry timer has not run",async()=>{
+  const abort=new AbortController();
+  let now=0;
+  const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
+  const fatal=vi.fn(()=>abort.abort());
+  const gate=new RetainedPlaybackGate(abort.signal,native,async()=>{},()=>{},fatal,()=>now);
+  try{
+    expect(await gate.pause()).toMatchObject({ok:true});
+    now=120000;
+    expect(await gate.resume()).toMatchObject({ok:false,code:"ERROR"});
+    expect(native.mock.calls).toEqual([[true]]);
+    expect(fatal).toHaveBeenCalledTimes(1);
+  }finally{gate.close();}
+});
+it("does not report a successful hold after delayed sensor cleanup",async()=>{
+  const abort=new AbortController();
+  let now=0;
+  const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
+  const fatal=vi.fn(()=>abort.abort());
+  const gate=new RetainedPlaybackGate(abort.signal,native,async()=>{now=120000;},()=>{},fatal,()=>now);
+  try{
+    expect(await gate.pause()).toMatchObject({ok:false,code:"ERROR"});
+    expect(fatal).toHaveBeenCalledTimes(1);
+    expect(gate.stableState).toBeNull();
+  }finally{gate.close();}
+});
