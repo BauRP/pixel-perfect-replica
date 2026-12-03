@@ -1,12 +1,14 @@
 # Isolated developer candidate only. Never included by the APK build.
-# Keep the upstream checkout untouched and derive a registration source
-# in the candidate build directory. No image operator implementation/stub.
+# Derive a registration source in the candidate build directory. The
+# separate candidate source preparer removes the image dispatch references.
+# No image operator implementation/stub.
 function(soundworld_exclude_image_registration source)
   set(reg "${source}/source/backend/cpu/CPUOPRegister.cpp")
   set(image "${source}/source/backend/cpu/CPUImageProcess.cpp")
+  set(image_functions "${source}/source/backend/cpu/compute/ImageProcessFunction.cpp")
   get_target_property(cpu_sources MNNCPU SOURCES)
   get_target_property(mnn_sources MNN SOURCES)
-  foreach(required IN ITEMS "${reg}" "${image}")
+  foreach(required IN ITEMS "${reg}" "${image}" "${image_functions}")
     if(NOT required IN_LIST cpu_sources)
       message(FATAL_ERROR "Pinned CPU source not found: ${required}")
     endif()
@@ -30,7 +32,7 @@ function(soundworld_exclude_image_registration source)
   endif()
   set(derived "${CMAKE_CURRENT_BINARY_DIR}/CPUOPRegister-text-only.cpp")
   file(WRITE "${derived}" "${filtered}")
-  list(REMOVE_ITEM cpu_sources "${reg}" "${image}")
+  list(REMOVE_ITEM cpu_sources "${reg}" "${image}" "${image_functions}")
   list(APPEND cpu_sources "${derived}")
   set_property(TARGET MNNCPU PROPERTY SOURCES "${cpu_sources}")
   list(REMOVE_ITEM mnn_sources "${cv}")

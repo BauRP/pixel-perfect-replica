@@ -10,7 +10,7 @@ from scripts.collect_native_music_evidence import (
     compiled_inputs, digest, link_evidence, MNN_BSD_REVIEW_PATHS,
 )
 
-REVISION = "d407447ed56c4121a11ccbd266dc184ca1ead0c2"
+from scripts.fermata_text_only_source import REVISION, verify
 
 
 def report(source, build, library):
@@ -18,15 +18,12 @@ def report(source, build, library):
         ["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
     if actual != REVISION:
         raise ValueError("Wrong MNN candidate revision")
-    if subprocess.check_output(
-            ["git", "-C", str(source), "status", "--porcelain",
-             "--untracked-files=no"], text=True).strip():
-        raise ValueError("Upstream source modified")
+    changes = verify(source)
     inputs = compiled_inputs(source, build)
     linked = link_evidence(library.parent)
     flagged = sorted(set(inputs) & MNN_BSD_REVIEW_PATHS)
     names = ("Matrix_CV.cpp.o", "CPUImageProcess.cpp.o",
-             "ImageProcessUtils.cpp.o", "ImageProcess.cpp.o")
+             "ImageProcessUtils.cpp.o", "ImageProcess.cpp.o", "ImageProcessFunction.cpp.o")
     contributing = [name for name in linked["contributingArchiveMembers"]
                     if any(x in name for x in names)]
     extracted = [name for name in linked["extractedArchiveMembers"]
@@ -34,6 +31,7 @@ def report(source, build, library):
     return {
         "scope": "isolated-text-only-arm64-candidate",
         "sourceRevision": actual,
+        "candidateSourceChanges": changes,
         "librarySha256": digest(library),
         "libraryBytes": library.stat().st_size,
         "compiledInputCount": len(inputs),
@@ -42,6 +40,7 @@ def report(source, build, library):
         "cvExtractedMembers": extracted,
         "linkEvidence": linked["files"],
         "cvArchiveExclusionObserved": not contributing and not extracted,
+        "knownBsdCompilerInputsAbsent": not flagged,
         "productionApproved": False,
         "licenseApproved": False,
         "realInferenceVerified": False,
@@ -58,6 +57,8 @@ def main():
     print(json.dumps(result, indent=2, sort_keys=True))
     if not result["cvArchiveExclusionObserved"]:
         raise SystemExit("CV archive inclusion remains; candidate not accepted")
+    if not result["knownBsdCompilerInputsAbsent"]:
+        raise SystemExit("Known BSD compiler inputs remain; candidate not accepted")
 
 
 if __name__ == "__main__":

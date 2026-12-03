@@ -5756,3 +5756,53 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — исключение оставшихся BSD-заголовков из изолированного MNN
+
+- Base f9656e9: [APK №170](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47042034216) completed success. [Text-only ARM64 candidate №1](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47042034215), job 144032506743, completed success: actual ARM64 library 92,376,640 bytes, SHA256 81feb3a75a6bf6e56add7ef99841537173e256fd8da7b57f86520b9e1e2b6fa4; 511 actual compiler inputs, no matching CV archive contributions or extractions, remaining known BSD compiler inputs include/MNN/Matrix.h and include/MNN/Rect.h only. This is confirmed partial exclusion, not license approval or inference evidence.
+- #14/#4: traced remaining header inclusion to CommonOptFunction.h direct Rect.h include and CommonOptFunction.cpp ImageProcessFunction.hpp -> ImageProcess.hpp -> Matrix.h. Added scripts/fermata_text_only_source.py for the isolated disposable upstream checkout only: requires exact original revision and two original Git blobs, derives two narrowly scoped modified files, forward declares Point only (no BSD implementation), preserves internal dispatch layout and initializes all 13 unused image pointers to nullptr; removes exactly ten image dispatch assignments and image-function include. CMake excludes ImageProcessFunction.cpp as well as the previously excluded image operator and CV target. No changed model, numeric kernels, bridge ABI, production MNN build, APK staging or license policy. The ordinary capture/approval path still rejects modified upstream sources. Candidate evidence independently checks exact allowed changes against original Git blobs and byte hashes, records them, and rejects any known BSD compiler input or matched CV archive member. No claim of absence until actual ARM64 candidate compiles. No stub image operation or hidden unresolved reference.
+- Local exact source preparer (Git blob c17ff77b16b97739d95d3be97697bef78c9b4512) passed five targeted assertion groups for header/source transformation, preservation of math assignment, rejection of unexpected layouts and C++17 compile/run with representative dispatch declarations. This is a synthetic isolated test, not upstream ARM64 compilation. Full new candidate build pending. #14 remains 99.8%, #4 remains 96.8%, total 95.97%; actual partial archive exclusion confirmed but complete exclusion and inference are not yet proven, so no readiness increment. Next: obtain real new candidate output, resolve any remaining dependencies without bypassing checks, then real original model inference comparison and full independent distribution review. Independent original 16-bin velocity calibration still required. No new license authorization, generationReady=false, LIVE off, require_music_bundle=false. Android #2/#3 deferred under §13, ten completed directions and SkyTNT untouched. Manual device/PC acceptance outside programming backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 96.8% | 96.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,97%** · завершено 10 из 14.  
+Прирост справа — за пакет исключения оставшихся BSD-заголовков из изолированного MNN (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,8% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

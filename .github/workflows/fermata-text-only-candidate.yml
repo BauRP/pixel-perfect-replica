@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/fermata-mnn-text-only/**'
       - 'scripts/fermata_text_only_evidence.py'
+      - 'scripts/fermata_text_only_source.py'
       - '.github/workflows/fermata-text-only-candidate.yml'
   workflow_dispatch:
 permissions:
@@ -49,13 +50,14 @@ jobs:
           done
           test -f "$sdk/ndk/27.2.12479018/build/cmake/android.toolchain.cmake"
           test -x "$sdk/cmake/3.22.1/bin/cmake"
-      - name: Build isolated ARM64 candidate with no image registration
+      - name: Build isolated ARM64 candidate without known BSD compiler inputs
         run: |
           set -euo pipefail
           source="$RUNNER_TEMP/MNN"
           build="$RUNNER_TEMP/fermata-text-only"
           git clone --depth 1 --branch 3.6.1 https://github.com/alibaba/MNN.git "$source"
           test "$(git -C "$source" rev-parse HEAD)" = d407447ed56c4121a11ccbd266dc184ca1ead0c2
+          python3 -m scripts.fermata_text_only_source --source "$source"
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
           cmake="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
           "$cmake" -S scripts/fermata-mnn-text-only -B "$build" -G "Unix Makefiles" \
@@ -69,4 +71,4 @@ jobs:
           "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only --format=posix "$lib" > "$RUNNER_TEMP/text-only-exports.txt"
           test "$(awk '{print $1}' "$RUNNER_TEMP/text-only-exports.txt")" = Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIdsGuarded
           python3 -m scripts.fermata_text_only_evidence --source "$source" --build "$build" --library "$lib" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo 'Diagnostic candidate only. Header provenance, real inference and independent license clearance remain mandatory.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Diagnostic candidate only. Full source and distribution provenance, real inference and independent license clearance remain mandatory.' >> "$GITHUB_STEP_SUMMARY"
