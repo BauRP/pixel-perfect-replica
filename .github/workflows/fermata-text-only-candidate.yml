@@ -1,0 +1,72 @@
+name: Fermata text-only licensing candidate
+# Isolated evidence: no cache, APK packaging, publication, or approval.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/fermata-mnn-text-only/**'
+      - 'scripts/fermata_text_only_evidence.py'
+      - '.github/workflows/fermata-text-only-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install verified Android SDK and NDK
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/sw-android-sdk"
+          mkdir -p "$sdk/cmdline-tools/latest"
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/android-cli.zip" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $RUNNER_TEMP/android-cli.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/android-cli.zip" -d "$RUNNER_TEMP/android-cli"
+          mv "$RUNNER_TEMP/android-cli/cmdline-tools/"* "$sdk/cmdline-tools/latest/"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses >/dev/null || true
+          # Retry only transient SDK archive/network failures, never replace
+          # the pinned packages or ignore a permanent installation error.
+          sdk_log="$RUNNER_TEMP/sdk-install.log"
+          for attempt in 1 2 3; do
+            if "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "ndk;27.2.12479018" "cmake;3.22.1" >"$sdk_log" 2>&1; then
+              cat "$sdk_log"
+              break
+            fi
+            cat "$sdk_log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq 'Error reading Zip content|unexpected end of (file|stream)|connection reset|timed out|HTTP[^0-9]*(429|502|503|504)' "$sdk_log"; then
+              exit 1
+            fi
+            sleep $((attempt * 5))
+          done
+          test -f "$sdk/ndk/27.2.12479018/build/cmake/android.toolchain.cmake"
+          test -x "$sdk/cmake/3.22.1/bin/cmake"
+      - name: Build isolated ARM64 candidate with no image registration
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/MNN"
+          build="$RUNNER_TEMP/fermata-text-only"
+          git clone --depth 1 --branch 3.6.1 https://github.com/alibaba/MNN.git "$source"
+          test "$(git -C "$source" rev-parse HEAD)" = d407447ed56c4121a11ccbd266dc184ca1ead0c2
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          cmake="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
+          "$cmake" -S scripts/fermata-mnn-text-only -B "$build" -G "Unix Makefiles" \
+            -DMNN_SOURCE="$source" -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 \
+            -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release
+          "$cmake" --build "$build" --target soundworld_fermata_mnn --parallel 2
+          lib="$build/runtime/libsoundworld_fermata_mnn.so"
+          test -s "$lib"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$lib" | grep -F AArch64
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only --format=posix "$lib" > "$RUNNER_TEMP/text-only-exports.txt"
+          test "$(awk '{print $1}' "$RUNNER_TEMP/text-only-exports.txt")" = Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIdsGuarded
+          python3 -m scripts.fermata_text_only_evidence --source "$source" --build "$build" --library "$lib" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'Diagnostic candidate only. Header provenance, real inference and independent license clearance remain mandatory.' >> "$GITHUB_STEP_SUMMARY"

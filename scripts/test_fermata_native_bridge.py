@@ -356,7 +356,10 @@ class FermataNativeContract(unittest.TestCase):
             self.assertIn(f"RenderRequest active={kind}Cancellation.get();",native)
             self.assertIn(f"native.cancel{method}({{operationId}})",adapter)
         self.assertGreaterEqual(native.count("active.id.equals(operationId)"),3)
-        self.assertGreaterEqual(adapter.count("receipt?.operationId!==operationId"),2)
+        receipt=src("src/lib/sw/fermata-generation-receipt.ts")
+        self.assertIn("receipt?.operationId!==operationId",adapter)
+        self.assertIn("receipt?.operationId!==operationId",receipt)
+        self.assertIn("readNativeFermataGenerationReceipt(value,operationId,maxTokens)",adapter)
         self.assertIn("native.prepareModel({operationId,audioSessionId})",adapter)
         self.assertIn("diversity:sampling,maxPerformance,operationId",adapter)
 

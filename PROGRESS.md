@@ -5705,3 +5705,54 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — изолированный кандидат MNN без регистрации обработки изображений
+
+- Base 8319353: [APK №169](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47040543206) failed in Python test_preparation_and_generation_cancel_and_receipts_are_scoped (job 144027494846): 123 Python tests, one failure, outdated literal assertion counted two operationId comparisons in the adapter, whereas the previous real change moved the generation comparison into fermata-generation-receipt.ts. Replaced it with explicit assertions for preparation comparison, new receipt comparison and actual call site. Native scope/cancel guards unchanged. No progress credited for test repair.
+- #14/#4: actual pinned MNN CPUOPRegister.cpp unconditionally references CPUImageProcessCreator even with optional OpenCV and LLM_OMNI off; CPUImageProcess.hpp depends on Matrix and ImageProcessUtils. The pinned CPU CMake glob includes CPUImageProcess.cpp, and root CMake unconditionally links MNNCV. Added a separate developer-only CMake target in scripts/fermata-mnn-text-only. It derives a registration source in the candidate build directory by removing exactly the two original image-registration lines (fails if upstream layout differs), removes that operator translation unit and MNNCV object target from candidate sources, and forbids undefined symbols. Original upstream files, normal Android bridge, model weights, CPU math functions, regular runtime and APK workflow untouched. CommonOptFunction still references ImageProcessFunction and can include Matrix/Rect headers; no claim of complete BSD exclusion.
+- New separate diagnostic workflow builds the real ARM64 candidate with the same pinned MNN 3.6.1, NDK, Android 31 and JNI ABI. No candidate cache, publication, APK staging or production use. New scripts/fermata_text_only_evidence.py records actual compiler paths and lld map/extraction evidence bound to the candidate hash, fails if identified CV archive members remain, and explicitly retains licenseApproved=false, productionApproved=false and realInferenceVerified=false. Remaining BSD compiler inputs reported separately; absence of a linked object is not proof of absent inline code. No policy relaxation or unsupported inference claim.
+- Local isolated CMake configure/build with synthetic targets exercised exact exclusion module (blob 2624f635ebbb789329d62437c98dcd6cf4e47818): normal registration/other function remained linked, CV and image-registration symbols absent. This proves only the target-filter mechanism, not real MNN compilation or inference. New full CI pending. #14 remains 99.8%, #4 remains 96.8%, overall 95.97%: no readiness increase until the candidate actually builds and evidence is reviewed. If candidate fails, do not switch to it or hide undefined references. Next: actual candidate link results, remaining header contribution analysis, real original model inference comparison; independent original 16-bin velocity calibration and exact reviewed bundle still mandatory. No authorization inferred, generationReady=false, LIVE off, require_music_bundle=false; #2/#3 deferred under §13, ten finished directions and SkyTNT untouched. Manual device/PC acceptance outside programming backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 96.8% | 96.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,97%** · завершено 10 из 14.  
+Прирост справа — за пакет изолированного кандидата MNN без регистрации обработки изображений (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,8% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->
