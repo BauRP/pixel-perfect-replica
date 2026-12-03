@@ -2,6 +2,7 @@ import {describe,it,expect,vi} from "vitest";
 const driver=vi.hoisted(()=>({
   operations:[] as string[],releases:[] as string[],cancels:[] as string[],
   failRelease:false,
+  releaseGate:null as null|Promise<void>,
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
@@ -14,6 +15,7 @@ vi.mock("@capacitor/core",()=>({
     releaseMidiPcm:async(input:{operationId:string})=>{
       driver.releases.push(input.operationId);
       if(driver.failRelease)throw Error("native cleanup failed");
+      if(driver.releaseGate)await driver.releaseGate;
     },
   }),
 }));
@@ -46,4 +48,48 @@ describe("operation-scoped Sonivox cleanup recovery",()=>{
       await second.endScore!();
     }
   });
+});
+
+
+it("Stop releases the recovery wait immediately but never unlocks the old native owner",async()=>{
+  const first=createNativeSonivoxRenderer(),second=createNativeSonivoxRenderer();
+  const controller=new AbortController();
+  let release!:()=>void;
+  try{
+    await first.beginScore!(score(),2_880_000);
+    driver.failRelease=true;
+    await expect(first.endScore!()).rejects.toThrow("native cleanup failed");
+    driver.failRelease=false;
+    driver.releaseGate=new Promise<void>(resolve=>{release=resolve;});
+    const before=driver.releases.length;
+    const recovering=recoverNativeSonivoxRelease(controller.signal);
+    const assertion=expect(recovering).rejects.toThrow("остановлено");
+    for(let i=0;i<40&&driver.releases.length===before;i++)await Promise.resolve();
+    expect(driver.releases.length).toBe(before+1);
+    controller.abort();await assertion;
+    await expect(second.beginScore!(score(),2_880_000)).rejects.toThrow("занят");
+    release();driver.releaseGate=null;
+    await recoverNativeSonivoxRelease();
+    await second.beginScore!(score(),2_880_000);
+    await second.endScore!();
+  }finally{
+    release?.();driver.releaseGate=null;driver.failRelease=false;
+    await first.endScore!();await second.endScore!();
+  }
+});
+it("does not dispatch an abandoned cleanup retry if the new Play is already revoked",async()=>{
+  const first=createNativeSonivoxRenderer();
+  const controller=new AbortController();
+  try{
+    await first.beginScore!(score(),2_880_000);
+    driver.failRelease=true;
+    await expect(first.endScore!()).rejects.toThrow("native cleanup failed");
+    driver.failRelease=false;
+    const before=driver.cancels.length;
+    const recovering=recoverNativeSonivoxRelease(controller.signal);
+    controller.abort();
+    await expect(recovering).rejects.toThrow("остановлено");
+    expect(driver.cancels.length).toBe(before);
+    await recoverNativeSonivoxRelease();
+  }finally{driver.failRelease=false;await first.endScore!();}
 });

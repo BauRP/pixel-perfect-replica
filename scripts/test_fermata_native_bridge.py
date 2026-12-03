@@ -612,10 +612,11 @@ class FermataNativeContract(unittest.TestCase):
         end=adapter.split("endScore:async()=>{",1)[1].split("export function explainFermataAvailability",1)[0]
         self.assertLess(end.index("if(pending)await pending.catch"),end.index("await withNativeDeadline(()=>native.releaseMidiPcm"))
         self.assertLess(end.index("await withNativeDeadline(()=>native.releaseMidiPcm"),end.index("synthOwner=null"))
-        self.assertIn("abandonedSynthCleanup=()=>renderer.endScore!()",end)
-        self.assertIn("await withNativeDeadline(cleanup,8000)",adapter)
+        self.assertIn("abandonedSynthCleanup=()=>synthOwner===owner&&operationId===request?renderer.endScore!()",end)
+        self.assertIn("await Promise.race([withNativeDeadline(()=>{",adapter)
+        self.assertIn("},8000),stopped]",adapter)
         session=src("src/lib/sw/fermata-session.ts")
-        self.assertLess(session.index("await recoverNativeSonivoxRelease()"),session.index("prepareNativeFermataModel(preparationController.signal)"))
+        self.assertLess(session.index("await recoverNativeSonivoxRelease(sessionAbort.signal,cancelled)"),session.index("prepareNativeFermataModel(preparationController.signal)"))
 
     def test_abandoned_audio_cleaned_on_startup_without_touching_live_owner(self):
         native=src("native/android/SoundWorldFermataPlugin.java")

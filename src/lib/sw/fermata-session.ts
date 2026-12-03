@@ -124,7 +124,7 @@ export async function runNativeFermataSession(
     // Reclaim only an explicitly ended renderer with its original operation ID.
     // Never start MNN work while a previous native synthesizer is still owned.
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
-    try{await recoverNativeSonivoxRelease();}
+    try{await recoverNativeSonivoxRelease(sessionAbort.signal,cancelled);}
     catch(error){return {ok:false,code:cancelled()?"UNAVAILABLE":"ERROR",message:error instanceof Error?error.message:"Синтезатор ещё занят",completedScores:0,totalFrames:0};}
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     // Extraction of large verified assets is separate from the first

@@ -242,12 +242,35 @@ let synthOwner:symbol|null=null;
 // Preserve only the exact old owner cleanup, never a global native reset.
 // Set this only when the owner has explicitly ended its score.
 let abandonedSynthCleanup:(()=>Promise<void>)|null=null;
-export async function recoverNativeSonivoxRelease():Promise<void>{
+export async function recoverNativeSonivoxRelease(signal?:AbortSignal,isCancelled?:()=>boolean):Promise<void>{
+  const cancelled=()=>signal?.aborted===true||isCancelled?.()===true;
+  const assertCurrent=()=>{if(cancelled())throw Error("Восстановление синтезатора остановлено");};
+  assertCurrent();
   if(synthOwner===null)return;
   const cleanup=abandonedSynthCleanup;
   if(!cleanup)throw Error("Синтезатор ещё занят активной партитурой");
-  await withNativeDeadline(cleanup,8000);
-  if(synthOwner!==null)throw Error("Не подтверждено освобождение синтезатора");
+  // Stop abandons only the new Play's wait. The old owner must retain
+  // its cleanup and may settle independently, never be unlocked by abort.
+  let detach=()=>{};
+  let poll:ReturnType<typeof setInterval>|undefined;
+  const stopped=new Promise<never>((_,reject)=>{
+    const abort=()=>reject(Error("Восстановление синтезатора остановлено"));
+    signal?.addEventListener("abort",abort,{once:true});
+    detach=()=>signal?.removeEventListener("abort",abort);
+    if(isCancelled)poll=setInterval(()=>{if(cancelled())abort();},100);
+    if(cancelled())abort();
+  });
+  try{
+    await Promise.race([withNativeDeadline(()=>{
+      assertCurrent();
+      return cleanup();
+    },8000),stopped]);
+    assertCurrent();
+    if(synthOwner!==null)throw Error("Не подтверждено освобождение синтезатора");
+  }finally{
+    detach();
+    if(poll!==undefined)clearInterval(poll);
+  }
 }
 export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):VerifiedMidiRenderer&{bindAudioSession(id:number):Promise<void>} {
   const owner=Symbol("Sonivox session");
@@ -317,7 +340,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
       if(closing)return closing;
       const request=operationId;
       if(!request)throw new Error("Не подтверждён сеанс синтеза");
-      abandonedSynthCleanup=()=>renderer.endScore!();
+      abandonedSynthCleanup=()=>synthOwner===owner&&operationId===request?renderer.endScore!():Promise.resolve();
       // A JS deadline does not cancel a native render. Keep exclusive ownership
       // until the pending call and release have actually completed.
       const work=(async()=>{

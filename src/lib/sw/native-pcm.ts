@@ -139,7 +139,10 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
     if(generation!==requestGeneration)
       return unavailable("Музыкальная сессия уже остановлена");
     try {
-    const receipt=await boundedNativeCall(()=>native.start());
+    const receipt=await boundedNativeCall(()=>{
+      if(generation!==requestGeneration||signal?.aborted)throw Error("Музыкальная сессия уже остановлена");
+      return native.start();
+    });
     if(receipt?.preparing!==true||!Number.isSafeInteger(receipt.startRequestId)||receipt.startRequestId<=0)
       throw new Error("Android не подтвердил команду запуска");
     const startRequestId=receipt.startRequestId;
@@ -171,6 +174,7 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
     if(generation===requestGeneration) await boundedNativeCall(()=>native.stop()).catch(()=>{});
     return {ok:false,code:"TIMEOUT",message:"Android не подготовил аудиослужбу за 4,5 секунды"};
     } catch(e){
+      if(generation!==requestGeneration||signal?.aborted)return unavailable("Музыкальная сессия уже остановлена");
       if(generation===requestGeneration) await boundedNativeCall(()=>native.stop()).catch(()=>{});
       return {ok:false,code:e instanceof NativeCallTimeout?"TIMEOUT":"ERROR",message:String(e)};
     }
@@ -285,7 +289,10 @@ export function setNativeRetainedPause(held:boolean):Promise<Result<void>>{
   return audioLifecycle.enqueue(async():Promise<Result<void>>=>{
     try{
       if(!current())return unavailable("Музыкальная сессия сменилась");
-      const receipt=await boundedNativeCall(()=>held?native.retainPause({sessionId:id}):native.resumeRetained({sessionId:id}));
+      const receipt=await boundedNativeCall(()=>{
+        if(!current())throw Error("Музыкальная сессия сменилась");
+        return held?native.retainPause({sessionId:id}):native.resumeRetained({sessionId:id});
+      });
       if(!current())return unavailable("Музыкальная сессия сменилась");
       const status=await currentAudioSinkStatus();
       if(!current())return unavailable("Музыкальная сессия сменилась");
@@ -295,6 +302,7 @@ export function setNativeRetainedPause(held:boolean):Promise<Result<void>>{
       retainedHold=held;
       return {ok:true,value:undefined};
     }catch(error){
+      if(!current())return unavailable("Музыкальная сессия сменилась");
       // Unknown acknowledgement must not leave a producer able to emit PCM.
       if(current())void stopNativeAudioSink().catch(()=>undefined);
       return {ok:false,code:"ERROR",message:String(error)};
@@ -374,7 +382,10 @@ export async function recoverNativeAudioRelease(expectedSession:number|null,expe
         if(!current())return;
         // Receipt is not release proof; even a late/rejected reply is followed
         // by the same strict service/writer barrier.
-        await boundedNativeCall(()=>native.retryRelease({sessionId:expectedSession,startRequestId:expectedStart})).catch(()=>undefined);
+        await boundedNativeCall(()=>{
+          if(!current())throw Error("Аудиосеанс изменился");
+          return native.retryRelease({sessionId:expectedSession,startRequestId:expectedStart});
+        }).catch(()=>undefined);
       });
     }
   }

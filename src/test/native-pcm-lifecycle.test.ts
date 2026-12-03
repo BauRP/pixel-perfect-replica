@@ -344,6 +344,30 @@ describe("Android real PCM lifecycle ordering",()=>{
       expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
     }finally{driver.statusRequestOverride=null;await stopNativeAudioSink();vi.useRealTimers();}
   });
+  it("does not dispatch START when Stop wins the native dispatch microtask",async()=>{
+    await stopNativeAudioSink();driver.events.length=0;
+    const controller=new AbortController();
+    const starting=requestNativeAudioSink(controller.signal);
+    await Promise.resolve();
+    controller.abort();
+    expect(await starting).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(driver.events).not.toContain("start");
+    await stopNativeAudioSink();
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+  });
+  it("does not dispatch a retained Hold after Stop revokes the queued command",async()=>{
+    await stopNativeAudioSink();driver.events.length=0;
+    const starting=requestNativeAudioSink();
+    await waitForNativeStart(1);driver.releaseStart?.();
+    expect(await starting).toMatchObject({ok:true});
+    const holding=setNativeRetainedPause(true);
+    await Promise.resolve();
+    const stopping=stopNativeAudioSink();
+    expect(await holding).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    await stopping;
+    expect(driver.events).not.toContain("hold");
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+  });
   it("aborts an in-flight START without authorizing late PCM",async()=>{
     driver.events.length=0;
     const controller=new AbortController();
