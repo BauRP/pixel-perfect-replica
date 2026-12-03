@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,97%** · завершено 10 из 14.  
-Прирост справа — за пакет исключения image API из MNN Express и сравнения настоящего вывода (2026-12-03).
+**Готовность всех 14 направлений: 95,98%** · завершено 10 из 14.  
+Прирост справа — за пакет единого лимита времени оригинальной композиции Fermata (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,9% | 🟢 +0,1 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1452,3 +1452,12 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - During current cycle the previously running [APK №171](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47043188804) completed success. [ARM64 candidate №2](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47043188799), job 144036400288, compiled and linked an actual ARM64 library (92,247,984 bytes, SHA256 315ba74b375602fc9416b83cf9e0f7676e22d80633b8c6cea21b5bebf00706a7), with 509 upstream compiler inputs and no named CV archive contributions or extractions. However the mandatory evidence gate failed because Matrix.h and Rect.h remained actual compiler inputs. Do not report candidate №2 as successful or BSD removed.
 - Traced another concrete pinned include path: include/MNN/expr/NeuralNetWorkOp.hpp (original blob 8932f9e392afd8fdd5176ead0230ed80f56f4a6a) imports ImageProcess.hpp for _ImageProcess factory declaration, whose implementation in express/NeuralNetWorkOp.cpp (original blob bbb018fd32243c33a1097a00d60fc3400adc4df6) constructs image-only operations and accesses Matrix. Extended the isolated source preparer to require and verify these exact two original blobs, remove only that declaration/include and the image factory body, and preserve neighboring tensor/transformer operators. Four exact changed files in disposable upstream checkout are now verified; normal upstream source and package admission unchanged. No image replacement or fake operation. Candidate evidence now reports the actual compiler translation units using any remaining known BSD input, so another failure is actionable instead of a repeated inventory. Host comparison is triggered by changes to the candidate source preparer and exclusion module, ensuring it uses the new candidate rather than treating an earlier comparison as proof.
 - Previous new host comparison and APK №172 were in progress when observed; new ARM64 and host builds pending. No additional local compile or full inference claim for this follow-up patch. #14 99.8%, #4 96.8%, overall 95.97%; no increase while actual exclusion and equivalent inference remain unconfirmed. Independent original 16-bin calibration and reviewed exact distribution still required. Keep license policy unchanged, generationReady=false, LIVE off, require_music_bundle=false, #2/#3 deferred under §13, ten completed directions and SkyTNT untouched. No inaccessible phone/emulator/PC work as programming backlog.
+
+
+---
+
+## 112. Актуальная точка: единый лимит времени оригинальной композиции Fermata
+
+- Base e139ec4: [APK №173](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47044156374), [ARM64 text-only candidate №3](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47044156232) and [native host inference comparison №2](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47044156439) remained in progress when read at start of cycle; no new BSD exclusion or real inference result claimed. Last known confirmed APK №171.
+- #4: implemented one monotonic composition deadline from AdaptiveMidiSource through LicensedLocalMidiGenerator and runNativeFermataSession into generateNativeFermataTokens. The exact budget survives all continuations and fresh candidate retries, including header encoding before inference; each JNI request still receives at most the existing 110000 ms ceiling and never more than the remaining composition budget. Expired calls reject before expensive native work; a delayed JS timer cannot admit a late generated result or prepared MIDI batch. Existing abort, native operation ownership, settings revision, score gate, model and authentic token handling unchanged. Standalone adapter retains its existing independent native ceiling. No fake audio, production activation or new dependency.
+- Local strict TypeScript compilation of exact new pure deadline module (Git blob 4e96e4bdc21188cfb99974880ff5311eb34dcab2) and 13 Node assertions passed. Added targeted bridge and adaptive-source regressions for continuation budget, encoding expiry and late receipt, updated existing native contract test to match preserved ceiling. New integration CI pending; no full build or performance measurement claim. #4 96.8 → 96.9 (+0.1 pp preliminary engineering estimate) for actual bounded continuation functionality, overall 95.98%. #14 remains 99.8%; independent original 16-bin calibration, actual complete BSD exclusion, equivalent inference and reviewed exact offline distribution still needed. No permission for BSD inferred. generationReady=false, LIVE off, require_music_bundle=false; Android #2/#3 deferred under §13, ten completed directions and SkyTNT untouched. Manual phone/emulator/PC acceptance not in programming backlog.

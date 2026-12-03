@@ -11,6 +11,7 @@ import { buildMusicRequest, type MusicRequest } from "./music-preferences";
 import { MAX_FERMATA_SCORE_PARTS, type DecodedMidiScore } from "./decoded-midi-score";
 import {prepareFermataMidiForRender} from "./fermata-prepared-midi";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
+import {createFermataCompositionDeadline,remainingFermataGenerationMs} from "./fermata-generation-deadline";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
 
 /** Explicit multi-score receipt from one original decoder context.
@@ -32,7 +33,7 @@ function scoreBatch(value:unknown):readonly unknown[]{
 export interface LicensedLocalMidiGenerator {
   /** The original REMI+ header strings, not guessed tokenizer IDs. */
   generate(request:Readonly<MusicRequest>,signal:AbortSignal,
-    conditioning:Readonly<FermataHeader>):Promise<unknown|null>;
+    conditioning:Readonly<FermataHeader>,compositionDeadline:number):Promise<unknown|null>;
 }
 export interface LiveMusicRequestInputs {
   currentSettings():Settings;
@@ -94,6 +95,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
       deemphasizedInstruments:Object.freeze([...request.deemphasizedInstruments]) as unknown as string[],
       directorEffects:Object.freeze([...request.directorEffects]) as unknown as string[],
     });
+    const compositionDeadline=createFermataCompositionDeadline(this.maxWaitMs);
     const controller=new AbortController();
     let timedOut=false;
     let settingsChanged=false;
@@ -127,7 +129,8 @@ export class AdaptiveMidiSource implements RealScoreSource {
           this.nativeInFlight=true;
           return Promise.resolve().then(()=>{
             if(controller.signal.aborted)return null;
-            return this.generator.generate(frozen,controller.signal,conditioning.value);
+            remainingFermataGenerationMs(compositionDeadline);
+            return this.generator.generate(frozen,controller.signal,conditioning.value,compositionDeadline);
           }).finally(()=>{this.nativeInFlight=false;});
         }),
         guard,
@@ -136,6 +139,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
       if(timedOut)throw new Error("Музыкальная модель не ответила за установленное время");
       if(settingsChanged || this.inputs.revision()!==revision)
         throw new Error("Настройки изменились во время генерации: старый результат отклонён");
+      remainingFermataGenerationMs(compositionDeadline);
       if(value===null)return null;
       const allowedPrograms=new Set(conditioning.value.programs);
       const accepted:DecodedMidiScore[]=[];
@@ -159,6 +163,8 @@ export class AdaptiveMidiSource implements RealScoreSource {
         const missing=missingFermataPlanParts(conditioning.value,accepted.flatMap(p=>p.notes));
         if(missing.length)throw Error("Fermata пропустила выбранные инструменты: "+missing.join(", "));
       }
+      // A delayed timer or synchronous MIDI work must not admit an expired batch.
+      remainingFermataGenerationMs(compositionDeadline);
       this.pending=Object.freeze(accepted.slice(1));
       this.pendingRevision=this.pending.length?revision:null;
       // Advance conditioning once per actual model composition, not per cut.

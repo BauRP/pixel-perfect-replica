@@ -95,11 +95,11 @@ export async function runNativeFermataSession(
     if(onPrepared&&!cancelled())await onPrepared();
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const source=new AdaptiveMidiSource({
-      generate:async(request,signal,header)=>{
+      generate:async(request,signal,header,compositionDeadline)=>{
         if(signal.aborted)throw new Error("Генерация остановлена");
         const generate=(previous:readonly string[],budget:number,abort:AbortSignal)=>
           generateNativeFermataTokens(header,budget,request.diversity,abort,
-            inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true);
+            inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline);
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
         if(decoder.decodeValidatedContext){

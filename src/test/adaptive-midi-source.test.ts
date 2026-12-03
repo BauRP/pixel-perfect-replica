@@ -67,6 +67,19 @@ describe("local, instrument-only adaptive model handoff",()=>{
     expect(observed[0]).toContain("<PLAN_END>");
     expect(observed[0]).not.toContain("<TRACK_0>");
   });
+  it("passes one monotonic deadline and rejects a late receipt even before the timer fires",async()=>{
+    const clock=vi.spyOn(performance,"now");let time=1000;
+    clock.mockImplementation(()=>time);
+    try{
+      const s=setup();
+      const deadlines:number[]=[];
+      const source=new AdaptiveMidiSource({generate:async(_r,_s,_h,deadline)=>{
+        deadlines.push(deadline);time=deadline+1;return score();
+      }},s.inputs,1000);
+      await expect(source.next()).rejects.toThrow("Истекло время");
+      expect(deadlines).toEqual([2000]);
+    }finally{clock.mockRestore();}
+  });
   it("rejects a hanging native generator within the time limit",async()=>{
     vi.useFakeTimers();
     try{

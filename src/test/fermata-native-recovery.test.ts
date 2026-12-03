@@ -74,6 +74,34 @@ describe("Fermata first BAR recovery",()=>{
       expect(driver.generate.mock.calls.map(c=>c[0].timeoutMs)).toEqual([110_000,102_000]);
     }finally{clock.mockRestore();}
   });
+  it("shares the original composition deadline across continuation requests",async()=>{
+    const clock=vi.spyOn(performance,"now");let time=1000;
+    clock.mockImplementation(()=>time);
+    try{
+      const signal=new AbortController().signal,deadline=121000;
+      driver.generate.mockImplementationOnce(async({operationId})=>{
+        time=90000;return {operationId,tokenIds:[1,2],tokens:["<BAR>","<TRK_0>"]};
+      }).mockImplementationOnce(async({operationId})=>({operationId,tokenIds:[3,4,5,6,7],tokens:["<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_24>","<VELOCITY_9>"]}));
+      const prefix=await generateNativeFermataTokens(header,16,"moderate",signal,false,[],0,true,deadline);
+      await generateNativeFermataTokens(header,16,"moderate",signal,false,prefix,0,true,deadline);
+      expect(driver.generate.mock.calls.map(c=>c[0].timeoutMs)).toEqual([110000,31000]);
+      time=deadline;
+      await expect(generateNativeFermataTokens(header,16,"moderate",signal,false,[],0,true,deadline)).rejects.toThrow("Истекло время");
+      expect(driver.generate).toHaveBeenCalledTimes(2);
+      expect(driver.encode).toHaveBeenCalledTimes(2);
+    }finally{clock.mockRestore();}
+  });
+  it("includes token encoding in the remaining composition budget",async()=>{
+    const clock=vi.spyOn(performance,"now");let time=1000;
+    clock.mockImplementation(()=>time);
+    try{
+      driver.encode.mockImplementation(async({tokens,prefixTokens})=>{
+        time=3000;return {tokenIds:[...tokens,...prefixTokens].map(()=>1)};
+      });
+      await expect(generateNativeFermataTokens(header,16,"moderate",undefined,false,[],0,true,3000)).rejects.toThrow("Истекло время");
+      expect(driver.generate).not.toHaveBeenCalled();
+    }finally{clock.mockRestore();}
+  });
   it("rejects a missing same-operation token receipt without a second bridge call",async()=>{
     driver.generate.mockImplementation(async({operationId})=>({operationId,tokenIds:[1,2]}));
     await expect(generateNativeFermataTokens(header,16)).rejects.toThrow("не вернула настоящие");

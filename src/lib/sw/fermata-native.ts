@@ -13,6 +13,7 @@ import {collectFermataDiagnosticSegment, type FermataDiagnosticCollection} from 
 import {consumePreparedFermataMidi} from "./fermata-prepared-midi";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import {readNativeFermataGenerationReceipt} from "./fermata-generation-receipt";
+import {remainingFermataGenerationMs,fermataNativeSamplingDeadline} from "./fermata-generation-deadline";
 import type { VerifiedMidiRenderer } from "./verified-midi-pcm-bridge";
 
 export type FermataPackageStatus = {
@@ -163,7 +164,7 @@ let nativeGenerationBusy=false;
 export async function generateNativeFermataTokens(header:Readonly<FermataHeader>,
     maxTokens=2048,diversity:"familiar"|"moderate"|"experimental"="moderate",
     signal?:AbortSignal,maxPerformance=false,previous:readonly string[]=[],audioSessionId=0,
-    reusePreparedModel=false):Promise<readonly string[]> {
+    reusePreparedModel=false,compositionDeadline?:number):Promise<readonly string[]> {
   const prefix=prepareFermataPrefix(header,previous,maxTokens);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   if(nativeGenerationBusy)throw new Error("Музыкальная модель ещё занята");
@@ -174,22 +175,23 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   // every composition/continuation. Android still independently checks the
   // prepared file identity and cancellation before every actual MNN call.
   // Standalone callers keep the full preparation path by default.
+  if(compositionDeadline!==undefined)remainingFermataGenerationMs(compositionDeadline);
   if(!reusePreparedModel)await prepareNativeFermataModel(signal,audioSessionId);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+  if(compositionDeadline!==undefined)remainingFermataGenerationMs(compositionDeadline);
   const ids=await encodeNativeFermataHeader(header,prefix);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   // The native call remains occupied until MNN returns; do not create a
   // second model in response to a JavaScript timeout.
   const sampling=diversity==="familiar"?0:diversity==="experimental"?2:1;
   const samplingStarted=performance.now();
-  const samplingDeadline=samplingStarted+110_000;
+  const samplingDeadline=fermataNativeSamplingDeadline(samplingStarted,compositionDeadline);
   // A real model can sample a note fragment instead of a first BAR.
   // JNI returns that short, rejected sample early. Try once with a fresh
   // operation only if the first attempt left room in the score deadline.
   // Never fabricate a BAR, trim the output or retry native failures.
   for(let attempt=0;attempt<2;attempt++){
-  const timeoutMs=Math.min(110_000,Math.floor(samplingDeadline-performance.now()));
-  if(timeoutMs<1)throw new Error("Истекло время музыкальной генерации");
+  const timeoutMs=remainingFermataGenerationMs(samplingDeadline);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   let cancellation:Promise<void>|undefined;
   const operationId=newOperationId();
