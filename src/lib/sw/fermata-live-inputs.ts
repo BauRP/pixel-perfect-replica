@@ -18,7 +18,7 @@ const birdClass=/\b(?:bird|birds|birdsong|chirp|chirping|tweet)\b/i;
  * package checks, or fabricate pace. Ordinary sensor events update the next
  * composition, never invalidate an already running model invocation. */
 export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(controls:FermataLiveControls)=>void):{
-  inputs:LiveMusicRequestInputs;close:()=>Promise<void>;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;
+  inputs:LiveMusicRequestInputs;close:()=>Promise<void>;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;suspendCapture:()=>Promise<void>;
 }{
   const adapters=getAdapters();
   const planner=new MusicControlPlanner();
@@ -161,6 +161,10 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     return pending;
   };
   const stopCapture=()=>{requested=false;revokeEvidence();return reconcile();};
+  const suspendCapture=async()=>{
+    await stopCapture();
+    if(ownsMic||ownsSteps)throw Error("Android не подтвердил освобождение датчиков при паузе");
+  };
   const close=():Promise<void>=>{
     if(closing)return closing;
     closed=true;
@@ -253,5 +257,5 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   return {inputs:{currentSettings:getSettingsSnapshot,
     currentPlan:()=>planner.plan(getSettingsSnapshot(),Date.now()),
     currentFavorites:()=>favorites().slice(),
-    revision:()=>revision},close,startCapture,stopCapture};
+    revision:()=>revision},close,startCapture,stopCapture,suspendCapture};
 }

@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 from scripts import sign_reviewed_music_aab as signing
+from scripts.verify_diagnostic_aab import verify_single_base_module
 
 class SigningTests(unittest.TestCase):
     def test_signature_covers_exact_payload_and_pinned_certificate(self):
@@ -83,6 +84,25 @@ class SigningTests(unittest.TestCase):
                 bundle.writestr("base/",b"")
                 bundle.writestr("base/assets/file",b"fixture")
             self.assertEqual(len(signing.payload_hashes(source)),1)
+
+    def test_only_base_can_supply_installable_bundle_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/"fixture.aab"
+            for extra in (None,"extra/manifest/AndroidManifest.xml","extra/lib/arm64-v8a/libexample.so",
+                          "BUNDLE-METADATA/lib/arm64-v8a/libexample.so","extra/assets/data"):
+                with self.subTest(extra=extra):
+                    with zipfile.ZipFile(source,"w") as bundle:
+                        bundle.writestr("BundleConfig.pb",b"config")
+                        bundle.writestr("base/manifest/AndroidManifest.xml",b"manifest")
+                        bundle.writestr("base/lib/arm64-v8a/libexample.so",b"library")
+                        bundle.writestr("BUNDLE-METADATA/com.android.tools.build.gradle/app-metadata.properties",b"metadata")
+                        if extra:bundle.writestr(extra,b"unexpected")
+                    with zipfile.ZipFile(source) as bundle:
+                        if extra:
+                            with self.assertRaisesRegex(ValueError,"Unexpected"):
+                                verify_single_base_module(bundle,bundle.namelist())
+                        else:
+                            verify_single_base_module(bundle,bundle.namelist())
 
     def test_existing_output_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:

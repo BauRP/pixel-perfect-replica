@@ -1,5 +1,6 @@
 import type { Settings } from "./settings";
 import {revokedPcm} from "./pcm-admission";
+import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
 import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
 import {startOptionalSensorCapture} from "./optional-sensor-start";
@@ -17,7 +18,7 @@ import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermat
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
-import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, confirmNativeAudioReleased, authorizedNativeAudioSessionId } from "./native-pcm";
+import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, confirmNativeAudioReleased, authorizedNativeAudioSessionId, setNativeRetainedPause } from "./native-pcm";
 
 /** Integration point for the actual original-format codec.
  * Only called from an explicitly authorized Play after package and decoder
@@ -49,6 +50,8 @@ export async function runNativeFermataSession(
   onStopping?:()=>Promise<void>,
   onAudible?:(audible:boolean)=>void,
   onPlayedFrames?:(frames:number)=>void,
+  onRetainedControls?:(controls:RetainedPlaybackControls)=>void,
+  onSuspendCapture?:()=>Promise<void>,
 ):Promise<SequenceOutcome> {
   if(decoder.diagnosticOnly===true)
     return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен к воспроизведению",completedScores:0,totalFrames:0};
@@ -96,7 +99,10 @@ export async function runNativeFermataSession(
       measuredAt=now;
     }).catch(()=>{health=null;}).finally(()=>{healthPending=false;});
   };
-  const sessionOptions:SequenceOptions={...options,signal:sessionAbort.signal,isCancelled:cancelled,
+  const playbackGate=new RetainedPlaybackGate(sessionAbort.signal,setNativeRetainedPause,
+    onSuspendCapture??(async()=>{}),
+    ()=>startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen),interrupt);
+  const sessionOptions:SequenceOptions={...options,signal:sessionAbort.signal,isCancelled:cancelled,playbackGate,
     canPrefetch:()=>allowsFermataPrefetch(health,measuredAt,performance.now(),inputs.currentSettings().batteryMode)&&
       options.canPrefetch?.()!==false};
   try{
@@ -146,7 +152,7 @@ export async function runNativeFermataSession(
         // Capture belongs to the session, not to an individual model request.
         if(!captureScheduled){
           captureScheduled=true;
-          startOptionalSensorCapture(onPrepared,cancelled);
+          startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen);
         }
         const generate=(previous:readonly string[],budget:number,abort:AbortSignal)=>
           generateNativeFermataTokens(header,budget,request.diversity,abort,
@@ -227,9 +233,10 @@ export async function runNativeFermataSession(
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           // Once sound is active, native focus loss/headphone disconnect
           // must cancel the producer even during a long model calculation.
+          try{onRetainedControls?.(Object.freeze({pause:playbackGate.pause,resume:playbackGate.resume}));}catch{/* optional observer */}
           refreshHealth();
           monitor=setInterval(()=>{
-            refreshHealth();
+            if(playbackGate.isOpen)refreshHealth();
             if(checking||interrupted)return;
             checking=true;
             void currentAudioSinkStatus().then(status=>{
@@ -242,7 +249,7 @@ export async function runNativeFermataSession(
                 nativeSessionId=status.sessionId;
                 // Only the matching Android session can publish playback evidence.
                 if(!cancelled()){
-                  try{onAudible?.(status.audible===true);}catch{/* observer isolation */}
+                  try{onAudible?.(status.audible===true&&status.retainedPause!==true&&playbackGate.isOpen);}catch{/* observer isolation */}
                   const played=confirmedPlaybackFrames(status,nativeSessionId);
                   if(played!==null&&!cancelled())try{onPlayedFrames?.(played);}catch{/* observer isolation */}
                 }
@@ -261,6 +268,8 @@ export async function runNativeFermataSession(
     // No next composition needs sensor evidence once the producer ends.
     stopCapture();
     if(result.ok&&opened){
+      try{await playbackGate.finishProducing();}
+      catch{return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:result.completedScores,totalFrames:result.totalFrames};}
       const drained=await drainNativeAudioSink(result.totalFrames,
         cancelled);
       if(!drained.ok)return {ok:false,code:drained.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR",
@@ -273,7 +282,7 @@ export async function runNativeFermataSession(
   }finally{
     if(monitor!==undefined)clearInterval(monitor);
     options.signal?.removeEventListener("abort",externalAbort);
-    sessionAbort.abort();
+    sessionAbort.abort();playbackGate.close();
     try{
       if(removeStopObserver)await removeStopObserver().catch(()=>undefined);
       if(openingAttempted){
@@ -294,7 +303,8 @@ export async function runNativeFermataSession(
 export async function runFermataWithLiveInputs(settings:Settings,genres:string[],
   favorites:()=>ClipMeta[],decoder:OriginalFermataDecoder,options:SequenceOptions={},
   onControls?:(controls:FermataLiveControls)=>void,
-  onAudible?:(audible:boolean)=>void,onPlayedFrames?:(frames:number)=>void):Promise<SequenceOutcome>{
+  onAudible?:(audible:boolean)=>void,onPlayedFrames?:(frames:number)=>void,
+  onRetainedControls?:(controls:RetainedPlaybackControls)=>void):Promise<SequenceOutcome>{
   if(liveWrapperActive||active)
     return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс уже занят",completedScores:0,totalFrames:0};
   liveWrapperActive=true;
@@ -309,7 +319,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
     if(options.signal?.aborted||options.isCancelled?.())
       return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен",completedScores:0,totalFrames:0};
     live=createLiveFermataInputs(favorites,onControls);
-    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close,onAudible,onPlayedFrames);
+    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close,onAudible,onPlayedFrames,onRetainedControls,live.suspendCapture);
   }finally{
     try{
       if(live){

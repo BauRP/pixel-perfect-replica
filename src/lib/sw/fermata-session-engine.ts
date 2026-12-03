@@ -8,11 +8,14 @@ import {runFermataWithLiveInputs,type OriginalFermataDecoder} from "./fermata-se
 import {inspectFermataPackage,matchesReviewedFermataCalibration} from "./fermata-native";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import type {FermataLiveControls} from "./fermata-live-inputs";
+import type {RetainedPlaybackControls} from "./retained-playback-gate";
 
 type Owner={
   abort:AbortController;
   target:"IDLE"|"PAUSED";
   controls?:FermataLiveControls;
+  retained?:RetainedPlaybackControls;
+  holdState?:"pausing"|"held"|"resuming";
   playedFrames?:number;
   done:Promise<Result>;
 };
@@ -102,7 +105,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     }
     // Revoke synchronously; do not release ownership until actual cleanup.
     if(!current.abort.signal.aborted||target==="IDLE")current.target=target;
-    delete current.controls;
+    delete current.controls;delete current.retained;delete current.holdState;
     current.abort.abort();
     publish("RECOVERING");
     return withTimeout(current.done,4000);
@@ -127,14 +130,15 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       accept(ok()); // accepted Play, NOT audible success
       const result=await run(settings,genres,deps.favorites,admission.value,{signal:abort.signal},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
-        audible=>{if(owner===current&&!abort.signal.aborted)publish(audible?"LIVE":"PREPARING");},
-        frames=>emitPosition(current,frames));
+        audible=>{if(owner===current&&!abort.signal.aborted&&!current.holdState)publish(audible?"LIVE":"PREPARING");},
+        frames=>emitPosition(current,frames),
+        retained=>{if(owner===current&&!abort.signal.aborted)current.retained=retained;});
       if(result.ok)return ok();
       if(abort.signal.aborted&&result.code==="UNAVAILABLE")return ok();
       return result;
     }).catch(e=>{const result=failure(e);accept(result);return result;}).then(result=>{
       if(owner===current){
-        owner=null;delete current.controls;
+        owner=null;delete current.controls;delete current.retained;delete current.holdState;
         publish(result.ok?(abort.signal.aborted?current.target:"IDLE"):
           result.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR");
       }
@@ -142,6 +146,28 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     });
     publish("PREPARING");
     return accepted;
+  };
+  const retainedTransition=async(hold:boolean):Promise<Result>=>{
+    const current=owner;
+    if(!current||!current.retained||current.abort.signal.aborted)
+      return unavailable("Нет активного сохранённого сеанса");
+    if(hold?(state!=="LIVE"||current.holdState!==undefined):current.holdState!=="held")
+      return unavailable("Музыкальный поток не готов к команде");
+    current.holdState=hold?"pausing":"resuming";
+    publish("RECOVERING");
+    if(current.abort.signal.aborted)return unavailable("Музыкальный сеанс остановлен");
+    let result:Result;
+    try{result=await (hold?current.retained.pause():current.retained.resume());}
+    catch(error){result=failure(error);}
+    if(owner!==current||current.abort.signal.aborted)return unavailable("Музыкальный сеанс остановлен");
+    if(!result.ok){
+      // A final drain may decline a pause without changing native ownership.
+      if(hold&&result.code==="UNAVAILABLE"){delete current.holdState;publish("PREPARING");return result;}
+      await stop("IDLE");return result;
+    }
+    if(hold){current.holdState="held";publish("PAUSED");}
+    else{delete current.holdState;publish("PREPARING");}
+    return result;
   };
   return {
     ...unavailableAdapters.engine,
@@ -151,10 +177,10 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     },
     startLiveSession:start,
     stopLiveSession:()=>stop("IDLE"),
-    // Existing native pause terminates the audio service and discards queued
-    // PCM. Resume is a fresh explicit Play, not sample-accurate continuation.
-    pauseSession:()=>stop("PAUSED"),
-    resumeSession:()=>state==="PAUSED"?start(getSettingsSnapshot()):
+    // The retained path is available only after real audible evidence. Before
+    // native admission, preserve the terminal cancellation of preparation.
+    pauseSession:()=>owner?.retained?retainedTransition(true):stop("PAUSED"),
+    resumeSession:()=>owner?.retained?retainedTransition(false):state==="PAUSED"?start(getSettingsSnapshot()):
       Promise.resolve(unavailable("Нет приостановленного музыкального сеанса")),
     undoAtmosphereChange:()=>owner?.controls?.undoAtmosphereChange()??
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),

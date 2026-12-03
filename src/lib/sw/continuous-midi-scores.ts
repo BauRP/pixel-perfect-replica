@@ -40,11 +40,13 @@ export type SequenceOptions=Readonly<{
   maxScoreWaitMs?:number;
   /** Bound a never-settling licensed renderer, including user Stop. */
   maxRenderWaitMs?:number;
+  /** Wait outside native deadlines, only at safe producer boundaries. */
+  playbackGate?:import("./retained-playback-gate").RetainedPlaybackGate;
 }>;
 type Fetched={kind:"score";value:unknown|null}|{kind:"failure";message:string}|{kind:"cancelled"}|{kind:"preferences-changed";message:string};
 
 function prefetchAllowed(options?:SequenceOptions):boolean {
-  try{return options?.canPrefetch?.()!==false;}catch{return false;}
+  try{return options?.playbackGate?.isOpen!==false&&options?.canPrefetch?.()!==false;}catch{return false;}
 }
 function cancelled(options?:SequenceOptions):boolean {
   return options?.signal?.aborted===true||options?.isCancelled?.()===true;
@@ -52,6 +54,10 @@ function cancelled(options?:SequenceOptions):boolean {
 /** Every local model call is bounded even if the native inference engine
  * never resolves or ignores AbortSignal. Never substitute fake notes. */
 function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbort?:AbortSignal,retry=false):Promise<Fetched>{
+  const gate=options?.playbackGate;
+  if(gate&&!gate.isOpen)
+    return gate.waitOpen(prefetchAbort).then(()=>fetchScore(source,options,prefetchAbort,retry),
+      ():Fetched=>({kind:"cancelled"}));
   const deadlineMs=options?.maxScoreWaitMs??120_000;
   return new Promise<Fetched>(resolve=>{
     const controller=new AbortController();
@@ -76,6 +82,8 @@ function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbor
     if(options?.isCancelled)polling=setInterval(()=>{if(cancelled(options))onAbort();},100);
     void Promise.resolve().then(()=>{
       if(finished)return null;
+      // One already admitted fetch may settle during a hold; its native
+      // deadline stays bounded and no result can enter PCM before resume.
       if(retry&&source.retryAfterSettingsChange)return source.retryAfterSettingsChange(controller.signal);
       return source.next(controller.signal);
     }).then(
@@ -114,10 +122,20 @@ async function awaitRenderWithCancel(
     if(cancelled(options)){stop();return;}
     options?.signal?.addEventListener("abort",stop,{once:true});
     if(options?.isCancelled)poll=setInterval(()=>{if(cancelled(options))stop();},100);
-    timer=setTimeout(()=>{
+    const expire=()=>{
       onCancelled();
       finish({ok:false,code:"ERROR",message:"Рендер музыки не ответил вовремя"});
-    },deadline);
+    };
+    const gate=options?.playbackGate;
+    if(gate){
+      const start=performance.now(),heldBefore=gate.pauseMilliseconds;
+      const check=()=>{
+        const remaining=deadline-(performance.now()-start-(gate.pauseMilliseconds-heldBefore));
+        if(remaining<=0)expire();
+        else timer=setTimeout(check,Math.min(remaining,250));
+      };
+      timer=setTimeout(check,Math.min(deadline,250));
+    }else timer=setTimeout(expire,deadline);
     void Promise.resolve().then(()=>{
       if(finished)return null;
       return work();

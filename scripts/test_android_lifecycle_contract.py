@@ -230,6 +230,9 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(resume.index("!retainedRouteSafe(track)"),resume.index("track.play()"))
         self.assertIn("notifyAll()",resume)
         self.assertIn("retainedPauseRevision",source)
+        self.assertIn("retainedPauseRevision!=expectedPause",hold)
+        self.assertIn("idleHandler.postDelayed(retainedExpiry,RETAINED_PAUSE_TIMEOUT_MS)",hold)
+        self.assertIn("clearRetainedExpiry()",resume)
         self.assertIn("wait(Math.min(left,250L))",source)
         self.assertIn("if(retainedPause)return EnqueueResult.BACKPRESSURE",source)
         self.assertIn("retainedPause=false;retainedPauseAt=0;notifyAll()",source)
@@ -273,7 +276,8 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("actualPlayback!=playing||paused.get()",src)
         self.assertIn("pcmSessionId!=expectedSession||session!=currentSession",src)
         self.assertIn('manager.notify(NOTIFICATION_ID,notification(playing?',src)
-        self.assertIn('"Воспроизведение музыки":"Ожидание настоящего аудио"',src)
+        self.assertIn('"Воспроизведение музыки":retainedPause?"Пауза":"Ожидание настоящего аудио"',src)
+        self.assertIn("!paused.get() && !retainedPause",src)
 
     def test_playing_requires_hardware_head_progress(self):
         src = MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")

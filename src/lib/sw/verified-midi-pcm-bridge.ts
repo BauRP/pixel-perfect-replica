@@ -64,13 +64,14 @@ export async function renderVerifiedMidiToPcm(
   score:unknown,
   renderer:VerifiedMidiRenderer,
   consumer:RealPcmConsumer,
-  options?:{isCancelled?:()=>boolean;onProgress?:(progress:RenderProgress)=>void;isCurrent?:()=>boolean},
+  options?:{isCancelled?:()=>boolean;onProgress?:(progress:RenderProgress)=>void;isCurrent?:()=>boolean;playbackGate?:SequenceOptions["playbackGate"]},
 ):Promise<RenderOutcome> {
   const schedule=scheduleDecodedMidiNotes(score);
   if(!schedule.ok)return {ok:false,code:"ERROR",message:schedule.reason};
   let beginAttempted=false;
   const render=async():Promise<RenderOutcome>=>{
   try {
+    if(options?.playbackGate)await options.playbackGate.waitOpen();
     if(!(await awaitMidiExternal(()=>renderer.ready(),options?.isCancelled)))
       return {ok:false,code:"UNAVAILABLE",message:"Нет готового настоящего MIDI-синтезатора"};
     const total=midiEventFrame(schedule.durationUs,RATE);
@@ -88,6 +89,10 @@ export async function renderVerifiedMidiToPcm(
       return revokedPcm();
     let cursor=0,position=0;
     while(position<total) {
+      // Retain the lease through rendering, native receipt and WAV persistence.
+      // The next packet is not prepared until a confirmed resume.
+      const release=options?.playbackGate?await options.playbackGate.enter():undefined;
+      try{
       if(options?.isCancelled?.())
         return {ok:false,code:"UNAVAILABLE",message:"Рендер музыки остановлен"};
       const frameCount=Math.min(FRAMES_PER_CHUNK,total-position);
@@ -127,6 +132,7 @@ export async function renderVerifiedMidiToPcm(
         return {ok:false,code:"ERROR",message:"Передана неполная порция настоящего PCM"};
       position=until;
       options?.onProgress?.({renderedFrames:position,totalFrames:total});
+      }finally{release?.();}
     }
     return {ok:true,frames:total};
   }catch(e){
@@ -163,6 +169,7 @@ export async function renderContinuousVerifiedMidiToPcm(
       isCancelled:()=>finished||options?.signal?.aborted===true||options?.isCancelled?.()===true,
       onProgress,
       isCurrent:()=>source.isCurrent?.(score)!==false,
+      ...(options?.playbackGate?{playbackGate:options.playbackGate}:{}),
     }),options);
   finished=true;
   if(!result.ok&&consumer.stop){

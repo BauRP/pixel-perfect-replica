@@ -37,6 +37,21 @@ def verified_bundle_entries(bundle):
             raise ValueError("Bundle path is both file and directory: "+repr(name))
     return entries
 
+def verify_single_base_module(bundle,names):
+    """SoundWorld builds only :app; never let another module satisfy base ABI checks."""
+    for name in names:
+        if name.endswith("/"):
+            continue
+        parts=name.split("/")
+        if parts[0] not in ("base","BUNDLE-METADATA","META-INF") and name!="BundleConfig.pb":
+            raise ValueError("Unexpected non-base bundle module: "+name)
+        # Metadata directories may not disguise an installable module.
+        if parts[0]!="base" and len(parts)>1 and parts[1] in ("manifest","dex","lib","assets"):
+            raise ValueError("Unexpected executable module outside base: "+name)
+    manifest="base/manifest/AndroidManifest.xml"
+    if manifest not in names or not 0<bundle.getinfo(manifest).file_size<=4*1024*1024:
+        raise ValueError("Invalid base manifest size")
+
 def verify(path,require_music=False):
     with zipfile.ZipFile(path) as bundle:
         names=[entry.filename for entry in verified_bundle_entries(bundle)]
@@ -44,6 +59,7 @@ def verify(path,require_music=False):
                   "base/dex/classes.dex","base/assets/public/index.html","base/assets/yamnet.tflite")
         if not all(name in names and bundle.getinfo(name).file_size>0 for name in required):
             raise ValueError("Incomplete diagnostic app bundle")
+        verify_single_base_module(bundle,names)
         music_entries=packaged_music_entries(names,app_bundle=True)
         if require_music:
             if "base/assets/offline-music/manifest.json" not in names:

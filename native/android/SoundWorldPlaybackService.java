@@ -74,6 +74,7 @@ public final class SoundWorldPlaybackService extends Service {
   private volatile boolean retainedPause=false;
   private long retainedPauseAt=0;
   private volatile long retainedPauseRevision=0;
+  private Runnable retainedExpiry;
   private final AtomicBoolean hadPrivateOutput=new AtomicBoolean(false);
   // True only after Android has acknowledged a foreground music session.
   private final AtomicBoolean foregroundReady = new AtomicBoolean(false);
@@ -617,6 +618,10 @@ public final class SoundWorldPlaybackService extends Service {
   /** Explicit retained pause only after genuine playback has begun.
    * No flush, no new service, no new session ID. Existing terminal controls
    * remain unchanged until the producer is wired to this contract. */
+  private void clearRetainedExpiry(){
+    if(retainedExpiry!=null){idleHandler.removeCallbacks(retainedExpiry);retainedExpiry=null;}
+  }
+
   public synchronized boolean retainAudioPause(int expectedSession){
     AudioTrack track=audioTrack;
     if(!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession)||
@@ -629,6 +634,16 @@ public final class SoundWorldPlaybackService extends Service {
       retainedPauseAt=SystemClock.elapsedRealtime();
       retainedPauseRevision++;
       retainedPause=true;
+      final long expectedPause=retainedPauseRevision;
+      clearRetainedExpiry();
+      retainedExpiry=()->{
+        synchronized(this){
+          if(active!=this||pcmSessionId!=expectedSession||!retainedPause||retainedPauseRevision!=expectedPause)return;
+          pauseAudio();stopSelf();
+        }
+      };
+      if(!idleHandler.postDelayed(retainedExpiry,RETAINED_PAUSE_TIMEOUT_MS))
+        throw new IllegalStateException("Retained pause deadline not scheduled");
       actualPlayback=false;
       publishState(false);
       return true;
@@ -666,6 +681,7 @@ public final class SoundWorldPlaybackService extends Service {
       if(!readyForPcm()||pcmSessionId!=expectedSession)return false;
       track.play();
       if(track.getPlayState()!=AudioTrack.PLAYSTATE_PLAYING)throw new IllegalStateException("AudioTrack resume not confirmed");
+      clearRetainedExpiry();
       retainedPause=false;retainedPauseAt=0;
       // Actual LIVE is still confirmed only by advancing playback head.
       actualPlayback=false;
@@ -701,6 +717,7 @@ public final class SoundWorldPlaybackService extends Service {
     foregroundReady.set(false);
     paused.set(true);
     running.set(false);
+    clearRetainedExpiry();
     retainedPause=false;retainedPauseAt=0;notifyAll();
     byte[] pending;
     while((pending=chunks.poll())!=null)java.util.Arrays.fill(pending,(byte)0);

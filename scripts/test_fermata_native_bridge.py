@@ -10,10 +10,12 @@ class FermataNativeContract(unittest.TestCase):
         session=src("src/lib/sw/fermata-session.ts")
         source=src("src/lib/sw/adaptive-midi-source.ts")
         request=session.split("const source=new AdaptiveMidiSource",1)[1].split("const renderer=",1)[0]
-        self.assertEqual(session.count("startOptionalSensorCapture(onPrepared,"),1)
+        self.assertEqual(request.count("startOptionalSensorCapture(onPrepared,"),1)
+        self.assertEqual(session.count("startOptionalSensorCapture(onPrepared,"),2)
+        self.assertIn("()=>startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen),interrupt",session)
         self.assertLess(request.index("if(signal.aborted||cancelled())"),request.index("if(!captureScheduled)"))
         self.assertIn("captureScheduled=true;",request)
-        self.assertIn("startOptionalSensorCapture(onPrepared,cancelled)",request)
+        self.assertIn("startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen)",request)
         self.assertLess(source.index("const frozen:Readonly<MusicRequest>"),source.index("this.generator.generate(frozen"))
 
     def test_live_sensor_shutdown_precedes_audio_drain_and_cleanup(self):

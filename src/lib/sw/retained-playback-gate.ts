@@ -1,0 +1,134 @@
+import type {Result} from "./engine";
+
+export type RetainedPlaybackControls=Readonly<{pause():Promise<Result>;resume():Promise<Result>}>;
+const ok=():Result=>({ok:true,value:undefined});
+const unavailable=(message:string):Result=>({ok:false,code:"UNAVAILABLE",message});
+type Phase="open"|"pausing"|"held"|"resuming"|"closed";
+
+/** One producer, one packet lease, one explicitly confirmed retained pause.
+ * Native/WAV calls keep their own real deadlines. Only a confirmed hold is
+ * excluded from the outer render deadline. No packet is retried on uncertainty. */
+export class RetainedPlaybackGate {
+  private phase:Phase="open";
+  private busy=false;
+  private accepting=true;
+  private waiters=new Set<()=>void>();
+  private heldAt:number|null=null;
+  private heldTotal=0;
+  private holdTimer:ReturnType<typeof setTimeout>|undefined;
+  constructor(private readonly signal:AbortSignal,
+    private readonly nativeHold:(held:boolean)=>Promise<Result>,
+    private readonly suspendCapture:()=>Promise<void>,
+    private readonly resumeCapture:()=>void,
+    private readonly fatal:()=>void,
+    private readonly now:()=>number=()=>performance.now()){
+    if(signal.aborted)this.close();
+    else signal.addEventListener("abort",this.close,{once:true});
+  }
+  get isOpen(){return this.phase==="open";}
+  get pauseMilliseconds(){return this.heldTotal+(this.heldAt===null?0:Math.max(0,this.now()-this.heldAt));}
+  private notify(){for(const wake of [...this.waiters])wake();}
+  private change(signal?:AbortSignal,timeoutMs?:number):Promise<void>{
+    if(this.signal.aborted||signal?.aborted||this.phase==="closed")
+      return Promise.reject(Error("Музыкальный поток остановлен"));
+    return new Promise<void>((resolve,reject)=>{
+      let timer:ReturnType<typeof setTimeout>|undefined;
+      const cleanup=()=>{
+        this.waiters.delete(wake);
+        this.signal.removeEventListener("abort",abort);
+        signal?.removeEventListener("abort",abort);
+        if(timer!==undefined)clearTimeout(timer);
+      };
+      const wake=()=>{cleanup();resolve();};
+      const abort=()=>{cleanup();reject(Error("Музыкальный поток остановлен"));};
+      this.waiters.add(wake);
+      this.signal.addEventListener("abort",abort,{once:true});
+      signal?.addEventListener("abort",abort,{once:true});
+      if(timeoutMs!==undefined)timer=setTimeout(()=>{cleanup();reject(Error("PCM не освободил границу пакета"));},timeoutMs);
+      if(this.signal.aborted||signal?.aborted)abort();
+    });
+  }
+  async waitOpen(signal?:AbortSignal):Promise<void>{
+    while(this.phase!=="open"){
+      if(this.phase==="closed"||this.signal.aborted||signal?.aborted)throw Error("Музыкальный поток остановлен");
+      await this.change(signal);
+    }
+    if(this.signal.aborted||signal?.aborted)throw Error("Музыкальный поток остановлен");
+  }
+  async enter():Promise<()=>void>{
+    for(;;){
+      await this.waitOpen();
+      // A pause may have begun between promise settlement and this continuation.
+      if(this.phase!=="open")continue;
+      if(this.busy){await this.change();continue;}
+      this.busy=true;
+      let released=false;
+      return ()=>{if(!released){released=true;this.busy=false;this.notify();}};
+    }
+  }
+  /** Final drain owns the last packet boundary and cannot be paused halfway. */
+  async finishProducing():Promise<void>{
+    for(;;){
+      await this.waitOpen();
+      if(this.phase!=="open")continue;
+      if(this.busy){await this.change();continue;}
+      this.accepting=false;
+      return;
+    }
+  }
+  private endHold(){
+    if(this.holdTimer!==undefined)clearTimeout(this.holdTimer);
+    this.holdTimer=undefined;
+    if(this.heldAt!==null){this.heldTotal+=Math.max(0,this.now()-this.heldAt);this.heldAt=null;}
+  }
+  close=()=>{
+    this.endHold();this.phase="closed";this.accepting=false;
+    this.signal.removeEventListener("abort",this.close);
+    this.notify();
+  };
+  private failed(error:unknown):Result{
+    this.close();
+    this.fatal();
+    return {ok:false,code:"ERROR",message:error instanceof Error?error.message:"Ошибка сохранённой паузы"};
+  }
+  pause=async():Promise<Result>=>{
+    if(!this.accepting||this.phase!=="open"||this.signal.aborted)
+      return unavailable("Музыкальный поток не готов к паузе");
+    this.phase="pausing";
+    try{
+      const deadline=this.now()+15000;
+      while(this.busy){
+        const remaining=deadline-this.now();
+        if(remaining<=0)throw Error("PCM не освободил границу пакета");
+        await this.change(undefined,remaining);
+        if(this.signal.aborted)throw Error("Музыкальный поток остановлен");
+      }
+      if(this.signal.aborted)return unavailable("Музыкальный поток остановлен");
+      const result=await this.nativeHold(true);
+      if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
+      if(!result.ok)throw Error(result.message);
+      this.heldAt=this.now();
+      // The Android writer enforces the same upper bound independently.
+      this.holdTimer=setTimeout(()=>{this.close();this.fatal();},120000);
+      // Revoke sensor evidence before publishing PAUSED; no hidden capture.
+      await this.suspendCapture();
+      if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
+      this.phase="held";
+      return ok();
+    }catch(error){return this.signal.aborted?unavailable("Музыкальный поток остановлен"):this.failed(error);}
+  };
+  resume=async():Promise<Result>=>{
+    if(this.phase!=="held"||this.signal.aborted)return unavailable("Нет сохранённой паузы");
+    this.phase="resuming";
+    try{
+      const result=await this.nativeHold(false);
+      if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
+      if(!result.ok)throw Error(result.message);
+      this.endHold();
+      this.phase="open";
+      this.notify();
+      this.resumeCapture(); // Optional capture must not delay sound.
+      return ok();
+    }catch(error){return this.signal.aborted?unavailable("Музыкальный поток остановлен"):this.failed(error);}
+  };
+}
