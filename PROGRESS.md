@@ -5187,3 +5187,56 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — нативный допуск продолжения и восстановление после исчерпания контекста
+
+- Main base 5a31b15. Previous [APK run 47026430560](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47026430560) and [Fermata run 47026430557](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47026430557) show success in all six commit status contexts. Previous code confirmed; no increment for repeated verification.
+- №4: native/android/SoundWorldFermataPromptPolicy.java now validates body against actual header plan and inherited supported meter; exact field order and bounds, unique declared track per bar, monotonic note positions, correct pitched/drum slot, max 15 melodic channels, only incomplete tail accepted. SoundWorldFermataPlugin.java calls the same rule before encoding and validates direct raw-ID requests before opening MNN. Unsupported meters fail early. No change to vocabulary, model or musical events. scripts/SoundWorldFermataPromptPolicyTest.java and test_fermata_native_bridge.py cover valid partial notes, invalid slots, meter transitions, wrong field/position, note types, excess tracks and native call order.
+- src/lib/sw/fermata-diagnostic-collection.ts reuses validated timeline for admission, and distinguishes a valid exhausted full 4096-token window without EOS from a malformed or incomplete transport receipt. One independent retry under existing 20s bound; never adds EOS, never forwards rejected prefix as music, never retries native/grammar errors or four short callbacks. Three targeted TS regression cases cover real run39 after full-window control, failure isolation and strict attempt bound.
+- Local javac and Java main test PASS on exactly the two prepared Git blobs (policy 066ecf16c62839d54b1e822754be685b2b5b457f, test dc98607201e015b21f21a121ed6fd1fc8c5b48fc, verified via git hash-object). Full repository/TypeScript and Android CI not executed locally; new CI pending. #4 94.2 → 94.6 (+0.4 pp preliminary) for new runtime behavior, not tests alone.
+- №14 unchanged: BSD-3-Clause remains unauthorized, original 16-bin velocity calibration not independently established. No risky MNN source removal, new dependency, or policy override. Continue calibration and exact independently reviewed offline bundle; no release or LIVE enablement. #2/#3 remain deferred per §13; SkyTNT and ten completed directions unchanged. Manual phone/emulator/PC acceptance remains outside programming backlog.
+- Overall engineering estimate 95.81% (+0.02 pp); current code package awaiting full CI.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 94.2% | 94.6% | +0.4 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,81%** · завершено 10 из 14.  
+Прирост справа — за пакет нативного допуска продолжения и восстановления после исчерпания контекста (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 94,6% | 🟢 +0,4 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

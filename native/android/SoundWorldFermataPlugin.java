@@ -571,7 +571,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(!(token instanceof String))throw new IllegalArgumentException("Invalid atomic prefix token");
             prefixTokens.add((String)token);
           }
-          SoundWorldFermataPromptPolicy.validatePrefix(prefixTokens);
+          SoundWorldFermataPromptPolicy.validatePrefix(headerTokens,prefixTokens);
           JSONArray ids=new JSONArray();
           for(int i=0;i<tokens.length();i++) {
             checkCodecActive(null);

@@ -25,6 +25,30 @@ public final class SoundWorldFermataPromptPolicyTest {
     List<String> secondHeader=header("<TRACK_0>");secondHeader.addAll(header("<TRACK_0>"));reject(secondHeader);
     List<String> noBar=header("<TRACK_0>");noBar.add("<PITCH_60>");reject(noBar);
     List<String> ended=header("<TRACK_0>");ended.addAll(List.of("<BAR>","<EOS>"));reject(ended);
-    System.out.println("Fermata prompt policy: 16 cases passed");
+    List<String> full=List.of("<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_23>","<PITCH_60>","<DURATION_72>","<VELOCITY_9>");
+    for(int i=1;i<=full.size();i++){
+      List<String> partial=header("<TRACK_0>");partial.addAll(full.subList(0,i));
+      SoundWorldFermataPromptPolicy.validatePrompt(partial);
+    }
+    for(List<String> suffix:List.of(
+      List.of("<BAR>","<TRK_1>"),
+      List.of("<BAR>","<TRK_0>","<TRK_0>"),
+      List.of("<BAR>","<TRK_0>","<BEAT_4>"),
+      List.of("<BAR>","<TRK_0>","<BEAT_0>","<PITCH_60>"),
+      List.of("<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<DRUM_NOTE_37>"),
+      List.of("<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_0>"),
+      List.of("<BAR>","<TRK_0>","<BEAT_0>","<BAR>"),
+      List.of("<BAR>","<METER_3/4>","<METER_4/4>"),
+      List.of("<BAR>","<METER_3/4>","<BAR>","<TRK_0>","<BEAT_3>"),
+      List.of("<BAR>","<TRK_0>","<BEAT_1>","<SUBPOS_0>","<PITCH_60>","<DURATION_1>","<VELOCITY_9>","<BEAT_0>","<SUBPOS_0>")
+    )){
+      List<String> invalid=header("<TRACK_0>");invalid.addAll(suffix);reject(invalid);
+    }
+    List<String> drums=header("<TRACK_0>","<DRUM_TRACK>");
+    drums.addAll(List.of("<BAR>","<METER_6/8>","<TRK_1>","<BEAT_2>","<SUBPOS_23>","<DRUM_NOTE_37>","<DURATION_1>","<VELOCITY_15>"));
+    SoundWorldFermataPromptPolicy.validatePrompt(drums);
+    List<String> tooMany=header(java.util.stream.IntStream.range(0,16).mapToObj(p->"<TRACK_"+p+">").toArray(String[]::new));reject(tooMany);
+    List<String> unsupported=header("<TRACK_0>");unsupported.set(5,"<METER_5/4>");reject(unsupported);
+    System.out.println("Fermata prompt policy: strict continuation cases passed");
   }
 }

@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,79%** · завершено 10 из 14.  
-Прирост справа — за пакет целостности исходного контекста и восстановления шкалы громкости (2026-12-03).
+**Готовность всех 14 направлений: 95,81%** · завершено 10 из 14.  
+Прирост справа — за пакет нативного допуска продолжения и восстановления после исчерпания контекста (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 94,2% | 🟢 +0,4 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 94,6% | 🟢 +0,4 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1313,3 +1313,13 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Shared original timeline now validates every present open-bar field with inherited actual meter and declared instrument slots, while retaining unfinished tokens and never exporting partial notes. Prefix uses shared check; complete collector verifies all returned receipts, not only atomic EOS. Diagnostic segment cannot admit earlier valid notes when returned suffix is malformed, including exhausted context. Three focused runtime regression cases and corrected full-window fixture.
 - Developer-only reference pairing sorts equal musical identity multiplicities by the existing strictly increasing velocity contract; exact equal-note observations across distinct valid transport channels can contribute to candidate recovery. Conflicts/non-increasing values fail. No invented table, new model, dependency, shipped MIDI or provenance claim. One regression. #4 94.2%, overall 95.79% preliminary; current CI pending.
 - #14 99.8% unchanged: pinned MNN CPUOPRegister.cpp registers CPUImageProcess unconditionally, whose implementation references ImageProcessUtils/Matrix. MNN_BUILD_MINI/REDUCE_SIZE are not proven to remove that path, and would change other capabilities. No risky upstream surgery or unauthorized license expansion. BSD authorization or proven exclusion, original velocity evidence and complete reviewed bundle remain necessary. Production disabled; #2/#3 deferred; ten completed directions and SkyTNT unchanged.
+
+
+---
+
+## 98. Актуальная точка: независимый нативный допуск и исчерпание оригинального окна
+
+- Previous main 5a31b15 confirmed success in APK [47026430560](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47026430560) and Fermata [47026430557](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47026430557), all six reported status contexts successful. No extra readiness for confirmation.
+- Android SoundWorldFermataPromptPolicy validates header and original body prefix in both encodeHeader and direct generateIds paths before token encoding/native inference. Enforces fifteen melodic slots plus optional drum slot, supported 2/4, 3/4, 4/4, 6/8 meters, actual inherited meter, field order, bounded numeric values, declared slots, per-bar track uniqueness, monotonic onsets and correct pitched/drum type. Only a final incomplete note may be extended; no new BAR/track repairs a broken note. Exact changed Java policy and test blobs compiled and executed locally successfully (066ecf16 and dc986072). Plugin integration and TS regressions require new CI.
+- Complete receipt collector returns the already validated timeline internally, without re-parsing the same EOS in admission. A structurally valid original full 4096-token window lacking natural EOS has its own failure type and can trigger one independent new attempt only under the existing 20-second retry budget. No artificial EOS, discarded suffix passed to playback, partial-window/grammar/native failure retries, or extra attempt after slow exhaustion. Regression covers actual run39 following a full-window control vector; malformed, slow, four short passes and two exhausted windows remain failures. #4 94.6%, total 95.81% preliminary; new CI pending.
+- #14 99.8% unchanged: no authorization of BSD-3-Clause or proven exclusion, and no verified 16-bin original calibration. Complete reviewed offline music bundle remains blocked. No license relaxation or changes to model, production readiness, LIVE or require_music_bundle. #2/#3 deferred, SkyTNT reserved, completed directions untouched. Manual device acceptance outside programming backlog.

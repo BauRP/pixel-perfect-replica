@@ -164,6 +164,44 @@ describe("playable original context acquisition",()=>{
     expect(calls).toBe(1);
     await expect(collectFermataPlayableContext(header,async()=>{throw Error("Native failure");},signal())).rejects.toThrow("Native failure");
   });
+  it("retries a validated full original window once without inventing EOS",async()=>{
+    const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,
+      mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!h.ok)throw Error(h.reason);
+    const full=[...testBars(30),...Array(4096-h.value.tokens.length-30*testBar.length).fill("<BAR>")];
+    const real=fermataRun39.tokens;
+    let calls=0;
+    const admitted=await collectFermataPlayableContext(h.value,async(previous,budget)=>{
+      expect(previous).toEqual([]);expect(budget).toBe(full.length);
+      return ++calls===1?full:real;
+    },signal());
+    expect(admitted).toEqual(real);expect(calls).toBe(2);
+  });
+  it("does not retry malformed full windows, slow exhaustion or repeated short prefixes",async()=>{
+    const full=Array(4096-header.tokens.length).fill("<BAR>");
+    let calls=0;
+    const broken=[...full.slice(0,-1),"<TRK_1>"];
+    await expect(collectFermataPlayableContext(header,async()=>{calls++;return broken;},signal()))
+      .rejects.toThrow("Undeclared Fermata track slot");
+    expect(calls).toBe(1);
+    calls=0;
+    await expect(collectFermataPlayableContext(header,async(previous)=>{calls++;return [...previous,...testBar];},signal()))
+      .rejects.toThrow("natural EOS");
+    expect(calls).toBe(4);
+    const clock=vi.spyOn(performance,"now");let now=0;calls=0;
+    clock.mockImplementation(()=>now);
+    try{
+      await expect(collectFermataPlayableContext(header,async()=>{calls++;now+=20_001;return full;},signal()))
+        .rejects.toThrow("original window exhausted");
+      expect(calls).toBe(1);
+    }finally{clock.mockRestore();}
+  });
+  it("limits two exhausted original windows to two independent attempts",async()=>{
+    const full=Array(4096-header.tokens.length).fill("<BAR>");let calls=0;
+    await expect(collectFermataPlayableContext(header,async(previous)=>{expect(previous).toEqual([]);calls++;return full;},signal()))
+      .rejects.toThrow("original window exhausted");
+    expect(calls).toBe(2);
+  });
   it("does not spend another inference after a slow short receipt",async()=>{
     const clock=vi.spyOn(performance,"now");
     let now=1000,calls=0;

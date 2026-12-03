@@ -559,7 +559,7 @@ class FermataNativeContract(unittest.TestCase):
         encode=native.split("public void encodeHeader(",1)[1].split("public void decodeTokens(",1)[0]
         generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
         self.assertLess(encode.index("SoundWorldFermataPromptPolicy.validateHeader(headerTokens)"),encode.index("ids.put(vocab.getInt(token))"))
-        self.assertIn("SoundWorldFermataPromptPolicy.validatePrefix(prefixTokens)",encode)
+        self.assertIn("SoundWorldFermataPromptPolicy.validatePrefix(headerTokens,prefixTokens)",encode)
         self.assertLess(generation.index("String token=byId[ids[i]]"),generation.index("SoundWorldFermataPromptPolicy.validatePrompt(promptTokens)"))
         self.assertLess(generation.index("SoundWorldFermataPromptPolicy.validatePrompt(promptTokens)"),generation.index("System.loadLibrary"))
         for workflow in (".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml"):

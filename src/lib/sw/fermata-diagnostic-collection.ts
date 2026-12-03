@@ -63,9 +63,12 @@ export async function collectFermataDiagnosticSegment(
  * A usable intermediate BAR is not a complete composition. Request the
  * available context first; only extend a genuinely open, growing prefix.
  * The caller owns the single overall deadline and cancellation. */
-export async function collectFermataCompleteContext(
+class FermataContextExhaustedError extends Error{
+  constructor(){super("Fermata complete context ended without natural EOS: original window exhausted");this.name="FermataContextExhaustedError";}
+}
+async function collectCompleteReceipt(
   header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
-):Promise<readonly string[]>{
+):Promise<Readonly<{raw:readonly string[];timeline:FermataCompatibleTimeline}>>{
   let raw:readonly string[]=Object.freeze([]);
   for(let pass=0;pass<4;pass++){
     if(signal.aborted)throw Error("Fermata generation cancelled");
@@ -81,15 +84,26 @@ export async function collectFermataCompleteContext(
     // Validate every returned receipt, including a final unfinished bar,
     // before reporting EOS or context exhaustion.
     const parsed=decodeFermataCompatibleTimeline(raw,header);
-    if(parsed.ended)return raw;
+    if(parsed.ended)return Object.freeze({raw,timeline:parsed});
+    // A genuinely full, validated context can never grow further. It is
+    // a rejected candidate, not EOS or a transport/programming failure.
+    if(header.tokens.length+raw.length===4096)throw new FermataContextExhaustedError();
   }
+  // A callback that repeatedly returns short prefixes is not evidence
+  // of exhaustion of the model window; don't retry that failure.
   throw Error("Fermata complete context ended without natural EOS");
+}
+export async function collectFermataCompleteContext(
+  header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
+):Promise<readonly string[]>{
+  return (await collectCompleteReceipt(header,generate,signal)).raw;
 }
 
 /** Acquire and admit one complete original composition within the existing
  * deadline. A valid but short, incomplete-plan or unrenderable composition
- * may trigger ONE independent fresh inference, only when the first attempt
- * finishes within 20 seconds. Never repair, repeat or extend a rejected EOS.
+ * or a validated context that filled the entire window without EOS may
+ * trigger ONE independent fresh inference, only within the existing 20s
+ * retry limit. Never repair, repeat or extend a rejected composition.
  * Native, grammar, programming, cancellation and complexity errors are
  * deliberately not retried. Return the admitted decoded value, not a second
  * projection of the same candidate. */
@@ -99,9 +113,17 @@ export async function collectFermataPlayableResult<T>(
 ):Promise<T>{
   const started=performance.now();
   for(let attempt=0;attempt<2;attempt++){
-    const raw=await collectFermataCompleteContext(header,generate,signal);
+    let receipt:Awaited<ReturnType<typeof collectCompleteReceipt>>;
+    try{
+      receipt=await collectCompleteReceipt(header,generate,signal);
+    }catch(error){
+      if(!(error instanceof FermataContextExhaustedError))throw error;
+      if(signal.aborted)throw Error("Fermata generation cancelled");
+      if(attempt!==0||performance.now()-started>20_000)throw error;
+      continue;
+    }
     if(signal.aborted)throw Error("Fermata generation cancelled");
-    const timeline=decodeFermataCompatibleTimeline(raw,header);
+    const {raw,timeline}=receipt;
     if(!timeline.ended||timeline.unfinishedTokens.length)
       throw Error("Fermata complete score lacks original EOS");
     const durationUs=Math.round(timeline.durationTicks*60_000_000/(24*timeline.tempoBpm));
