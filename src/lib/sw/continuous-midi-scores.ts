@@ -43,7 +43,7 @@ export type SequenceOptions=Readonly<{
   /** Wait outside native deadlines, only at safe producer boundaries. */
   playbackGate?:import("./retained-playback-gate").RetainedPlaybackGate;
 }>;
-type Fetched={kind:"score";value:unknown|null}|{kind:"failure";message:string}|{kind:"cancelled"}|{kind:"preferences-changed";message:string};
+type Fetched={kind:"score";value:unknown|null}|{kind:"failure";message:string}|{kind:"cancelled"}|{kind:"preferences-changed";message:string}|{kind:"deferred";message:string};
 
 function prefetchAllowed(options?:SequenceOptions):boolean {
   try{return options?.playbackGate?.isOpen!==false&&options?.canPrefetch?.()!==false;}catch{return false;}
@@ -86,6 +86,14 @@ async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefet
   if(gate&&!gate.isOpen){
     if(!await waitForOpenGate(options,prefetchAbort))return {kind:"cancelled"};
     return fetchScore(source,options,prefetchAbort,retry);
+  }
+  // Resource permission belongs to actual speculative dispatch, not the
+  // previous progress callback. A skipped speculation is NOT a failed score.
+  if(prefetchAbort){
+    const permitted=prefetchAllowed(options);
+    if(cancelled(options)||prefetchAbort.aborted)return {kind:"cancelled"};
+    if(!permitted||gate?.isOpen===false)
+      return {kind:"deferred",message:"Предварительная генерация отложена"};
   }
   const deadlineMs=options?.maxScoreWaitMs??120_000;
   const deadline=performance.now()+deadlineMs;
@@ -236,7 +244,7 @@ export async function streamRealMidiScores(
         return fail("UNAVAILABLE","Музыкальный поток остановлен");
       if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
     }
-    if(next.kind==="failure"||next.kind==="preferences-changed")return fail("ERROR",next.message);
+    if(next.kind==="failure"||next.kind==="preferences-changed"||next.kind==="deferred")return fail("ERROR",next.message);
     if(next.value===null)return !replaced&&completedScores>0?{ok:true,completedScores,totalFrames}:
       fail("UNAVAILABLE","Генератор не предоставил настоящую композицию");
     // A model response can have arrived before a later explicit user change.
@@ -251,7 +259,7 @@ export async function streamRealMidiScores(
       if(options?.playbackGate&&!options.playbackGate.isOpen&&!await waitForBoundary())
         return fail("UNAVAILABLE","Музыкальный поток остановлен");
       if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
-      if(next.kind==="failure"||next.kind==="preferences-changed")return fail("ERROR",next.message);
+      if(next.kind==="failure"||next.kind==="preferences-changed"||next.kind==="deferred")return fail("ERROR",next.message);
       if(next.value===null||source.isCurrent?.(next.value)===false)
         return fail("ERROR","Не получена актуальная композиция после изменения настроек");
     }
@@ -326,6 +334,9 @@ export async function streamRealMidiScores(
       return {ok:true,completedScores,totalFrames};
     }
     next=await (prefetched??fetchScore(source,options));
+    // A resource-deferred speculation never consumed a native request or
+    // a preference replacement allowance. Fetch normally at the boundary.
+    if(next.kind==="deferred")next=await fetchScore(source,options);
   }
   return {ok:true,completedScores,totalFrames};
 }

@@ -451,3 +451,35 @@ it("does not prefetch when a progress observer synchronously stops the sequence"
   expect(result).toMatchObject({ok:false,code:"UNAVAILABLE",completedScores:0,totalFrames:0});
   expect(next).toHaveBeenCalledTimes(1);
 });
+
+
+it("rechecks resource permission at speculative dispatch and fetches normally at the boundary",async()=>{
+  let permitted=true,renders=0;
+  const next=vi.fn(async()=>({id:1}));
+  const result=await streamRealMidiScores({next},async(_score,progress)=>{
+    renders++;
+    progress({renderedFrames:1,totalFrames:1});
+    if(renders===1){
+      permitted=false;
+      await Promise.resolve();await Promise.resolve();
+      expect(next).toHaveBeenCalledTimes(1);
+    }
+    return {ok:true,frames:1};
+  },{maxScores:2,canPrefetch:()=>permitted});
+  expect(result).toEqual({ok:true,completedScores:2,totalFrames:2});
+  expect(next).toHaveBeenCalledTimes(2);
+});
+it("treats a failed speculative resource check as deferral rather than a model error",async()=>{
+  let resourceChecks=0,requests=0;
+  const result=await streamRealMidiScores({next:async()=>++requests===1?{id:1}:null},async(_score,progress)=>{
+    progress({renderedFrames:1,totalFrames:1});
+    await Promise.resolve();await Promise.resolve();
+    expect(requests).toBe(1);
+    return {ok:true,frames:1};
+  },{maxScores:2,canPrefetch:()=>{
+    if(++resourceChecks===1)return true;
+    throw Error("Android resource snapshot unavailable");
+  }});
+  expect(result).toEqual({ok:true,completedScores:1,totalFrames:1});
+  expect(requests).toBe(2);
+});

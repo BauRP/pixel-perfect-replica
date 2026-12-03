@@ -95,8 +95,15 @@ export async function renderVerifiedMidiToPcm(
     if(options?.isCurrent?.()===false)
       return revokedPcm();
     if(renderer.beginScore){
-      beginAttempted=true;
-      await awaitMidiExternal(()=>renderer.beginScore!(score,total),options?.isCancelled,120_000);
+      const began=await awaitMidiExternal(async()=>{
+        // A settings revision may change in the dispatch microtask. Do not
+        // acquire native synth ownership or render an already revoked score.
+        if(options?.isCurrent?.()===false)return false;
+        beginAttempted=true;
+        await renderer.beginScore!(score,total);
+        return true;
+      },options?.isCancelled,120_000);
+      if(!began)return revokedPcm();
     }
     // A real native renderer can take time to prepare the entire score.
     // A revoked score must not send even its first audio packet.

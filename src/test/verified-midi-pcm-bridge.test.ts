@@ -225,3 +225,29 @@ describe("late preference recovery after native cleanup",()=>{
     expect(next).toHaveBeenCalledTimes(1);
   });
 });
+
+
+it("does not acquire a synthesizer for a score revoked in the dispatch microtask",async()=>{
+  let current=true,checks=0;
+  const beginScore=vi.fn(async()=>{}),endScore=vi.fn(async()=>{}),render=vi.fn(),submit=vi.fn();
+  const result=await renderVerifiedMidiToPcm(valid(),{ready:async()=>true,beginScore,endScore,render},{submit},{
+    isCurrent:()=>{
+      if(++checks===1)void Promise.resolve().then(()=>{current=false;});
+      return current;
+    },
+  });
+  expect(result).toEqual(revokedPcm());
+  expect(beginScore).not.toHaveBeenCalled();expect(endScore).not.toHaveBeenCalled();
+  expect(render).not.toHaveBeenCalled();expect(submit).not.toHaveBeenCalled();
+});
+it("does not release an unacquired synthesizer when Stop wins the begin dispatch",async()=>{
+  let stopped=false;
+  const beginScore=vi.fn(async()=>{}),endScore=vi.fn(async()=>{}),render=vi.fn(),submit=vi.fn();
+  const result=await renderVerifiedMidiToPcm(valid(),{ready:async()=>true,beginScore,endScore,render},{submit},{
+    isCurrent:()=>{void Promise.resolve().then(()=>{stopped=true;});return true;},
+    isCancelled:()=>stopped,
+  });
+  expect(result).toMatchObject({ok:false,code:"UNAVAILABLE"});
+  expect(beginScore).not.toHaveBeenCalled();expect(endScore).not.toHaveBeenCalled();
+  expect(render).not.toHaveBeenCalled();expect(submit).not.toHaveBeenCalled();
+});
