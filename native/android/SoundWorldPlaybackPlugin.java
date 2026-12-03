@@ -18,6 +18,7 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   private final android.os.Handler lifecycleHandler=new android.os.Handler(android.os.Looper.getMainLooper());
 
   private volatile boolean observingStops=false;
+  private volatile boolean destroyed=false;
   private final SoundWorldPlaybackService.StopObserver stopObserver=sessionId->{
     if(!observingStops)return;
     JSObject event=new JSObject();
@@ -29,13 +30,16 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     SoundWorldPlaybackService.addStopObserver(stopObserver);
   }
   @Override protected void handleOnDestroy(){
+    destroyed=true;
     observingStops=false;
     SoundWorldPlaybackService.removeStopObserver(stopObserver);
     super.handleOnDestroy();
   }
 
   @PluginMethod public void start(PluginCall call) {
+    if(destroyed){call.reject("Activity уничтожена");return;}
     lifecycleHandler.post(()->{
+      if(destroyed){call.reject("Activity уничтожена");return;}
       try {
         SoundWorldPlaybackService existing=SoundWorldPlaybackService.current();
         int request;

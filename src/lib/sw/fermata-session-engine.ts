@@ -1,0 +1,117 @@
+/** Typed session owner for the admitted native Fermata path.
+ * Deliberately NOT installed by installNativeFermataAdapter: independent
+ * production admission is still missing. No diagnostic decoder is accepted.
+ */
+import {unavailableAdapters,withTimeout,type MusicEngine,type Result,type SessionState,type ClipMeta} from "./engine";
+import {effectiveDirections,getSettingsSnapshot,type Settings} from "./settings";
+import {runFermataWithLiveInputs,type OriginalFermataDecoder} from "./fermata-session";
+import {inspectFermataPackage,matchesReviewedFermataCalibration} from "./fermata-native";
+import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
+import type {FermataLiveControls} from "./fermata-live-inputs";
+
+type Owner={
+  abort:AbortController;
+  target:"IDLE"|"PAUSED";
+  controls?:FermataLiveControls;
+  done:Promise<Result>;
+};
+type Admission=()=>Promise<Result<OriginalFermataDecoder>>;
+type Dependencies={
+  /** Must be supplied by the eventual independently approved production gate. */
+  authorize:Admission;
+  favorites:()=>ClipMeta[];
+  inspect?:typeof inspectFermataPackage;
+  run?:typeof runFermataWithLiveInputs;
+};
+const ok=():Result=>({ok:true,value:undefined});
+const unavailable=(message:string):Result=>({ok:false,code:"UNAVAILABLE",message});
+const failure=(e:unknown):Result=>({ok:false,code:"ERROR",message:e instanceof Error?e.message:"Ошибка музыкального сеанса"});
+
+export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
+  const run=deps.run??runFermataWithLiveInputs;
+  const inspect=deps.inspect??inspectFermataPackage;
+  let owner:Owner|null=null;
+  let state:SessionState="UNAVAILABLE";
+  const listeners=new Set<(state:SessionState)=>void>();
+  const publish=(next:SessionState)=>{
+    if(state===next)return;
+    state=next;
+    for(const cb of [...listeners])try{cb(next);}catch{/* observer isolation */}
+  };
+  const admit=async():Promise<Result<OriginalFermataDecoder>>=>{
+    try{
+      const allowed=await deps.authorize();
+      if(!allowed.ok)return allowed;
+      if(allowed.value.diagnosticOnly===true)
+        return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен"};
+      const calibration=freezeFermataVelocityCalibration(allowed.value.velocityCalibration);
+      if(!matchesReviewedFermataCalibration(await inspect(),calibration))
+        return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён полный музыкальный пакет"};
+      return allowed;
+    }catch(e){return {ok:false,code:"UNAVAILABLE",message:e instanceof Error?e.message:"Нет допуска Fermata"};}
+  };
+  const stop=async(target:Owner["target"]):Promise<Result>=>{
+    const current=owner;
+    if(!current)return unavailable("Музыкальный сеанс не активен");
+    // Revoke synchronously; do not release ownership until actual cleanup.
+    if(!current.abort.signal.aborted||target==="IDLE")current.target=target;
+    current.controls=undefined;
+    current.abort.abort();
+    publish("RECOVERING");
+    return withTimeout(current.done,4000);
+  };
+  const start=(settings:Settings):Promise<Result>=>{
+    if(owner)return Promise.resolve(unavailable("Предыдущий музыкальный сеанс ещё занят"));
+    const abort=new AbortController();
+    let accept!:(result:Result)=>void;
+    const accepted=new Promise<Result>(resolve=>{accept=resolve;});
+    const current:Owner={abort,target:"IDLE",done:Promise.resolve(ok())};
+    owner=current;
+    // Assign the completion promise before notifying observers (which may Stop).
+    current.done=Promise.resolve().then(async():Promise<Result>=>{
+      if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
+      const admission=await admit();
+      if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
+      if(!admission.ok){accept(admission);return admission;}
+      const genres=effectiveDirections(settings);
+      if(!genres.some(id=>/^g\d{2}-s\d{2}$/.test(id))){
+        const result=unavailable("Выберите музыкальное направление");accept(result);return result;
+      }
+      accept(ok()); // accepted Play, NOT audible success
+      const result=await run(settings,genres,deps.favorites,admission.value,{signal:abort.signal},
+        controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
+        audible=>{if(owner===current&&!abort.signal.aborted)publish(audible?"LIVE":"PREPARING");});
+      if(result.ok)return ok();
+      if(abort.signal.aborted&&result.code==="UNAVAILABLE")return ok();
+      return result;
+    }).catch(e=>{const result=failure(e);accept(result);return result;}).then(result=>{
+      if(owner===current){
+        owner=null;current.controls=undefined;
+        publish(result.ok?(abort.signal.aborted?current.target:"IDLE"):
+          result.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR");
+      }
+      return result;
+    });
+    publish("PREPARING");
+    return accepted;
+  };
+  return {
+    ...unavailableAdapters.engine,
+    checkAvailability:async()=>{
+      const admission=await admit();
+      return admission.ok?{ok:true,value:{model:"haster/Fermata-0.2B-v1"}}:admission;
+    },
+    startLiveSession:start,
+    stopLiveSession:()=>stop("IDLE"),
+    // Existing native pause terminates the audio service and discards queued
+    // PCM. Resume is a fresh explicit Play, not sample-accurate continuation.
+    pauseSession:()=>stop("PAUSED"),
+    resumeSession:()=>state==="PAUSED"?start(getSettingsSnapshot()):
+      Promise.resolve(unavailable("Нет приостановленного музыкального сеанса")),
+    lockAtmosphere:locked=>owner?.controls?.lockAtmosphere(locked)??
+      Promise.resolve(unavailable("Музыкальный сеанс не готов")),
+    requestNextVariation:settings=>owner?.controls?.requestNextVariation(settings)??
+      Promise.resolve(unavailable("Музыкальный сеанс не готов")),
+    observeEngineState:cb=>{listeners.add(cb);cb(state);return ()=>{listeners.delete(cb);};},
+  };
+}

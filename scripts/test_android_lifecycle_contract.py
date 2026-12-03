@@ -168,6 +168,14 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_manifest(fixture()[:-1])
 
+    def test_destroyed_playback_plugin_cannot_start_new_foreground_service(self):
+        source=MAIN.with_name("SoundWorldPlaybackPlugin.java").read_text()
+        destroy=source.split("protected void handleOnDestroy()",1)[1].split("@PluginMethod",1)[0]
+        self.assertIn("destroyed=true;",destroy)
+        start=source.split("public void start(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
+        self.assertEqual(start.count("if(destroyed)"),2)
+        self.assertLess(start.rindex("if(destroyed)"),start.index("ContextCompat.startForegroundService"))
+
     def test_capacitor_onresume_override_is_public(self):
         src = MAIN.read_text(encoding="utf-8")
         self.assertRegex(src, r"@Override\s+public\s+void\s+onResume\s*\(\s*\)")

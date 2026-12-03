@@ -43,6 +43,7 @@ export async function runNativeFermataSession(
   decoder:OriginalFermataDecoder,options:SequenceOptions={},
   onPrepared?:()=>Promise<void>,
   onStopping?:()=>Promise<void>,
+  onAudible?:(audible:boolean)=>void,
 ):Promise<SequenceOutcome> {
   if(decoder.diagnosticOnly===true)
     return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен к воспроизведению",completedScores:0,totalFrames:0};
@@ -225,7 +226,11 @@ export async function runNativeFermataSession(
               if(!status.serviceActive||!status.readyForPcm||status.lastAudioError||
                  !Number.isSafeInteger(status.sessionId)||status.sessionId<=0||
                  (nativeSessionId!==null&&nativeSessionId!==status.sessionId))interrupt();
-              else nativeSessionId=status.sessionId;
+              else {
+                nativeSessionId=status.sessionId;
+                // Only the matching Android session can publish playback evidence.
+                if(!cancelled())try{onAudible?.(status.audible===true);}catch{/* observer isolation */}
+              }
             }).catch(()=>{if(++missed>=2)interrupt();}).finally(()=>{checking=false;});
           },1000);
         }
@@ -255,7 +260,10 @@ export async function runNativeFermataSession(
     sessionAbort.abort();
     try{
       if(removeStopObserver)await removeStopObserver().catch(()=>undefined);
-      if(openingAttempted)await session.stop();
+      if(openingAttempted){
+        const stopped=await session.stop();
+        if(!stopped.ok)throw Error(stopped.message);
+      }
     }finally{active=false;}
   }
 }
@@ -265,7 +273,8 @@ export async function runNativeFermataSession(
  * permissions already granted; no surprise permission dialog. */
 export async function runFermataWithLiveInputs(settings:Settings,genres:string[],
   favorites:()=>ClipMeta[],decoder:OriginalFermataDecoder,options:SequenceOptions={},
-  onControls?:(controls:FermataLiveControls)=>void):Promise<SequenceOutcome>{
+  onControls?:(controls:FermataLiveControls)=>void,
+  onAudible?:(audible:boolean)=>void):Promise<SequenceOutcome>{
   if(liveWrapperActive||active)
     return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс уже занят",completedScores:0,totalFrames:0};
   liveWrapperActive=true;
@@ -274,7 +283,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
     // Expose commands only from the first validated model request; never
     // register or activate a diagnostic decoder as the production engine.
     live=createLiveFermataInputs(favorites,onControls);
-    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close);
+    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close,onAudible);
   }finally{
     try{
       if(live)await live.close();
