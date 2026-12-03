@@ -14,6 +14,7 @@ final class SoundWorldPlaybackHead {
     if(written==played){pendingSince=-1;lastAdvance=-1;}
     else if(pendingSince<0||delta>0)pendingSince=now;
   }
+  long playedFrames(){return played;}
   boolean playing(long written,long now){
     return written>played&&lastAdvance>=0&&now>=lastAdvance&&now-lastAdvance<500;
   }

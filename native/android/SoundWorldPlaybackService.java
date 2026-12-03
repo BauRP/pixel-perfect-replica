@@ -64,6 +64,7 @@ public final class SoundWorldPlaybackService extends Service {
   private volatile int pcmSessionId = 0;
   private final AtomicLong acceptedFrames = new AtomicLong();
   private final AtomicLong writtenFrames = new AtomicLong();
+  private final AtomicLong playedFrames = new AtomicLong();
   private final ArrayBlockingQueue<byte[]> chunks = new ArrayBlockingQueue<>(16);
   private final AtomicBoolean running = new AtomicBoolean(false);
   private final AtomicBoolean writerActive = new AtomicBoolean(false);
@@ -97,6 +98,8 @@ public final class SoundWorldPlaybackService extends Service {
   };
 
   public static SoundWorldPlaybackService current() { return active; }
+  // Writer can outlive onDestroy while its AudioTrack is being released.
+  public static boolean hasOutputOwner(){return WRITER_OWNER.get()!=null;}
 
   // Report actual native termination with the old session ID, never the
   // next session. Deliver outside the service's synchronization lock.
@@ -273,6 +276,7 @@ public final class SoundWorldPlaybackService extends Service {
       lastUnderruns = -1;
       acceptedFrames.set(0);
       writtenFrames.set(0);
+      playedFrames.set(0);
       paused.set(false);
       foregroundReady.set(true);
       idleHandler.removeCallbacks(noFirstPcm);
@@ -536,6 +540,7 @@ public final class SoundWorldPlaybackService extends Service {
        !currentStartRequest(activeStartRequest)||!foregroundReady.get()||!running.get()||paused.get())return;
     long now=SystemClock.elapsedRealtime(),written=writtenFrames.get();
     head.observe(written,track.getPlaybackHeadPosition(),now);
+    playedFrames.set(head.playedFrames());
     if(head.stalled(now)){
       lastAudioError="Android не воспроизводит принятый PCM более пяти секунд";
       pauseAudio();
@@ -616,6 +621,8 @@ public final class SoundWorldPlaybackService extends Service {
     r.put("sessionId",pcmSessionId);r.put("startRequestId",activeStartRequest);
     r.put("underruns",measuredUnderruns());r.put("acceptedFrames",acceptedFrameCount());
     r.put("writtenFrames",writtenFrameCount());r.put("drained",drained(pcmSessionId));
+    r.put("playedFrames",pcmSessionId>0?playedFrames.get():0);
+    r.put("writerActive",hasOutputOwner());
     r.put("lastAudioError",audioError());
     return r;
   }

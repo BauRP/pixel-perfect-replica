@@ -58,6 +58,7 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   }
 
   @PluginMethod public void appendPcm(PluginCall call) {
+    if(destroyed){call.reject("Activity уничтожена");return;}
     String data = call.getString("base64");
     Integer requestedSessionId = call.getInt("sessionId");
     if (requestedSessionId == null || requestedSessionId <= 0) {
@@ -137,6 +138,7 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     r.put("readyForPcm",false);r.put("sessionId",0);r.put("startRequestId",0);
     r.put("underruns",-1);r.put("acceptedFrames",0);r.put("writtenFrames",0);
     r.put("drained",false);r.put("lastAudioError","");
+    r.put("playedFrames",0);r.put("writerActive",SoundWorldPlaybackService.hasOutputOwner());
     call.resolve(r);
   }
 }

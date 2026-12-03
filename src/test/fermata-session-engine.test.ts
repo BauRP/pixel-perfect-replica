@@ -5,6 +5,7 @@ import type {FermataPackageStatus} from "../lib/sw/fermata-native";
 import type {SequenceOutcome} from "../lib/sw/continuous-midi-scores";
 import type {SessionState,Result} from "../lib/sw/engine";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
+import {confirmedPlaybackFrames} from "../lib/sw/native-pcm";
 const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"]};
 const calibration=Array.from({length:16},(_,i)=>i+1);
 const decoder:OriginalFermataDecoder={velocityCalibration:calibration,decode:async()=>null};
@@ -49,6 +50,37 @@ describe("typed admitted Fermata session ownership",()=>{
     finish(stopped);
     expect(await stopping).toMatchObject({ok:true});
     expect(states.at(-1)).toBe("IDLE");
+  });
+  it("publishes monotonic hardware position only for the current owner and stops a paused session",async()=>{
+    let finish!:(v:SequenceOutcome)=>void;
+    let position!:(frames:number)=>void;
+    const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+      async(_s,_g,_f,_d,_options,_controls,_audible,onPlayed)=>{
+        position=onPlayed!;return new Promise(resolve=>{finish=resolve;});
+      };
+    const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+    const observer=vi.fn(), late=vi.fn();
+    const remove=engine.observePlaybackState(observer);
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+    position(0);position(48000);position(24000);position(48000);position(NaN);
+    expect(observer.mock.calls).toEqual([[{positionSec:1,segmentSec:120}]]);
+    position(120*48000);position(121*48000);
+    expect(observer.mock.calls.slice(-2)).toEqual([[{positionSec:120,segmentSec:120}],[{positionSec:1,segmentSec:120}]]);
+    const removeLate=engine.observePlaybackState(late);expect(late).toHaveBeenCalledTimes(1);
+    const paused=engine.pauseSession();position(122*48000);finish(stopped);
+    expect(await paused).toMatchObject({ok:true});expect(late).toHaveBeenCalledTimes(1);
+    expect(await engine.stopLiveSession()).toMatchObject({ok:true});
+    expect(await engine.resumeSession()).toMatchObject({ok:false});
+    remove();removeLate();
+  });
+  it("rejects stale or impossible Android playback counters",()=>{
+    const status={audible:true,queuedChunks:1,serviceActive:true,readyForPcm:true,sessionId:7,startRequestId:2,underruns:0,lastAudioError:"",acceptedFrames:100,writtenFrames:80,playedFrames:60};
+    expect(confirmedPlaybackFrames(status,7)).toBe(60);
+    expect(confirmedPlaybackFrames(status,8)).toBeNull();
+    expect(confirmedPlaybackFrames({...status,playedFrames:81},7)).toBeNull();
+    expect(confirmedPlaybackFrames({...status,acceptedFrames:79},7)).toBeNull();
+    expect(confirmedPlaybackFrames({...status,serviceActive:false},7)).toBeNull();
+    expect(confirmedPlaybackFrames({...status,lastAudioError:"lost"},7)).toBeNull();
   });
   it("cancels a pending admission without dispatching a native session",async()=>{
     let release!:(v:Result<OriginalFermataDecoder>)=>void;

@@ -9,6 +9,7 @@ const driver=vi.hoisted(()=>({
   holdPackets: false,
   hangStart: false,
   hangStatus: false,
+  releaseStatus: null as null|{serviceActive:boolean;writerActive:boolean;sessionId:number;readyForPcm:boolean;audible:boolean},
   rejectPacket: false,
   backpressure: false,
   startRequestId: 0,
@@ -29,7 +30,7 @@ vi.mock("@capacitor/core",()=>({
       if(driver.hangStart)driver.releaseStart=null;
     }),
     status:()=>driver.hangStatus?new Promise<never>(()=>{}):
-      Promise.resolve({readyForPcm:true,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:""}),
+      Promise.resolve(driver.releaseStatus??{readyForPcm:true,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:""}),
     appendPcm:({base64}:{base64:string})=>{
       driver.packetValues.push(base64);
       if(driver.rejectPacket)return Promise.reject(new Error("native write rejected"));
@@ -43,7 +44,7 @@ vi.mock("@capacitor/core",()=>({
     pause:async()=>{driver.events.push("pause");return {audible:false};},
   }),
 }));
-import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm,observeNativeAudioStop} from "../lib/sw/native-pcm";
+import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm,observeNativeAudioStop,confirmNativeAudioReleased} from "../lib/sw/native-pcm";
 
 // The real bridge serializes lifecycle calls across multiple microtasks.
 // Wait until the native mock actually receives START, not a fixed one-tick guess.
@@ -55,6 +56,21 @@ async function waitForNativeStart(count:number):Promise<void>{
 }
 
 describe("Android real PCM lifecycle ordering",()=>{
+  it("requires the Android service and hardware writer both to release ownership",async()=>{
+    vi.useFakeTimers();
+    try{
+      driver.releaseStatus={serviceActive:false,writerActive:true,sessionId:0,readyForPcm:false,audible:false};
+      const pending=confirmNativeAudioReleased();
+      await vi.advanceTimersByTimeAsync(200);
+      driver.releaseStatus={...driver.releaseStatus,writerActive:false};
+      await vi.advanceTimersByTimeAsync(200);
+      expect(await pending).toMatchObject({ok:true});
+      driver.releaseStatus={...driver.releaseStatus,serviceActive:true};
+      const blocked=confirmNativeAudioReleased();
+      await vi.advanceTimersByTimeAsync(4200);
+      expect(await blocked).toMatchObject({ok:false,code:"TIMEOUT"});
+    }finally{driver.releaseStatus=null;vi.useRealTimers();}
+  });
   it("revokes the producer on its own native stop event, not stale or repeated events",async()=>{
     driver.events.length=0;
     const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();

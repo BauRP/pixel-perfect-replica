@@ -143,6 +143,13 @@ def verify_manifest(data):
         enabled=attr(node,"enabled")
         require(enabled is None or enabled in ((BOOLEAN,0xffffffff),(BOOLEAN,1)),
                 "Disabled or invalid compiled playback service: "+service)
+        # The JS bridge and service share process-local session ownership.
+        require(attr(app_node,"process") in (None,(STRING,PACKAGE)) and
+                attr(node,"process") in (None,(STRING,PACKAGE)),
+                "Playback service must use application process: "+service)
+        for flag in ("isolatedProcess","externalService"):
+            require(attr(node,flag) in (None,(BOOLEAN,0)),
+                    "Unexpected playback service "+flag+": "+service)
         require(not children(index,"intent-filter"),"Unexpected playback service intent filter: "+service)
     return True
 

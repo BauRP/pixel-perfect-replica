@@ -87,6 +87,16 @@ class AndroidLifecycleContractTests(unittest.TestCase):
                 configure(path)
             self.assertEqual(path.read_bytes(),before)
 
+    def test_playback_service_cannot_be_isolated_from_bridge(self):
+        for attribute in ('android:process=":other"','android:isolatedProcess="true"','android:externalService="true"'):
+            with tempfile.TemporaryDirectory() as directory:
+                path=Path(directory)/"AndroidManifest.xml"
+                path.write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><service android:name=".SoundWorldPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" '+attribute+'/></application></manifest>')
+                before=path.read_bytes()
+                with self.assertRaisesRegex(ValueError,"Conflicting private playback service"):
+                    configure(path)
+                self.assertEqual(path.read_bytes(),before)
+
     def test_disabled_application_cannot_be_configured_for_release(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/"AndroidManifest.xml"
@@ -107,7 +117,8 @@ class AndroidLifecycleContractTests(unittest.TestCase):
     def test_compiled_manifest_checks_actual_typed_service_attributes(self):
         # Minimal binary AXML fixture, not a real APK or device test.
         def fixture(exported=0,service_type=2,restricted=False,filter_present=False,
-                    min_sdk=31,target_sdk=36,max_sdk=None,duplicate_sdk=False,app_enabled=None,service_enabled=None):
+                    min_sdk=31,target_sdk=36,max_sdk=None,duplicate_sdk=False,app_enabled=None,service_enabled=None,
+                    app_process=None,service_process=None,isolated=None,external=None):
             strings=[]
             chunks=[]
             def idx(s):
@@ -132,11 +143,16 @@ class AndroidLifecycleContractTests(unittest.TestCase):
                 attrs=[(ANDROID,"name",3,permission)]
                 if restricted and permission==PERMISSIONS[0]:attrs.append((ANDROID,"maxSdkVersion",0x10,32))
                 start("uses-permission",attrs);end("uses-permission")
-            start("application",[] if app_enabled is None else [(ANDROID,"enabled",0x12,app_enabled)])
+            app_attrs=[] if app_enabled is None else [(ANDROID,"enabled",0x12,app_enabled)]
+            if app_process is not None:app_attrs.append((ANDROID,"process",3,app_process))
+            start("application",app_attrs)
             for service in SERVICES:
                 attrs=[(ANDROID,"name",3,"."+service),(ANDROID,"exported",0x12,exported),
                        (ANDROID,"foregroundServiceType",0x11,service_type)]
                 if service_enabled is not None:attrs.append((ANDROID,"enabled",0x12,service_enabled))
+                if service_process is not None:attrs.append((ANDROID,"process",3,service_process))
+                if isolated is not None:attrs.append((ANDROID,"isolatedProcess",0x12,isolated))
+                if external is not None:attrs.append((ANDROID,"externalService",0x12,external))
                 start("service",attrs)
                 if filter_present:start("intent-filter");end("intent-filter")
                 end("service")
@@ -156,6 +172,11 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertTrue(verify_manifest(fixture(app_enabled=0xffffffff)))
         self.assertTrue(verify_manifest(fixture(service_enabled=1)))
         self.assertTrue(verify_manifest(fixture(service_enabled=0xffffffff)))
+        self.assertTrue(verify_manifest(fixture(app_process=PACKAGE,service_process=PACKAGE,isolated=0,external=0)))
+        for kwargs,reason in (({"app_process":":other"},"application process"),({"service_process":":other"},"application process"),
+                              ({"isolated":1},"isolatedProcess"),({"external":1},"externalService")):
+            with self.subTest(kwargs=kwargs),self.assertRaisesRegex(ValueError,reason):
+                verify_manifest(fixture(**kwargs))
         for kwargs,reason in (({"exported":0xffffffff},"must be private"),({"service_type":1},"mediaPlayback"),
                               ({"restricted":True},"restricted compiled permission"),({"filter_present":True},"intent filter"),
                               ({"min_sdk":30},"SDK range"),({"target_sdk":35},"SDK range"),

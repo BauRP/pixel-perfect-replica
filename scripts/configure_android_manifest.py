@@ -34,6 +34,8 @@ def configure(path):
     app=apps[0]
     if app.get(A+"enabled","true")!="true":
         raise ValueError("Conflicting disabled Android application")
+    if app.get(A+"process",PACKAGE)!=PACKAGE:
+        raise ValueError("Conflicting Android application process")
     for permission in PERMISSIONS:
         nodes=[n for n in root if n.tag in ("uses-permission","uses-permission-sdk-23") and n.get(A+"name")==permission]
         if len(nodes)>1:
@@ -54,7 +56,11 @@ def configure(path):
         if nodes:
             n=nodes[0]
             if (n.get(A+"exported")!="false" or n.get(A+"foregroundServiceType")!="mediaPlayback"
-                    or n.get(A+"enabled","true")!="true" or n.get(T+"node") is not None
+                    or n.get(A+"enabled","true")!="true"
+                    or n.get(A+"process",PACKAGE)!=PACKAGE
+                    or n.get(A+"isolatedProcess","false")!="false"
+                    or n.get(A+"externalService","false")!="false"
+                    or n.get(T+"node") is not None
                     or n.get(T+"remove") is not None or n.get(T+"replace") is not None
                     or n.find("intent-filter") is not None):
                 raise ValueError("Conflicting private playback service: "+service)

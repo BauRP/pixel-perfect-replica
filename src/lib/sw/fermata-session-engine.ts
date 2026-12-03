@@ -13,6 +13,7 @@ type Owner={
   abort:AbortController;
   target:"IDLE"|"PAUSED";
   controls?:FermataLiveControls;
+  playedFrames?:number;
   done:Promise<Result>;
 };
 type Admission=()=>Promise<Result<OriginalFermataDecoder>>;
@@ -33,6 +34,17 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   let owner:Owner|null=null;
   let state:SessionState="UNAVAILABLE";
   const listeners=new Set<(state:SessionState)=>void>();
+  type Playback=Parameters<Parameters<MusicEngine["observePlaybackState"]>[0]>[0];
+  const playbackListeners=new Set<(p:Playback)=>void>();
+  const playbackAt=(frames:number):Playback=>({positionSec:((frames-1)%(120*48000)+1)/48000,segmentSec:120});
+  const emitPosition=(current:Owner,frames:number)=>{
+    if(owner!==current||current.abort.signal.aborted||!Number.isSafeInteger(frames)||frames<=0||frames<=(current.playedFrames??0))return;
+    current.playedFrames=frames;
+    for(const cb of [...playbackListeners]){
+      if(owner!==current||current.abort.signal.aborted)break;
+      try{cb(playbackAt(frames));}catch{/* observer isolation */}
+    }
+  };
   const publish=(next:SessionState)=>{
     if(state===next)return;
     state=next;
@@ -52,10 +64,13 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   };
   const stop=async(target:Owner["target"]):Promise<Result>=>{
     const current=owner;
-    if(!current)return unavailable("Музыкальный сеанс не активен");
+    if(!current){
+      if(target==="IDLE"&&state==="PAUSED"){publish("IDLE");return ok();}
+      return unavailable("Музыкальный сеанс не активен");
+    }
     // Revoke synchronously; do not release ownership until actual cleanup.
     if(!current.abort.signal.aborted||target==="IDLE")current.target=target;
-    current.controls=undefined;
+    delete current.controls;
     current.abort.abort();
     publish("RECOVERING");
     return withTimeout(current.done,4000);
@@ -80,13 +95,14 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       accept(ok()); // accepted Play, NOT audible success
       const result=await run(settings,genres,deps.favorites,admission.value,{signal:abort.signal},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
-        audible=>{if(owner===current&&!abort.signal.aborted)publish(audible?"LIVE":"PREPARING");});
+        audible=>{if(owner===current&&!abort.signal.aborted)publish(audible?"LIVE":"PREPARING");},
+        frames=>emitPosition(current,frames));
       if(result.ok)return ok();
       if(abort.signal.aborted&&result.code==="UNAVAILABLE")return ok();
       return result;
     }).catch(e=>{const result=failure(e);accept(result);return result;}).then(result=>{
       if(owner===current){
-        owner=null;current.controls=undefined;
+        owner=null;delete current.controls;
         publish(result.ok?(abort.signal.aborted?current.target:"IDLE"):
           result.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR");
       }
@@ -113,5 +129,13 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     requestNextVariation:settings=>owner?.controls?.requestNextVariation(settings)??
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
     observeEngineState:cb=>{listeners.add(cb);cb(state);return ()=>{listeners.delete(cb);};},
+    observePlaybackState:cb=>{
+      playbackListeners.add(cb);
+      const current=owner;
+      if(current&&!current.abort.signal.aborted&&current.playedFrames!==undefined){
+        try{cb(playbackAt(current.playedFrames));}catch{/* observer isolation */}
+      }
+      return ()=>{playbackListeners.delete(cb);};
+    },
   };
 }

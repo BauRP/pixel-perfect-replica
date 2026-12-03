@@ -16,7 +16,7 @@ interface PCMPlugin {
   appendPcm(args:{base64:string;sessionId:number}): Promise<{queued:boolean;backpressure?:boolean}>;
   pause(): Promise<{audible:boolean}>;
   stop(): Promise<{requested:boolean}>;
-  status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;drained?:boolean}>;
+  status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;writerActive?:boolean;drained?:boolean}>;
 }
 const native = registerPlugin<PCMPlugin>("SoundWorldPlayback");
 // A process-wide PCM bridge is allowed to write only to the foreground
@@ -248,6 +248,30 @@ export function stopNativeAudioSink():Promise<void>{
     const response=await boundedNativeCall(()=>native.stop());
     if(!confirmedAudioStop(response))throw new Error("Android не подтвердил остановку аудиослужбы");
   });
+}
+
+/** Only a matching native session with internally consistent counters is evidence of position. */
+export function confirmedPlaybackFrames(status:Awaited<ReturnType<typeof currentAudioSinkStatus>>,id:number):number|null{
+  if(!status||status.sessionId!==id||!Number.isSafeInteger(id)||id<=0||status.serviceActive!==true||status.readyForPcm!==true||status.lastAudioError)return null;
+  const {playedFrames:played,writtenFrames:written,acceptedFrames:accepted}=status;
+  if(typeof played!=="number"||typeof written!=="number"||typeof accepted!=="number"||
+     !Number.isSafeInteger(played)||!Number.isSafeInteger(written)||!Number.isSafeInteger(accepted)||
+     played<0||played>written||written>accepted)return null;
+  return played;
+}
+
+/** STOP acknowledgement is a request, not proof that the old writer has released AudioTrack. */
+export async function confirmNativeAudioReleased():Promise<Result<void>>{
+  if(Capacitor.getPlatform()!=="android")return unavailable("Нет Android аудиослужбы");
+  const deadline=Date.now()+4000;
+  do{
+    const status=await currentAudioSinkStatus();
+    if(status?.serviceActive===false&&status.writerActive===false&&status.sessionId===0&&
+       status.readyForPcm===false&&status.audible===false)return {ok:true,value:undefined};
+    if(Date.now()>=deadline)break;
+    await new Promise<void>(resolve=>setTimeout(resolve,100));
+  }while(Date.now()<deadline);
+  return {ok:false,code:"TIMEOUT",message:"Android не подтвердил освобождение аудиовыхода"};
 }
 
 /** Wait for genuine frames already queued to finish playing, without
