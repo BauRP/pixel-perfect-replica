@@ -759,8 +759,24 @@ public final class SoundWorldPlaybackService extends Service {
       }
       checkPrivateOutputRoute(track,hadPrivateOutput,expectedSession);
       if(!readyForPcm()||pcmSessionId!=expectedSession)return false;
+      // Route queries can block while the expiry Handler waits on this monitor.
+      if(SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS){
+        pauseAudio();stopSelf();return false;
+      }
       track.play();
       if(track.getPlayState()!=AudioTrack.PLAYSTATE_PLAYING)throw new IllegalStateException("AudioTrack resume not confirmed");
+      if(SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS||
+         !readyForPcm()||pcmSessionId!=expectedSession){
+        pauseAudio();stopSelf();return false;
+      }
+      // Recheck a private route after play; never confirm a resumed owner
+      // whose route became unsafe during the vendor call.
+      if(!retainedRouteSafe(track)){
+        pauseAudio();stopSelf();return false;
+      }
+      if(SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS){
+        pauseAudio();stopSelf();return false;
+      }
       clearRetainedExpiry();
       retainedPause=false;retainedPauseAt=0;
       // Actual LIVE is still confirmed only by advancing playback head.

@@ -80,6 +80,9 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
             check='"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 31 --verbose "$apk"'
             self.assertIn(check,source)
             self.assertLess(source.index(check),source.index("id: publish_diagnostic_apk"))
+            alignment='"$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"'
+            self.assertIn(alignment,source)
+            self.assertLess(source.index(alignment),source.index("id: publish_diagnostic_apk"))
             self.assertIn('"build-tools;36.0.0"',source)
 
     def test_release_format_is_opt_in_and_never_signed_or_published(self):

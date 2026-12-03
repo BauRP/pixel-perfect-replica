@@ -345,3 +345,28 @@ it("defers a failed stale-score replacement until resume or Stop",async()=>{
     expect(calls).toBe(2);
   }finally{abort.abort();gate.close();}
 });
+
+it("does not start speculative inference when Pause wins the dispatch microtask",async()=>{
+  const abort=new AbortController();
+  const gate=new RetainedPlaybackGate(abort.signal,async()=>({ok:true,value:undefined}),async()=>{},()=>{},()=>abort.abort());
+  let calls=0;
+  let held!:()=>void;
+  const holding=new Promise<void>(resolve=>{held=resolve;});
+  const source={next:async()=>({id:++calls})};
+  const result=streamRealMidiScores(source,async(score,progress)=>{
+    progress({renderedFrames:1,totalFrames:1});
+    if((score as {id:number}).id===1){
+      expect(await gate.pause()).toMatchObject({ok:true});
+      held();
+    }
+    return {ok:true,frames:1};
+  },{signal:abort.signal,playbackGate:gate,maxScores:2});
+  try{
+    await holding;
+    for(let i=0;i<10;i++)await Promise.resolve();
+    expect(calls).toBe(1);
+    expect(await gate.resume()).toMatchObject({ok:true});
+    expect(await result).toMatchObject({ok:true,completedScores:2,totalFrames:2});
+    expect(calls).toBe(2);
+  }finally{abort.abort();gate.close();}
+});

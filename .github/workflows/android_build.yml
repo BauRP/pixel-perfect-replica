@@ -357,6 +357,7 @@ jobs:
           python3 scripts/verify_android_apk.py "${verify_args[@]}"
           python3 -m scripts.verify_compiled_android_manifest "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 31 --verbose "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"
       # An explicit commit marker also permits a single release-format build
       # on main without requiring workflow_dispatch access. Ordinary pushes
       # still build just the diagnostic APK; music clearance is unchanged.

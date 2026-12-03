@@ -229,6 +229,11 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         resume=source.split("public synchronized boolean resumeRetainedAudio",1)[1].split("private synchronized boolean awaitRetainedResume",1)[0]
         self.assertLess(resume.index("!retainedRouteSafe(track)"),resume.index("track.play()"))
         self.assertIn("notifyAll()",resume)
+        deadline="SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS"
+        self.assertGreaterEqual(resume.count(deadline),4)
+        self.assertIn(deadline,resume.split("checkPrivateOutputRoute(track,hadPrivateOutput,expectedSession);",1)[1].split("track.play()",1)[0])
+        self.assertIn(deadline,resume.split("track.play()",1)[1].split("clearRetainedExpiry()",1)[0])
+        self.assertIn("!retainedRouteSafe(track)",resume.split("track.play()",1)[1])
         self.assertIn("retainedPauseRevision",source)
         self.assertIn("retainedPauseRevision!=expectedPause",hold)
         self.assertLess(hold.index("track.pause()"),hold.index("playbackHead.observe(writtenFrames.get(),track.getPlaybackHeadPosition(),retainedPauseAt)"))

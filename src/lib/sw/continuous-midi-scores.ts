@@ -53,7 +53,10 @@ function cancelled(options?:SequenceOptions):boolean {
 }
 /** Every local model call is bounded even if the native inference engine
  * never resolves or ignores AbortSignal. Never substitute fake notes. */
-function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbort?:AbortSignal,retry=false):Promise<Fetched>{
+async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbort?:AbortSignal,retry=false):Promise<Fetched>{
+  // A Pause can begin after scheduling prefetch but before its dispatch.
+  // Wait before allocating the native deadline, not after starting inference.
+  await Promise.resolve();
   const gate=options?.playbackGate;
   if(gate&&!gate.isOpen)
     return gate.waitOpen(prefetchAbort).then(()=>fetchScore(source,options,prefetchAbort,retry),
@@ -80,13 +83,14 @@ function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbor
     prefetchAbort?.addEventListener("abort",onAbort,{once:true});
     timeout=setTimeout(()=>finish({kind:"failure",message:"Модель не ответила за установленное время"}),deadlineMs);
     if(options?.isCancelled)polling=setInterval(()=>{if(cancelled(options))onAbort();},100);
-    void Promise.resolve().then(()=>{
+    void (async()=>{
       if(finished)return null;
+      // Dispatch in this turn, immediately after the open-gate check.
       // One already admitted fetch may settle during a hold; its native
       // deadline stays bounded and no result can enter PCM before resume.
       if(retry&&source.retryAfterSettingsChange)return source.retryAfterSettingsChange(controller.signal);
       return source.next(controller.signal);
-    }).then(
+    })().then(
       value=>{if(!finished)finish({kind:"score",value});},
       error=>finish(error instanceof MusicPreferencesChangedError
         ?{kind:"preferences-changed",message:error.message}
