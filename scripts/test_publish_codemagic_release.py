@@ -56,8 +56,11 @@ class LatestGitHubApkTests(unittest.TestCase):
                         {"id": 42, "assets": [], "upload_url": "https://uploads.github.com/test{?name}"},
                         {"assets": [
                             {"name": apk.name, "state": "uploaded", "size": apk.stat().st_size,
+                             "digest": "sha256:" + hashlib.sha256(apk.read_bytes()).hexdigest(),
                              "browser_download_url": f"https://github.com/{release.REPOSITORY}/releases/download/soundworld-codemagic-test_build_2026/{apk.name}"},
-                            {"name": check.name, "state": "uploaded", "size": check.stat().st_size},
+                            {"name": check.name, "state": "uploaded", "size": check.stat().st_size,
+                             "digest": "sha256:" + hashlib.sha256(check.read_bytes()).hexdigest(),
+                             "browser_download_url": f"https://github.com/{release.REPOSITORY}/releases/download/soundworld-codemagic-test_build_2026/{check.name}"},
                         ]},
                         {"draft": False, "prerelease": False, "tag_name": "soundworld-codemagic-test_build_2026"},
                     ]) as api, \
@@ -65,6 +68,28 @@ class LatestGitHubApkTests(unittest.TestCase):
                 self.assertEqual(release.main(), 0)
                 self.assertEqual(upload.call_count, 2)
                 self.assertEqual(api.call_args.kwargs["payload"]["make_latest"], "false")
+
+    def test_release_assets_require_exact_digests_and_urls(self):
+        with tempfile.TemporaryDirectory() as dirname:
+            apk = Path(dirname) / "soundworld-ar-debug.apk"
+            apk.write_bytes(b"test APK")
+            check = apk.with_suffix(".apk.sha256")
+            check.write_text(hashlib.sha256(apk.read_bytes()).hexdigest() + "  " + apk.name)
+            tag = "test-release"
+            assets = [{"name": path.name, "state": "uploaded", "size": path.stat().st_size,
+                       "digest": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+                       "browser_download_url": f"https://github.com/{release.REPOSITORY}/releases/download/{tag}/{path.name}"}
+                      for path in (apk, check)]
+            with patch.object(release, "APK", apk), patch.object(release, "CHECKSUM", check):
+                self.assertTrue(release.verify_release_assets(assets, tag).endswith(apk.name))
+                for index, field, value in [(0, "digest", "sha256:" + "0" * 64),
+                                             (1, "digest", None), (1, "browser_download_url", "wrong")]:
+                    damaged = [dict(asset) for asset in assets]
+                    damaged[index][field] = value
+                    with self.subTest(field=field, index=index), self.assertRaises(RuntimeError):
+                        release.verify_release_assets(damaged, tag)
+                with self.assertRaises(RuntimeError):
+                    release.verify_release_assets(assets + [assets[0]], tag)
 
     def test_reject_wrong_repository(self):
         with patch.dict(os.environ, {

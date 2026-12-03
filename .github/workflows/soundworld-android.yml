@@ -36,6 +36,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.4"
+      - name: Verify APK publication contract
+        run: python3 -m unittest scripts.test_publish_apk_release
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Validate Android test scripts before expensive emulator setup
@@ -223,9 +226,6 @@ jobs:
           (cd output && sha256sum soundworld-ar-debug.apk > soundworld-ar-debug.apk.sha256)
           test -s output/soundworld-ar-debug.apk.sha256
           echo "Verified APK size: $(stat -c%s output/soundworld-ar-debug.apk) bytes"
-
-      - name: Verify APK publication contract
-        run: python3 -m unittest scripts.test_publish_apk_release
 
       - name: Publish diagnostic APK to GitHub Releases (independent of emulator status)
         id: publish_diagnostic_apk

@@ -51,18 +51,28 @@ gh release create "$tag" "$apk" "$checksum" \
 verify_assets() {
   gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" | \
     python3 -c '
-import json, sys
+import hashlib, json, sys
 from pathlib import Path
 from urllib.parse import quote
 release = json.load(sys.stdin)
 repo, tag, expected_draft = sys.argv[1:]
 if release.get("tag_name") != tag or release.get("draft") != (expected_draft == "true"):
     raise SystemExit("GitHub did not confirm the expected release publication state")
-assets = {a.get("name"): a for a in release.get("assets", [])}
+entries = release.get("assets", [])
+assets = {a.get("name"): a for a in entries}
+if len(entries) != 2 or len(assets) != 2:
+    raise SystemExit("Unexpected or duplicate diagnostic release assets")
 for path in (Path("output/soundworld-ar-debug.apk"), Path("output/soundworld-ar-debug.apk.sha256")):
     asset = assets.get(path.name, {})
     if asset.get("state") != "uploaded" or asset.get("size") != path.stat().st_size:
         raise SystemExit(f"GitHub did not confirm complete uploaded bytes for {path.name}")
+    with path.open("rb") as stream:
+        digest = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+    if asset.get("digest") != digest:
+        raise SystemExit(f"GitHub did not confirm SHA256 for {path.name}")
+    direct = f"https://github.com/{repo}/releases/download/{quote(tag, safe=chr(45))}/{path.name}"
+    if asset.get("browser_download_url") != direct:
+        raise SystemExit(f"GitHub returned an invalid download URL for {path.name}")
 url = assets["soundworld-ar-debug.apk"].get("browser_download_url", "")
 expected = f"https://github.com/{repo}/releases/download/{quote(tag, safe=chr(45))}/soundworld-ar-debug.apk"
 if url != expected:

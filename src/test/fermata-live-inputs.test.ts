@@ -149,6 +149,52 @@ it("does not treat an ambiguous sensor start as permission to accept evidence",a
     expect(stop).toHaveBeenCalledTimes(1);
   }finally{await live.close();}
 });
+it("a failed optional step start does not stop a confirmed microphone stream",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  const stopMic=vi.fn(async()=>ok()),stopSteps=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:stopMic,
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}},
+    activity:{...previous.activity,startCapture:async()=>({ok:false,code:"TIMEOUT",message:"unknown"}),stopCapture:stopSteps}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    expect(stopSteps).toHaveBeenCalledTimes(1);
+    expect(stopMic).not.toHaveBeenCalled();
+    emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+    expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+  }finally{await live.close();}
+  expect(stopMic).toHaveBeenCalledTimes(1);
+});
+it("undoes only a recent confirmed atmosphere once and fences old unplayed music",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  const clock=vi.spyOn(Date,"now").mockReturnValue(1000);
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false,environmentReaction:"strong"}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:async()=>ok(),
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}}});
+  let commands:FermataLiveControls|undefined;
+  const live=createLiveFermataInputs(()=>[],c=>{commands=c;});
+  try{
+    await live.startCapture();
+    expect(await commands!.undoAtmosphereChange()).toMatchObject({ok:false});
+    emit({label:"rain",confidence:.99,timestamp:1000,source:"phoneMic"});
+    clock.mockReturnValue(14000);
+    emit({label:"traffic",confidence:.99,timestamp:14000,source:"phoneMic"});
+    expect(live.inputs.currentPlan().atmosphere).toBe("traffic");
+    const revision=live.inputs.revision();
+    expect(await commands!.undoAtmosphereChange()).toMatchObject({ok:true});
+    expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+    expect(live.inputs.revision()).toBe(revision+1);
+    expect(await commands!.undoAtmosphereChange()).toMatchObject({ok:false});
+    clock.mockReturnValue(31001);
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    expect(await commands!.undoAtmosphereChange()).toMatchObject({ok:false});
+    await live.close();
+    expect(await commands!.undoAtmosphereChange()).toMatchObject({ok:false});
+  }finally{await live.close();}
+});
 it("does not lock expired observations or restart analysis in music-only mode",async()=>{
   vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
   const clock=vi.spyOn(Date,"now").mockReturnValue(1000);

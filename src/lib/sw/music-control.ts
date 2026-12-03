@@ -39,11 +39,29 @@ export class MusicControlPlanner {
   private lastPaceEventAt = -Infinity;
   private regenerationDue = false;
   private birdVerifiedAt = 0;
+  private previousAtmosphere:{atmosphere:Atmosphere;evidenceAt:number}|null=null;
+
+  /** Undo one confirmed scene change, not an invented or expired observation. */
+  undoAtmosphereChange(settings:Settings,now:number):boolean {
+    this.expireAmbient(now);
+    const previous=this.previousAtmosphere;
+    if(settings.musicOnlyMode||this.locked||!previous||this.atmosphere==="unknown"||
+       !Number.isSafeInteger(now)||now<previous.evidenceAt||now-previous.evidenceAt>AMBIENT_EVIDENCE_MAX_AGE_MS||
+       now<this.lastAmbientEvidenceAt||now-this.lastAmbientEvidenceAt>AMBIENT_EVIDENCE_MAX_AGE_MS)return false;
+    this.previousAtmosphere=null;
+    this.atmosphere=previous.atmosphere;
+    this.lastAmbientEvidenceAt=previous.evidenceAt; // Never renew old sensor evidence.
+    this.lastMajorChangeAt=now; // Respect cooldown after the explicit command.
+    this.birdVerifiedAt=0;
+    this.regenerationDue=true;
+    return true;
+  }
 
   setAtmosphereLock(value: boolean) { this.locked = value; }
   /** Physical input changed: old microphone evidence is no longer valid.
    * An explicit atmosphere lock remains a user choice, not a fresh reading. */
   invalidateAmbient():void {
+    this.previousAtmosphere=null;
     this.lastAmbientEvidenceAt=-Infinity;
     this.lastAmbientObservationAt=-Infinity;
     this.lastMajorChangeAt=-Infinity;
@@ -55,6 +73,7 @@ export class MusicControlPlanner {
    * Keep the user's explicit atmosphere lock selection, but never replay
    * an earlier environment or step rate when analysis is re-enabled. */
   private clearSensorEvidence():void {
+    this.previousAtmosphere=null;
     this.atmosphere="unknown";
     this.lastPace=null;
     this.lastPaceEventAt=-Infinity;
@@ -76,6 +95,7 @@ export class MusicControlPlanner {
    * filter. Preserve the observation ordering fence across this transition. */
   private expireAmbient(now:number):void {
     if(this.locked||!Number.isSafeInteger(now)||now-this.lastAmbientEvidenceAt<=AMBIENT_EVIDENCE_MAX_AGE_MS)return;
+    this.previousAtmosphere=null;
     this.atmosphere="unknown";
     this.lastAmbientEvidenceAt=-Infinity;
     this.lastMajorChangeAt=-Infinity;
@@ -110,12 +130,19 @@ export class MusicControlPlanner {
     const minimumMajorInterval = settings.environmentReaction==="weak" ? 35000 :
       settings.environmentReaction==="strong" ? 12000 : 20000;
     if (this.atmosphere !== "unknown" && input.timestamp - this.lastMajorChangeAt < minimumMajorInterval) return false;
+    this.previousAtmosphere=this.atmosphere!=="unknown"&&Number.isSafeInteger(this.lastAmbientEvidenceAt)
+      ?{atmosphere:this.atmosphere,evidenceAt:this.lastAmbientEvidenceAt}:null;
     this.atmosphere = input.atmosphere;
     if(input.atmosphere!=="nature")this.birdVerifiedAt=0;
     this.lastMajorChangeAt = input.timestamp;
     this.lastAmbientEvidenceAt = input.timestamp;
     this.regenerationDue = true;
     return true;
+  }
+  /** Explicit stop invalidates pace even within the same millisecond as its last event. */
+  revokePaceEvidence(now:number):void {
+    this.lastPace=null;
+    if(Number.isSafeInteger(now)&&now>0)this.lastPaceEventAt=Math.max(this.lastPaceEventAt,now);
   }
   /** A real sensor discontinuity or confirmed rest/transport invalidates
    * old step percussion immediately; late samples cannot restore it. */

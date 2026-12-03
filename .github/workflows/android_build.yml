@@ -75,6 +75,9 @@ jobs:
           java -cp /tmp/soundworld-prompt-tests kz.soundworld.ar.SoundWorldFermataPromptPolicyTest
           javac -d /tmp/soundworld-integrity-tests native/android/SoundWorldNativeLibraryIntegrity.java scripts/SoundWorldNativeLibraryIntegrityTest.java
           java -cp /tmp/soundworld-integrity-tests kz.soundworld.ar.SoundWorldNativeLibraryIntegrityTest
+      - name: Verify APK publication contract
+        run: python3 -m unittest scripts.test_publish_apk_release scripts.test_publish_codemagic_release
+
       - name: Install exact locked dependencies
         run: bun install --frozen-lockfile
 
@@ -398,9 +401,6 @@ jobs:
           (cd output && sha256sum soundworld-ar-debug.apk > soundworld-ar-debug.apk.sha256)
           test -s output/soundworld-ar-debug.apk.sha256
           echo "Verified APK size: $(stat -c%s output/soundworld-ar-debug.apk) bytes"
-
-      - name: Verify APK publication contract
-        run: python3 -m unittest scripts.test_publish_apk_release
 
       - name: Publish diagnostic APK to GitHub Releases (independent of emulator status)
         if: github.event_name != 'workflow_dispatch' || !inputs.require_music_bundle

@@ -49,9 +49,31 @@ def upload_asset(url: str, token: str, path: Path):
                   method="POST", headers=headers)
     with urlopen(req, timeout=180) as response:
         result = json.load(response)
-    if result.get("name") != path.name or result.get("size") != len(data):
+    if (result.get("name") != path.name or result.get("size") != len(data)
+            or result.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest()):
         raise RuntimeError(f"GitHub did not confirm uploaded asset {path.name}")
     return result
+
+
+def verify_release_assets(entries, tag: str) -> str:
+    final_assets = {item.get("name"): item for item in entries}
+    if len(entries) != 2 or len(final_assets) != 2:
+        raise RuntimeError("Unexpected or duplicate release assets")
+    for path in (APK, CHECKSUM):
+        asset = final_assets.get(path.name, {})
+        with path.open("rb") as stream:
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+            expected_digest = "sha256:" + digest.hexdigest()
+        if (asset.get("state") != "uploaded" or asset.get("size") != path.stat().st_size
+                or asset.get("digest") != expected_digest
+                or asset.get("browser_download_url") != f"https://github.com/{REPOSITORY}/releases/download/{tag}/{path.name}"):
+            raise RuntimeError("Release exists but verified APK and checksum are incomplete")
+    apk_url = final_assets[APK.name]["browser_download_url"]
+    if apk_url != f"https://github.com/{REPOSITORY}/releases/download/{tag}/{APK.name}":
+        raise RuntimeError("Unexpected GitHub APK URL")
+    return apk_url
 
 
 def main() -> int:
@@ -104,15 +126,8 @@ def main() -> int:
     for path in (APK, CHECKSUM):
         if path.name not in assets:
             assets[path.name] = upload_asset(upload_url, token, path)
-    latest = request_json(f"{release_url}/tags/{quote(tag)}", token)
-    final_assets = {item.get("name"): item for item in latest.get("assets", [])}
-    if any(x.name not in final_assets or final_assets[x.name].get("state") != "uploaded"
-           or final_assets[x.name].get("size") != x.stat().st_size
-           for x in (APK, CHECKSUM)):
-        raise RuntimeError("Release exists but verified APK and checksum are incomplete")
-    apk_url = final_assets[APK.name]["browser_download_url"]
-    if apk_url != f"https://github.com/{REPOSITORY}/releases/download/{tag}/{APK.name}":
-        raise RuntimeError("Unexpected GitHub APK URL")
+    latest = request_json(f"{release_url}/{release['id']}", token)
+    apk_url = verify_release_assets(latest.get("assets", []), tag)
     # GitHub's /releases/latest/download/... always targets the newest
     # successfully verified APK. Avoid changing latest while assets are missing.
     published = request_json(

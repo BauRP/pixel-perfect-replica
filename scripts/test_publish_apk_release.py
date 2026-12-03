@@ -10,7 +10,7 @@ import zipfile
 
 PUBLISHER = Path(__file__).resolve().parent / "publish_apk_release.sh"
 FAKE_GH = '''#!/usr/bin/env python3
-import json, os, sys
+import hashlib, json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
 with Path("calls.jsonl").open("a") as log:
@@ -36,13 +36,21 @@ elif args[0] == "api":
     assets = []
     for name in ("soundworld-ar-debug.apk", "soundworld-ar-debug.apk.sha256"):
         asset = {"name": name, "state": "uploaded", "size": (Path("output") / name).stat().st_size,
+                 "digest": "sha256:" + hashlib.sha256((Path("output") / name).read_bytes()).hexdigest(),
                  "browser_download_url": f"https://github.com/BauRP/test/releases/download/{tag}/{name}"}
+        if mode == "digest" and name.endswith(".apk"):
+            asset["digest"] = "sha256:" + "0"*64
+        if mode == "checksum_digest" and name.endswith(".sha256"):
+            asset["digest"] = None
+        if mode == "checksum_url" and name.endswith(".sha256"):
+            asset["browser_download_url"] = "https://github.com/BauRP/test/actions/runs/100"
         if mode == "size" and name.endswith(".apk"):
             asset["size"] -= 1
         if mode == "url" and name.endswith(".apk"):
             asset["browser_download_url"] = "https://github.com/BauRP/test/actions/runs/100"
         if mode != "missing" or not name.endswith(".apk"):
             assets.append(asset)
+    if mode == "duplicate": assets.append(dict(assets[0]))
     print(json.dumps({"tag_name": tag, "draft": False, "assets": assets}))
 else:
     sys.exit(2)
@@ -97,7 +105,7 @@ class ApkReleasePublishingTests(unittest.TestCase):
         self.assertEqual((summary, outputs), ("", ""))
 
     def test_incomplete_asset_never_publishes(self):
-        for failure in ("missing", "size"):
+        for failure in ("missing", "size", "digest", "checksum_digest", "checksum_url", "duplicate"):
             with self.subTest(failure=failure):
                 result, calls, summary, outputs = self.run_publisher(failure=failure)
                 self.assertNotEqual(result.returncode, 0)

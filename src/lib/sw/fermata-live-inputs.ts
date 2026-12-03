@@ -9,7 +9,7 @@ import type {LiveMusicRequestInputs} from "./adaptive-midi-source";
 /** Only explicit commands for an existing, admitted live session.
  * A positive result means the next composition request was changed, not
  * that audio has already been generated or played. */
-export type FermataLiveControls=Pick<MusicEngine,"lockAtmosphere"|"requestNextVariation">;
+export type FermataLiveControls=Pick<MusicEngine,"lockAtmosphere"|"requestNextVariation"|"undoAtmosphereChange">;
 const known=new Set<Atmosphere>(["rain","traffic","nature","indoor","quiet"]);
 const birdClass=/\b(?:bird|birds|birdsong|chirp|chirping|tweet)\b/i;
 
@@ -47,16 +47,30 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     ambientAfter=stepsAfter=Date.now();
     planner.reset();lastBird=0;
   };
+  const stopMic=async()=>{
+    micEpoch=-1;
+    // Invalidate before the native call, but do not discard the independent
+    // step stream when only the microphone needs recovery.
+    planner.invalidateAmbient();lastBird=0;ambientAfter=Date.now();
+    if(ownsMic){
+      const result=await Promise.resolve().then(()=>adapters.environment.stopCapture()).catch(()=>null);
+      if(result?.ok)ownsMic=false;
+    }
+    ambientAfter=Date.now();
+  };
+  const stopSteps=async()=>{
+    stepsEpoch=-1;
+    stepsAfter=Date.now();
+    planner.revokePaceEvidence(stepsAfter);
+    if(ownsSteps){
+      const result=await Promise.resolve().then(()=>adapters.activity.stopCapture?.()).catch(()=>null);
+      if(result?.ok)ownsSteps=false;
+    }
+    stepsAfter=Date.now();
+  };
   const stopOwned=async()=>{
-    // Retain ownership after an unconfirmed stop so the next reconcile
-    // can retry and will not mistakenly reopen that capture.
-    micEpoch=stepsEpoch=-1; // Revoke evidence even if the native stop fails.
-    const [mic,steps]=await Promise.all([
-      ownsMic?Promise.resolve().then(()=>adapters.environment.stopCapture()).catch(()=>null):Promise.resolve(null),
-      ownsSteps?Promise.resolve().then(()=>adapters.activity.stopCapture?.()).catch(()=>null):Promise.resolve(null),
-    ]);
-    if(mic?.ok){ownsMic=false;micEpoch=-1;}
-    if(steps?.ok){ownsSteps=false;stepsEpoch=-1;}
+    // Retain ownership on failure. A full stop revokes both streams.
+    await Promise.all([stopMic(),stopSteps()]);
     ambientAfter=stepsAfter=Date.now();
     planner.reset();lastBird=0;
   };
@@ -68,7 +82,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       return;
     }
     // A failed STOP retains ownership but never authorizes old evidence.
-    if((ownsMic&&micEpoch!==epoch)||(ownsSteps&&stepsEpoch!==epoch))await stopOwned();
+    if(ownsMic&&micEpoch!==epoch)await stopMic();
+    if(ownsSteps&&stepsEpoch!==epoch)await stopSteps();
     if(!allowed())return;
     if(micObserved&&!ownsMic){
       ambientAfter=Date.now();
@@ -77,14 +92,14 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       // ownership without admitting evidence until STOP is confirmed.
       ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
       if(result?.ok===true)micEpoch=epoch;
-      else if(ownsMic)await stopOwned();
+      else if(ownsMic)await stopMic();
     }
     if(allowed()&&stepsObserved&&!ownsSteps&&adapters.activity.startCapture){
       stepsAfter=Date.now();
       const result=await Promise.resolve().then(()=>adapters.activity.startCapture?.()).catch(()=>null);
       ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
       if(result?.ok===true)stepsEpoch=epoch;
-      else if(ownsSteps)await stopOwned();
+      else if(ownsSteps)await stopSteps();
     }
     if(!allowed()){
       await stopOwned();
@@ -104,6 +119,15 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         planner.setAtmosphereLock(locked);
         revision++;
       }
+      return {ok:true,value:undefined};
+    },
+    undoAtmosphereChange:async():Promise<Result>=>{
+      if(closed||!requested||!visible()||routePending||!ownsMic||micEpoch!==captureEpoch)
+        return unavailable("Нет активного подтверждённого анализа атмосферы");
+      if(!planner.undoAtmosphereChange(getSettingsSnapshot(),Date.now()))
+        return unavailable("Нет предыдущей актуальной атмосферы");
+      lastBird=0;
+      revision++;
       return {ok:true,value:undefined};
     },
     requestNextVariation:async(settings:Settings):Promise<Result>=>{
@@ -176,9 +200,9 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
             try{
               if(requested&&!closed&&visible()&&ownsMic&&!getSettingsSnapshot().musicOnlyMode){
                 const selected=await adapters.router.chooseBestSupportedRoute();
-                if(!selected.ok){await stopOwned();}
+                if(!selected.ok){await stopMic();}
               }
-            }catch{await stopOwned();}
+            }catch{await stopMic();}
             finally{if(route===routeRevision){invalidateAmbient();routePending=false;}}
           }).catch(()=>undefined);
         }

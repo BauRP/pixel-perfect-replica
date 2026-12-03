@@ -156,6 +156,8 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     pauseSession:()=>stop("PAUSED"),
     resumeSession:()=>state==="PAUSED"?start(getSettingsSnapshot()):
       Promise.resolve(unavailable("Нет приостановленного музыкального сеанса")),
+    undoAtmosphereChange:()=>owner?.controls?.undoAtmosphereChange()??
+      Promise.resolve(unavailable("Музыкальный сеанс не готов")),
     lockAtmosphere:locked=>owner?.controls?.lockAtmosphere(locked)??
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
     requestNextVariation:settings=>owner?.controls?.requestNextVariation(settings)??
