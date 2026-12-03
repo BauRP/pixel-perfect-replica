@@ -31,7 +31,7 @@ vi.mock("@capacitor/core",()=>({
       if(driver.hangStart)driver.releaseStart=null;
     }),
     status:()=>driver.hangStatus?new Promise<never>(()=>{}):
-      Promise.resolve(driver.releaseStatus??{readyForPcm:true,serviceActive:true,audible:false,retainedPause:driver.held,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:""}),
+      Promise.resolve(driver.releaseStatus??{readyForPcm:true,serviceActive:true,audible:false,retainedPause:driver.held,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:"",queuedChunks:0,acceptedFrames:0,writtenFrames:0,playedFrames:0,systemPauseRequested:false}),
     appendPcm:({base64}:{base64:string})=>{
       driver.packetValues.push(base64);
       if(driver.rejectPacket)return Promise.reject(new Error("native write rejected"));
@@ -81,7 +81,7 @@ describe("Android real PCM lifecycle ordering",()=>{
     }finally{await stopNativeAudioSink();}
   });
   it("requires the Android service and hardware writer both to release ownership",async()=>{
-    vi.useFakeTimers();
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
     try{
       driver.releaseStatus={serviceActive:false,writerActive:true,sessionId:0,readyForPcm:false,audible:false};
       const pending=confirmNativeAudioReleased();
@@ -106,7 +106,7 @@ describe("Android real PCM lifecycle ordering",()=>{
   });
   it("does not stop an unfamiliar session or retry release after cancellation",async()=>{
     await stopNativeAudioSink();driver.events.length=0;
-    vi.useFakeTimers();
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
     try{
       driver.releaseStatus={serviceActive:true,writerActive:true,sessionId:92,readyForPcm:true,audible:true};
       const pending=recoverNativeAudioRelease(91);
@@ -148,7 +148,7 @@ describe("Android real PCM lifecycle ordering",()=>{
     }finally{driver.rejectPacket=false;await stopNativeAudioSink();}
   });
   it("stops rather than leaving an active session after exhausted backpressure",async()=>{
-    vi.useFakeTimers();
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
     try{
       driver.events.length=0;driver.packetValues.length=0;
       const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
@@ -163,7 +163,7 @@ describe("Android real PCM lifecycle ordering",()=>{
     }finally{driver.backpressure=false;await stopNativeAudioSink();vi.useRealTimers();}
   });
   it("STOP is not trapped behind an unresponsive Android start callback",async()=>{
-    vi.useFakeTimers();
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
     try{
       driver.events.length=0;
       driver.hangStart=true;
@@ -177,7 +177,7 @@ describe("Android real PCM lifecycle ordering",()=>{
     }finally{driver.hangStart=false;vi.useRealTimers();}
   });
   it("STOP also recovers from a never-resolved status callback",async()=>{
-    vi.useFakeTimers();
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
     try{
       driver.events.length=0;
       driver.hangStatus=true;
@@ -232,7 +232,7 @@ describe("Android real PCM lifecycle ordering",()=>{
     driver.holdPackets=false;await stopNativeAudioSink();
   });
   it("never accepts a ready service from a previous Android start request",async()=>{
-    vi.useFakeTimers();
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
     try{
       driver.events.length=0;
       driver.statusRequestOverride=driver.startRequestId;

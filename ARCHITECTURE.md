@@ -3,7 +3,7 @@
 <!-- CURRENT-WORK:BEGIN -->
 ## Актуальная архитектура и рабочий приоритет — 03.12.2026
 
-Программный HEAD: текущий main-коммит с уточнением cleanup (родитель ec792839eb68870aeff25bb1090155e68299dc1b); последняя архитектурная точка §157, §§140–156 — предыдущие пакеты. Старые сведения ниже — история.
+Программный HEAD: текущий main-коммит с актуализацией lifecycle fixtures (родитель f793e32676564283ce6b70e6da42c80f71df21e4); последняя архитектурная точка §157, §§140–156 — предыдущие пакеты. Старые сведения ниже — история.
 
 Существующий путь: явный Play → MusicEngine (новая фабрика fermata-session-engine.ts пока не зарегистрирована) → внешний независимый допуск + inspectFermataPackage/calibration → fermata-session.ts → базовый запрос MusicControlPlanner/buildMusicRequest/conditioning без ожидания датчиков → AdaptiveMidiSource → MNN → собственный REMI+ / MIDI → Sonivox → verified-midi-pcm-bridge → GeneratedPcmSession → native-pcm/Android AudioTrack + существующее WAV-хранилище. Необязательные сенсоры через fermata-live-inputs.ts уточняют следующую композицию, не блокируют первый запрос. continuous-midi-scores ограничивает очередь/отмену/предзагрузку, fermata-prefetch-policy ограничивает дополнительную нагрузку по реальным ресурсам.
 
@@ -1971,3 +1971,5 @@ APK №198 (47075272416) остановилась на test_startup_cancellation
 - №15 долгий адаптивный поток, интеграция допущенного Play и cleanup; №3 Android API 31–37 lifecycle/resource/route/recovery; №2 диагностическая доставка полностью подтверждена APK №214, остаток production package/signing зависит от независимых допусков. Не добавлять новые проверки доставки без конкретной регрессии; освободившуюся долю использовать по №3/15. Notification открывает Activity, Resume только явным действием в RESUMED. 4 с system Pause fallback, 120 с hold, 15 с packet lease. Независимые velocity/license gates неизменны. BLOCKED/generationReady=false/LIVE off/require_music_bundle=false/production Engine UNAVAILABLE; SkyTNT резерв.
 
 - Уточнение того же пакета §157: общий consumer.stop при отказе до openingAttempted возвращает подтверждение отсутствия собственной cleanup-работы, не вызывает global native Stop. Source contract добавлен. Дополнительный прирост 0 (устранение обнаруженного дефекта нового preflight).
+
+- APK №215 (47111179273) failure: 15 lifecycle Vitest tests использовали старый неполный status mock; 471/486 tests pass, tsc прошёл. Fermata №109 (47111178756) success. Обновлён status fixture обязательными нулевыми PCM counters/queue и systemPauseRequested=false, fake timers явно включают performance для монотонных сроков. Реальные startup guards не ослаблены. Новый CI ещё не подтверждён; дополнительный прирост 0.
