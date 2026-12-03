@@ -32,6 +32,8 @@ def configure(path):
     if root.tag!="manifest" or len(apps)!=1:
         raise ValueError("Expected one Android application")
     app=apps[0]
+    if app.get(A+"enabled","true")!="true":
+        raise ValueError("Conflicting disabled Android application")
     for permission in PERMISSIONS:
         nodes=[n for n in root if n.tag in ("uses-permission","uses-permission-sdk-23") and n.get(A+"name")==permission]
         if len(nodes)>1:

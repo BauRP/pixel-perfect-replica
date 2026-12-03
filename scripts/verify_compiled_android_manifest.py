@@ -106,16 +106,26 @@ def parse_elements(data):
 def verify_manifest(data):
     nodes=parse_elements(data)
     roots=[i for i,n in enumerate(nodes) if n["parent"] is None]
-    require(len(roots)==1 and nodes[roots[0]]["name"]=="manifest","Expected single compiled manifest")
+    require(len(roots)==1 and nodes[roots[0]]["name"]=="manifest" and nodes[roots[0]]["namespace"] is None,"Expected single compiled manifest")
     root=roots[0]
     require(nodes[root]["attrs"].get((None,"package"))==(STRING,PACKAGE),"Unexpected compiled package")
     def children(parent,name):
         return [(i,n) for i,n in enumerate(nodes) if n["parent"]==parent and n["name"]==name and n["namespace"] is None]
     apps=children(root,"application")
     require(len(apps)==1,"Expected single compiled application")
-    app,_=apps[0]
+    app,app_node=apps[0]
     def attr(node,name):
         return node["attrs"].get((ANDROID,name))
+    # The application-level flag overrides an individually enabled service.
+    enabled=attr(app_node,"enabled")
+    require(enabled is None or enabled in ((BOOLEAN,0xffffffff),(BOOLEAN,1)),"Disabled or invalid compiled application")
+    sdk=children(root,"uses-sdk")
+    require(len(sdk)==1,"Expected single compiled uses-sdk")
+    sdk_node=sdk[0][1]
+    require(attr(sdk_node,"minSdkVersion")==(INTEGER,31) and
+            attr(sdk_node,"targetSdkVersion")==(INTEGER,36),
+            "Incorrect compiled Android SDK range")
+    require(attr(sdk_node,"maxSdkVersion") is None,"Unexpected compiled Android maximum SDK")
     for permission in PERMISSIONS:
         matches=[n for _,n in children(root,"uses-permission")+children(root,"uses-permission-sdk-23")
                  if attr(n,"name")== (STRING,permission)]

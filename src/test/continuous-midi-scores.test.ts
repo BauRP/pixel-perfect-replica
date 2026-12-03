@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
+import {MusicPreferencesChangedError,streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
 describe("bounded MIDI composition sequence",()=>{
   it("abandons the next model request when current rendering fails",async()=>{
     let requests=0,aborted=false;
@@ -165,6 +165,25 @@ describe("prepared music preference admission",()=>{
     const render=vi.fn(async()=>({ok:true as const,frames:1}));
     const out=await streamRealMidiScores({next:async()=>({id:1}),isCurrent:()=>++checks===1},render);
     expect(out).toMatchObject({ok:false,completedScores:0});
+    expect(render).not.toHaveBeenCalled();
+  });
+});
+
+describe("explicit preference recovery",()=>{
+  it("never retries ordinary model failures",async()=>{
+    const retryAfterSettingsChange=vi.fn(async()=>({id:2}));
+    const result=await streamRealMidiScores({next:async()=>{throw Error("native error");},retryAfterSettingsChange},
+      async()=>({ok:true,frames:1}),{maxScores:1});
+    expect(result).toMatchObject({ok:false,code:"ERROR"});
+    expect(retryAfterSettingsChange).not.toHaveBeenCalled();
+  });
+  it("does not loop on repeated preference revocations",async()=>{
+    const stale=async()=>{throw new MusicPreferencesChangedError("Настройки изменились");};
+    const retryAfterSettingsChange=vi.fn(stale);
+    const render=vi.fn(async()=>({ok:true as const,frames:1}));
+    const result=await streamRealMidiScores({next:stale,retryAfterSettingsChange},render,{maxScores:1});
+    expect(result).toMatchObject({ok:false,code:"ERROR"});
+    expect(retryAfterSettingsChange).toHaveBeenCalledTimes(1);
     expect(render).not.toHaveBeenCalled();
   });
 });

@@ -55,6 +55,15 @@ class AndroidLifecycleContractTests(unittest.TestCase):
                 configure(path)
             self.assertEqual(path.read_bytes(),before)
 
+    def test_disabled_application_cannot_be_configured_for_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"AndroidManifest.xml"
+            path.write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:enabled="false"/></manifest>')
+            before=path.read_bytes()
+            with self.assertRaisesRegex(ValueError,"disabled Android application"):
+                configure(path)
+            self.assertEqual(path.read_bytes(),before)
+
     def test_all_android_build_paths_use_shared_manifest_configuration(self):
         root=MAIN.parents[2]
         for name in (".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml","codemagic.yaml"):
@@ -65,7 +74,8 @@ class AndroidLifecycleContractTests(unittest.TestCase):
 
     def test_compiled_manifest_checks_actual_typed_service_attributes(self):
         # Minimal binary AXML fixture, not a real APK or device test.
-        def fixture(exported=0,service_type=2,restricted=False,filter_present=False):
+        def fixture(exported=0,service_type=2,restricted=False,filter_present=False,
+                    min_sdk=31,target_sdk=36,max_sdk=None,duplicate_sdk=False,app_enabled=None):
             strings=[]
             chunks=[]
             def idx(s):
@@ -82,11 +92,15 @@ class AndroidLifecycleContractTests(unittest.TestCase):
             def end(name):
                 chunks.append(struct.pack("<HHIIIII",0x103,16,24,1,0xffffffff,idx(None),idx(name)))
             start("manifest",[(None,"package",3,PACKAGE)])
+            sdk_attrs=[(ANDROID,"minSdkVersion",0x10,min_sdk),(ANDROID,"targetSdkVersion",0x10,target_sdk)]
+            if max_sdk is not None:sdk_attrs.append((ANDROID,"maxSdkVersion",0x10,max_sdk))
+            start("uses-sdk",sdk_attrs);end("uses-sdk")
+            if duplicate_sdk:start("uses-sdk",sdk_attrs);end("uses-sdk")
             for permission in PERMISSIONS:
                 attrs=[(ANDROID,"name",3,permission)]
                 if restricted and permission==PERMISSIONS[0]:attrs.append((ANDROID,"maxSdkVersion",0x10,32))
                 start("uses-permission",attrs);end("uses-permission")
-            start("application")
+            start("application",[] if app_enabled is None else [(ANDROID,"enabled",0x12,app_enabled)])
             for service in SERVICES:
                 start("service",[(ANDROID,"name",3,"."+service),(ANDROID,"exported",0x12,exported),
                                  (ANDROID,"foregroundServiceType",0x11,service_type)])
@@ -105,8 +119,12 @@ class AndroidLifecycleContractTests(unittest.TestCase):
             body=pool+b"".join(chunks)
             return struct.pack("<HHI",3,8,len(body)+8)+body
         self.assertTrue(verify_manifest(fixture()))
+        self.assertTrue(verify_manifest(fixture(app_enabled=0xffffffff)))
         for kwargs,reason in (({"exported":0xffffffff},"must be private"),({"service_type":1},"mediaPlayback"),
-                              ({"restricted":True},"restricted compiled permission"),({"filter_present":True},"intent filter")):
+                              ({"restricted":True},"restricted compiled permission"),({"filter_present":True},"intent filter"),
+                              ({"min_sdk":30},"SDK range"),({"target_sdk":35},"SDK range"),
+                              ({"max_sdk":36},"maximum SDK"),({"duplicate_sdk":True},"single compiled uses-sdk"),
+                              ({"app_enabled":0},"Disabled or invalid compiled application")):
             with self.subTest(kwargs=kwargs),self.assertRaisesRegex(ValueError,reason):
                 verify_manifest(fixture(**kwargs))
         with self.assertRaises(ValueError):

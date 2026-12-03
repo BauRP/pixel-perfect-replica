@@ -5,12 +5,17 @@
  */
 import type { RenderOutcome, RenderProgress } from "./verified-midi-pcm-bridge";
 
+/** Only an explicit preference revocation is recoverable, never an
+ * arbitrary model error or a timeout that might leave native work running. */
+export class MusicPreferencesChangedError extends Error {}
+
 export interface RealScoreSource {
   next(signal?:AbortSignal):Promise<unknown|null>; // null = deliberate end
   /** Optional preference fence for already prepared but unplayed scores. */
   isCurrent?(score:unknown):boolean;
   /** Permit one fresh request after discarding an explicitly stale score. */
   discardStale?(score:unknown):boolean;
+  retryAfterSettingsChange?(signal:AbortSignal):Promise<unknown|null>;
 }
 export type SequenceProgress=Readonly<{
   completedScores:number;
@@ -32,14 +37,14 @@ export type SequenceOptions=Readonly<{
   /** Bound a never-settling licensed renderer, including user Stop. */
   maxRenderWaitMs?:number;
 }>;
-type Fetched={kind:"score";value:unknown|null}|{kind:"failure";message:string}|{kind:"cancelled"};
+type Fetched={kind:"score";value:unknown|null}|{kind:"failure";message:string}|{kind:"cancelled"}|{kind:"preferences-changed";message:string};
 
 function cancelled(options?:SequenceOptions):boolean {
   return options?.signal?.aborted===true||options?.isCancelled?.()===true;
 }
 /** Every local model call is bounded even if the native inference engine
  * never resolves or ignores AbortSignal. Never substitute fake notes. */
-function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbort?:AbortSignal):Promise<Fetched>{
+function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbort?:AbortSignal,retry=false):Promise<Fetched>{
   const deadlineMs=options?.maxScoreWaitMs??120_000;
   return new Promise<Fetched>(resolve=>{
     const controller=new AbortController();
@@ -64,10 +69,13 @@ function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbor
     if(options?.isCancelled)polling=setInterval(()=>{if(cancelled(options))onAbort();},100);
     void Promise.resolve().then(()=>{
       if(finished)return null;
+      if(retry&&source.retryAfterSettingsChange)return source.retryAfterSettingsChange(controller.signal);
       return source.next(controller.signal);
     }).then(
       value=>{if(!finished)finish({kind:"score",value});},
-      error=>finish({kind:"failure",message:error instanceof Error?error.message:"Ошибка получения MIDI"}),
+      error=>finish(error instanceof MusicPreferencesChangedError
+        ?{kind:"preferences-changed",message:error.message}
+        :{kind:"failure",message:error instanceof Error?error.message:"Ошибка получения MIDI"}),
     );
   });
 }
@@ -138,18 +146,26 @@ export async function streamRealMidiScores(
     ({ok:false,code,message,completedScores,totalFrames});
   while(completedScores<maxScores){
     if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
-    if(next.kind==="failure")return fail("ERROR",next.message);
-    if(next.value===null)return completedScores>0?{ok:true,completedScores,totalFrames}:
+    let replaced=false;
+    if(next.kind==="preferences-changed"&&source.retryAfterSettingsChange){
+      replaced=true;
+      // Wait for the revoked native call to settle, then request current
+      // preferences once, within the existing fetch timeout and Stop signal.
+      next=await fetchScore(source,options,undefined,true);
+      if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
+    }
+    if(next.kind==="failure"||next.kind==="preferences-changed")return fail("ERROR",next.message);
+    if(next.value===null)return !replaced&&completedScores>0?{ok:true,completedScores,totalFrames}:
       fail("UNAVAILABLE","Генератор не предоставил настоящую композицию");
     // A model response can have arrived before a later explicit user change.
     // Replace at most once at this boundary; never replay a revoked score,
     // retry a native failure, or loop on rapidly changing preferences.
     if(source.isCurrent?.(next.value)===false){
-      if(source.discardStale?.(next.value)!==true)
+      if(replaced||source.discardStale?.(next.value)!==true)
         return fail("ERROR","Настройки изменились: подготовленная композиция отклонена");
       next=await fetchScore(source,options);
       if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
-      if(next.kind==="failure")return fail("ERROR",next.message);
+      if(next.kind==="failure"||next.kind==="preferences-changed")return fail("ERROR",next.message);
       if(next.value===null||source.isCurrent?.(next.value)===false)
         return fail("ERROR","Не получена актуальная композиция после изменения настроек");
     }

@@ -1,5 +1,6 @@
 import {describe,it,expect,vi} from "vitest";
 import {AdaptiveMidiSource} from "../lib/sw/adaptive-midi-source";
+import {streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
 import {consumePreparedFermataMidi,prepareFermataMidiForRender} from "../lib/sw/fermata-prepared-midi";
 import * as midiEvents from "../lib/sw/decoded-midi-events";
 import type {MusicRequest} from "../lib/sw/music-preferences";
@@ -120,6 +121,50 @@ describe("local, instrument-only adaptive model handoff",()=>{
       s.change();
       await vi.advanceTimersByTimeAsync(280);
       await assertion;
+    }finally{vi.useRealTimers();}
+  });
+  it("recovers one revoked in-flight generation only after actual settlement",async()=>{
+    vi.useFakeTimers();
+    try{
+      const s=setup();
+      let release:(v:unknown)=>void=()=>{};
+      let oldSignal:AbortSignal|undefined;
+      let calls=0;
+      const generate=vi.fn(async(_r:unknown,signal:AbortSignal)=>{
+        calls++;
+        if(calls===1){oldSignal=signal;return new Promise<unknown>(resolve=>{release=resolve;});}
+        return score();
+      });
+      const source=new AdaptiveMidiSource({generate},s.inputs,5000);
+      const played=vi.fn(async()=>({ok:true as const,frames:1}));
+      const task=streamRealMidiScores(source,played,{maxScores:1,maxScoreWaitMs:5000});
+      await vi.advanceTimersByTimeAsync(20);
+      s.change();
+      await vi.advanceTimersByTimeAsync(280);
+      expect(oldSignal?.aborted).toBe(true);
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(played).not.toHaveBeenCalled();
+      release(score());
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await task).toMatchObject({ok:true,completedScores:1});
+      expect(generate).toHaveBeenCalledTimes(2);
+      expect(played).toHaveBeenCalledTimes(1);
+    }finally{vi.useRealTimers();}
+  });
+  it("stops while waiting for revoked native ownership without starting a second call",async()=>{
+    vi.useFakeTimers();
+    try{
+      const s=setup(),controller=new AbortController();
+      const generate=vi.fn(async()=>new Promise<never>(()=>{}));
+      const source=new AdaptiveMidiSource({generate},s.inputs,5000);
+      const play=vi.fn(async()=>({ok:true as const,frames:1}));
+      const task=streamRealMidiScores(source,play,{signal:controller.signal,maxScoreWaitMs:5000});
+      await vi.advanceTimersByTimeAsync(20);s.change();
+      await vi.advanceTimersByTimeAsync(280);
+      controller.abort();
+      expect(await task).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(play).not.toHaveBeenCalled();
     }finally{vi.useRealTimers();}
   });
   it("rejects unsupported favorite timbre instead of silently substituting it",async()=>{

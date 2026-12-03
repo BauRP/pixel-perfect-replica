@@ -3,7 +3,7 @@
  * Fermata/MNN adapter. No network, microphone access, fake notes or PCM.
  * The real generator is injected explicitly; without it, nothing plays.
  */
-import type { RealScoreSource } from "./continuous-midi-scores";
+import {MusicPreferencesChangedError,type RealScoreSource} from "./continuous-midi-scores";
 import type { Settings } from "./settings";
 import type { ClipMeta } from "./engine";
 import type { ControlPlan } from "./music-control";
@@ -47,6 +47,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
   // Keep a timed-out native operation counted until it actually settles.
   // A JS timeout alone does not stop CPU-heavy MNN inference.
   private nativeInFlight=false;
+  private nativeSettlement:Promise<void>|null=null;
   private sequenceIndex=0;
   private pending:readonly DecodedMidiScore[]=[];
   private pendingRevision:number|null=null;
@@ -73,6 +74,26 @@ export class AdaptiveMidiSource implements RealScoreSource {
     return true;
   }
 
+  /** Only the sequence's bounded preference recovery calls this. A JS
+   * cancellation alone does not prove MNN has released its native owner. */
+  async retryAfterSettingsChange(signal:AbortSignal):Promise<unknown|null>{
+    if(signal.aborted)throw Error("Музыкальная генерация остановлена");
+    const settling=this.nativeSettlement;
+    if(settling){
+      let detach=()=>{};
+      try{
+        await Promise.race([settling,new Promise<never>((_,reject)=>{
+          const abort=()=>reject(Error("Музыкальная генерация остановлена"));
+          signal.addEventListener("abort",abort,{once:true});
+          detach=()=>signal.removeEventListener("abort",abort);
+          if(signal.aborted)abort();
+        })]);
+      }finally{detach();}
+    }
+    if(signal.aborted)throw Error("Музыкальная генерация остановлена");
+    return this.next(signal);
+  }
+
   async next(signal?:AbortSignal):Promise<unknown|null>{
     if(this.nativeInFlight)
       throw new Error("Предыдущая генерация ещё завершает работу");
@@ -84,7 +105,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
       if(this.pendingRevision!==revision){
         // Explicit user changes revoke all not-yet-delivered old parts.
         this.pending=[];this.pendingRevision=null;
-        throw Error("Настройки изменились: оставшиеся части старой композиции отклонены");
+        throw new MusicPreferencesChangedError("Настройки изменились: оставшиеся части старой композиции отклонены");
       }
       const next=this.pending[0]!;
       this.pending=this.pending.slice(1);
@@ -122,9 +143,9 @@ export class AdaptiveMidiSource implements RealScoreSource {
     let revisionTimer:ReturnType<typeof setInterval>|undefined;
     let rejectWait:((error:Error)=>void)|undefined;
     const guard=new Promise<never>((_,reject)=>{rejectWait=reject;});
-    const cancel=(message:string)=>{
+    const cancel=(message:string,preferencesChanged=false)=>{
       controller.abort();
-      rejectWait?.(new Error(message));
+      rejectWait?.(preferencesChanged?new MusicPreferencesChangedError(message):new Error(message));
     };
     const abort=()=>cancel("Музыкальная генерация остановлена");
     signal?.addEventListener("abort",abort,{once:true});
@@ -137,7 +158,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
       revisionTimer=setInterval(()=>{
         if(this.inputs.revision()!==revision){
           settingsChanged=true;
-          cancel("Настройки изменились во время генерации: старый результат отклонён");
+          cancel("Настройки изменились во время генерации: старый результат отклонён",true);
         }
       },250);
       const value=await Promise.race([
@@ -146,18 +167,24 @@ export class AdaptiveMidiSource implements RealScoreSource {
           if(this.nativeInFlight)
             throw new Error("Предыдущая генерация ещё завершает работу");
           this.nativeInFlight=true;
-          return Promise.resolve().then(()=>{
+          const work=Promise.resolve().then(()=>{
             if(controller.signal.aborted)return null;
             remainingFermataGenerationMs(compositionDeadline);
             return this.generator.generate(frozen,controller.signal,conditioning.value,compositionDeadline);
           }).finally(()=>{this.nativeInFlight=false;});
+          // Track actual generator settlement independently of the aborted
+          // JS wait. Do not reject the settlement receipt on native failure.
+          const settled=work.then(()=>undefined,()=>undefined);
+          this.nativeSettlement=settled;
+          void settled.then(()=>{if(this.nativeSettlement===settled)this.nativeSettlement=null;});
+          return work;
         }),
         guard,
       ]);
       if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
       if(timedOut)throw new Error("Музыкальная модель не ответила за установленное время");
       if(settingsChanged || this.inputs.revision()!==revision)
-        throw new Error("Настройки изменились во время генерации: старый результат отклонён");
+        throw new MusicPreferencesChangedError("Настройки изменились во время генерации: старый результат отклонён");
       remainingFermataGenerationMs(compositionDeadline);
       if(value===null)return null;
       const allowedPrograms=new Set(conditioning.value.programs);
@@ -184,6 +211,8 @@ export class AdaptiveMidiSource implements RealScoreSource {
       }
       // A delayed timer or synchronous MIDI work must not admit an expired batch.
       remainingFermataGenerationMs(compositionDeadline);
+      if(signal?.aborted)throw Error("Музыкальная генерация остановлена");
+      if(this.inputs.revision()!==revision)throw new MusicPreferencesChangedError("Настройки изменились: старый результат отклонён");
       for(const part of accepted)this.scoreRevisions.set(part,revision);
       this.pending=Object.freeze(accepted.slice(1));
       this.pendingRevision=this.pending.length?revision:null;
