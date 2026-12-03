@@ -370,7 +370,7 @@ jobs:
         if: (github.event_name == 'workflow_dispatch' && inputs.build_release_format && !inputs.require_music_bundle) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[diagnostic-aab]'))
         run: |
           set -euo pipefail
-          python3 scripts/verify_diagnostic_aab.py android/app/build/outputs/bundle/release/app-release.aab
+          python3 scripts/verify_diagnostic_aab.py android/app/build/outputs/bundle/release/app-release.aab --matching-apk android/app/build/outputs/apk/debug/app-debug.apk
           echo "Unsigned diagnostic bundle compiled; not a publishable music release"
           printf '\n### Diagnostic AAB (unsigned, not published)\n\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'Bytes: %s\n\n' "$(stat -c%s android/app/build/outputs/bundle/release/app-release.aab)" >> "$GITHUB_STEP_SUMMARY"
@@ -392,7 +392,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_release_format && inputs.require_music_bundle
         run: |
           set -euo pipefail
-          python3 scripts/verify_diagnostic_aab.py android/app/build/outputs/bundle/release/app-release.aab --require-music
+          python3 scripts/verify_diagnostic_aab.py android/app/build/outputs/bundle/release/app-release.aab --require-music --matching-apk android/app/build/outputs/apk/debug/app-debug.apk
           printf '\n### Reviewed music AAB (unsigned, not published)\n\n' >> "$GITHUB_STEP_SUMMARY"
           sha256sum android/app/build/outputs/bundle/release/app-release.aab >> "$GITHUB_STEP_SUMMARY"
 

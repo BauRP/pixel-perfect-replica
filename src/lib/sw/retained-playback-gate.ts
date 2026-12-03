@@ -10,6 +10,11 @@ type Phase="open"|"pausing"|"held"|"resuming"|"closed";
  * excluded from the outer render deadline. No packet is retried on uncertainty. */
 export class RetainedPlaybackGate {
   private phase:Phase="open";
+  private phaseVersion=0;
+  private setPhase(next:Phase){this.phase=next;this.phaseVersion++;}
+  get stableState():Readonly<{phase:"open"|"held";version:number}>|null{
+    return this.phase==="open"||this.phase==="held"?{phase:this.phase,version:this.phaseVersion}:null;
+  }
   private busy=false;
   private accepting=true;
   private waiters=new Set<()=>void>();
@@ -60,6 +65,7 @@ export class RetainedPlaybackGate {
       await this.waitOpen();
       // A pause may have begun between promise settlement and this continuation.
       if(this.phase!=="open")continue;
+      if(!this.accepting)throw Error("Музыкальный поток завершён");
       if(this.busy){await this.change();continue;}
       this.busy=true;
       let released=false;
@@ -73,6 +79,7 @@ export class RetainedPlaybackGate {
       if(this.phase!=="open")continue;
       if(this.busy){await this.change();continue;}
       this.accepting=false;
+      this.notify();
       return;
     }
   }
@@ -82,7 +89,7 @@ export class RetainedPlaybackGate {
     if(this.heldAt!==null){this.heldTotal+=Math.max(0,this.now()-this.heldAt);this.heldAt=null;}
   }
   close=()=>{
-    this.endHold();this.phase="closed";this.accepting=false;
+    this.endHold();this.setPhase("closed");this.accepting=false;
     this.signal.removeEventListener("abort",this.close);
     this.notify();
   };
@@ -94,7 +101,7 @@ export class RetainedPlaybackGate {
   pause=async():Promise<Result>=>{
     if(!this.accepting||this.phase!=="open"||this.signal.aborted)
       return unavailable("Музыкальный поток не готов к паузе");
-    this.phase="pausing";
+    this.setPhase("pausing");
     try{
       const deadline=this.now()+15000;
       while(this.busy){
@@ -113,19 +120,19 @@ export class RetainedPlaybackGate {
       // Revoke sensor evidence before publishing PAUSED; no hidden capture.
       await this.suspendCapture();
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
-      this.phase="held";
+      this.setPhase("held");
       return ok();
     }catch(error){return this.signal.aborted?unavailable("Музыкальный поток остановлен"):this.failed(error);}
   };
   resume=async():Promise<Result>=>{
     if(this.phase!=="held"||this.signal.aborted)return unavailable("Нет сохранённой паузы");
-    this.phase="resuming";
+    this.setPhase("resuming");
     try{
       const result=await this.nativeHold(false);
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(!result.ok)throw Error(result.message);
       this.endHold();
-      this.phase="open";
+      this.setPhase("open");
       this.notify();
       this.resumeCapture(); // Optional capture must not delay sound.
       return ok();

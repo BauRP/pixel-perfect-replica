@@ -52,6 +52,36 @@ def verify_single_base_module(bundle,names):
     if manifest not in names or not 0<bundle.getinfo(manifest).file_size<=4*1024*1024:
         raise ValueError("Invalid base manifest size")
 
+def verify_matching_offline_assets(apk_path,aab_path):
+    """Both build formats must contain the exact same offline web/model payload."""
+    def inventory(archive,prefix):
+        found={}
+        seen=set()
+        for entry in archive.infolist():
+            if entry.is_dir() or not entry.filename.startswith(prefix):
+                continue
+            name=entry.filename[len(prefix):]
+            if name!="yamnet.tflite" and not name.startswith(("public/","offline-music/")):
+                continue
+            if name in seen:
+                raise ValueError("Duplicate offline asset: "+name)
+            seen.add(name)
+            digest=hashlib.sha256()
+            with archive.open(entry) as stream:
+                for chunk in iter(lambda:stream.read(1024*1024),b""):
+                    digest.update(chunk)
+            found[name]=(entry.file_size,digest.hexdigest())
+        if not {"public/index.html","yamnet.tflite"}<=found.keys():
+            raise ValueError("Missing offline asset in APK/AAB")
+        return found
+    with zipfile.ZipFile(apk_path) as apk,zipfile.ZipFile(aab_path) as aab:
+        left=inventory(apk,"assets/")
+        right=inventory(aab,"base/assets/")
+        different=sorted(name for name in left.keys()|right.keys() if left.get(name)!=right.get(name))
+        if different:
+            raise ValueError("APK/AAB offline assets differ: "+", ".join(different[:8]))
+        print("Verified matching APK/AAB offline assets:",len(left))
+
 def verify(path,require_music=False):
     with zipfile.ZipFile(path) as bundle:
         names=[entry.filename for entry in verified_bundle_entries(bundle)]
@@ -92,5 +122,8 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("aab")
     parser.add_argument("--require-music",action="store_true")
+    parser.add_argument("--matching-apk",help="Compare exact offline payload with the verified APK")
     args=parser.parse_args()
     verify(args.aab,args.require_music)
+    if args.matching_apk:
+        verify_matching_offline_assets(args.matching_apk,args.aab)

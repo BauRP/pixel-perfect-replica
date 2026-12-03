@@ -239,6 +239,10 @@ export async function runNativeFermataSession(
             if(playbackGate.isOpen)refreshHealth();
             if(checking||interrupted)return;
             checking=true;
+            // Sample the stable gate phase before the asynchronous native read.
+            // A command can change it before the reply, so do not interpret
+            // a transition-era snapshot as evidence of a failed hold.
+            const observedPhase=playbackGate.stableState;
             void currentAudioSinkStatus().then(status=>{
               if(!status){if(++missed>=2)interrupt();return;}
               missed=0;
@@ -246,6 +250,12 @@ export async function runNativeFermataSession(
                  !Number.isSafeInteger(status.sessionId)||status.sessionId<=0||
                  (nativeSessionId!==null&&nativeSessionId!==status.sessionId))interrupt();
               else {
+                const latestPhase=playbackGate.stableState;
+                // A response spanning a phase change cannot publish LIVE or position.
+                if(observedPhase===null||latestPhase?.version!==observedPhase.version)return;
+                if(status.retainedPause!==(observedPhase.phase==="held")){
+                  interrupt();return;
+                }
                 nativeSessionId=status.sessionId;
                 // Only the matching Android session can publish playback evidence.
                 if(!cancelled()){

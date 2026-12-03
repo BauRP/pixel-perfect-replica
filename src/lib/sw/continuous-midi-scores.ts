@@ -171,6 +171,12 @@ export async function streamRealMidiScores(
     ({ok:false,code,message,completedScores,totalFrames});
   let replaced=false;
   while(completedScores<maxScores){
+    // A prefetched score may settle while paused. Do not consume the one
+    // replacement allowance or interpret an end receipt until explicit resume.
+    if(options?.playbackGate&&!options.playbackGate.isOpen){
+      try{await options.playbackGate.waitOpen(options.signal);}
+      catch{return fail("UNAVAILABLE","Музыкальный поток остановлен");}
+    }
     if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
     if(!replaced&&next.kind==="preferences-changed"&&source.retryAfterSettingsChange){
       replaced=true;

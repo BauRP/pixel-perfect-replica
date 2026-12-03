@@ -58,11 +58,24 @@ describe("retained playback packet boundary",()=>{
       expect(native.mock.calls).toEqual([[true]]);
     }finally{gate.close();vi.useRealTimers();}
   });
+  it("distinguishes a new stable phase from a stale asynchronous snapshot",async()=>{
+    const {gate}=setup();
+    try{
+      const before=gate.stableState;
+      expect(before?.phase).toBe("open");
+      expect(await gate.pause()).toMatchObject({ok:true});
+      expect(gate.stableState?.phase).toBe("held");
+      expect(await gate.resume()).toMatchObject({ok:true});
+      expect(gate.stableState?.phase).toBe("open");
+      expect(gate.stableState?.version).not.toBe(before?.version);
+    }finally{gate.close();}
+  });
   it("does not allow a late pause during final drain",async()=>{
     const {gate,native}=setup();
     await gate.finishProducing();
     expect(await gate.pause()).toMatchObject({ok:false});
     expect(native).not.toHaveBeenCalled();
+    await expect(gate.enter()).rejects.toThrow("завершён");
     gate.close();
   });
 });

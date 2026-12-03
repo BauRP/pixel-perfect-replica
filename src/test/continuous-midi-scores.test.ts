@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import {MusicPreferencesChangedError,streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
 import {revokedPcm} from "../lib/sw/pcm-admission";
+import {RetainedPlaybackGate} from "../lib/sw/retained-playback-gate";
 describe("bounded MIDI composition sequence",()=>{
   it("abandons the next model request when current rendering fails",async()=>{
     let requests=0,aborted=false;
@@ -262,4 +263,36 @@ it("can resume speculation within the same score after resource pressure clears"
     return {ok:true,frames:2};
   },{maxScores:2,canPrefetch:()=>permitted});
   expect(result).toMatchObject({ok:true,completedScores:2});
+});
+
+it("defers a stale prefetched score until explicit resume and replaces it with the latest settings",async()=>{
+  const abort=new AbortController();
+  const gate=new RetainedPlaybackGate(abort.signal,async()=>({ok:true,value:undefined}),async()=>{},()=>{},()=>abort.abort());
+  let revision=1,requests=0;
+  let prefetched!:()=>void;
+  const ready=new Promise<void>(resolve=>{prefetched=resolve;});
+  let paused!:()=>void;
+  const holding=new Promise<void>(resolve=>{paused=resolve;});
+  const played:number[]=[];
+  const discard=vi.fn(()=>true);
+  const source={next:async()=>{const score={id:++requests,revision};if(requests===2)prefetched();return score;},
+    isCurrent:(score:unknown)=>(score as {revision:number}).revision===revision,discardStale:discard};
+  const result=streamRealMidiScores(source,async(score,progress)=>{
+    const id=(score as {id:number}).id;
+    played.push(id);progress({renderedFrames:1,totalFrames:1});
+    if(id===1){
+      await ready;expect(await gate.pause()).toMatchObject({ok:true});
+      revision=2;paused();
+    }
+    return {ok:true,frames:1};
+  },{signal:abort.signal,playbackGate:gate,maxScores:2});
+  try{
+    await holding;
+    for(let i=0;i<10;i++)await Promise.resolve();
+    expect(discard).not.toHaveBeenCalled();expect(requests).toBe(2);
+    revision=3;
+    expect(await gate.resume()).toMatchObject({ok:true});
+    expect(await result).toMatchObject({ok:true,completedScores:2});
+    expect(played).toEqual([1,3]);expect(discard).toHaveBeenCalledTimes(1);
+  }finally{abort.abort();gate.close();}
 });

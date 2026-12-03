@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 from scripts import sign_reviewed_music_aab as signing
-from scripts.verify_diagnostic_aab import verify_single_base_module
+from scripts.verify_diagnostic_aab import verify_single_base_module, verify_matching_offline_assets
 
 class SigningTests(unittest.TestCase):
     def test_signature_covers_exact_payload_and_pinned_certificate(self):
@@ -103,6 +103,25 @@ class SigningTests(unittest.TestCase):
                                 verify_single_base_module(bundle,bundle.namelist())
                         else:
                             verify_single_base_module(bundle,bundle.namelist())
+
+    def test_apk_aab_offline_payload_must_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            apk=Path(tmp)/"fixture.apk"
+            aab=Path(tmp)/"fixture.aab"
+            assets={"public/index.html":b"index","public/assets/main.js":b"script","yamnet.tflite":b"model"}
+            with zipfile.ZipFile(apk,"w") as z:
+                for name,data in assets.items():z.writestr("assets/"+name,data)
+            for difference in (None,"changed","missing","extra"):
+                with self.subTest(difference=difference):
+                    with zipfile.ZipFile(aab,"w") as z:
+                        for name,data in assets.items():
+                            if difference=="missing" and name=="public/assets/main.js":continue
+                            z.writestr("base/assets/"+name,b"mutant" if difference=="changed" and name=="public/assets/main.js" else data)
+                        if difference=="extra":z.writestr("base/assets/public/extra.js",b"extra")
+                    if difference:
+                        with self.assertRaisesRegex(ValueError,"offline assets differ"):
+                            verify_matching_offline_assets(apk,aab)
+                    else:verify_matching_offline_assets(apk,aab)
 
     def test_existing_output_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:

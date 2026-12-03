@@ -72,11 +72,17 @@ export async function renderVerifiedMidiToPcm(
   const render=async():Promise<RenderOutcome>=>{
   try {
     if(options?.playbackGate)await options.playbackGate.waitOpen();
+    // Admission of a new native score is also a producer operation. A pause
+    // must not race native preparation (which can take much longer than a packet).
+    const releasePreparation=options?.playbackGate?await options.playbackGate.enter():undefined;
+    let total:number;
+    try{
     if(!(await awaitMidiExternal(()=>renderer.ready(),options?.isCancelled)))
       return {ok:false,code:"UNAVAILABLE",message:"Нет готового настоящего MIDI-синтезатора"};
-    const total=midiEventFrame(schedule.durationUs,RATE);
-    if(total===null||total<=0)
+    const frames=midiEventFrame(schedule.durationUs,RATE);
+    if(frames===null||frames<=0)
       return {ok:false,code:"ERROR",message:"Некорректная длительность MIDI"};
+    total=frames;
     if(options?.isCurrent?.()===false)
       return revokedPcm();
     if(renderer.beginScore){
@@ -87,6 +93,7 @@ export async function renderVerifiedMidiToPcm(
     // A revoked score must not send even its first audio packet.
     if(options?.isCurrent?.()===false)
       return revokedPcm();
+    }finally{releasePreparation?.();}
     let cursor=0,position=0;
     while(position<total) {
       // Retain the lease through rendering, native receipt and WAV persistence.
@@ -95,6 +102,7 @@ export async function renderVerifiedMidiToPcm(
       try{
       if(options?.isCancelled?.())
         return {ok:false,code:"UNAVAILABLE",message:"Рендер музыки остановлен"};
+      if(position===0&&options?.isCurrent?.()===false)return revokedPcm();
       const frameCount=Math.min(FRAMES_PER_CHUNK,total-position);
       const until=position+frameCount;
       const chunkEvents:MidiScheduledEvent[]=[];
