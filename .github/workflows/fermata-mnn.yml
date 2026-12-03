@@ -15,6 +15,8 @@ on:
       - 'scripts/test_fermata_author_velocity_evidence.py'
       - 'scripts/test_fermata_decoder_evidence.py'
       - 'scripts/fermata-host-diagnostic.ts'
+      - 'scripts/fermata-original-batch.ts'
+      - 'scripts/fermata-render-original.ts'
       - 'scripts/fermata-reference-midi.ts'
       - 'scripts/fermata-velocity-pairs.ts'
       - 'src/test/fermata-reference-midi.test.ts'
@@ -176,8 +178,12 @@ jobs:
           if jazz["status"]!="ready" or jazz["notes"]!=516 or jazz["durationTicks"]!=2256 or jazz["actualPrograms"]!=[0,33] or jazz["drumNotes"]<1:
               raise ValueError("Actual jazz ensemble did not pass complete score admission")
           PY
-      - name: Decode exact previously generated 114-second score
-        run: bun scripts/fermata-host-diagnostic.ts saved-long run39 "$RUNNER_TEMP/fermata-long.mid"
+      - name: Export original 114-second receipt for generic rendering
+        run: |
+          set -euo pipefail
+          bun scripts/fermata-host-diagnostic.ts export-long-receipt "$RUNNER_TEMP/fermata-long-original.json"
+          # Explicit unreviewed diagnostic values, never a production table.
+          printf '[4,12,20,28,36,44,52,60,68,76,84,92,100,108,116,124]\\n' > "$RUNNER_TEMP/fermata-host-velocity.json"
       - name: Render real MIDI using the same Sonivox code as Android
         run: |
           set -euo pipefail
@@ -188,8 +194,12 @@ jobs:
           cmake --build "$RUNNER_TEMP/sonivox-host-build" --target soundworld-sonivox-host -j2
           javac -d "$RUNNER_TEMP/sw-midi-policy" native/android/SoundWorldSynthMidiPolicy.java scripts/SoundWorldSynthMidiPolicyTest.java
           java -cp "$RUNNER_TEMP/sw-midi-policy" kz.soundworld.ar.SoundWorldSynthMidiPolicyTest
+          bun scripts/fermata-render-original.ts fermata-conversion/mnn/tokenizer/vocab.json \
+            "$RUNNER_TEMP/fermata-long-original.json" "$RUNNER_TEMP/fermata-host-velocity.json" \
+            "$RUNNER_TEMP/sonivox-host-build/soundworld-sonivox-host" "$RUNNER_TEMP/fermata-original-render" | tee -a "$GITHUB_STEP_SUMMARY"
+          java -cp "$RUNNER_TEMP/sw-midi-policy" kz.soundworld.ar.SoundWorldSynthMidiPolicyTest "$RUNNER_TEMP/fermata-original-render/part-01.mid" 5472000
           shopt -s nullglob
-          for midi in "$RUNNER_TEMP/fermata-long.mid" "$RUNNER_TEMP"/fermata-sequence-parts/*.mid "$RUNNER_TEMP"/fermata-ensemble-parts/*.mid "$RUNNER_TEMP"/fermata-drum-parts/*.mid; do
+          for midi in "$RUNNER_TEMP"/fermata-sequence-parts/*.mid "$RUNNER_TEMP"/fermata-ensemble-parts/*.mid "$RUNNER_TEMP"/fermata-drum-parts/*.mid; do
             test -s "$midi"
             sample="$(basename "$midi" .mid)"
             pcm="${midi%.mid}.pcm"

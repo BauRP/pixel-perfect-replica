@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 96,00%** · завершено 10 из 14.  
-Прирост справа — за пакет точной передачи лицензионных материалов и исправления регрессии (2026-12-03).
+**Готовность всех 14 направлений: 96,01%** · завершено 10 из 14.  
+Прирост справа — за пакет универсального преобразования оригинального вывода Fermata в PCM (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,1% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 🟢 +0,1 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1520,3 +1520,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - Base e3894b6: APK №180 failed in the Python native bridge contract: its exact-source assertion expected the obsolete pre-budget decoder expression (125 Python tests, 1 failure; TypeScript and Gradle not reached). Last confirmed successful APK №179. Corrected the assertion to require the original composition budget and ordered expiry check before independent score verification on both decoder paths, retaining cancellation and calibration contracts.
 - #14: added real export of exact original model/MNN/Sonivox/NDK notices, modification attribution, native receipts and linker evidence from the isolated text-only build. Copies only review materials, no runtime binary/weights, no approved manifest. Shared original notices must match byte-for-byte; incomplete or conflicting evidence cannot leave a partial output. The conditional reviewed APK/AAB assembly can now consume these original notice bytes from the same runner after existing global, variant-specific and velocity clearances and full reconstructed evidence verification. The independently reviewed manifest still determines exact size/hash/attribution/authorized license; additional notices stay with the reviewer. Existing ordinary route unchanged. Added synthetic file-handoff regression covering deduplication, tampering, conflict and atomic failure. The policy remains BLOCKED; no self-approval, no public review artifact, no generation activation. #14 remains 99.9%, #4 remains 97.1%, overall 96.00%; no duplicate progress for evidence packaging or fixing a stale regression assertion. New CI required; full local execution not claimed. Independent exact distribution clearance, original 16-bin evidence and genuine production inference/PCM remain required; generationReady=false, LIVE off, require_music_bundle=false; #2/#3 deferred per §13, ten completed directions untouched and SkyTNT remains reserve. Manual phone/emulator/PC acceptance not in programming backlog.
+
+
+---
+
+## 120. Актуальная точка: универсальное преобразование оригинального вывода Fermata в PCM
+
+- Base b93d9ad: APK №181 and text-only candidate №8 were still running when observed; conversion №80 original-tokenizer, convert and android-synth jobs passed, android-runtime pending. Last confirmed APK №179 success; №180 failed its stale Python assertion, fixed in b93d9ad. No manual duplicate run.
+- #4: implemented a general complete-original-receipt rendering path instead of a hard-coded sample-specific command. The reusable immutable receipt-to-MIDI materializer shares the exact existing complete-context decoder and composition budget; no second parse, fake EOS or suffix loss. New developer command accepts the pinned 9507-entry vocabulary, any complete original header/ID/token receipt and an explicitly supplied 16-value calibration array, independently checks the entire partition and instrument plan, emits each real MIDI part, invokes the existing Sonivox host executable for every part and streams actual PCM in order into one bounded-memory 48kHz stereo s16le file. Exact part ranges, MIDI/PCM hashes, total frame count and source/calibration digests are retained; an error removes temporary output rather than exposing a partial composition. No production default calibration, source authorship or Android/license approval is inferred. Existing native runtime and licensed build gate unchanged. One targeted regression uses the actual 570-note run39 receipt; the existing host workflow now exercises the generic route instead of duplicating the old hard-coded run39 rendering. New CI pending; full local execution not claimed. #4 97.1 → 97.2% (+0.1 pp preliminary engineering estimate) for the reusable actual original-receipt-to-PCM path, not for repeat checks. #14 remains 99.9%; overall 96.01% rounded (+0.007142857 pp unrounded). Independent original velocity calibration and exact distribution clearance are still absent; true production inference/PCM not yet proven, generationReady=false, LIVE off, require_music_bundle=false. #2/#3 deferred under §13; ten completed directions and SkyTNT untouched. Manual phone/emulator/PC acceptance not in programming backlog.

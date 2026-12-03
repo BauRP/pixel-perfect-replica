@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
-import {prepareFermataCompleteSequence,prepareFermataCompleteScores,prepareFermataCompleteScoresFromReceipt,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
+import {prepareFermataCompleteSequence,prepareFermataCompleteSequenceFromReceipt,prepareFermataCompleteScores,prepareFermataCompleteScoresFromReceipt,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
 import {createCompatibleFermataSessionDecoder} from "../lib/sw/fermata-session-decoder";
 import {splitFermataAtomicBars} from "../lib/sw/fermata-atomic-bars";
 import {decodeFermataAtomicNotes} from "../lib/sw/fermata-atomic-notes";
@@ -575,5 +575,18 @@ describe("bounded synchronous Fermata partition",()=>{
       controller.abort();
       await expect(decoder.decodeValidatedContext!(receipt,{signal:controller.signal,deadline:100})).rejects.toThrow("cancelled");
     }finally{clock.mockRestore();}
+  });
+});
+
+
+describe("generic original receipt MIDI handoff",()=>{
+  it("uses the same validated receipt and preserves every actual run39 note and MIDI byte",()=>{
+    const receipt=createFermataContextReceipt(fermataRun39.tokens,header);
+    const a=prepareFermataCompleteSequence(fermataRun39.tokens,header,calibration);
+    const b=prepareFermataCompleteSequenceFromReceipt(receipt,calibration);
+    expect(b.rawTokens).toBe(receipt.raw);
+    expect(b.noteCount).toBe(570);
+    expect(b.parts.map(p=>Array.from(p.midi))).toEqual(a.parts.map(p=>Array.from(p.midi)));
+    expect(()=>prepareFermataCompleteSequenceFromReceipt({...receipt},calibration)).toThrow("Unverified");
   });
 });

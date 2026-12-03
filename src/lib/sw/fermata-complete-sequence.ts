@@ -199,8 +199,22 @@ export function prepareFermataCompleteScoresFromReceipt(
 export function prepareFermataCompleteSequence(
   tokens:readonly string[],header:FermataHeader,calibration:readonly number[],
 ):FermataCompleteSequence{
-  const sequence=prepareFermataCompleteScores(tokens,header,calibration);
-  const parts=sequence.parts.map(part=>Object.freeze({...part,midi:encodeDecodedMidiFile(part.score)}));
+  return prepareFermataCompleteSequenceFromReceipt(createFermataContextReceipt(tokens,header),calibration);
+}
+
+/** Materialize a complete immutable original receipt without reparsing it.
+ * Developer callers and the session share the same partition implementation.
+ */
+export function prepareFermataCompleteSequenceFromReceipt(
+  receipt:FermataContextReceipt,calibration:readonly number[],budget?:FermataDecodeBudget,
+):FermataCompleteSequence{
+  const sequence=prepareFermataCompleteScoresFromReceipt(receipt,calibration,budget);
+  const parts=sequence.parts.map(part=>{
+    assertFermataDecodeBudget(budget);
+    const midi=encodeDecodedMidiFile(part.score);
+    assertFermataDecodeBudget(budget);
+    return Object.freeze({...part,midi});
+  });
   return Object.freeze({...sequence,parts:Object.freeze(parts)});
 }
 

@@ -18,6 +18,8 @@ const original=fermataRun37[1];
 const [mode,input,output]=process.argv.slice(2);
 if(mode==="export-prefix"&&input&&!output){
   writeFileSync(input,JSON.stringify(original)+"\n",{flag:"wx"});
+}else if(mode==="export-long-receipt"&&input&&!output){
+  writeFileSync(input,JSON.stringify(fermataRun39)+"\n",{flag:"wx"});
 }else if(mode==="complete-sample"&&input&&output){
   const sample=input==="run37"?fermataRun37[0]:input==="run38"?fermataRun38:undefined;
   if(!sample)throw Error("Unknown real sample");
