@@ -312,13 +312,20 @@ class FermataNativeContract(unittest.TestCase):
 
     def test_native_runtime_verifies_installed_library_bytes_before_loading(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
-        for name,role in (("fermata_mnn","mnn-arm64"),("sonivox","synth-arm64")):
-            self.assertLess(native.index('"libsoundworld_'+name+'.so","'+role+'",cancelled)'),
+        integrity=src("native/android/SoundWorldNativeLibraryIntegrity.java")
+        for name,role,deadline in (("fermata_mnn","mnn-arm64","expired"),("sonivox","synth-arm64","()->false")):
+            self.assertLess(native.index('"libsoundworld_'+name+'.so","'+role+'",cancelled,'+deadline+')'),
                             native.index('System.loadLibrary("soundworld_'+name+'")'))
-        self.assertIn("verifyLibraryStream(in,size,expected,cancelled)",native)
+        self.assertEqual(native.count("SoundWorldNativeLibraryIntegrity.verify(in,size,expected,cancelled,expired)"),2)
         self.assertIn('apk.getEntry("lib/arm64-v8a/"+name)',native)
-        self.assertIn("Native library integrity mismatch",native)
-        self.assertIn("total!=size||!expected.equals(hexDigest(digest.digest()))",native)
+        self.assertIn("Native library integrity mismatch",integrity)
+        self.assertIn("total!=size||!expected.equals(hex.toString())",integrity)
+        self.assertIn("int n=in.read(buffer);\n      check(cancelled,expired);",integrity)
+        self.assertIn("expired=()->android.os.SystemClock.elapsedRealtime()-generationStarted>=timeoutMs",native)
+        for workflow in (".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml"):
+            source=src(workflow)
+            self.assertIn("SoundWorldNativeLibraryIntegrityTest",source)
+            self.assertIn('cp native/android/SoundWorldNativeLibraryIntegrity.java "$target/SoundWorldNativeLibraryIntegrity.java"',source)
 
     def test_rendered_pcm_read_requires_exact_completed_score(self):
         native=src("native/android/SoundWorldFermataPlugin.java")

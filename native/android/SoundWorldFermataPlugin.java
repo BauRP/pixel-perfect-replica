@@ -180,24 +180,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
   /** Verify real installed bytes, not just a .so name or manifest claim.
    * Check extracted and APK/split candidates; reject contradictory copies.
    * Runs only on the native worker, never on the UI/inspection path. */
-  private static void verifyLibraryStream(InputStream in,long size,String expected,
-      java.util.concurrent.atomic.AtomicBoolean cancelled) throws Exception {
-    MessageDigest digest=MessageDigest.getInstance("SHA-256");
-    byte[] buffer=new byte[65536];
-    long total=0;
-    int n;
-    while((n=in.read(buffer))!=-1){
-      if(cancelled.get()||Thread.currentThread().isInterrupted())throw new java.io.IOException("Cancelled native verification");
-      total+=n;
-      if(total>size)throw new java.io.IOException("Unexpected native library size");
-      digest.update(buffer,0,n);
-    }
-    if(cancelled.get()||total!=size||!expected.equals(hexDigest(digest.digest())))
-      throw new java.io.IOException("Native library integrity mismatch");
-  }
-
   private static void verifyNativeLibrary(Context context,String name,String role,
-      java.util.concurrent.atomic.AtomicBoolean cancelled) throws Exception{
+      java.util.concurrent.atomic.AtomicBoolean cancelled,java.util.function.BooleanSupplier expired) throws Exception{
+    SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
     if(!isArm64()||cancelled.get())throw new java.io.IOException("Native runtime unavailable");
     JSONObject manifest=new JSONObject(new String(readBounded(context,"manifest.json",256*1024),StandardCharsets.UTF_8));
     JSONArray files=manifest.getJSONArray("files");
@@ -221,7 +206,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
       File extracted=new File(app.nativeLibraryDir,name);
       if(extracted.exists()){
         if(!extracted.isFile()||extracted.length()!=size)throw new java.io.IOException("Extracted library size mismatch");
-        try(InputStream in=new FileInputStream(extracted)){verifyLibraryStream(in,size,expected,cancelled);}
+        try(InputStream in=new FileInputStream(extracted)){SoundWorldNativeLibraryIntegrity.verify(in,size,expected,cancelled,expired);}
         found=true;
       }
     }
@@ -229,15 +214,16 @@ public final class SoundWorldFermataPlugin extends Plugin {
     archives.add(app.sourceDir);
     if(app.splitSourceDirs!=null)java.util.Collections.addAll(archives,app.splitSourceDirs);
     for(String archive:archives){
-      if(cancelled.get())throw new java.io.IOException("Cancelled native verification");
+      SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
       try(ZipFile apk=new ZipFile(archive)){
         java.util.zip.ZipEntry entry=apk.getEntry("lib/arm64-v8a/"+name);
         if(entry==null)continue;
         if(entry.getSize()!=size)throw new java.io.IOException("Packaged library size mismatch");
-        try(InputStream in=apk.getInputStream(entry)){verifyLibraryStream(in,size,expected,cancelled);}
+        try(InputStream in=apk.getInputStream(entry)){SoundWorldNativeLibraryIntegrity.verify(in,size,expected,cancelled,expired);}
         found=true;
       }
     }
+    SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
     if(!found||cancelled.get())throw new java.io.IOException("Native library missing or cancelled");
   }
 
@@ -931,6 +917,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
           ownsModel=MODEL_OWNER.tryLock();
           if(!ownsModel)throw new IllegalStateException("Previous model operation still owns the runtime");
+          java.util.function.BooleanSupplier expired=()->android.os.SystemClock.elapsedRealtime()-generationStarted>=timeoutMs;
+          SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
           File dir=preparedModelDirectory;
           if(dir==null||!preparedFilesUnchanged()){
             preparedModelDirectory=null;
@@ -966,7 +954,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new IllegalStateException("Original score boundary unavailable");
           int requiredFirstId=ids[ids.length-1]==planEndId?barId:-1;
           if(!mnnLibraryVerified){
-            verifyNativeLibrary(getContext().getApplicationContext(),"libsoundworld_fermata_mnn.so","mnn-arm64",cancelled);
+            verifyNativeLibrary(getContext().getApplicationContext(),"libsoundworld_fermata_mnn.so","mnn-arm64",cancelled,expired);
+            SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
             if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled model");
             System.loadLibrary("soundworld_fermata_mnn");
             mnnLibraryVerified=true;
@@ -1029,7 +1018,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             request.checkAudioSession();
             if(cancelled.get())throw new IllegalStateException("Cancelled model");
             long remaining=timeoutMs-(android.os.SystemClock.elapsedRealtime()-generationStarted);
-            if(remaining<1)throw new IllegalStateException("MNN generation deadline expired");
+            if(remaining<1)throw new SoundWorldNativeLibraryIntegrity.DeadlineExpired();
             output=generateMnnIdsGuarded(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,(int)remaining,cancelled,outputGuard);
           }finally{
             if(memoryWatcher!=null)memoryWatcher.shutdownNow();
@@ -1053,9 +1042,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
           result.put("tokens",resultTokens);
           result.put("operationId",operationId);
           if(android.os.SystemClock.elapsedRealtime()-generationStarted>=timeoutMs)
-            throw new IllegalStateException("MNN generation deadline expired");
+            throw new SoundWorldNativeLibraryIntegrity.DeadlineExpired();
           response=result;
-        }catch(Exception | LinkageError e){failure=cancelled.get()?"Музыкальная генерация остановлена":"MNN: локальные вычисления недоступны";}
+        }catch(SoundWorldNativeLibraryIntegrity.DeadlineExpired e){failure="Истекло время музыкальной генерации";}
+        catch(Exception | LinkageError e){failure=cancelled.get()?"Музыкальная генерация остановлена":"MNN: локальные вычисления недоступны";}
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
           generationCancellation.compareAndSet(request,null);
@@ -1142,7 +1132,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}
           }finally{java.util.Arrays.fill(bytes,(byte)0);}
           if(!synthLibraryVerified){
-            verifyNativeLibrary(context,"libsoundworld_sonivox.so","synth-arm64",cancelled);
+            verifyNativeLibrary(context,"libsoundworld_sonivox.so","synth-arm64",cancelled,()->false);
             if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
             System.loadLibrary("soundworld_sonivox");
             synthLibraryVerified=true;
