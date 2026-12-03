@@ -21,6 +21,12 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
   let closed=false,revision=0,lastBird=0;
   const lifecycle=new SerialNativeOperations();
   let requested=false,ownsMic=false,ownsSteps=false;
+  let micObserved=false,stepsObserved=false;
+  // Optional observers may be unavailable even though the music path is ready.
+  // Never open a capture whose observation could not be installed.
+  const subscribeOptional=(subscribe:()=>Unsubscribe):boolean=>{
+    try{cleanup.push(subscribe());return true;}catch{return false;}
+  };
   let ambientAfter=0,stepsAfter=0;
   const invalidateAmbient=()=>{ambientAfter=Date.now();planner.invalidateAmbient();lastBird=0;};
   const visible=()=>typeof document==="undefined"||document.visibilityState!=="hidden";
@@ -44,21 +50,21 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
       await stopOwned();
       return;
     }
-    if(!ownsMic){
+    if(micObserved&&!ownsMic){
       ambientAfter=Date.now();
-      const result=await adapters.environment.startCapture().catch(()=>null);
+      const result=await Promise.resolve().then(()=>adapters.environment.startCapture()).catch(()=>null);
       ownsMic=result?.ok===true;
     }
-    if(allowed()&&!ownsSteps&&adapters.activity.startCapture){
+    if(allowed()&&stepsObserved&&!ownsSteps&&adapters.activity.startCapture){
       stepsAfter=Date.now();
-      const result=await adapters.activity.startCapture().catch(()=>null);
+      const result=await Promise.resolve().then(()=>adapters.activity.startCapture?.()).catch(()=>null);
       ownsSteps=result?.ok===true;
     }
     if(!allowed()){
       await stopOwned();
     }
   });
-  const startCapture=()=>{requested=true;return reconcile();};
+  const startCapture=()=>{if(closed)return Promise.resolve();requested=true;return reconcile();};
   const stopCapture=()=>{requested=false;return reconcile();};
   const close=()=>{
     if(closed)return;
@@ -98,10 +104,10 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
       }
       lastRoute=settings.microphonePreference;lastAuto=settings.autoAudioRouting;
     }));
-    cleanup.push(adapters.router.observeInputOutputChanges(()=>{
+    const routeObserved=subscribeOptional(()=>adapters.router.observeInputOutputChanges(()=>{
       if(!closed)invalidateAmbient();
     }));
-    cleanup.push(adapters.environment.observeEnvironment(e=>{
+    micObserved=routeObserved&&subscribeOptional(()=>adapters.environment.observeEnvironment(e=>{
       if(closed||!requested||!visible()||!ownsMic)return;
       const settings=getSettingsSnapshot();
       const age=Date.now()-e.timestamp;
@@ -115,7 +121,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
         lastBird=e.timestamp;
       }else lastBird=0;
     }));
-    cleanup.push(adapters.activity.observeWalkingRunningTransportRest(e=>{
+    stepsObserved=subscribeOptional(()=>adapters.activity.observeWalkingRunningTransportRest(e=>{
       if(closed||!requested||!visible()||!ownsSteps||getSettingsSnapshot().musicOnlyMode||
          typeof e.timestamp!=="number"||!Number.isSafeInteger(e.timestamp)||e.timestamp<stepsAfter)return;
       const age=Date.now()-e.timestamp;

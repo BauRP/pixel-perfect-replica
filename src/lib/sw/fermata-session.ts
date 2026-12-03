@@ -1,6 +1,7 @@
 import type { Settings } from "./settings";
 import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs } from "./fermata-live-inputs";
+import {startOptionalSensorCapture} from "./optional-sensor-start";
 import type { FermataHeader } from "./fermata-conditioning";
 import {collectFermataPlayableResult} from "./fermata-diagnostic-collection";
 import type {FermataContextReceipt} from "./fermata-compatible-timeline";
@@ -93,7 +94,9 @@ export async function runNativeFermataSession(
       if(prepareTimer!==undefined)clearTimeout(prepareTimer);
       if(preparePoll!==undefined)clearInterval(preparePoll);
     }
-    if(onPrepared&&!cancelled())await onPrepared();
+    // Capture is optional: start it only after package/model preparation,
+    // but never gate a genuine first score on sensor availability or delay.
+    startOptionalSensorCapture(onPrepared,cancelled);
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const source=new AdaptiveMidiSource({
       generate:async(request,signal,header,compositionDeadline)=>{
