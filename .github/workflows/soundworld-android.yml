@@ -226,6 +226,7 @@ jobs:
           python3 -m scripts.verify_compiled_android_manifest "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 31 --verbose "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"
+          sha256sum "$apk" > /tmp/soundworld-verified-apk.sha256
       # Actions artifact storage can be exhausted. Releases use a separate
       # delivery path and provide an ordinary APK download link.
       - name: Prepare downloadable APK with checksum
@@ -235,8 +236,11 @@ jobs:
           source_apk="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$source_apk"
           mkdir -p output
+          sha256sum --check /tmp/soundworld-verified-apk.sha256
           install -m 0644 "$source_apk" output/soundworld-ar-debug.apk
           (cd output && sha256sum soundworld-ar-debug.apk > soundworld-ar-debug.apk.sha256)
+          # Bind the delivered copy to the exact verified APK bytes.
+          test "$(cut -d ' ' -f 1 /tmp/soundworld-verified-apk.sha256)" = "$(cut -d ' ' -f 1 output/soundworld-ar-debug.apk.sha256)"
           test -s output/soundworld-ar-debug.apk.sha256
           echo "Verified APK size: $(stat -c%s output/soundworld-ar-debug.apk) bytes"
 

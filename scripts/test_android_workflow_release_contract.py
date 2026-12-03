@@ -83,6 +83,12 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
             alignment='"$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"'
             self.assertIn(alignment,source)
             self.assertLess(source.index(alignment),source.index("id: publish_diagnostic_apk"))
+            receipt='sha256sum "$apk" > /tmp/soundworld-verified-apk.sha256'
+            check_receipt="sha256sum --check /tmp/soundworld-verified-apk.sha256"
+            self.assertLess(source.index(alignment),source.index(receipt))
+            self.assertLess(source.index(receipt),source.index(check_receipt))
+            self.assertLess(source.index(check_receipt),source.index('install -m 0644 "$source_apk"'))
+            self.assertIn("test \"$(cut -d ' ' -f 1 /tmp/soundworld-verified-apk.sha256)\" = \"$(cut -d ' ' -f 1 output/soundworld-ar-debug.apk.sha256)\"",source)
             self.assertIn('"build-tools;36.0.0"',source)
 
     def test_release_format_is_opt_in_and_never_signed_or_published(self):

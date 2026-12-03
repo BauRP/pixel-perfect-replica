@@ -306,6 +306,12 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("retainedPause=true;\n      clearSystemPauseRequest();",src)
         self.assertIn('r.put("systemPauseRequested",systemPauseDeadline!=0)',src)
         self.assertIn("if(!retainedPause)builder.addAction",src)
+        self.assertIn("PendingIntent.getActivity(this,pcmSessionId,open,PendingIntent.FLAG_IMMUTABLE)",src)
+        self.assertIn(".setContentIntent(openIntent)",src)
+        self.assertIn('"Открыть приложение", openIntent',src)
+        snapshot=src.split("public synchronized com.getcapacitor.JSObject statusSnapshot()",1)[1].split("public int bufferedChunks()",1)[0]
+        self.assertLess(snapshot.index("expireSystemPause(pcmSessionId)"),snapshot.index('r.put("audible"'))
+        self.assertIn("retainedPause&&SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS",snapshot)
         self.assertIn("retainedPause!=held||retainedPauseRevision!=phase",src)
         self.assertIn("PlaybackState.STATE_BUFFERING",src)
         self.assertIn("PlaybackState.STATE_STOPPED",src)

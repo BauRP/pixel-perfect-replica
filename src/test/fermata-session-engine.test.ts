@@ -5,7 +5,7 @@ import type {FermataPackageStatus} from "../lib/sw/fermata-native";
 import type {SequenceOutcome} from "../lib/sw/continuous-midi-scores";
 import type {SessionState,Result} from "../lib/sw/engine";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
-import {confirmedPlaybackFrames,confirmedAudioDrain} from "../lib/sw/native-pcm";
+import {confirmedPlaybackFrames,confirmedAudioDrain,validPlaybackObservation} from "../lib/sw/native-pcm";
 const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"]};
 const calibration=Array.from({length:16},(_,i)=>i+1);
 const decoder:OriginalFermataDecoder={velocityCalibration:calibration,decode:async()=>null};
@@ -139,12 +139,22 @@ describe("typed admitted Fermata session ownership",()=>{
     expect(confirmedPlaybackFrames({...status,serviceActive:false},7)).toBeNull();
     expect(confirmedPlaybackFrames({...status,lastAudioError:"lost"},7)).toBeNull();
   });
+  it("rejects impossible or regressing stable playback evidence",()=>{
+    expect(validPlaybackObservation(0,0,false)).toBe(true);
+    expect(validPlaybackObservation(0,0,true)).toBe(false);
+    expect(validPlaybackObservation(100,100,true)).toBe(true);
+    expect(validPlaybackObservation(99,100,false)).toBe(false);
+    expect(validPlaybackObservation(null,100,false)).toBe(false);
+    expect(validPlaybackObservation(101,100,true)).toBe(true);
+    expect(validPlaybackObservation(NaN,100,false)).toBe(false);
+  });
   it("accepts a final drain only with exact played frames and a current unheld session",()=>{
     const status={audible:false,queuedChunks:0,serviceActive:true,readyForPcm:true,sessionId:7,startRequestId:2,underruns:0,lastAudioError:"",acceptedFrames:100,writtenFrames:100,playedFrames:100,retainedPause:false,drained:true};
     expect(confirmedAudioDrain(status,7,100)).toBe(true);
     expect(confirmedAudioDrain({...status,playedFrames:99},7,100)).toBe(false);
     expect(confirmedAudioDrain({...status,playedFrames:101},7,100)).toBe(false);
     expect(confirmedAudioDrain({...status,retainedPause:true},7,100)).toBe(false);
+    expect(confirmedAudioDrain({...status,systemPauseRequested:true},7,100)).toBe(false);
     expect(confirmedAudioDrain({...status,drained:false},7,100)).toBe(false);
     expect(confirmedAudioDrain(status,8,100)).toBe(false);
     expect(confirmedAudioDrain(status,7,0)).toBe(false);

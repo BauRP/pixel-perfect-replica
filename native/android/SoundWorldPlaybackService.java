@@ -222,7 +222,14 @@ public final class SoundWorldPlaybackService extends Service {
       .setIdentifier(PROCESS_ID+":"+pcmSessionId);
     PendingIntent stopIntent = PendingIntent.getService(
       this, pcmSessionId, stop, PendingIntent.FLAG_IMMUTABLE);
+    // Opening the existing Activity is not a Play command. Resume still
+    // requires explicit user action and the RESUMED lifecycle gate.
+    Intent open = new Intent(this, MainActivity.class)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      .setIdentifier(PROCESS_ID+":"+pcmSessionId);
+    PendingIntent openIntent=PendingIntent.getActivity(this,pcmSessionId,open,PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder builder=new Notification.Builder(this, CHANNEL)
+      .setContentIntent(openIntent)
       .setContentTitle("SoundWorld AR")
       .setContentText(message)
       .setSmallIcon(android.R.drawable.ic_media_play)
@@ -231,6 +238,7 @@ public final class SoundWorldPlaybackService extends Service {
       .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()));
     // A confirmed hold is already paused. Never expose a native-only Resume.
     if(!retainedPause)builder.addAction(android.R.drawable.ic_media_pause, "Пауза", pauseIntent);
+    else builder.addAction(android.R.drawable.ic_media_play, "Открыть приложение", openIntent);
     return builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Стоп", stopIntent).build();
   }
 
@@ -850,6 +858,12 @@ public final class SoundWorldPlaybackService extends Service {
 
   public boolean isAudible() { return currentStartRequest(activeStartRequest)&&actualPlayback && running.get() && !paused.get() && !retainedPause; }
   public synchronized com.getcapacitor.JSObject statusSnapshot(){
+    // A sleeping device may delay Handler timers. Do not expose an expired
+    // command/hold as a valid status receipt when a client returns.
+    expireSystemPause(pcmSessionId);
+    if(retainedPause&&SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS){
+      pauseAudio();stopSelf();
+    }
     com.getcapacitor.JSObject r=new com.getcapacitor.JSObject();
     r.put("audible",isAudible());r.put("queuedChunks",bufferedChunks());
     r.put("serviceActive",active==this);r.put("readyForPcm",active==this&&readyForPcm());

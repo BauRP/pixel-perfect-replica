@@ -18,7 +18,7 @@ import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermat
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
-import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, confirmNativeAudioReleased, authorizedNativeAudioSessionId, setNativeRetainedPause, recoverNativeAudioRelease } from "./native-pcm";
+import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, validPlaybackObservation, confirmNativeAudioReleased, authorizedNativeAudioSessionId, setNativeRetainedPause, recoverNativeAudioRelease } from "./native-pcm";
 
 /** Integration point for the actual original-format codec.
  * Only called from an explicitly authorized Play after package and decoder
@@ -67,7 +67,7 @@ export async function runNativeFermataSession(
   let opened=false;
   let openingAttempted=false;
   let monitor:ReturnType<typeof setInterval>|undefined;
-  let checking=false,missed=0;
+  let checking=false,missed=0,lastConfirmedFrames=0;
   let nativeSessionId:number|null=null;
   let interrupted=false;
   let removeStopObserver:(()=>Promise<void>)|undefined;
@@ -209,6 +209,10 @@ export async function runNativeFermataSession(
           if(!ready.ok)return ready;
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           opened=true;
+          // Save the authorized ID before asynchronous observer registration.
+          // Stop during registration must not lose the recovery identity.
+          nativeSessionId=authorizedNativeAudioSessionId();
+          if(nativeSessionId===null){interrupt();return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};}
           // Native event delivery complements polling when a WebView timer
           // is delayed. Polling still detects lost callbacks and stale service.
           try{removeStopObserver=await observeNativeAudioStop(interrupt);}
@@ -220,7 +224,7 @@ export async function runNativeFermataSession(
           const first=await currentAudioSinkStatus();
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           if(!first?.readyForPcm||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0||
-             first.sessionId!==authorizedNativeAudioSessionId()){
+             first.sessionId!==nativeSessionId||first.sessionId!==authorizedNativeAudioSessionId()){
             interrupt();
             return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};
           }
@@ -259,6 +263,14 @@ export async function runNativeFermataSession(
                   interrupt();return;
                 }
                 nativeSessionId=status.sessionId;
+                const played=confirmedPlaybackFrames(status,nativeSessionId);
+                if(!validPlaybackObservation(played,lastConfirmedFrames,status.audible)){
+                  interrupt();return;
+                }
+                // The observation is validated above; TS does not narrow
+                // the nullable counter through a boolean helper.
+                if(played===null){interrupt();return;}
+                lastConfirmedFrames=played;
                 // Never bypass the producer's packet/WAV lease from a native
                 // notification. Native independently expires an unhandled request.
                 if(status.systemPauseRequested===true&&observedPhase.phase==="open"&&!cancelled()){
@@ -274,8 +286,7 @@ export async function runNativeFermataSession(
                 // Only the matching Android session can publish playback evidence.
                 if(!cancelled()){
                   try{onAudible?.(status.audible===true&&status.retainedPause!==true&&playbackGate.isOpen);}catch{/* observer isolation */}
-                  const played=confirmedPlaybackFrames(status,nativeSessionId);
-                  if(played!==null&&!cancelled())try{onPlayedFrames?.(played);}catch{/* observer isolation */}
+                  if(!cancelled())try{onPlayedFrames?.(played);}catch{/* observer isolation */}
                 }
               }
             }).catch(()=>{if(++missed>=2)interrupt();}).finally(()=>{checking=false;});

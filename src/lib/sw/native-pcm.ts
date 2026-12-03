@@ -294,6 +294,12 @@ export function confirmedPlaybackFrames(status:Awaited<ReturnType<typeof current
   return played;
 }
 
+/** Stable current-session samples must not regress or claim audible zero frames. */
+export function validPlaybackObservation(played:number|null,previous:number,audible:boolean):boolean{
+  return played!==null&&Number.isSafeInteger(played)&&Number.isSafeInteger(previous)&&
+    previous>=0&&played>=previous&&(audible===false||(audible===true&&played>0));
+}
+
 /** STOP acknowledgement is a request, not proof that the old writer has released AudioTrack. */
 export async function confirmNativeAudioReleased():Promise<Result<void>>{
   if(Capacitor.getPlatform()!=="android")return unavailable("Нет Android аудиослужбы");
@@ -336,7 +342,7 @@ export async function recoverNativeAudioRelease(expectedSession:number|null,sign
 export function confirmedAudioDrain(status:Awaited<ReturnType<typeof currentAudioSinkStatus>>,
   id:number,expectedFrames:number):boolean{
   return Number.isSafeInteger(expectedFrames)&&expectedFrames>0&&status?.drained===true&&
-    status.retainedPause===false&&status.acceptedFrames===expectedFrames&&
+    status.retainedPause===false&&status.systemPauseRequested!==true&&status.acceptedFrames===expectedFrames&&
     status.writtenFrames===expectedFrames&&confirmedPlaybackFrames(status,id)===expectedFrames;
 }
 
