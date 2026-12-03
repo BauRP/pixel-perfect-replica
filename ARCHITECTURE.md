@@ -3,7 +3,7 @@
 <!-- CURRENT-WORK:BEGIN -->
 ## Актуальная архитектура и рабочий приоритет — 03.12.2026
 
-Программный HEAD: текущий main-коммит §165 (родитель 2df02727c71c66e90a65d52d36941c4bbe9b5790); последняя архитектурная точка §165, §§140–164 — предыдущие пакеты. Старые сведения ниже — история.
+Программный HEAD: текущий main-коммит §166 (родитель f49f5cbdc26999fab622133e45b5414355449559); последняя архитектурная точка §166, §§140–165 — предыдущие пакеты. Старые сведения ниже — история.
 
 Существующий путь: явный Play → MusicEngine (новая фабрика fermata-session-engine.ts пока не зарегистрирована) → внешний независимый допуск + inspectFermataPackage/calibration → fermata-session.ts → базовый запрос MusicControlPlanner/buildMusicRequest/conditioning без ожидания датчиков → AdaptiveMidiSource → MNN → собственный REMI+ / MIDI → Sonivox → verified-midi-pcm-bridge → GeneratedPcmSession → native-pcm/Android AudioTrack + существующее WAV-хранилище. Необязательные сенсоры через fermata-live-inputs.ts уточняют следующую композицию, не блокируют первый запрос. continuous-midi-scores ограничивает очередь/отмену/предзагрузку, fermata-prefetch-policy ограничивает дополнительную нагрузку по реальным ресурсам.
 
@@ -37,6 +37,8 @@
 §164: admission Fermata использует общий монотонный 10s deadline до/после authorize и inspect; поздний положительный допуск не разрешает Play. Reentrant playback position observer не доставляет старые кадры после новой позиции и не вызывает отписанных listeners. Native PCM сохраняет startRequestId подтверждённого START; статус startup/bind, monitor, retained Hold/Resume и final drain требует совпадения и sessionId, и startRequestId, а revoke сбрасывает оба. Добавлены 4 регрессии. APK №223 (47134004155) success, Fermata №115 (47134004296) success для §163. Новый CI не подтверждён; полная локальная сборка недоступна. №3 78,1→78,7 (+0,6 п.п.), №15 87,8→88,3 (+0,5 п.п.); остальные без изменений. Независимые допуски №4/14 неизменны.
 
 §165: восстановление abandoned audio owner требует обеих положительных идентичностей sessionId/startRequestId в JS и synchronized Java; неизвестный START не получает retryRelease, только строгую vacancy проверку. Идентичность сохраняется при первом подтверждённом START и переносится в cleanup. AdaptiveMidiSource перепроверяет revision непосредственно перед реальным inference dispatch, отменяет устаревший запрос без затрат MNN и не превращает истёкший deadline в recoverable preferences error. Добавлены 3 поведенческие регрессии и source contract. APK №224 (47135049011) success, Fermata №116 (47135049028) success для §164. Новый CI не подтверждён; полная локальная сборка недоступна. №3 78,7→79,4 (+0,7 п.п.), №15 88,3→88,9 (+0,6 п.п.); остальные без изменений. Независимые допуски №4/14 неизменны.
+
+§166: capture START проверяет текущий privacy/visibility/epoch непосредственно перед native dispatch, отозванный START не получает evidence epoch; устаревшая route receipt не управляет cleanup нового маршрута. Retained Pause/Resume повторно проверяют сроки в фактическом dispatch microtask, исключая команду после истечения packet lease/hold; синхронная ошибка необязательного resumeCapture не останавливает подтверждённый аудиопоток. Добавлены 5 поведенческих регрессий. APK №225 (47145427069) success, Fermata №117 (47145426941) success для §165. Новый CI не подтверждён; полная локальная сборка недоступна. №3 79,4→80,0 (+0,6 п.п.), №15 88,9→89,4 (+0,5 п.п.); остальные без изменений. Независимые допуски №4/14 неизменны.
 <!-- CURRENT-WORK:END -->
 
 > **Действующая точка на 2026-12-01 — §62 в конце документа.** Пользователь утвердил собственный совместимый декодер Fermata на основе найденной реконструкции RSE. Сохранены оригинальный формат, Fermata/MNN, управление жанрами и защитные условия. Сведения о прежних блокерах, APK и CI ниже являются историческими; не считать ожидание автора обязательным условием реализации.
@@ -2060,4 +2062,13 @@ APK №198 (47075272416) остановилась на test_startup_cancellation
 
 - Recovery sends both session and START IDs to synchronized Java retryAbandonedRelease; a missing or mismatching ID never triggers a native stop. Vacancy still must be proven.
 - Adaptive generation checks revision before native invocation, and deadline before classifying preference errors; expired work is not recoverable. No fake production admission.
+- Следующая точка: №15 длительный адаптивный поток и допущенный Play; №3 lifecycle/resource/route/recovery; №2 production package после независимых №4/14. Ручная приёмка отдельно.
+
+
+## 166. Capture dispatch and retained playback fences (03.12.2026)
+
+§166: capture START проверяет текущий privacy/visibility/epoch непосредственно перед native dispatch, отозванный START не получает evidence epoch; устаревшая route receipt не управляет cleanup нового маршрута. Retained Pause/Resume повторно проверяют сроки в фактическом dispatch microtask, исключая команду после истечения packet lease/hold; синхронная ошибка необязательного resumeCapture не останавливает подтверждённый аудиопоток. Добавлены 5 поведенческих регрессий. APK №225 (47145427069) success, Fermata №117 (47145426941) success для §165. Новый CI не подтверждён; полная локальная сборка недоступна. №3 79,4→80,0 (+0,6 п.п.), №15 88,9→89,4 (+0,5 п.п.); остальные без изменений. Независимые допуски №4/14 неизменны.
+
+- Actual sensor dispatch checks the current permission-mode/visibility epoch; an accepted but revoked START is cleaned by the ordered owner without admitting evidence. Superseded route receipt does not affect the current route.
+- Pause and Resume enforce the existing monotonic lease/hold deadlines at native dispatch, not just initial command evaluation. Optional capture restart is isolated from confirmed playback.
 - Следующая точка: №15 длительный адаптивный поток и допущенный Play; №3 lifecycle/resource/route/recovery; №2 production package после независимых №4/14. Ручная приёмка отдельно.

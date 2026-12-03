@@ -96,18 +96,18 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     if(!allowed())return;
     if(micObserved&&!ownsMic){
       ambientAfter=Date.now();
-      const result=await Promise.resolve().then(()=>adapters.environment.startCapture()).catch(()=>null);
+      const result=await Promise.resolve().then(()=>allowed()?adapters.environment.startCapture():unavailable("Запуск микрофона отозван")).catch(()=>null);
       // An error/timeout may still have opened native capture. Retain cleanup
       // ownership without admitting evidence until STOP is confirmed.
       ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
-      if(result?.ok===true)micEpoch=epoch;
+      if(result?.ok===true&&allowed())micEpoch=epoch;
       else if(ownsMic)await stopMic();
     }
     if(allowed()&&stepsObserved&&!ownsSteps&&adapters.activity.startCapture){
       stepsAfter=Date.now();
-      const result=await Promise.resolve().then(()=>adapters.activity.startCapture?.()).catch(()=>null);
+      const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
       ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
-      if(result?.ok===true)stepsEpoch=epoch;
+      if(result?.ok===true&&allowed())stepsEpoch=epoch;
       else if(ownsSteps)await stopSteps();
     }
     if(!allowed()){
@@ -213,7 +213,11 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
             if(route!==routeRevision)return;
             try{
               if(requested&&!closed&&visible()&&ownsMic&&micEpoch===captureEpoch&&!getSettingsSnapshot().musicOnlyMode){
+                const epoch=captureEpoch;
                 const selected=await adapters.router.chooseBestSupportedRoute();
+                // A privacy/visibility change or newer route revokes this receipt.
+                // The ordered next reconciliation owns cleanup and the latest route.
+                if(epoch!==captureEpoch||route!==routeRevision||!requested||closed)return;
                 if(!selected.ok){await stopMic();}
               }
             }catch{await stopMic();}

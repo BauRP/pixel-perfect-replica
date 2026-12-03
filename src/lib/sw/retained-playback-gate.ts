@@ -138,7 +138,10 @@ export class RetainedPlaybackGate {
       if(!this.canCommitPause())
         return unavailable("Музыкальный поток остановлен");
       if(this.now()>=deadline)throw Error("PCM не освободил границу пакета");
-      const result=await this.duringTransition(()=>this.nativeHold(true));
+      const result=await this.duringTransition(()=>{
+        if(this.now()>=deadline)throw Error("PCM не освободил границу пакета");
+        return this.nativeHold(true);
+      });
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(!result.ok)throw Error(result.message);
       this.heldAt=this.now();
@@ -158,14 +161,19 @@ export class RetainedPlaybackGate {
     this.setPhase("resuming");
     try{
       if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
-      const result=await this.duringTransition(()=>this.nativeHold(false));
+      const result=await this.duringTransition(()=>{
+        if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
+        return this.nativeHold(false);
+      });
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(!result.ok)throw Error(result.message);
       if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
       this.endHold();
       this.setPhase("open");
       this.notify();
-      this.resumeCapture(); // Optional capture must not delay sound.
+      // Optional capture is not part of native playback admission. A
+      // synchronous capture adapter failure must not tear down real audio.
+      try{this.resumeCapture();}catch{/* continue without sensor evidence */}
       return ok();
     }catch(error){return this.closure.signal.aborted?unavailable("Музыкальный поток остановлен"):this.failed(error);}
   };

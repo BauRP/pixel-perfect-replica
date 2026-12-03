@@ -318,3 +318,39 @@ it("revalidates a changed microphone preference even while the first capture is 
     rain();expect(live.inputs.currentPlan().atmosphere).toBe("rain");
   }finally{finishStart?.(ok());finishRoute?.(ok());await live.close();}
 });
+
+
+it("does not dispatch microphone START after a queued privacy revocation",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const mic=vi.fn(async()=>ok()),steps=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:mic,stopCapture:async()=>ok()},
+    activity:{...previous.activity,startCapture:steps,stopCapture:async()=>ok()}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    const opening=live.startCapture();
+    await Promise.resolve(); // reconcile has queued its actual native dispatch
+    updateSettings(s=>({...s,musicOnlyMode:true}));
+    await opening;
+    expect(mic).not.toHaveBeenCalled();expect(steps).not.toHaveBeenCalled();
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+  }finally{await live.close();}
+});
+it("does not dispatch a movement sensor after revocation while its start is queued",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const steps=vi.fn(async()=>ok());
+  const stopMic=vi.fn(async()=>ok());
+  let ready!:(value:Result)=>void;
+  registerAdapters({environment:{...previous.environment,startCapture:()=>new Promise<Result>(resolve=>{ready=resolve;}),stopCapture:stopMic},
+    activity:{...previous.activity,startCapture:steps,stopCapture:async()=>ok()}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    const opening=live.startCapture();
+    for(let i=0;i<20&&!ready;i++)await Promise.resolve();
+    expect(ready).toBeTypeOf("function");
+    ready(ok());updateSettings(s=>({...s,musicOnlyMode:true}));
+    await opening;
+    expect(steps).not.toHaveBeenCalled();expect(stopMic).toHaveBeenCalledTimes(1);
+  }finally{ready?.(ok());await live.close();}
+});

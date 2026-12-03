@@ -179,3 +179,39 @@ it("revokes a hanging resume and does not reopen capture after terminal Stop",as
   expect(gate.isOpen).toBe(false);expect(resume).not.toHaveBeenCalled();
   expect(fatal).not.toHaveBeenCalled();
 });
+
+
+it("does not issue native Resume if the retained hold expires in its dispatch microtask",async()=>{
+  const abort=new AbortController();let now=0;
+  const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
+  const fatal=vi.fn(()=>abort.abort());
+  const gate=new RetainedPlaybackGate(abort.signal,native,async()=>{},()=>{},fatal,()=>now);
+  try{
+    expect(await gate.pause()).toMatchObject({ok:true});
+    const pending=gate.resume();now=120000;
+    expect(await pending).toMatchObject({ok:false,code:"ERROR"});
+    expect(native.mock.calls).toEqual([[true]]);expect(fatal).toHaveBeenCalledTimes(1);
+  }finally{gate.close();}
+});
+it("does not dispatch a native pause after its packet lease deadline in the next microtask",async()=>{
+  const abort=new AbortController();let now=0;
+  const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
+  const fatal=vi.fn(()=>abort.abort());
+  const gate=new RetainedPlaybackGate(abort.signal,native,async()=>{},()=>{},fatal,()=>now);
+  try{
+    const pending=gate.pause();now=15000;
+    expect(await pending).toMatchObject({ok:false,code:"ERROR"});
+    expect(native).not.toHaveBeenCalled();expect(fatal).toHaveBeenCalledTimes(1);
+  }finally{gate.close();}
+});
+it("keeps genuine playback open when optional sensor restart throws synchronously",async()=>{
+  const abort=new AbortController();
+  const fatal=vi.fn();
+  const gate=new RetainedPlaybackGate(abort.signal,async()=>ok(),async()=>{},()=>{throw Error("sensor unavailable");},fatal);
+  try{
+    expect(await gate.pause()).toMatchObject({ok:true});
+    expect(await gate.resume()).toMatchObject({ok:true});
+    expect(gate.isOpen).toBe(true);expect(fatal).not.toHaveBeenCalled();
+    const release=await gate.enter();release();
+  }finally{gate.close();}
+});
