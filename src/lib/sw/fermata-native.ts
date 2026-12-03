@@ -239,6 +239,16 @@ export async function collectNativeFermataDiagnosticSegment(
 /** Actual native file-rendering adapter. It is not installed as the
  * production engine until real model decoding and licensed assets exist. */
 let synthOwner:symbol|null=null;
+// Preserve only the exact old owner cleanup, never a global native reset.
+// Set this only when the owner has explicitly ended its score.
+let abandonedSynthCleanup:(()=>Promise<void>)|null=null;
+export async function recoverNativeSonivoxRelease():Promise<void>{
+  if(synthOwner===null)return;
+  const cleanup=abandonedSynthCleanup;
+  if(!cleanup)throw Error("Синтезатор ещё занят активной партитурой");
+  await withNativeDeadline(cleanup,8000);
+  if(synthOwner!==null)throw Error("Не подтверждено освобождение синтезатора");
+}
 export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):VerifiedMidiRenderer&{bindAudioSession(id:number):Promise<void>} {
   const owner=Symbol("Sonivox session");
   let total=0;
@@ -246,12 +256,12 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
   let operationId:string|null=null;
   let pending:Promise<unknown>|null=null;
   let closing:Promise<void>|null=null;
-   const track=<T>(work:Promise<T>):Promise<T>=>{
+  const track=<T>(work:Promise<T>):Promise<T>=>{
     pending=work;
     void work.finally(()=>{if(pending===work)pending=null;}).catch(()=>undefined);
     return work;
   };
-  return {
+  const renderer:VerifiedMidiRenderer&{bindAudioSession(id:number):Promise<void>}={
     ready:async()=>{
       const state=await inspectFermataPackage();
       return state?.packageComplete===true&&state.arm64Supported;
@@ -307,6 +317,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
       if(closing)return closing;
       const request=operationId;
       if(!request)throw new Error("Не подтверждён сеанс синтеза");
+      abandonedSynthCleanup=()=>renderer.endScore!();
       // A JS deadline does not cancel a native render. Keep exclusive ownership
       // until the pending call and release have actually completed.
       const work=(async()=>{
@@ -320,12 +331,14 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
         if(synthOwner===owner&&operationId===request){
           operationId=null;
           synthOwner=null;
+          abandonedSynthCleanup=null;
         }
       })();
       closing=work;
       try{await work;}finally{if(closing===work)closing=null;}
     },
   };
+  return renderer;
 }
 
 export function explainFermataAvailability(status:FermataPackageStatus|null):string {

@@ -3,7 +3,7 @@
 <!-- CURRENT-WORK:BEGIN -->
 ## Актуальная архитектура и рабочий приоритет — 03.12.2026
 
-Программный HEAD: текущий main-коммит §166 (родитель f49f5cbdc26999fab622133e45b5414355449559); последняя архитектурная точка §166, §§140–165 — предыдущие пакеты. Старые сведения ниже — история.
+Программный HEAD: текущий main-коммит §167 (родитель 2152ad9f5d68ca0bbbbe0ee5950a09b1570a971d); последняя архитектурная точка §167, §§140–166 — предыдущие пакеты. Старые сведения ниже — история.
 
 Существующий путь: явный Play → MusicEngine (новая фабрика fermata-session-engine.ts пока не зарегистрирована) → внешний независимый допуск + inspectFermataPackage/calibration → fermata-session.ts → базовый запрос MusicControlPlanner/buildMusicRequest/conditioning без ожидания датчиков → AdaptiveMidiSource → MNN → собственный REMI+ / MIDI → Sonivox → verified-midi-pcm-bridge → GeneratedPcmSession → native-pcm/Android AudioTrack + существующее WAV-хранилище. Необязательные сенсоры через fermata-live-inputs.ts уточняют следующую композицию, не блокируют первый запрос. continuous-midi-scores ограничивает очередь/отмену/предзагрузку, fermata-prefetch-policy ограничивает дополнительную нагрузку по реальным ресурсам.
 
@@ -39,6 +39,8 @@
 §165: восстановление abandoned audio owner требует обеих положительных идентичностей sessionId/startRequestId в JS и synchronized Java; неизвестный START не получает retryRelease, только строгую vacancy проверку. Идентичность сохраняется при первом подтверждённом START и переносится в cleanup. AdaptiveMidiSource перепроверяет revision непосредственно перед реальным inference dispatch, отменяет устаревший запрос без затрат MNN и не превращает истёкший deadline в recoverable preferences error. Добавлены 3 поведенческие регрессии и source contract. APK №224 (47135049011) success, Fermata №116 (47135049028) success для §164. Новый CI не подтверждён; полная локальная сборка недоступна. №3 78,7→79,4 (+0,7 п.п.), №15 88,3→88,9 (+0,6 п.п.); остальные без изменений. Независимые допуски №4/14 неизменны.
 
 §166: capture START проверяет текущий privacy/visibility/epoch непосредственно перед native dispatch, отозванный START не получает evidence epoch; устаревшая route receipt не управляет cleanup нового маршрута. Retained Pause/Resume повторно проверяют сроки в фактическом dispatch microtask, исключая команду после истечения packet lease/hold; синхронная ошибка необязательного resumeCapture не останавливает подтверждённый аудиопоток. Добавлены 5 поведенческих регрессий. APK №225 (47145427069) success, Fermata №117 (47145426941) success для §165. Новый CI не подтверждён; полная локальная сборка недоступна. №3 79,4→80,0 (+0,6 п.п.), №15 88,9→89,4 (+0,5 п.п.); остальные без изменений. Независимые допуски №4/14 неизменны.
+
+§167: Sonivox сохраняет operation-scoped cleanup только после явного endScore; новый допущенный Play до подготовки MNN может восстановить подтверждение освобождения именно прежнего синтезатора, с 8s JS budget и сохранением ownership до реального settlement. Активная партитура и неизвестный владелец не получают cleanup; потеря release receipt больше не требует перезапуска WebView после последующего успешного idempotent release. Добавлена поведенческая регрессия и source contract. APK №226 (47150305194) success для §166; Fermata №117 success для §165, для §166 отдельный conversion run не требовался. Новый CI не подтверждён; полная локальная сборка недоступна. №3 80,0→80,5 (+0,5 п.п.), №15 89,4→89,9 (+0,5 п.п.); остальные без изменений. Независимые допуски №4/14 неизменны.
 <!-- CURRENT-WORK:END -->
 
 > **Действующая точка на 2026-12-01 — §62 в конце документа.** Пользователь утвердил собственный совместимый декодер Fermata на основе найденной реконструкции RSE. Сохранены оригинальный формат, Fermata/MNN, управление жанрами и защитные условия. Сведения о прежних блокерах, APK и CI ниже являются историческими; не считать ожидание автора обязательным условием реализации.
@@ -2071,4 +2073,12 @@ APK №198 (47075272416) остановилась на test_startup_cancellation
 
 - Actual sensor dispatch checks the current permission-mode/visibility epoch; an accepted but revoked START is cleaned by the ordered owner without admitting evidence. Superseded route receipt does not affect the current route.
 - Pause and Resume enforce the existing monotonic lease/hold deadlines at native dispatch, not just initial command evaluation. Optional capture restart is isolated from confirmed playback.
+- Следующая точка: №15 длительный адаптивный поток и допущенный Play; №3 lifecycle/resource/route/recovery; №2 production package после независимых №4/14. Ручная приёмка отдельно.
+
+
+## 167. Operation-scoped Sonivox recovery (03.12.2026)
+
+§167: Sonivox сохраняет operation-scoped cleanup только после явного endScore; новый допущенный Play до подготовки MNN может восстановить подтверждение освобождения именно прежнего синтезатора, с 8s JS budget и сохранением ownership до реального settlement. Активная партитура и неизвестный владелец не получают cleanup; потеря release receipt больше не требует перезапуска WebView после последующего успешного idempotent release. Добавлена поведенческая регрессия и source contract. APK №226 (47150305194) success для §166; Fermata №117 success для §165, для §166 отдельный conversion run не требовался. Новый CI не подтверждён; полная локальная сборка недоступна. №3 80,0→80,5 (+0,5 п.п.), №15 89,4→89,9 (+0,5 п.п.); остальные без изменений. Независимые допуски №4/14 неизменны.
+
+- Renderer endScore publishes an exact owner cleanup closure. Subsequent admitted Play can await/retry only that closure, bounded to 8 seconds on JS side. The original native pending operation and release receipt remain authoritative; no global reset or unlocking an unknown active score.
 - Следующая точка: №15 длительный адаптивный поток и допущенный Play; №3 lifecycle/resource/route/recovery; №2 production package после независимых №4/14. Ручная приёмка отдельно.

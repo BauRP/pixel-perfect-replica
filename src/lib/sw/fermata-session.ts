@@ -14,7 +14,7 @@ import {verifyFermataDecodedParts,freezeFermataVelocityCalibration} from "./ferm
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
-import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, prepareNativeFermataModel, matchesReviewedFermataCalibration } from "./fermata-native";
+import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, prepareNativeFermataModel, matchesReviewedFermataCalibration, recoverNativeSonivoxRelease } from "./fermata-native";
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
@@ -121,6 +121,12 @@ export async function runNativeFermataSession(
       return {ok:false,code:"UNAVAILABLE",message:"Полный локальный музыкальный пакет отсутствует",completedScores:0,totalFrames:0};
     if(!matchesReviewedFermataCalibration(packageState,calibration))
       return {ok:false,code:"UNAVAILABLE",message:"Шкала громкости декодера не совпадает с независимым заключением для локального пакета",completedScores:0,totalFrames:0};
+    // Reclaim only an explicitly ended renderer with its original operation ID.
+    // Never start MNN work while a previous native synthesizer is still owned.
+    if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
+    try{await recoverNativeSonivoxRelease();}
+    catch(error){return {ok:false,code:cancelled()?"UNAVAILABLE":"ERROR",message:error instanceof Error?error.message:"Синтезатор ещё занят",completedScores:0,totalFrames:0};}
+    if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     // Extraction of large verified assets is separate from the first
     // score's inference deadline. Never start sensors while unpacking.
     let prepareTimer:ReturnType<typeof setTimeout>|undefined;
