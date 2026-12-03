@@ -4,7 +4,7 @@
  */
 import type { FermataHeader } from "./fermata-conditioning";
 import { prepareFermataPrefix } from "./fermata-prefix";
-import {decodeFermataCompatibleTimeline,type FermataCompatibleTimeline} from "./fermata-compatible-timeline";
+import {createFermataContextReceipt,type FermataContextReceipt,type FermataCompatibleTimeline} from "./fermata-compatible-timeline";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import {FermataUnrenderableCompositionError} from "./fermata-complete-sequence";
 import { prepareFermataDiagnosticSegment, type FermataSegmentResult } from "./fermata-score-segment";
@@ -68,7 +68,7 @@ class FermataContextExhaustedError extends Error{
 }
 async function collectCompleteReceipt(
   header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
-):Promise<Readonly<{raw:readonly string[];timeline:FermataCompatibleTimeline}>>{
+):Promise<FermataContextReceipt>{
   let raw:readonly string[]=Object.freeze([]);
   for(let pass=0;pass<4;pass++){
     if(signal.aborted)throw Error("Fermata generation cancelled");
@@ -80,11 +80,11 @@ async function collectCompleteReceipt(
     if(!Array.isArray(next)||next.length<=previous.length||next.length>previous.length+budget||
        previous.some((token,index)=>next[index]!==token))
       throw Error("Fermata extension changed its original prefix or exceeded its budget");
-    raw=Object.freeze([...next]);
-    // Validate every returned receipt, including a final unfinished bar,
-    // before reporting EOS or context exhaustion.
-    const parsed=decodeFermataCompatibleTimeline(raw,header);
-    if(parsed.ended)return Object.freeze({raw,timeline:parsed});
+    // Validate and snapshot once. The exact same immutable receipt can
+    // then be consumed by the complete sequence decoder.
+    const receipt=createFermataContextReceipt(next,header);
+    raw=receipt.raw;
+    if(receipt.timeline.ended)return receipt;
     // A genuinely full, validated context can never grow further. It is
     // a rejected candidate, not EOS or a transport/programming failure.
     if(header.tokens.length+raw.length===4096)throw new FermataContextExhaustedError();
@@ -109,7 +109,7 @@ export async function collectFermataCompleteContext(
  * projection of the same candidate. */
 export async function collectFermataPlayableResult<T>(
   header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
-  requireAllPlanned:boolean,admit:(raw:readonly string[],timeline:FermataCompatibleTimeline)=>Promise<T>,
+  requireAllPlanned:boolean,admit:(raw:readonly string[],timeline:FermataCompatibleTimeline,receipt:FermataContextReceipt)=>Promise<T>,
 ):Promise<T>{
   const started=performance.now();
   for(let attempt=0;attempt<2;attempt++){
@@ -137,7 +137,7 @@ export async function collectFermataPlayableResult<T>(
     else if(missing.length)rejection=Error("Fermata omitted explicitly selected instruments: "+missing.join(", "));
     else{
       try{
-        const value=await admit(raw,timeline);
+        const value=await admit(raw,timeline,receipt);
         if(signal.aborted)throw Error("Fermata generation cancelled");
         return value;
       }catch(error){

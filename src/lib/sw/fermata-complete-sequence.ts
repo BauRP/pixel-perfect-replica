@@ -3,7 +3,7 @@
  * No inference reset, fake EOS, time stretching, duplicated notes or padding.
  */
 import type {FermataHeader} from "./fermata-conditioning";
-import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore,type FermataTimedNote} from "./fermata-compatible-timeline";
+import {createFermataContextReceipt,assertFermataContextReceipt,projectFermataDiagnosticScore,type FermataContextReceipt,type FermataTimedNote} from "./fermata-compatible-timeline";
 import {fermataMeterTicks} from "./fermata-atomic-notes";
 import {validateDecodedMidiScore,MAX_EDGE_REST_US,MAX_INTERNAL_REST_US,MAX_FERMATA_SCORE_PARTS,type DecodedMidiScore} from "./decoded-midi-score";
 import {encodeDecodedMidiFile} from "./decoded-midi-events";
@@ -39,7 +39,16 @@ export type FermataCompleteSequence=Omit<FermataCompleteScores,"parts">&Readonly
 export function prepareFermataCompleteScores(
   tokens:readonly string[],header:FermataHeader,calibration:readonly number[],
 ):FermataCompleteScores{
-  const timeline=decodeFermataCompatibleTimeline(tokens,header);
+  return prepareFermataCompleteScoresFromReceipt(createFermataContextReceipt(tokens,header),calibration);
+}
+
+/** The exact same partition algorithm, with no second parse of a validated
+ * collector receipt. The receipt cannot be constructed by a decoder. */
+export function prepareFermataCompleteScoresFromReceipt(
+  receipt:FermataContextReceipt,calibration:readonly number[],
+):FermataCompleteScores{
+  assertFermataContextReceipt(receipt);
+  const {raw:tokens,timeline}=receipt;
   if(!timeline.ended||timeline.unfinishedTokens.length)
     throw Error("Fermata sequence requires original complete EOS");
   const atUs=(ticks:number)=>Math.round(ticks*60_000_000/(24*timeline.tempoBpm));
@@ -169,7 +178,7 @@ export function prepareFermataCompleteScores(
   if(!complete)throw new FermataUnrenderableCompositionError("No complete 60–120 second Fermata partition without lost notes or suffix");
   if(parts.reduce((n,p)=>n+p.score.notes.length,0)!==timeline.notes.length)
     throw Error("Fermata partition lost note records");
-  return Object.freeze({parts:Object.freeze(parts),rawTokens:Object.freeze([...tokens]),
+  return Object.freeze({parts:Object.freeze(parts),rawTokens:tokens,
     durationTicks:timeline.durationTicks,noteCount:timeline.notes.length,productionApproved:false});
 }
 

@@ -3,6 +3,7 @@ import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs } from "./fermata-live-inputs";
 import type { FermataHeader } from "./fermata-conditioning";
 import {collectFermataPlayableResult} from "./fermata-diagnostic-collection";
+import type {FermataContextReceipt} from "./fermata-compatible-timeline";
 import {verifyFermataDecodedParts,freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
@@ -23,6 +24,9 @@ export interface OriginalFermataDecoder {
    * production decoder can be used. The table itself is not authorization. */
   readonly velocityCalibration?:readonly number[];
   decode(tokens:readonly string[], header:Readonly<FermataHeader>, structure:AtomicFermataSequence, notes:FermataAtomicNotes):Promise<unknown>;
+  /** Fast path for the already validated immutable original receipt.
+   * Every returned note is still independently compared before playback. */
+  decodeValidatedContext?(receipt:FermataContextReceipt):Promise<readonly unknown[]>;
   /** Optional complete-context result. No part may be omitted. */
   decodeSequence?(tokens:readonly string[],header:Readonly<FermataHeader>,structure:AtomicFermataSequence,notes:FermataAtomicNotes):Promise<readonly unknown[]>;
 }
@@ -98,6 +102,15 @@ export async function runNativeFermataSession(
             inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true);
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
+        if(decoder.decodeValidatedContext){
+          const decode=decoder.decodeValidatedContext.bind(decoder);
+          const scores=await collectFermataPlayableResult(header,generate,signal,
+            request.preferredInstruments.length>0,async (_tokens,timeline,receipt)=>
+              verifyFermataDecodedParts(timeline,await decode(receipt),calibration));
+          if(signal.aborted)throw Error("Генерация остановлена");
+          const batch:FermataScoreBatch={kind:"fermata-score-batch",scores};
+          return batch;
+        }
         if(decoder.decodeSequence){
           const decode=decoder.decodeSequence.bind(decoder);
           const scores=await collectFermataPlayableResult(header,generate,signal,

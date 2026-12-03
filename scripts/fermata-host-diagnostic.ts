@@ -11,8 +11,6 @@ import {fermataRun39} from "../src/test/fixtures/fermata-run39";
 import {collectFermataPlayableResult} from "../src/lib/sw/fermata-diagnostic-collection";
 import {verifyFermataDecodedParts} from "../src/lib/sw/fermata-score-integrity";
 import {createCompatibleFermataSessionDecoder} from "../src/lib/sw/fermata-session-decoder";
-import {splitFermataAtomicBars} from "../src/lib/sw/fermata-atomic-bars";
-import {decodeFermataAtomicNotes} from "../src/lib/sw/fermata-atomic-notes";
 import {encodeDecodedMidiFile} from "../src/lib/sw/decoded-midi-events";
 import {prepareCompleteHostDiagnostic} from "./fermata-complete-host-score";
 
@@ -44,8 +42,8 @@ if(mode==="export-prefix"&&input&&!output){
   // Same full-context and integrity contract as the guarded native session.
   // No duplicate partition, legacy segment projection or MIDI serialization.
   const parts=await collectFermataPlayableResult(h.value,async()=>fermataRun39.tokens,new AbortController().signal,
-    true,async(raw,timeline)=>verifyFermataDecodedParts(timeline,
-      await decoder.decodeSequence!(raw,h.value,splitFermataAtomicBars(raw),decodeFermataAtomicNotes(raw)),calibration));
+    true,async(_raw,timeline,receipt)=>verifyFermataDecodedParts(timeline,
+      await decoder.decodeValidatedContext!(receipt),calibration));
   if(parts.length!==1)throw Error("Expected one complete original run39 score");
   const decoded=parts[0]!;
   const midi=encodeDecodedMidiFile(decoded);

@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,90%** · завершено 10 из 14.  
-Прирост справа — за пакет ограничения и оптимизации разбиения оригинальной композиции (2026-12-03).
+**Готовность всех 14 направлений: 95,91%** · завершено 10 из 14.  
+Прирост справа — за пакет повторного использования проверенной партитуры без повторного декодирования (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 95,8% | 🟢 +0,2 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,0% | 🟢 +0,2 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1363,3 +1363,13 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - The original complete score partitioner previously could produce more than the 64 parts accepted by integrity and adaptive source admission. A single shared MAX_FERMATA_SCORE_PARTS now applies to all three. A reverse dynamic lower bound on required parts uses the farthest duration-legal bar ignoring musical constraints; it rejects an impossible 65+ part context before projection, and prunes branches that cannot fit the remaining budget. Dead suffix memoization now includes remaining allowance, preserving alternative feasible paths. The bound is conservative; exact 60–120s duration, original note crossings, original meters, voice allocation and note preservation checks stay unchanged. Excessive original gaps that cannot be repaired by legal cuts are rejected before projection (one microsecond rounding margin, percussion rejection preserved). These are explicit unrenderable candidate errors under the existing one-retry policy, not repaired music.
 - Isolated JS comparison of the relaxed lower bound against exhaustive dynamic programming: 1500 deterministic generated boundary cases passed. Added targeted Vitest cases for impossible internal gaps, 193 bars at 5 BPM exceeding 64 parts, and exact 192-bar/64-part valid control. Full repository tests and Android build of this commit are not yet confirmed. #4 95.6 → 95.8 (+0.2 pp preliminary), total 95.90%.
 - Original model card (https://huggingface.co/haster/Fermata-0.2B-v1/blob/main/README.md) describes CONTINUE but does not provide the exact instruction syntax or 16-bin velocity mapping; no invented grammar or calibration. #14 99.8% unchanged: independent original paired evidence and exact authorized distribution remain unavailable; linked BSD-3-Clause not permitted. No change to model, license allowlist, generationReady=false, LIVE, require_music_bundle=false, SkyTNT or completed directions. #2/#3 deferred under §13. Manual acceptance excluded from programming backlog.
+
+
+---
+
+## 103. Актуальная точка: неизменяемый контекст для декодирования без повторного разбора
+
+- Previous main 17b1058: [APK 47033553293](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47033553293) and [Fermata 47033553201](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47033553201) completed success. APK job 144004042612 confirms typecheck/tests, offline output, built APK verification, publication contract and diagnostic APK publication succeeded. Reviewed music AAB was not built.
+- src/lib/sw/fermata-compatible-timeline.ts mints an immutable FermataContextReceipt from the original context and validated header. Private WeakSet identity prevents a fabricated structurally similar receipt entering the optimized path; raw snapshot, notes and timing remain immutable. No persistent strong-reference cache. The complete collector supplies this exact receipt to the admission callback. prepareFermataCompleteScoresFromReceipt uses the existing partition algorithm on the same parsed timeline; old raw-input wrapper remains supported. Native session's optional decodeValidatedContext path avoids redundant raw/bar/note parsing and preserves the final verifyFermataDecodedParts check of every note against the original timeline/calibration. Existing custom decoder fallback unchanged. Compatible decoder remains diagnosticOnly; host saved-long diagnostic now exercises this path. Targeted Vitest covers the original 570-note/114s fixture, snapshot independence, fabricated receipt rejection, incomplete EOS rejection and exact score equivalence. New full CI and actual runtime results not yet confirmed.
+- Considered retaining MNN weights across JNI calls. Pinned upstream Llm::reset and generate_init reset context, but safe model retention across cancellation, thermal/memory changes and ownership lifetimes was not established; no persistent native weight cache added. Do not claim native loading optimization. This package only removes repeated musical parsing, with no changes to actual notes or generation.
+- #4 95.8 → 96.0 (+0.2 pp preliminary); total 95.91%. #14 99.8% unchanged: original calibration, exact reviewed distribution evidence, BSD-3-Clause authorization or proven exclusion still outstanding. No new license authorization, no model or LIVE/generationReady/require_music_bundle activation. #2/#3 remain deferred under §13; completed ten directions and SkyTNT unchanged. Inaccessible manual checks excluded.

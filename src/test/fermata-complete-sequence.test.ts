@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
-import {prepareFermataCompleteSequence,prepareFermataCompleteScores,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
+import {prepareFermataCompleteSequence,prepareFermataCompleteScores,prepareFermataCompleteScoresFromReceipt,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
 import {createCompatibleFermataSessionDecoder} from "../lib/sw/fermata-session-decoder";
 import {splitFermataAtomicBars} from "../lib/sw/fermata-atomic-bars";
 import {decodeFermataAtomicNotes} from "../lib/sw/fermata-atomic-notes";
@@ -15,7 +15,7 @@ import {vi} from "vitest";
 import {fermataRun38} from "./fixtures/fermata-run38";
 import {allocateFermataMidiVoices,FermataMidiVoiceCapacityError} from "../lib/sw/fermata-midi-voices";
 import * as midiEvents from "../lib/sw/decoded-midi-events";
-import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore} from "../lib/sw/fermata-compatible-timeline";
+import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore,createFermataContextReceipt} from "../lib/sw/fermata-compatible-timeline";
 import * as timelineProjection from "../lib/sw/fermata-compatible-timeline";
 import {verifyFermataDecodedParts,deriveFermataVelocityCandidate,freezeFermataVelocityCalibration} from "../lib/sw/fermata-score-integrity";
 
@@ -461,6 +461,28 @@ describe("score-only session preparation",()=>{
       expect(prepareFermataCompleteSequence(raw,h.value,calibration).parts.map(p=>p.midi)).toEqual(expected.parts.map(p=>p.midi));
       expect(encode).toHaveBeenCalledTimes(3);
     }finally{encode.mockRestore();}
+  });
+  it("reuses the actual immutable 114s context receipt and rejects fabricated receipts",async()=>{
+    const decoder=createCompatibleFermataSessionDecoder(calibration);
+    const original=[...fermataRun39.tokens];
+    const expected=prepareFermataCompleteScores(original,header,calibration);
+    const receipt=createFermataContextReceipt(original,header);
+    original[0]="<EOS>";
+    expect(receipt.raw).toEqual(fermataRun39.tokens);
+    expect(Object.isFrozen(receipt.raw)).toBe(true);
+    expect(prepareFermataCompleteScoresFromReceipt(receipt,calibration)).toEqual(expected);
+    expect(()=>prepareFermataCompleteScoresFromReceipt({...receipt},calibration)).toThrow("Unverified Fermata context receipt");
+    const partial=createFermataContextReceipt(fermataRun39.tokens.slice(0,-1),header);
+    expect(()=>prepareFermataCompleteScoresFromReceipt(partial,calibration)).toThrow("complete EOS");
+    const parts=await collectFermataPlayableResult(header,async()=>fermataRun39.tokens,
+      new AbortController().signal,false,async(raw,timeline,verified)=>{
+        expect(verified.raw).toBe(raw);
+        expect(verified.timeline).toBe(timeline);
+        return verifyFermataDecodedParts(timeline,await decoder.decodeValidatedContext!(verified),calibration);
+      });
+    expect(parts).toEqual(expected.parts.map(p=>p.score));
+    expect(parts[0]?.notes.length).toBe(570);
+    expect(decoder.diagnosticOnly).toBe(true);
   });
   it("runs the real 114-second session decoder without allocating any unused MIDI",async()=>{
     const decoder=createCompatibleFermataSessionDecoder(calibration);

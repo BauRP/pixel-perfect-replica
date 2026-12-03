@@ -109,6 +109,28 @@ export function decodeFermataCompatibleTimeline(
     ended:parsed.ended, unfinishedTokens:parsed.unfinishedTokens, notes:Object.freeze(notes)});
 }
 
+/** A receipt is minted only after the original grammar and plan have
+ * been parsed. Identity (not merely matching fields) prevents an arbitrary
+ * timeline or a structurally similar object from entering the fast path.
+ * Weak membership retains no finished composition or global token cache. */
+export type FermataContextReceipt=Readonly<{
+  raw:readonly string[];
+  timeline:FermataCompatibleTimeline;
+}>;
+const validatedReceipts=new WeakSet<FermataContextReceipt>();
+export function createFermataContextReceipt(tokens:readonly string[],header:Readonly<FermataHeader>):FermataContextReceipt{
+  if(!Array.isArray(tokens)||tokens.length<1||tokens.length>4096)
+    throw Error("Invalid original Fermata context");
+  const raw=Object.freeze([...tokens]);
+  const timeline=decodeFermataCompatibleTimeline(raw,header);
+  const receipt=Object.freeze({raw,timeline});
+  validatedReceipts.add(receipt);
+  return receipt;
+}
+export function assertFermataContextReceipt(receipt:FermataContextReceipt):void{
+  if(!validatedReceipts.has(receipt))throw Error("Unverified Fermata context receipt");
+}
+
 /** Diagnostic projection only: caller explicitly supplies a 16-bin velocity
  * calibration. The original calibration remains unverified. This does not
  * bypass the 60–120 s production score gate, synth licensing or LIVE guard.

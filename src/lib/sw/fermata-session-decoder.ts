@@ -5,7 +5,7 @@
 import type {OriginalFermataDecoder} from "./fermata-session";
 import type {FermataHeader} from "./fermata-conditioning";
 import {prepareFermataDiagnosticSegment} from "./fermata-score-segment";
-import {prepareFermataCompleteSequence,prepareFermataCompleteScores} from "./fermata-complete-sequence";
+import {prepareFermataCompleteSequence,prepareFermataCompleteScores,prepareFermataCompleteScoresFromReceipt} from "./fermata-complete-sequence";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 
 export function createCompatibleFermataSessionDecoder(calibration:readonly number[]){
@@ -16,6 +16,10 @@ export function createCompatibleFermataSessionDecoder(calibration:readonly numbe
   const decoder:OriginalFermataDecoder={
     diagnosticOnly:true,
     velocityCalibration:frozen,
+    async decodeValidatedContext(receipt){
+      const sequence=prepareFermataCompleteScoresFromReceipt(receipt,frozen);
+      return Object.freeze(sequence.parts.map(part=>part.score));
+    },
     async decodeSequence(tokens,header){
       const sequence=prepareFermataCompleteScores(tokens,header,frozen);
       return Object.freeze(sequence.parts.map(part=>part.score));
