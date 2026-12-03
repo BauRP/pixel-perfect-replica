@@ -19,6 +19,7 @@ PERMISSIONS=(
     "android.permission.WAKE_LOCK",
 )
 SERVICES=("SoundWorldPlaybackService","SoundWorldClipPlaybackService")
+MAIN_ACTIVITY_NAMES={".MainActivity","MainActivity",PACKAGE+".MainActivity"}
 
 def configure(path):
     if path.is_symlink() or not path.is_file():
@@ -36,6 +37,10 @@ def configure(path):
         raise ValueError("Conflicting disabled Android application")
     if app.get(A+"process",PACKAGE)!=PACKAGE:
         raise ValueError("Conflicting Android application process")
+    activities=[n for n in app.findall("activity") if n.get(A+"name") in MAIN_ACTIVITY_NAMES]
+    if len(activities)>1 or any(n.get(A+"process",PACKAGE)!=PACKAGE or n.get(A+"enabled","true")!="true"
+                                or n.get(A+"exported")!="true" for n in activities):
+        raise ValueError("Conflicting Android MainActivity")
     for permission in PERMISSIONS:
         nodes=[n for n in root if n.tag in ("uses-permission","uses-permission-sdk-23") and n.get(A+"name")==permission]
         if len(nodes)>1:

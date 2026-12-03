@@ -82,6 +82,34 @@ describe("typed admitted Fermata session ownership",()=>{
     expect(confirmedPlaybackFrames({...status,serviceActive:false},7)).toBeNull();
     expect(confirmedPlaybackFrames({...status,lastAudioError:"lost"},7)).toBeNull();
   });
+  it("stops a hanging admission and rejects its late result without inspecting or starting",async()=>{
+    let release!:(v:Result<OriginalFermataDecoder>)=>void;
+    const inspect=vi.fn(async()=>pack);
+    const run=vi.fn(async()=>stopped);
+    const engine=createFermataSessionEngine({authorize:()=>new Promise(resolve=>{release=resolve;}),inspect,favorites:()=>[],run});
+    const started=engine.startLiveSession(settings);
+    await Promise.resolve();
+    expect(await engine.stopLiveSession()).toMatchObject({ok:true});
+    expect(await started).toMatchObject({ok:false});
+    release(await allowed());
+    await Promise.resolve();
+    expect(inspect).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+  it("does not deliver stale PREPARING after a reentrant Stop",async()=>{
+    const run=vi.fn(async()=>stopped);
+    const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+    let stop:Promise<Result>|undefined;
+    const remove=engine.observeEngineState(state=>{if(state==="PREPARING")stop=engine.stopLiveSession();});
+    const states:SessionState[]=[];
+    const removeSecond=engine.observeEngineState(state=>states.push(state));
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:false});
+    expect(await stop).toMatchObject({ok:true});
+    expect(states).not.toContain("PREPARING");
+    expect(states.at(-1)).toBe("IDLE");
+    expect(run).not.toHaveBeenCalled();
+    remove();removeSecond();
+  });
   it("cancels a pending admission without dispatching a native session",async()=>{
     let release!:(v:Result<OriginalFermataDecoder>)=>void;
     const run=vi.fn(async()=>stopped);

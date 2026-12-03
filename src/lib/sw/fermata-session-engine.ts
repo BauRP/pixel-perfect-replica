@@ -48,19 +48,51 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   const publish=(next:SessionState)=>{
     if(state===next)return;
     state=next;
-    for(const cb of [...listeners])try{cb(next);}catch{/* observer isolation */}
+    for(const cb of [...listeners]){
+      // A listener may synchronously Stop or start another transition.
+      if(state!==next)break;
+      if(!listeners.has(cb))continue;
+      try{cb(next);}catch{/* observer isolation */}
+    }
   };
-  const admit=async():Promise<Result<OriginalFermataDecoder>>=>{
+  const admit=async(signal?:AbortSignal):Promise<Result<OriginalFermataDecoder>>=>{
     try{
       const allowed=await deps.authorize();
+      if(signal?.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
       if(!allowed.ok)return allowed;
       if(allowed.value.diagnosticOnly===true)
         return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен"};
       const calibration=freezeFermataVelocityCalibration(allowed.value.velocityCalibration);
-      if(!matchesReviewedFermataCalibration(await inspect(),calibration))
+      const pack=await inspect();
+      if(signal?.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
+      if(!matchesReviewedFermataCalibration(pack,calibration))
         return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён полный музыкальный пакет"};
       return allowed;
     }catch(e){return {ok:false,code:"UNAVAILABLE",message:e instanceof Error?e.message:"Нет допуска Fermata"};}
+  };
+  // Admission is read-only. Cancellation revokes its result immediately,
+  // even if an external authorization provider never settles.
+  const cancellableAdmission=async(signal:AbortSignal):Promise<Result<OriginalFermataDecoder>>=>{
+    const cancelled:Result<OriginalFermataDecoder>={ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
+    if(signal.aborted)return cancelled;
+    let detach=()=>{};
+    const abort=new Promise<Result<OriginalFermataDecoder>>(resolve=>{
+      const onAbort=()=>resolve(cancelled);
+      signal.addEventListener("abort",onAbort,{once:true});
+      detach=()=>signal.removeEventListener("abort",onAbort);
+      if(signal.aborted)onAbort();
+    });
+    const admissionAbort=new AbortController();
+    const revoke=()=>admissionAbort.abort();
+    signal.addEventListener("abort",revoke,{once:true});
+    if(signal.aborted)revoke();
+    try{
+      return await withTimeout(Promise.race([admit(admissionAbort.signal),abort]),10000);
+    }finally{
+      admissionAbort.abort();
+      signal.removeEventListener("abort",revoke);
+      detach();
+    }
   };
   const stop=async(target:Owner["target"]):Promise<Result>=>{
     const current=owner;
@@ -85,7 +117,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     // Assign the completion promise before notifying observers (which may Stop).
     current.done=Promise.resolve().then(async():Promise<Result>=>{
       if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
-      const admission=await admit();
+      const admission=await cancellableAdmission(abort.signal);
       if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
       if(!admission.ok){accept(admission);return admission;}
       const genres=effectiveDirections(settings);
@@ -114,7 +146,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   return {
     ...unavailableAdapters.engine,
     checkAvailability:async()=>{
-      const admission=await admit();
+      const admission=await withTimeout(admit(),10000);
       return admission.ok?{ok:true,value:{model:"haster/Fermata-0.2B-v1"}}:admission;
     },
     startLiveSession:start,
@@ -128,7 +160,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
     requestNextVariation:settings=>owner?.controls?.requestNextVariation(settings)??
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
-    observeEngineState:cb=>{listeners.add(cb);cb(state);return ()=>{listeners.delete(cb);};},
+    observeEngineState:cb=>{listeners.add(cb);try{cb(state);}catch{/* observer isolation */}return ()=>{listeners.delete(cb);};},
     observePlaybackState:cb=>{
       playbackListeners.add(cb);
       const current=owner;

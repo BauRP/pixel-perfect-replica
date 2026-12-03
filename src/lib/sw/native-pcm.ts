@@ -266,7 +266,7 @@ export async function confirmNativeAudioReleased():Promise<Result<void>>{
   const deadline=Date.now()+4000;
   do{
     const status=await currentAudioSinkStatus();
-    if(status?.serviceActive===false&&status.writerActive===false&&status.sessionId===0&&
+    if(status!==null&&status.serviceActive===false&&status.writerActive===false&&status.sessionId===0&&
        status.readyForPcm===false&&status.audible===false)return {ok:true,value:undefined};
     if(Date.now()>=deadline)break;
     await new Promise<void>(resolve=>setTimeout(resolve,100));

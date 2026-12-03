@@ -119,6 +119,15 @@ def verify_manifest(data):
     # The application-level flag overrides an individually enabled service.
     enabled=attr(app_node,"enabled")
     require(enabled is None or enabled in ((BOOLEAN,0xffffffff),(BOOLEAN,1)),"Disabled or invalid compiled application")
+    # The real Capacitor activity must share the private services\' process.
+    activities=[n for _,n in children(app,"activity") if attr(n,"name") in
+                {(STRING,"MainActivity"),(STRING,".MainActivity"),(STRING,PACKAGE+".MainActivity")}]
+    require(len(activities)==1,"Missing or duplicate compiled MainActivity")
+    activity=activities[0]
+    require(attr(activity,"process") in (None,(STRING,PACKAGE)), "MainActivity must use application process")
+    require(attr(activity,"enabled") in (None,(BOOLEAN,1),(BOOLEAN,0xffffffff)), "Disabled compiled MainActivity")
+    require(attr(activity,"exported")== (BOOLEAN,0xffffffff) or attr(activity,"exported")== (BOOLEAN,1),
+            "MainActivity must be exported")
     sdk=children(root,"uses-sdk")
     require(len(sdk)==1,"Expected single compiled uses-sdk")
     sdk_node=sdk[0][1]

@@ -59,10 +59,8 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Install dependencies
-        run: bun install
-
-      - name: Verify TypeScript types and important tests
+      # Run the inexpensive native/source contracts before downloading JS packages.
+      - name: Verify Python and Java contracts
         shell: bash
         run: |
           set -euo pipefail
@@ -77,6 +75,13 @@ jobs:
           java -cp /tmp/soundworld-prompt-tests kz.soundworld.ar.SoundWorldFermataPromptPolicyTest
           javac -d /tmp/soundworld-integrity-tests native/android/SoundWorldNativeLibraryIntegrity.java scripts/SoundWorldNativeLibraryIntegrityTest.java
           java -cp /tmp/soundworld-integrity-tests kz.soundworld.ar.SoundWorldNativeLibraryIntegrityTest
+      - name: Install exact locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify TypeScript types and important tests
+        shell: bash
+        run: |
+          set -euo pipefail
           bunx tsc --noEmit
           bun run test
 

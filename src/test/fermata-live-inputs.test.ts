@@ -102,6 +102,53 @@ it("locks only confirmed atmosphere, fences explicit commands and revokes them o
     expect(await controls.lockAtmosphere(true)).toMatchObject({ok:false});
   }finally{await live.close();}
 });
+it("fences old microphone observations while the selected route changes",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  const choose=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:async()=>ok(),
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}},router:{...previous.router,chooseBestSupportedRoute:choose}});
+  const live=createLiveFermataInputs(()=>[]);
+  const rain=()=>emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+  try{
+    await live.startCapture();rain();
+    expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    rain();
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+  }finally{await live.close();}
+});
+it("retains failed sensor cleanup and retries it without accepting old observations",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  const stop=vi.fn<()=>Promise<Result>>().mockResolvedValueOnce({ok:false,code:"TIMEOUT",message:"unknown"}).mockResolvedValue(ok());
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:stop,
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}}});
+  const live=createLiveFermataInputs(()=>[]);
+  await live.startCapture();
+  await expect(live.close()).rejects.toThrow("не подтвердил освобождение");
+  emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+  expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+  await live.close();
+  expect(stop).toHaveBeenCalledTimes(2);
+});
+it("does not treat an ambiguous sensor start as permission to accept evidence",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  const stop=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>({ok:false,code:"TIMEOUT",message:"unknown"}),stopCapture:stop,
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    expect(stop).toHaveBeenCalledTimes(1);
+  }finally{await live.close();}
+});
 it("does not lock expired observations or restart analysis in music-only mode",async()=>{
   vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
   const clock=vi.spyOn(Date,"now").mockReturnValue(1000);

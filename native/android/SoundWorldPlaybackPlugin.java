@@ -46,6 +46,12 @@ public class SoundWorldPlaybackPlugin extends Plugin {
         if(existing!=null&&existing.readyForPcm()){
           request=existing.startRequestId();
         }else{
+          // Android 12+ restricts foreground-service launches from a background Activity.
+          // Existing admitted playback can continue; a new service requires visible Play.
+          if(getActivity()==null||getActivity().isFinishing()||getActivity().isDestroyed()||
+             !getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+            call.reject("Откройте приложение, чтобы начать музыку");return;
+          }
           request=SoundWorldPlaybackService.reserveStartRequest();
           Intent intent = new Intent(getContext(), SoundWorldPlaybackService.class)
             .setAction(SoundWorldPlaybackService.ACTION_START)

@@ -97,6 +97,16 @@ class AndroidLifecycleContractTests(unittest.TestCase):
                     configure(path)
                 self.assertEqual(path.read_bytes(),before)
 
+    def test_main_activity_cannot_be_disabled_or_in_another_process(self):
+        for attrs in ('android:process=":other" android:exported="true"','android:enabled="false" android:exported="true"','android:exported="false"'):
+            with tempfile.TemporaryDirectory() as directory:
+                path=Path(directory)/"AndroidManifest.xml"
+                path.write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><activity android:name=".MainActivity" '+attrs+'/></application></manifest>')
+                before=path.read_bytes()
+                with self.assertRaisesRegex(ValueError,"Conflicting Android MainActivity"):
+                    configure(path)
+                self.assertEqual(path.read_bytes(),before)
+
     def test_disabled_application_cannot_be_configured_for_release(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/"AndroidManifest.xml"
@@ -118,7 +128,8 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         # Minimal binary AXML fixture, not a real APK or device test.
         def fixture(exported=0,service_type=2,restricted=False,filter_present=False,
                     min_sdk=31,target_sdk=36,max_sdk=None,duplicate_sdk=False,app_enabled=None,service_enabled=None,
-                    app_process=None,service_process=None,isolated=None,external=None):
+                    app_process=None,service_process=None,isolated=None,external=None,
+                    activity_process=None,activity_enabled=None,activity_exported=0xffffffff,activity_count=1):
             strings=[]
             chunks=[]
             def idx(s):
@@ -146,6 +157,11 @@ class AndroidLifecycleContractTests(unittest.TestCase):
             app_attrs=[] if app_enabled is None else [(ANDROID,"enabled",0x12,app_enabled)]
             if app_process is not None:app_attrs.append((ANDROID,"process",3,app_process))
             start("application",app_attrs)
+            for _ in range(activity_count):
+                activity_attrs=[(ANDROID,"name",3,".MainActivity"),(ANDROID,"exported",0x12,activity_exported)]
+                if activity_process is not None:activity_attrs.append((ANDROID,"process",3,activity_process))
+                if activity_enabled is not None:activity_attrs.append((ANDROID,"enabled",0x12,activity_enabled))
+                start("activity",activity_attrs);end("activity")
             for service in SERVICES:
                 attrs=[(ANDROID,"name",3,"."+service),(ANDROID,"exported",0x12,exported),
                        (ANDROID,"foregroundServiceType",0x11,service_type)]
@@ -172,7 +188,12 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertTrue(verify_manifest(fixture(app_enabled=0xffffffff)))
         self.assertTrue(verify_manifest(fixture(service_enabled=1)))
         self.assertTrue(verify_manifest(fixture(service_enabled=0xffffffff)))
-        self.assertTrue(verify_manifest(fixture(app_process=PACKAGE,service_process=PACKAGE,isolated=0,external=0)))
+        self.assertTrue(verify_manifest(fixture(app_process=PACKAGE,service_process=PACKAGE,isolated=0,external=0,activity_process=PACKAGE,activity_enabled=1)))
+        for kwargs,reason in (({"activity_process":":other"},"MainActivity must use"),({"activity_enabled":0},"Disabled compiled MainActivity"),
+                              ({"activity_exported":0},"MainActivity must be exported"),({"activity_count":0},"Missing or duplicate"),
+                              ({"activity_count":2},"Missing or duplicate")):
+            with self.subTest(kwargs=kwargs),self.assertRaisesRegex(ValueError,reason):
+                verify_manifest(fixture(**kwargs))
         for kwargs,reason in (({"app_process":":other"},"application process"),({"service_process":":other"},"application process"),
                               ({"isolated":1},"isolatedProcess"),({"external":1},"externalService")):
             with self.subTest(kwargs=kwargs),self.assertRaisesRegex(ValueError,reason):
@@ -196,6 +217,8 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         start=source.split("public void start(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
         self.assertEqual(start.count("if(destroyed)"),2)
         self.assertLess(start.rindex("if(destroyed)"),start.index("ContextCompat.startForegroundService"))
+        self.assertLess(start.index("existing.readyForPcm()"),start.index("Lifecycle.State.RESUMED"))
+        self.assertLess(start.index("Lifecycle.State.RESUMED"),start.index("reserveStartRequest()"))
 
     def test_capacitor_onresume_override_is_public(self):
         src = MAIN.read_text(encoding="utf-8")

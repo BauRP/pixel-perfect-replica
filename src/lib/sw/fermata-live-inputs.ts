@@ -28,6 +28,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let requested=false,ownsMic=false,ownsSteps=false;
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1;
   let closing:Promise<void>|undefined;
+  let routeRevision=0,routePending=false;
   let micObserved=false,stepsObserved=false;
   // Optional observers may be unavailable even though the music path is ready.
   // Never open a capture whose observation could not be installed.
@@ -49,6 +50,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const stopOwned=async()=>{
     // Retain ownership after an unconfirmed stop so the next reconcile
     // can retry and will not mistakenly reopen that capture.
+    micEpoch=stepsEpoch=-1; // Revoke evidence even if the native stop fails.
     const [mic,steps]=await Promise.all([
       ownsMic?Promise.resolve().then(()=>adapters.environment.stopCapture()).catch(()=>null):Promise.resolve(null),
       ownsSteps?Promise.resolve().then(()=>adapters.activity.stopCapture?.()).catch(()=>null):Promise.resolve(null),
@@ -71,14 +73,18 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     if(micObserved&&!ownsMic){
       ambientAfter=Date.now();
       const result=await Promise.resolve().then(()=>adapters.environment.startCapture()).catch(()=>null);
-      ownsMic=result?.ok===true;
-      if(ownsMic)micEpoch=epoch;
+      // An error/timeout may still have opened native capture. Retain cleanup
+      // ownership without admitting evidence until STOP is confirmed.
+      ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
+      if(result?.ok===true)micEpoch=epoch;
+      else if(ownsMic)await stopOwned();
     }
     if(allowed()&&stepsObserved&&!ownsSteps&&adapters.activity.startCapture){
       stepsAfter=Date.now();
       const result=await Promise.resolve().then(()=>adapters.activity.startCapture?.()).catch(()=>null);
-      ownsSteps=result?.ok===true;
-      if(ownsSteps)stepsEpoch=epoch;
+      ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
+      if(result?.ok===true)stepsEpoch=epoch;
+      else if(ownsSteps)await stopOwned();
     }
     if(!allowed()){
       await stopOwned();
@@ -127,7 +133,13 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     closed=true;
     // Disable callbacks immediately, even when an Android stop is delayed.
     for(const unsub of cleanup.splice(0).reverse()){try{unsub();}catch{/* release others */}}
-    closing=stopCapture();
+    closing=stopCapture().then(()=>{
+      if(ownsMic||ownsSteps)throw Error("Android не подтвердил освобождение датчиков");
+    }).catch(error=>{
+      // Keep cleanup ownership but permit a later explicit recovery attempt.
+      closing=undefined;
+      throw error;
+    });
     return closing;
   };
   try{
@@ -156,11 +168,18 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         if(visible()&&!settings.musicOnlyMode&&ownsMic&&
            (lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting)){
           invalidateAmbient();
-          // Route change must not overtake a queued stop or restart.
+          const route=++routeRevision;
+          routePending=true;
+          // Ignore observations while switching, including queued old-route callbacks.
           void lifecycle.enqueue(async()=>{
-            if(requested&&!closed&&visible()&&ownsMic&&!getSettingsSnapshot().musicOnlyMode){
-              try{await adapters.router.chooseBestSupportedRoute();}finally{invalidateAmbient();}
-            }
+            if(route!==routeRevision)return;
+            try{
+              if(requested&&!closed&&visible()&&ownsMic&&!getSettingsSnapshot().musicOnlyMode){
+                const selected=await adapters.router.chooseBestSupportedRoute();
+                if(!selected.ok){await stopOwned();}
+              }
+            }catch{await stopOwned();}
+            finally{if(route===routeRevision){invalidateAmbient();routePending=false;}}
           }).catch(()=>undefined);
         }
       }
@@ -171,7 +190,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       if(!closed)invalidateAmbient();
     }));
     micObserved=routeObserved&&subscribeOptional(()=>adapters.environment.observeEnvironment(e=>{
-      if(closed||!requested||!visible()||!ownsMic||micEpoch!==captureEpoch)return;
+      if(closed||!requested||!visible()||routePending||!ownsMic||micEpoch!==captureEpoch)return;
       const settings=getSettingsSnapshot();
       const age=Date.now()-e.timestamp;
       if(settings.musicOnlyMode||!Number.isSafeInteger(e.timestamp)||e.timestamp<ambientAfter||age<0||age>12000||

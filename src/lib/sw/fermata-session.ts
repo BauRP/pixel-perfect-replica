@@ -40,6 +40,8 @@ let active=false;
 let liveWrapperActive=false;
 // A new owner cannot reuse a service whose release was not confirmed.
 let awaitingNativeRelease=false;
+// Failed capture cleanup must not disappear with the old wrapper.
+let pendingLiveClose:(()=>Promise<void>)|undefined;
 export async function runNativeFermataSession(
   settings:Settings,genres:string[],inputs:LiveMusicRequestInputs,
   decoder:OriginalFermataDecoder,options:SequenceOptions={},
@@ -299,11 +301,21 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
   try{
     // Expose commands only from the first validated model request; never
     // register or activate a diagnostic decoder as the production engine.
+    if(pendingLiveClose){
+      try{await pendingLiveClose();pendingLiveClose=undefined;}
+      catch(error){return {ok:false,code:"ERROR",message:error instanceof Error?error.message:"Датчики предыдущего сеанса ещё заняты",completedScores:0,totalFrames:0};}
+    }
+    if(options.signal?.aborted||options.isCancelled?.())
+      return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен",completedScores:0,totalFrames:0};
     live=createLiveFermataInputs(favorites,onControls);
     return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close,onAudible,onPlayedFrames);
   }finally{
     try{
-      if(live)await live.close();
+      if(live){
+        pendingLiveClose=live.close;
+        await pendingLiveClose();
+        pendingLiveClose=undefined;
+      }
     }finally{liveWrapperActive=false;}
   }
 }

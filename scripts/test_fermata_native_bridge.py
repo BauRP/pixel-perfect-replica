@@ -509,7 +509,10 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(cleanup.index("awaitingNativeRelease=true"),cleanup.index("await session.stop()"))
         self.assertIn("if(awaitingNativeRelease){",session)
         self.assertIn("status.writerActive===false",adapter)
-        self.assertIn("status.serviceActive===false",adapter)
+        release=adapter.split("export async function confirmNativeAudioReleased()",1)[1].split("export async function drainNativeAudioSink",1)[0]
+        self.assertIn("status!==null&&status.serviceActive===false",release)
+        self.assertIn("status.sessionId===0",release)
+        self.assertIn("status.readyForPcm===false&&status.audible===false",release)
 
     def test_original_codec_cancellation_does_not_publish_partial_dictionary(self):
         model=src("native/android/SoundWorldFermataPlugin.java")
