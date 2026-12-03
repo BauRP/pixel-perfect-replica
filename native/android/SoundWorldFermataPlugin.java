@@ -1141,9 +1141,31 @@ public final class SoundWorldFermataPlugin extends Plugin {
           android.os.PowerManager.OnThermalStatusChangedListener renderThermal=status->{
             if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL)cancelled.set(true);
           };
+          android.app.ActivityManager renderMemory=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
           boolean thermalRegistered=false;
+          java.util.concurrent.ScheduledExecutorService renderMemoryWatcher=null;
           long actual;
           try{
+            // The PCM renderer is native too. Use Android's actual memory
+            // pressure signal instead of waiting for the OS to kill the app.
+            if(renderMemory!=null){
+              android.app.ActivityManager.MemoryInfo initialMemory=new android.app.ActivityManager.MemoryInfo();
+              renderMemory.getMemoryInfo(initialMemory);
+              if(initialMemory.lowMemory){
+                cancelled.set(true);
+                throw new java.io.IOException("Insufficient memory for synthesis");
+              }
+              renderMemoryWatcher=java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r->{
+                Thread thread=new Thread(r,"SoundWorld-Sonivox-Memory");thread.setDaemon(true);return thread;
+              });
+              renderMemoryWatcher.scheduleWithFixedDelay(()->{
+                try{
+                  android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
+                  renderMemory.getMemoryInfo(info);
+                  if(info.lowMemory)cancelled.set(true);
+                }catch(RuntimeException ignored){ /* do not invent memory pressure */ }
+              },0,1,TimeUnit.SECONDS);
+            }
             if(power!=null){
               power.addThermalStatusListener(Runnable::run,renderThermal);
               thermalRegistered=true;
@@ -1154,6 +1176,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(cancelled.get())throw new java.io.IOException("Cancelled synthesis");
             actual=renderSonivoxFile(midi.getAbsolutePath(),output.getAbsolutePath(),frames,cancelled);
           }finally{
+            if(renderMemoryWatcher!=null)renderMemoryWatcher.shutdownNow();
             if(thermalRegistered)power.removeThermalStatusListener(renderThermal);
           }
           request.checkAudioSession();

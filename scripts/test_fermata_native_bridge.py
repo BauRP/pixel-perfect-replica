@@ -182,6 +182,16 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("SYNTH_OWNER.compareAndSet(this,null);",native)
         self.assertIn("Temporary MIDI could not be deleted",native)
 
+    def test_sonivox_low_memory_cancels_only_current_render(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        render=native.split("android.app.ActivityManager renderMemory=",1)[1].split("public void cancelMi",1)[0]
+        self.assertLess(render.index("if(initialMemory.lowMemory)"),render.index("actual=renderSonivoxFile"))
+        self.assertLess(render.index("renderMemoryWatcher.scheduleWithFixedDelay"),render.index("actual=renderSonivoxFile"))
+        self.assertIn("if(info.lowMemory)cancelled.set(true)",render)
+        self.assertLess(render.index("renderMemoryWatcher.shutdownNow()"),render.index("call.resolve(result)"))
+        self.assertLess(render.index("if(cancelled.get()||destroyed)",render.index("actual=renderSonivoxFile")),render.index("renderedPcm=output"))
+        self.assertIn("if(output!=null)output.delete()",render)
+
     def test_model_preparation_is_cancellable_and_exclusive(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         adapter=src("src/lib/sw/fermata-native.ts")

@@ -19,6 +19,8 @@ on:
       - 'scripts/fermata-render-original.ts'
       - 'scripts/fermata-reference-midi.ts'
       - 'scripts/fermata-velocity-pairs.ts'
+      - 'scripts/fermata-reference-receipt.ts'
+      - 'scripts/test_android_workflow_release_contract.py'
       - 'src/test/fermata-reference-midi.test.ts'
       - 'scripts/fermata-sequence-host.ts'
       - 'scripts/fermata-sequence-playback.ts'
@@ -98,14 +100,17 @@ jobs:
             fermata-conversion/FERMATA_UPSTREAM_README.md
             fermata-conversion/MNN_LICENSE
           key: fermata-int8-18b6470-mnn-3.6.1-${{ hashFiles('scripts/prepare_fermata_mnn.py') }}
+      - name: Verify cheap conversion contracts before any native tools
+        run: python -m unittest scripts.test_patch_mnn_wheel_execstack scripts.test_fermata_codec_manifest scripts.test_run_fermata_mnn scripts.test_fermata_decoder_evidence scripts.test_android_workflow_release_contract
       - name: Install official developer-side MNN
+        if: steps.weights.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
         run: python -m pip install 'mnn==3.6.1'
       - name: Fix and verify MNN converter ELF stack metadata
+        if: steps.weights.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y patchelf
-          python -m unittest scripts.test_patch_mnn_wheel_execstack scripts.test_fermata_codec_manifest scripts.test_run_fermata_mnn scripts.test_fermata_decoder_evidence
           site_packages="$(python -c 'import site; print(site.getsitepackages()[0])')"
           python scripts/patch_mnn_wheel_execstack.py --site-packages "$site_packages"
           python -c 'import MNN; from MNN.tools import mnnconvert; print("Official MNN converter import: OK")'
@@ -116,6 +121,16 @@ jobs:
           python -m pip install -r "$RUNNER_TEMP/MNN/transformers/llm/export/requirements.txt"
           python -m pip install 'mnn==3.6.1' huggingface_hub tokenizers transformers
           python scripts/prepare_fermata_mnn.py --mnn-source "$RUNNER_TEMP/MNN" --output fermata-conversion
+      - name: Verify exact conversion bytes before reuse or saving
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          from scripts.prepare_fermata_mnn import read_json, verify_conversion_files
+          root=Path('fermata-conversion')
+          verify_conversion_files(root/'mnn',read_json(root/'conversion.json'))
+          print('Exact original INT8 conversion and codec verified; no runtime or license approval inferred.')
+          PY
       - name: Preserve converted weights before inference
         if: steps.weights.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -183,7 +198,8 @@ jobs:
           set -euo pipefail
           bun scripts/fermata-host-diagnostic.ts export-long-receipt "$RUNNER_TEMP/fermata-long-original.json"
           # Explicit unreviewed diagnostic values, never a production table.
-          printf '[4,12,20,28,36,44,52,60,68,76,84,92,100,108,116,124]\\n' > "$RUNNER_TEMP/fermata-host-velocity.json"
+          python -c 'import json,sys; json.dump([4,12,20,28,36,44,52,60,68,76,84,92,100,108,116,124],sys.stdout)' > "$RUNNER_TEMP/fermata-host-velocity.json"
+          python -m json.tool "$RUNNER_TEMP/fermata-host-velocity.json" >/dev/null
       - name: Render real MIDI using the same Sonivox code as Android
         run: |
           set -euo pipefail

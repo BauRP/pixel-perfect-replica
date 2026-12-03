@@ -5,6 +5,9 @@ catch accidental shell syntax errors in inline GitHub Actions commands.
 """
 from pathlib import Path
 import re
+import json
+import os
+import tempfile
 import subprocess
 import unittest
 
@@ -133,6 +136,33 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertNotIn("GITHUB_ENV",script.read_text(encoding="utf-8"))
         self.assertNotIn("GITHUB_PATH",script.read_text(encoding="utf-8"))
+
+    def test_fermata_cached_conversion_skips_only_unused_converter_install(self):
+        workflow=APK_WORKFLOW.parent/"fermata-mnn.yml"
+        source=workflow.read_text(encoding="utf-8")
+        convert=source.split("  convert:",1)[1].split("  android-runtime:",1)[0]
+        gate="if: steps.weights.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'"
+        for name in ("Install official developer-side MNN","Fix and verify MNN converter ELF stack metadata"):
+            step=convert.split("name: "+name,1)[1].split("      - ",1)[0]
+            self.assertIn(gate,step)
+        self.assertLess(convert.index("Verify cheap conversion contracts"),convert.index("Install official developer-side MNN"))
+        verify=convert.split("name: Verify exact conversion bytes before reuse or saving",1)[1].split("      - ",1)[0]
+        self.assertNotIn("if:",verify)
+        self.assertIn("verify_conversion_files(",verify)
+        self.assertLess(convert.index("Verify exact conversion bytes"),convert.index("Preserve converted weights"))
+        self.assertIn("Render real MIDI using the same Sonivox code as Android",convert)
+        self.assertIn("needs: [original-tokenizer, convert, android-runtime, android-synth, review-inventory]",source)
+
+    def test_fermata_velocity_json_is_actual_json_not_escaped_newline(self):
+        source=(APK_WORKFLOW.parent/"fermata-mnn.yml").read_text(encoding="utf-8")
+        block=next(body for body in shell_step_bodies(source) if "export-long-receipt" in body)
+        commands="\n".join(line for line in block.splitlines() if "fermata-host-velocity.json" in line)
+        with tempfile.TemporaryDirectory() as directory:
+            result=subprocess.run(["bash","-e","-c",commands],env={**os.environ,"RUNNER_TEMP":directory},
+                                  capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(json.loads((Path(directory)/"fermata-host-velocity.json").read_text()),
+                             [4+8*i for i in range(16)])
 
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
