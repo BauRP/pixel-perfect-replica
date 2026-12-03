@@ -31,6 +31,7 @@ export class RetainedPlaybackGate {
     else signal.addEventListener("abort",this.close,{once:true});
   }
   get isOpen(){return this.phase==="open";}
+  private canCommitPause(){return this.accepting&&this.phase==="pausing"&&!this.signal.aborted;}
   get pauseMilliseconds(){return this.heldTotal+(this.heldAt===null?0:Math.max(0,this.now()-this.heldAt));}
   private notify(){for(const wake of [...this.waiters])wake();}
   private change(signal?:AbortSignal,timeoutMs?:number):Promise<void>{
@@ -111,7 +112,7 @@ export class RetainedPlaybackGate {
         if(this.signal.aborted)throw Error("Музыкальный поток остановлен");
       }
       // close() may wake a busy lease without aborting the caller's signal.
-      if(this.signal.aborted||!this.accepting||this.phase!=="pausing")
+      if(!this.canCommitPause())
         return unavailable("Музыкальный поток остановлен");
       const result=await this.nativeHold(true);
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
