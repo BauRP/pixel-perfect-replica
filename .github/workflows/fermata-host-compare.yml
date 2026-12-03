@@ -1,0 +1,59 @@
+name: Fermata native host inference comparison
+# Build-host diagnostic only. No APK, emulator, release, or candidate cache.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/fermata-mnn-host-compare/**'
+      - 'scripts/fermata_host_compare.py'
+      - '.github/workflows/fermata-host-compare.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore pinned original INT8 conversion (read only)
+        id: weights
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            fermata-conversion/mnn
+            fermata-conversion/conversion.json
+            fermata-conversion/FERMATA_UPSTREAM_README.md
+            fermata-conversion/MNN_LICENSE
+          key: fermata-int8-18b6470-mnn-3.6.1-${{ hashFiles('scripts/prepare_fermata_mnn.py') }}
+      - name: Prepare identical original ID contexts
+        run: |
+          set -euo pipefail
+          test "${{ steps.weights.outputs.cache-hit }}" = true || { echo 'Pinned conversion cache missing; run existing Fermata conversion first'; exit 1; }
+          python3 -m scripts.fermata_host_compare prompts fermata-conversion/mnn src/test/fixtures/fermata-run43.json "$RUNNER_TEMP/prompts.ids"
+          sha256sum fermata-conversion/conversion.json "$RUNNER_TEMP/prompts.ids" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build and run original MNN from pinned source
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/MNN-base"
+          build="$RUNNER_TEMP/MNN-base-build"
+          git clone --depth 1 --branch 3.6.1 https://github.com/alibaba/MNN.git "$source"
+          test "$(git -C "$source" rev-parse HEAD)" = d407447ed56c4121a11ccbd266dc184ca1ead0c2
+          cmake -S scripts/fermata-mnn-host-compare -B "$build" -G "Unix Makefiles" -DMNN_SOURCE="$source" -DCMAKE_BUILD_TYPE=Release -DSOUNDWORLD_TEXT_ONLY=OFF
+          cmake --build "$build" --target soundworld_fermata_mnn --parallel 2
+          sha256sum "$build/soundworld_fermata_mnn" | tee -a "$GITHUB_STEP_SUMMARY"
+          timeout 600 "$build/soundworld_fermata_mnn" "$PWD/fermata-conversion/mnn/config.json" "$RUNNER_TEMP/prompts.ids" "$RUNNER_TEMP/baseline.ids"
+          cat "$RUNNER_TEMP/baseline.ids"
+      - name: Build and run isolated text-only MNN with same original model
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/MNN-candidate"
+          build="$RUNNER_TEMP/MNN-candidate-build"
+          git clone --depth 1 --branch 3.6.1 https://github.com/alibaba/MNN.git "$source"
+          python3 -m scripts.fermata_text_only_source --source "$source" | tee -a "$GITHUB_STEP_SUMMARY"
+          cmake -S scripts/fermata-mnn-host-compare -B "$build" -G "Unix Makefiles" -DMNN_SOURCE="$source" -DCMAKE_BUILD_TYPE=Release -DSOUNDWORLD_TEXT_ONLY=ON
+          cmake --build "$build" --target soundworld_fermata_mnn --parallel 2
+          sha256sum "$build/soundworld_fermata_mnn" | tee -a "$GITHUB_STEP_SUMMARY"
+          timeout 600 "$build/soundworld_fermata_mnn" "$PWD/fermata-conversion/mnn/config.json" "$RUNNER_TEMP/prompts.ids" "$RUNNER_TEMP/candidate.ids"
+          cat "$RUNNER_TEMP/candidate.ids"
+          python3 -m scripts.fermata_host_compare compare "$RUNNER_TEMP/baseline.ids" "$RUNNER_TEMP/candidate.ids" "$RUNNER_TEMP/prompts.ids" | tee -a "$GITHUB_STEP_SUMMARY"

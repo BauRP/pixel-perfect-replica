@@ -5806,3 +5806,54 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — сравнение настоящего inference исходного и облегчённого MNN
+
+- Base ece6009: [APK №171](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47043188804) and [ARM64 text-only candidate №2](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47043188799) were both still in progress at initial check. No new ARM64 exclusion or APK success claimed. Last confirmed APK №170 and candidate №1 remain successful.
+- #14/#4: implemented a developer-only native C++ MNN inference comparison, separate from the Android APK and ARM64 candidate workflow. Both executables build from the same pinned MNN revision, with identical portable Linux CPU settings (SSE disabled for both), actual converted INT8 weights and original 9507-ID vocabulary. Candidate applies the existing exact source preparer and exclusion module; baseline remains untouched. Four fixed real original contexts derived from two saved run43 receipts: two headers and their exact 64-token continuations. Verifies conversion hashes and original IDs before native inference. Each executable generates genuine greedy output in up to three 16-ID batches, resets between contexts, requires actual progress and correct status, preserves complete original prefix and output order. Exact equality of the four output arrays required, with at least 64 actual output IDs in total. No new sampling mode in the app, fabricated tokens, candidate deployment, APK staging, or device/emulator dependency. Host comparison does not prove ARM64 kernel equivalence or full production musical grammar.
+- New workflow restores the existing hash-keyed conversion cache read-only; missing cache fails explicitly rather than creating alternative weights or silently skipping. Records conversion, prompt, executable and actual output hashes. Local six targeted comparator checks passed on exact helper blob 9b229bba743bc3c378cfabb017ed882118a2d7c7 (matching and malformed/different synthetic receipt rejection, not actual inference). New native compilation and inference comparison are not confirmed yet. No readiness increase for verification infrastructure: #14 99.8%, #4 96.8%, overall 95.97%.
+- Next: actual ARM64 candidate №2 result and exact known-BSD exclusion evidence; actual new host comparison; independent review of modified-source distribution and full exact bundle. Independent original 16-bin velocity calibration remains required. No permission for BSD inferred; normal source and package gate untouched; generationReady=false, LIVE off, require_music_bundle=false. Android #2/#3 remain deferred under AGENTS2 §13; all ten completed directions and SkyTNT unchanged. Inaccessible manual phone/emulator/PC acceptance not in programming backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 96.8% | 96.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,97%** · завершено 10 из 14.  
+Прирост справа — за пакет сравнения настоящего inference исходного и облегчённого MNN (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,8% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->
