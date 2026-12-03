@@ -1090,7 +1090,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 <!-- PROGRESS-GRAPH:BEGIN -->
 **Готовность всех 14 направлений: 96,01%** · завершено 10 из 14.  
-Прирост справа — за пакет универсального преобразования оригинального вывода Fermata в PCM (2026-12-03).
+Прирост справа — за утверждение ускоренного порядка разработки (2026-12-03), только документация.
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 🟢 +0,1 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 0 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1528,3 +1528,27 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - Base b93d9ad: APK №181 and text-only candidate №8 were still running when observed; conversion №80 original-tokenizer, convert and android-synth jobs passed, android-runtime pending. Last confirmed APK №179 success; №180 failed its stale Python assertion, fixed in b93d9ad. No manual duplicate run.
 - #4: implemented a general complete-original-receipt rendering path instead of a hard-coded sample-specific command. The reusable immutable receipt-to-MIDI materializer shares the exact existing complete-context decoder and composition budget; no second parse, fake EOS or suffix loss. New developer command accepts the pinned 9507-entry vocabulary, any complete original header/ID/token receipt and an explicitly supplied 16-value calibration array, independently checks the entire partition and instrument plan, emits each real MIDI part, invokes the existing Sonivox host executable for every part and streams actual PCM in order into one bounded-memory 48kHz stereo s16le file. Exact part ranges, MIDI/PCM hashes, total frame count and source/calibration digests are retained; an error removes temporary output rather than exposing a partial composition. No production default calibration, source authorship or Android/license approval is inferred. Existing native runtime and licensed build gate unchanged. One targeted regression uses the actual 570-note run39 receipt; the existing host workflow now exercises the generic route instead of duplicating the old hard-coded run39 rendering. New CI pending; full local execution not claimed. #4 97.1 → 97.2% (+0.1 pp preliminary engineering estimate) for the reusable actual original-receipt-to-PCM path, not for repeat checks. #14 remains 99.9%; overall 96.01% rounded (+0.007142857 pp unrounded). Independent original velocity calibration and exact distribution clearance are still absent; true production inference/PCM not yet proven, generationReady=false, LIVE off, require_music_bundle=false. #2/#3 deferred under §13; ten completed directions and SkyTNT untouched. Manual phone/emulator/PC acceptance not in programming backlog.
+
+
+---
+
+## 121. Актуальная точка: ускоренная параллельная разработка (решение пользователя 2026-12-03)
+
+Этот раздел заменяет рабочую очередность ARCHITECTURE.md §68, прежние ссылки на неё (включая §72 и последующие исторические записи) и ограничение о заморозке №2/№3. Исторические результаты не переписываются. Нормативный порядок — AGENTS2.md §13 (13.1–13.5), текущий план и числа — последняя запись PROGRESS.md. Сохраняются §62, §11–12 AGENTS2.md и все обязательные технические, лицензионные и защитные условия.
+
+### Рабочие потоки и архитектурные зависимости
+
+- Независимые рабочие потоки: №3 Android 12–17 (30% ресурса), №4 Fermata/MNN (25%), №2 APK/AAB и CI (15%), №14 приватность/лицензии (10%); 10% исправление ошибок, 10% необходимые проверки. Это гибкое распределение 80/20 на этапе 1, а не готовность. Завершённую или временно блокированную долю передавать доступной работе; критические дефекты выше бюджета. Параллельность не требует новых веток или фоновых обещаний.
+- Музыкальный путь неизменен: оригинальная закреплённая Fermata INT8 + точный словарь → MNN → оригинальные ID/REMI+ → собственный проверенный декодер → MIDI → Sonivox с точным звуковым банком → действующий PCM/audio sink. Обязательны подлинная калибровка 16 bins, реальные исходные ноты/темп/размер/партии/жанры, естественный EOS и 60–120-секундные части. Не вводить новые модели, не менять формат, не создавать фиктивный результат. Приоритет сквозной законченной функции и устранения текущего подтверждённого JSON-блокера, а не дополнительные слои диагностики.
+- Лицензионный путь: точные исходные и линковочные квитанции/хеши, оригинальные уведомления, точная проверка варианта обычного или облегчённого MNN, источника модели, токенизатора, Sonivox/банка, NDK и фактического комплекта → независимый допуск → сборка только допущенных материалов → проверка реальных байтов APK/AAB. Подтверждённое исключение известных BSD-входов в изолированном кандидате не равно разрешению поставки. Список Apache-2.0, MIT, Apache-2.0 WITH LLVM-exception неизменен; политика BLOCKED, generationReady=false, LIVE off, require_music_bundle=false до предусмотренного подтверждения. Никакого автоматического одобрения, ослабления проверок, недопущенного кеширования или публикации.
+- Android-путь №3 API 31–37 и №2 упаковка/сборка независимы в тех частях, которым не требуется принятый музыкальный пакет. Их реализация разрешена сейчас, полная музыкальная интеграция и релиз требуют выполнения всех зависимостей. Сохранять ARM64, существующие версии и контракты, не переделывать десять готовых направлений, SkyTNT не активировать. Ручная приёмка недоступного устройства отделена от программной готовности.
+
+### Целевая архитектура CI (план реализации, не текущий факт)
+
+Разделить целевые проверки и дорогие компоненты по действительным входам/зависимостям: TypeScript/REMI+ и связанная интеграция; конверсия/словарь и inference; MNN/JNI/NDK; Sonivox/банк/PCM; лицензии и упаковка; Android API/APK/AAB. При изменении общей зависимости, защитной логики, самой классификации или при неопределённом воздействии включать расширенную проверку. Дешёвые проверки выполняются до дорогостоящих операций, когда это безопасно и возможно. Текущие обязательные статусы, проверки выпуска, fail-closed и ручной полный запуск не удалять.
+
+Точное переиспользование: идентичные закреплённые исходники, веса/словарь, параметры конверсии, флаги, ABI, SDK/NDK/CMake/Gradle/toolchain, вариант сборки и влияющие скрипты/конфигурации + подтверждённые фактические хеши артефактов, квитанций, происхождение и успешный результат для этих входов. Cache-hit, частичный ключ, отсутствующий job или старый успех сами по себе не доказывают пригодность. Промах/расхождение → необходимая пересборка или явный отказ. Не смешивать обычный/text-only MNN, не ослаблять допуск, не добавлять хранение недопущенных бинарников. Перед изменением автоматизации проверить классификацию и обязательные статусы, положительные/отрицательные сценарии; сохранить консервативный путь при неопределённости. Сохранить проверку Release asset bytes и browser_download_url, независимость от Actions artifact quota. До реализации CI его текущая конфигурация остаётся неизменной.
+
+Пакет разработки: согласовать зависимости и критерии результата, реализовать взаимосвязанные функции, выполнить доступные целевые автоматические тесты/типизацию и необходимые сборки, исправить обнаруженный критический дефект, безопасно сохранить один логически завершённый пакет в main и один раз обновить документацию/графики. Никаких принудительных перезаписей, лишних промежуточных сборок и дублирования неизменённых дорогих проверок; не скрывать красный CI. Перед релизом — полный необходимый сквозной контроль и точный состав поставки. Отсутствие оригинальной калибровки/независимого допуска фиксировать как внешний конкретный блокер, не заменять дополнительными проверками и не останавливать независимую разработку.
+
+**Фактическое состояние:** HEAD до организационной правки 3934c94; APK №182 success; Fermata №80 6/6 success; text-only №8 success; Fermata №81 convert failure (JSON parse, обратная косая черта), последнее состояние остальных jobs зафиксировано в PROGRESS.md. Это документационный пакет: никакие исполняемые компоненты или workflows сейчас не изменяются; готовность 96,01%, прирост 0 п.п. Цель 2–3-кратного ускорения должна оцениваться по реальным результатам, а не обещаниям, дробным процентам или количеству файлов. 
