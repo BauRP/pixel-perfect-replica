@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,76%** · завершено 10 из 14.  
-Прирост справа — за пакет нативного допуска оригинальной тональности (2026-12-02).
+**Готовность всех 14 направлений: 95,79%** · завершено 10 из 14.  
+Прирост справа — за пакет целостности исходного контекста и восстановления шкалы громкости (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 93,8% | 🟢 +0,3 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 94,2% | 🟢 +0,4 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1303,3 +1303,13 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - On 528bad7, APK 46903868664 failed the stale 570-note meter test (missing key metadata); Fermata 46903869326 convert failed at Java validation of the actual serialized MIDI before Sonivox render. Native tokenizer/runtime/synth succeeded; review-inventory skipped. Fix native SoundWorldSynthMidiPolicy to accept exactly one original-grid key event immediately after tempo at tick zero: signed fifths -7..7 and major/minor byte, or bounded exact modal ASCII key token; rejects arbitrary text, duplicates, wrong mode, late/legacy keys. Legacy and existing note, timing, instrument gates preserved. Update independent 570-note MIDI test to assert actual key bytes. Add Java protocol controls for all supported values and invalid cases. #4 93.8%, total 95.76% preliminary; new CI not yet confirmed.
 - #14 remains 99.8% BLOCKED: linked Matrix_CV and BSD-3-Clause authorization/exclusion unresolved; no approval or production enablement. Original velocity calibration and complete reviewed offline bundle remain required. #2/#3 deferred under §13, SkyTNT and completed directions unchanged. Next confirm actual host rendering with the new native policy, then finish calibration/licensed bundle. No inaccessible manual device checks in programming backlog.
+
+
+---
+
+## 97. Актуальная точка: целостность открытого такта и парные MIDI-эталоны
+
+- Verified previous commit 13cd89d: APK [46910656209](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46910656209) success including TS/tests and publication; Fermata [46910653400](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46910653400) all six jobs success, including actual Sonivox render after native KEY admission. Diagnostic PCM, not production activation.
+- Shared original timeline now validates every present open-bar field with inherited actual meter and declared instrument slots, while retaining unfinished tokens and never exporting partial notes. Prefix uses shared check; complete collector verifies all returned receipts, not only atomic EOS. Diagnostic segment cannot admit earlier valid notes when returned suffix is malformed, including exhausted context. Three focused runtime regression cases and corrected full-window fixture.
+- Developer-only reference pairing sorts equal musical identity multiplicities by the existing strictly increasing velocity contract; exact equal-note observations across distinct valid transport channels can contribute to candidate recovery. Conflicts/non-increasing values fail. No invented table, new model, dependency, shipped MIDI or provenance claim. One regression. #4 94.2%, overall 95.79% preliminary; current CI pending.
+- #14 99.8% unchanged: pinned MNN CPUOPRegister.cpp registers CPUImageProcess unconditionally, whose implementation references ImageProcessUtils/Matrix. MNN_BUILD_MINI/REDUCE_SIZE are not proven to remove that path, and would change other capabilities. No risky upstream surgery or unauthorized license expansion. BSD authorization or proven exclusion, original velocity evidence and complete reviewed bundle remain necessary. Production disabled; #2/#3 deferred; ten completed directions and SkyTNT unchanged.

@@ -114,6 +114,17 @@ describe("complete original context collection",()=>{
     }
     await expect(collectFermataCompleteContext(header,async()=>[...testBars(2),"<EOS>","<BAR>"],signal())).rejects.toThrow();
   });
+  it("rejects an invalid full-window receipt rather than reporting missing EOS",async()=>{
+    const raw=[...Array(4096-header.tokens.length-2).fill("<BAR>"),"<TRK_1>","<BEAT_0>"];
+    let calls=0;
+    await expect(collectFermataCompleteContext(header,async()=>{calls++;return raw;},signal()))
+      .rejects.toThrow("Undeclared Fermata track slot");
+    expect(calls).toBe(1);
+  });
+  it("validates actual plan slots even on natural EOS before returning raw data",async()=>{
+    await expect(collectFermataCompleteContext(header,async()=>["<BAR>","<TRK_1>","<EOS>"],signal()))
+      .rejects.toThrow("Undeclared Fermata track slot");
+  });
   it("rejects four open passes and cancellation without manufacturing EOS",async()=>{
     let calls=0;
     await expect(collectFermataCompleteContext(header,async(previous)=>{calls++;return [...previous,...testBar];},signal())).rejects.toThrow("natural EOS");

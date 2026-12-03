@@ -5135,3 +5135,55 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — единая проверка исходного контекста и расширение импорта эталонной громкости
+
+- Main base 13cd89d. Previous [APK run 46910656209](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46910656209) success, TS/tests and diagnostic APK publication confirmed by job 143564840960; [Fermata run 46910653400](https://github.com/BauRP/pixel-perfect-replica/actions/runs/46910653400) six jobs success, including actual MIDI→Sonivox PCM render in convert job 143564832621. Previous native key compatibility confirmed, no extra increment for verification alone.
+- №4: src/lib/sw/fermata-compatible-timeline.ts validates the exact open bar using actual inherited meter and plan slots even when a prior score boundary is usable; no partial notes become playable. fermata-prefix.ts shares this gate without its separate repeated open-bar check. fermata-diagnostic-collection.ts checks every complete-context receipt before returning EOS or declaring exhaustion. Regression coverage in src/test/fermata-score-segment.test.ts and fermata-diagnostic-collection.test.ts includes malformed suffix after valid 60s, valid unfinished notes retained, malformed full-window and natural EOS with wrong plan. Existing context exhaustion fixture now uses valid empty bars instead of repeated illegal track markers.
+- scripts/fermata-reference-midi.ts can match exact equal-note groups with different velocity bins via sorted multiplicities under the already-required strictly increasing 16-bin calibration contract. Conflicting observations and equal velocities for different bins still fail. src/test/fermata-reference-midi.test.ts covers exact two-channel pairs and both rejection paths. No guessed mapping, no production approval, no new runtime dependency. Current CI pending; #4 93.8 → 94.2 (+0.4 pp preliminary).
+- №14: reviewed pinned MNN CPUOPRegister.cpp and CPUImageProcess.cpp: registration is unconditional, references ImageProcessUtils and Matrix. MINI/REDUCE_SIZE alters other operators without proving exclusion. Do not remove upstream code blindly. BSD remains unauthorized; no policy change or progress for research. Need original calibration evidence, authorization or demonstrated exclusion of BSD and reviewed complete offline music bundle. #2/#3 deferred per §13; finished directions untouched; SkyTNT reserved; manual device tests outside programming backlog.
+- Overall estimate 95.79% (+0.03 pp); new build not yet confirmed.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 93.8% | 94.2% | +0.4 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,79%** · завершено 10 из 14.  
+Прирост справа — за пакет целостности исходного контекста и восстановления шкалы громкости (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 94,2% | 🟢 +0,4 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

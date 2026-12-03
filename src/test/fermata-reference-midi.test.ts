@@ -39,6 +39,19 @@ describe("paired reference MIDI import",()=>{
     expect(()=>observeFermataReferencePair(x.timeline,{...x.midi,notes:[{...x.midi.notes[0]!,pitch:99},x.midi.notes[1]!]})).toThrow("note differs");
     expect(()=>observeFermataReferencePair(x.timeline,{...x.midi,meters:[]})).toThrow("meter");
   });
+  it("recovers equal-note bins across different legitimate transport channels",()=>{
+    const note=(bin:number)=>["<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_1>","<VELOCITY_"+bin+">"];
+    const timeline=decodeFermataCompatibleTimeline(["<BAR>","<TRK_0>",...note(3),...note(9),"<EOS>"],header);
+    const ref=(low:number,high:number)=>readFermataReferenceMidi(smf([
+      meta.concat(end),
+      [0,193,0,0,145,60,high,1,129,60,0,...end],
+      [0,192,0,0,144,60,low,1,128,60,0,...end],
+    ]));
+    expect([...observeFermataReferencePair(timeline,ref(28,76))]).toEqual([[3,28],[9,76]]);
+    expect(()=>observeFermataReferencePair(timeline,ref(67,67))).toThrow("non-increasing");
+    const same=decodeFermataCompatibleTimeline(["<BAR>","<TRK_0>",...note(3),...note(3),"<EOS>"],header);
+    expect(()=>observeFermataReferencePair(same,ref(28,76))).toThrow("conflicting bin");
+  });
   it("rejects overlapping, orphaned, unfinished, off-grid or cross-track notes",()=>{
     for(const input of [
       smf([[0,144,60,67,0,60,68,...end]]),

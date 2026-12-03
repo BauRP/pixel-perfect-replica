@@ -4,7 +4,6 @@
  * CONTINUE instruction format, which is still unverified.
  */
 import type {FermataHeader} from "./fermata-conditioning";
-import {fermataMeterTicks,validateFermataOpenBar} from "./fermata-atomic-notes";
 import {decodeFermataCompatibleTimeline} from "./fermata-compatible-timeline";
 export function prepareFermataPrefix(header:Readonly<FermataHeader>,
     previous:readonly string[],maxNewTokens:number):readonly string[]{
@@ -19,10 +18,7 @@ export function prepareFermataPrefix(header:Readonly<FermataHeader>,
     // Never ask MNN to continue an already irreparable original prefix.
     const timeline=decodeFermataCompatibleTimeline(previous,header);
     if(timeline.ended)throw new Error("Cannot extend a completed Fermata sequence");
-    const meter=fermataMeterTicks(timeline.meterChanges.at(-1)?.meter??timeline.initialMeter);
-    if(meter===undefined)throw Error("Unsupported Fermata continuation meter");
-    validateFermataOpenBar(timeline.unfinishedTokens,{meterTicks:meter,
-      melodicSlots:header.programs.length,drums:header.drums});
+    // The shared timeline already validates all present open-bar fields.
   }
   return Object.freeze([...previous]);
 }

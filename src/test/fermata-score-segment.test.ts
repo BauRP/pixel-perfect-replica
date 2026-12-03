@@ -84,8 +84,24 @@ describe("Fermata diagnostic score segment",()=>{
     expect(()=>prepare(many(30).slice(1))).toThrow();
   });
   it("does not ask for an impossible extension after the 4096-token limit",()=>{
-    const input=["<BAR>",...Array(4096-header.tokens.length-1).fill("<TRK_0>")];
+    const input=Array(4096-header.tokens.length).fill("<BAR>");
     expect(prepare(input)).toMatchObject({status:"rejected",remainingContext:0});
+  });
+  it("rejects malformed open receipts even after a valid 60s cut",()=>{
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile");
+    try{
+      for(const suffix of [
+        ["<BAR>","<TRK_1>"],
+        ["<BAR>","<TRK_0>","<BEAT_4>"],
+        ["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<DRUM_NOTE_37>"],
+        ["<BAR>","<TRK_0>","<TRK_0>"],
+      ])expect(()=>prepare([...many(30),...suffix])).toThrow();
+      expect(encode).not.toHaveBeenCalled();
+    }finally{encode.mockRestore();}
+    const suffix=["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_62>"];
+    const result=ready(prepare([...many(30),...suffix]));
+    expect(result.remainingTokens).toEqual(suffix);
+    expect(result.score.notes).toHaveLength(30);
   });
   it("keeps silence and explicit velocity-calibration checks intact",()=>{
     expect(prepare([...bar(),...Array(29).fill("<BAR>"),"<EOS>"]).status).toBe("rejected");

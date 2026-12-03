@@ -4,7 +4,6 @@
  */
 import type { FermataHeader } from "./fermata-conditioning";
 import { prepareFermataPrefix } from "./fermata-prefix";
-import { decodeFermataAtomicNotes } from "./fermata-atomic-notes";
 import {decodeFermataCompatibleTimeline,type FermataCompatibleTimeline} from "./fermata-compatible-timeline";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import {FermataUnrenderableCompositionError} from "./fermata-complete-sequence";
@@ -79,7 +78,9 @@ export async function collectFermataCompleteContext(
        previous.some((token,index)=>next[index]!==token))
       throw Error("Fermata extension changed its original prefix or exceeded its budget");
     raw=Object.freeze([...next]);
-    const parsed=decodeFermataAtomicNotes(raw);
+    // Validate every returned receipt, including a final unfinished bar,
+    // before reporting EOS or context exhaustion.
+    const parsed=decodeFermataCompatibleTimeline(raw,header);
     if(parsed.ended)return raw;
   }
   throw Error("Fermata complete context ended without natural EOS");

@@ -9,7 +9,7 @@
  */
 import type { FermataHeader } from "./fermata-conditioning";
 import { splitFermataAtomicBars } from "./fermata-atomic-bars";
-import { decodeFermataAtomicNotes, fermataMeterTicks } from "./fermata-atomic-notes";
+import { decodeFermataAtomicNotes, fermataMeterTicks, validateFermataOpenBar } from "./fermata-atomic-notes";
 import {parseFermataScoreKey,type DecodedMidiScore,type FermataScoreTiming,type FermataScoreKey} from "./decoded-midi-score";
 
 export type FermataTimedNote = Readonly<{
@@ -79,6 +79,13 @@ export function decodeFermataCompatibleTimeline(
     barLengths.push(currentTicks);
     closedTicks+=currentTicks;
     barEndTicks.push(closedTicks);
+  }
+  // Preserve the unfinished bar without exporting its notes, but reject
+  // malformed fields even when an earlier closed segment is playable.
+  if(structure.openBar){
+    validateFermataOpenBar(structure.openBar.tokens,{
+      meterTicks:currentTicks,melodicSlots:header.programs.length,drums:header.drums,
+    });
   }
   let durationTicks = closedTicks;
   for (const n of parsed.notes) {

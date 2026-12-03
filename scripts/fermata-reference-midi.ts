@@ -96,8 +96,9 @@ export function readFermataReferenceMidi(data:Uint8Array):RefMidi{
 }
 
 /** Unique melodic programs and one drum slot identify musical parts without
- * relying on physical MIDI track order. Ambiguous equal notes with distinct
- * bins require another reference, not a guessed association.
+ * relying on physical MIDI track order. Exact equal-note multiplicities can
+ * be matched by increasing velocity order under the existing strict 16-bin
+ * contract. Conflicts are rejected, never averaged.
  */
 export function observeFermataReferencePair(timeline:FermataCompatibleTimeline,midi:RefMidi):ReadonlyMap<number,number>{
   if(!timeline.ended||timeline.unfinishedTokens.length||!timeline.notes.length)fail("reference needs complete original context");
@@ -127,11 +128,17 @@ export function observeFermataReferencePair(timeline:FermataCompatibleTimeline,m
   const observed=new Map<number,number>();
   for(const g of groups.values()){
     if(g.bins.length!==g.velocities.length)fail("missing original note");
-    if(new Set(g.bins).size!==1||new Set(g.velocities).size!==1)fail("ambiguous equal-note pairing");
-    const bin=g.bins[0]!,velocity=g.velocities[0]!;
-    if(observed.has(bin)&&observed.get(bin)!==velocity)fail("conflicting bin observations");
-    observed.set(bin,velocity);
+    g.bins.sort((a,b)=>a-b);
+    g.velocities.sort((a,b)=>a-b);
+    for(let i=0;i<g.bins.length;i++){
+      const bin=g.bins[i]!,velocity=g.velocities[i]!;
+      if(observed.has(bin)&&observed.get(bin)!==velocity)fail("conflicting bin observations");
+      observed.set(bin,velocity);
+    }
   }
+  const ordered=[...observed].sort(([a],[b])=>a-b);
+  if(ordered.some(([,v],i)=>i>0&&v<=ordered[i-1]![1]))
+    fail("non-increasing reference velocity bins");
   return observed;
 }
 export function recoverFermataReferenceCalibration(pairs:readonly {timeline:FermataCompatibleTimeline;midi:RefMidi}[]):readonly number[]{
