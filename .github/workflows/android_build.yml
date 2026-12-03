@@ -113,6 +113,29 @@ jobs:
           npx cap sync android
           sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 31/' android/variables.gradle
 
+      - name: Select independently cleared MNN variant before expensive work
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
+        id: reviewed_music_variant
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          from scripts.assemble_reviewed_music_bundle import (
+              preflight, require_music_license_clearance, require_candidate_variant_clearance,
+              require_reviewed_velocity_calibration, TEXT_ONLY_VARIANT,
+          )
+          review=Path("offline-music-review/manifest.json")
+          if not review.is_file() or review.is_symlink():
+              raise SystemExit("The independently reviewed offline music package is not yet available")
+          data=json.loads(review.read_text(encoding="utf-8"))
+          preflight(data)
+          policy=require_music_license_clearance()
+          require_candidate_variant_clearance(data,policy)
+          require_reviewed_velocity_calibration(data)
+          print("variant="+("text-only" if data.get("candidateVariant")==TEXT_ONLY_VARIANT else "ordinary"))
+          PY
+
       - name: Restore reviewed model conversion
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
         uses: actions/cache/restore@v4
@@ -124,7 +147,7 @@ jobs:
             fermata-conversion/MNN_LICENSE
           key: fermata-int8-18b6470-mnn-3.6.1-${{ hashFiles('scripts/prepare_fermata_mnn.py') }}
       - name: Restore exact ARM64 MNN runtime
-        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_music_variant.outputs.variant == 'ordinary'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -140,6 +163,10 @@ jobs:
             ${{ runner.temp }}/sonivox-arm64/sonivox-embedded-bank.json
             ${{ runner.temp }}/sonivox-arm64/evidence
           key: sonivox-candidate-d07f6b3-evidence-v1-${{ hashFiles('native/android/sonivox/**', 'scripts/collect_native_music_evidence.py') }}
+      - name: Rebuild exact independently cleared text-only MNN in isolated directories
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_music_variant.outputs.variant == 'text-only'
+        run: bash scripts/build_fermata_text_only_candidate.sh
+
       - name: Assemble reviewed offline package from matching build outputs
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
         run: |
@@ -152,13 +179,21 @@ jobs:
             echo "::error::The independently reviewed offline music package is not yet available"
             exit 1
           fi
+          case "${{ steps.reviewed_music_variant.outputs.variant }}" in
+            ordinary)
+              mnn_args=(--mnn "$RUNNER_TEMP/fermata-arm64/libsoundworld_fermata_mnn.so" --mnn-evidence "$RUNNER_TEMP/fermata-arm64/evidence")
+              ;;
+            text-only)
+              mnn_args=(--mnn "$RUNNER_TEMP/fermata-text-only/runtime/libsoundworld_fermata_mnn.so" --text-only-receipt "$RUNNER_TEMP/text-only-review.json")
+              ;;
+            *) echo "::error::Missing independently cleared MNN variant"; exit 1 ;;
+          esac
           python3 scripts/assemble_reviewed_music_bundle.py \
             --review offline-music-review/manifest.json \
             --conversion fermata-conversion/mnn \
-            --mnn "$RUNNER_TEMP/fermata-arm64/libsoundworld_fermata_mnn.so" \
+            "${mnn_args[@]}" \
             --synth "$RUNNER_TEMP/sonivox-arm64/libsoundworld_sonivox.so" \
             --bank-evidence "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json" \
-            --mnn-evidence "$RUNNER_TEMP/fermata-arm64/evidence" \
             --synth-evidence "$RUNNER_TEMP/sonivox-arm64/evidence"
 
       - name: Stage optional verified Fermata/MNN/music assets into Android package

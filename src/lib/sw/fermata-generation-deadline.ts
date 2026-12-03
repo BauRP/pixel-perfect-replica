@@ -19,3 +19,11 @@ export function fermataNativeSamplingDeadline(started:number,compositionDeadline
   remainingFermataGenerationMs(compositionDeadline,started);
   return Math.min(local,compositionDeadline);
 }
+
+/** Optional original composition budget for synchronous decoding work. */
+export type FermataDecodeBudget=Readonly<{signal:AbortSignal;deadline:number}>;
+export function assertFermataDecodeBudget(budget?:FermataDecodeBudget):void{
+  if(!budget)return;
+  if(budget.signal.aborted)throw Error("Fermata generation cancelled");
+  remainingFermataGenerationMs(budget.deadline);
+}

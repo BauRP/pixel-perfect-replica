@@ -9,6 +9,7 @@ import {validateDecodedMidiScore,MAX_EDGE_REST_US,MAX_INTERNAL_REST_US,MAX_FERMA
 import {encodeDecodedMidiFile} from "./decoded-midi-events";
 import {allocateFermataMidiVoices,FermataMidiVoiceCapacityError} from "./fermata-midi-voices";
 import type {RealScoreSource} from "./continuous-midi-scores";
+import {assertFermataDecodeBudget,type FermataDecodeBudget} from "./fermata-generation-deadline";
 
 /** Valid original output that cannot be rendered under the unchanged MIDI
  * contract. Only this explicit candidate failure permits a bounded retry. */
@@ -37,16 +38,18 @@ export type FermataCompleteSequence=Omit<FermataCompleteScores,"parts">&Readonly
  * Bounds follow the original 4096-token context.
  */
 export function prepareFermataCompleteScores(
-  tokens:readonly string[],header:FermataHeader,calibration:readonly number[],
+  tokens:readonly string[],header:FermataHeader,calibration:readonly number[],budget?:FermataDecodeBudget,
 ):FermataCompleteScores{
-  return prepareFermataCompleteScoresFromReceipt(createFermataContextReceipt(tokens,header),calibration);
+  assertFermataDecodeBudget(budget);
+  return prepareFermataCompleteScoresFromReceipt(createFermataContextReceipt(tokens,header),calibration,budget);
 }
 
 /** The exact same partition algorithm, with no second parse of a validated
  * collector receipt. The receipt cannot be constructed by a decoder. */
 export function prepareFermataCompleteScoresFromReceipt(
-  receipt:FermataContextReceipt,calibration:readonly number[],
+  receipt:FermataContextReceipt,calibration:readonly number[],budget?:FermataDecodeBudget,
 ):FermataCompleteScores{
+  assertFermataDecodeBudget(budget);
   assertFermataContextReceipt(receipt);
   const {raw:tokens,timeline}=receipt;
   if(!timeline.ended||timeline.unfinishedTokens.length)
@@ -67,6 +70,7 @@ export function prepareFermataCompleteScoresFromReceipt(
   const activeDrums=new Map<number,number>();
   let soundingUntil=0,excessiveGap=false;
   for(const n of timeline.notes){
+    assertFermataDecodeBudget(budget);
     // An internal gap longer than the existing score limit cannot be
     // fixed by a legal cut: two allowed edge rests sum to only 4 seconds.
     // Keep a one-microsecond margin for relative-tick rounding.
@@ -87,6 +91,7 @@ export function prepareFermataCompleteScoresFromReceipt(
   const safe:boolean[]=[],indices:number[]=[],ends:number[]=[];
   let noteIndex=0,latestEnd=0;
   for(const tick of boundaries){
+    assertFermataDecodeBudget(budget);
     while(noteIndex<timeline.notes.length&&timeline.notes[noteIndex]!.startTick<tick){
       latestEnd=Math.max(latestEnd,timeline.notes[noteIndex++]!.endTick);
     }
@@ -111,6 +116,7 @@ export function prepareFermataCompleteScoresFromReceipt(
   const minParts=Array<number>(last+1).fill(Infinity);
   minParts[last]=0;
   for(let i=last-1;i>=0;i--){
+    assertFermataDecodeBudget(budget);
     const far=furthest(i);
     if(far>i)minParts[i]=1+minParts[far]!;
   }
@@ -124,6 +130,7 @@ export function prepareFermataCompleteScoresFromReceipt(
   let attempts=0;
   let complete=false;
   while(stack.length){
+    assertFermataDecodeBudget(budget);
     const frame=stack[stack.length-1]!;
     const i=frame.i,j=frame.j--;
     const remaining=MAX_FERMATA_SCORE_PARTS-parts.length;
@@ -160,6 +167,7 @@ export function prepareFermataCompleteScoresFromReceipt(
       barEndTicks:Object.freeze(boundaries.slice(i+1,j+1).map(t=>t-start)),
       meterChanges:Object.freeze(meterChanges),notes:Object.freeze(notes)};
     const checked=validateDecodedMidiScore(projectFermataDiagnosticScore(sub,frozen));
+    assertFermataDecodeBudget(budget);
     if(!checked.ok)continue;
     let score:DecodedMidiScore;
     try{
@@ -170,11 +178,13 @@ export function prepareFermataCompleteScoresFromReceipt(
       if(error instanceof FermataMidiVoiceCapacityError)continue;
       throw error;
     }
+    assertFermataDecodeBudget(budget);
     parts.push(Object.freeze({fromTick:start,throughTick:end,
       fromToken:tokenOffsets[i]!,throughToken:tokenOffsets[j]!,score}));
     if(j===last){complete=true;break;}
     stack.push({i:j,j:furthest(j)});
   }
+  assertFermataDecodeBudget(budget);
   if(!complete)throw new FermataUnrenderableCompositionError("No complete 60–120 second Fermata partition without lost notes or suffix");
   if(parts.reduce((n,p)=>n+p.score.notes.length,0)!==timeline.notes.length)
     throw Error("Fermata partition lost note records");

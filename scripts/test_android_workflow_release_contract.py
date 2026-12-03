@@ -116,6 +116,24 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
             self.assertIn("if: github.event_name != 'workflow_dispatch' || !inputs.require_music_bundle",section)
         self.assertIn("context=SoundWorld/ReviewedMusicBuild",source)
 
+    def test_text_only_build_is_explicitly_reviewed_and_uses_same_isolated_builder(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        selection=source.split("name: Select independently cleared MNN variant",1)[1].split("name: Restore reviewed model conversion",1)[0]
+        for gate in ("preflight(data)","require_music_license_clearance()","require_candidate_variant_clearance(data,policy)","require_reviewed_velocity_calibration(data)"):
+            self.assertIn(gate,selection)
+        self.assertIn("inputs.require_music_bundle",selection)
+        self.assertIn("steps.reviewed_music_variant.outputs.variant == 'ordinary'",source)
+        self.assertIn("steps.reviewed_music_variant.outputs.variant == 'text-only'",source)
+        self.assertIn('--text-only-receipt "$RUNNER_TEMP/text-only-review.json"',source)
+        diagnostic=(APK_WORKFLOW.parent/"fermata-text-only-candidate.yml").read_text(encoding="utf-8")
+        script=APK_WORKFLOW.parents[2]/"scripts/build_fermata_text_only_candidate.sh"
+        for workflow in (source,diagnostic):
+            self.assertIn("bash scripts/build_fermata_text_only_candidate.sh",workflow)
+        result=subprocess.run(["bash","-n",str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertNotIn("GITHUB_ENV",script.read_text(encoding="utf-8"))
+        self.assertNotIn("GITHUB_PATH",script.read_text(encoding="utf-8"))
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)

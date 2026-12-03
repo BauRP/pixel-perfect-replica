@@ -4,6 +4,7 @@ import { createLiveFermataInputs } from "./fermata-live-inputs";
 import type { FermataHeader } from "./fermata-conditioning";
 import {collectFermataPlayableResult} from "./fermata-diagnostic-collection";
 import type {FermataContextReceipt} from "./fermata-compatible-timeline";
+import {assertFermataDecodeBudget,type FermataDecodeBudget} from "./fermata-generation-deadline";
 import {verifyFermataDecodedParts,freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
@@ -26,9 +27,9 @@ export interface OriginalFermataDecoder {
   decode(tokens:readonly string[], header:Readonly<FermataHeader>, structure:AtomicFermataSequence, notes:FermataAtomicNotes):Promise<unknown>;
   /** Fast path for the already validated immutable original receipt.
    * Every returned note is still independently compared before playback. */
-  decodeValidatedContext?(receipt:FermataContextReceipt):Promise<readonly unknown[]>;
+  decodeValidatedContext?(receipt:FermataContextReceipt,budget?:FermataDecodeBudget):Promise<readonly unknown[]>;
   /** Optional complete-context result. No part may be omitted. */
-  decodeSequence?(tokens:readonly string[],header:Readonly<FermataHeader>,structure:AtomicFermataSequence,notes:FermataAtomicNotes):Promise<readonly unknown[]>;
+  decodeSequence?(tokens:readonly string[],header:Readonly<FermataHeader>,structure:AtomicFermataSequence,notes:FermataAtomicNotes,budget?:FermataDecodeBudget):Promise<readonly unknown[]>;
 }
 
 let active=false;
@@ -100,13 +101,17 @@ export async function runNativeFermataSession(
         const generate=(previous:readonly string[],budget:number,abort:AbortSignal)=>
           generateNativeFermataTokens(header,budget,request.diversity,abort,
             inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline);
+        const decodeBudget:FermataDecodeBudget={signal,deadline:compositionDeadline};
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
         if(decoder.decodeValidatedContext){
           const decode=decoder.decodeValidatedContext.bind(decoder);
           const scores=await collectFermataPlayableResult(header,generate,signal,
-            request.preferredInstruments.length>0,async (_tokens,timeline,receipt)=>
-              verifyFermataDecodedParts(timeline,await decode(receipt),calibration),compositionDeadline);
+            request.preferredInstruments.length>0,async (_tokens,timeline,receipt)=>{
+              const decoded=await decode(receipt,decodeBudget);
+              assertFermataDecodeBudget(decodeBudget);
+              return verifyFermataDecodedParts(timeline,decoded,calibration);
+            },compositionDeadline);
           if(signal.aborted)throw Error("Генерация остановлена");
           const batch:FermataScoreBatch={kind:"fermata-score-batch",scores};
           return batch;
@@ -114,9 +119,11 @@ export async function runNativeFermataSession(
         if(decoder.decodeSequence){
           const decode=decoder.decodeSequence.bind(decoder);
           const scores=await collectFermataPlayableResult(header,generate,signal,
-            request.preferredInstruments.length>0,async (tokens,timeline)=>
-              verifyFermataDecodedParts(timeline,
-                await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens)),calibration),compositionDeadline);
+            request.preferredInstruments.length>0,async (tokens,timeline)=>{
+              const decoded=await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens),decodeBudget);
+              assertFermataDecodeBudget(decodeBudget);
+              return verifyFermataDecodedParts(timeline,decoded,calibration);
+            },compositionDeadline);
           if(signal.aborted)throw Error("Генерация остановлена");
           const batch:FermataScoreBatch={kind:"fermata-score-batch",scores};
           return batch;
@@ -126,6 +133,7 @@ export async function runNativeFermataSession(
         return collectFermataPlayableResult(header,generate,signal,
           request.preferredInstruments.length>0,async (tokens,timeline)=>{
             const score=await decoder.decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens));
+            assertFermataDecodeBudget(decodeBudget);
             return verifyFermataDecodedParts(timeline,[score],calibration)[0]!;
           },compositionDeadline);
       },

@@ -6204,3 +6204,53 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — подключение облегчённого MNN к сборке и прерывание декодера
+
+- Base 659b2ef: APK №179, conversion №78 and text-only candidate №6 were still running when checked. No duplicate manual reruns. Last confirmed APK №178 success, combined text-only candidate №5 and conversion №76 success.
+- #14: connected the actual conditional reviewed Android build to the text-only assembly route. Explicit reviewed dispatch first requires preflight, global license clearance, exact variant clearance and original velocity review; only then does it restore assets and select ordinary MNN or rebuild the exact text-only binary and receipt. Both diagnostic and reviewed path use the same isolated pinned SDK/NDK/MNN build script in identical runner directories, without changing the Android host SDK environment, caching unapproved binaries, changing allowed licenses or publishing reviewed APK/AAB. No fallback from an unknown variant. Ordinary pushes remain diagnostic. Policy remains BLOCKED; this is implementation of the missing build connection, not clearance or a release. #14 stays 99.9% (no additional credit for CI wiring).
+- #4: implemented interruption of the actual synchronous compatible REMI+ partition search using the existing original composition deadline and abort signal, propagated through validated-receipt and raw sequence decoder paths. Checks stop scanning notes/boundaries, backtracking, and further projection/voice allocation when budget is exhausted, including rejection before independent verification of a late decoder result. The same original notes, partition algorithm, 60–120s bounds, max 64 parts, and diagnostic-only policy are preserved. Added three targeted Vitest cases (expired before projection, expiry during real projection, real 570-note receipt and cancellation) and a workflow contract test. New CI pending; local full tests not claimed. #4 97.0 → 97.1% (+0.1 pp preliminary engineering estimate) for actual interruption inside the decoder, not duplicate credit for outer collection deadline. Overall 96.00% (+0.007142857 pp unrounded). Independent exact distribution clearance, original 16-bin velocity evidence and genuine production inference/PCM remain mandatory. generationReady=false, LIVE off, require_music_bundle=false; #2/#3 deferred under §13, ten completed directions and SkyTNT unchanged. Manual phone/emulator/PC acceptance outside programming backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.9% | 99.9% | 0 |
+| 4 | Fermata / MNN | 97% | 97.1% | +0.1 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 96,00%** · завершено 10 из 14.  
+Прирост справа — за пакет подключения облегчённого MNN и прерывания декодера (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,1% | 🟢 +0,1 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

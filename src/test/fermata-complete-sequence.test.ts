@@ -539,3 +539,41 @@ describe("original key conditioning survives MIDI projection and partitioning",(
     }
   });
 });
+
+
+describe("bounded synchronous Fermata partition",()=>{
+  it("stops before projecting a score when its original budget expires",()=>{
+    const receipt=createFermataContextReceipt(fermataRun39.tokens,header);
+    const clock=vi.spyOn(performance,"now").mockReturnValue(100);
+    const project=vi.spyOn(timelineProjection,"projectFermataDiagnosticScore");
+    try{
+      expect(()=>prepareFermataCompleteScoresFromReceipt(receipt,calibration,{signal:new AbortController().signal,deadline:100})).toThrow("Истекло время");
+      expect(project).not.toHaveBeenCalled();
+    }finally{project.mockRestore();clock.mockRestore();}
+  });
+  it("stops immediately after an expensive projection consumes the budget",()=>{
+    const receipt=createFermataContextReceipt(fermataRun39.tokens,header);
+    let now=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const original=timelineProjection.projectFermataDiagnosticScore;
+    const project=vi.spyOn(timelineProjection,"projectFermataDiagnosticScore").mockImplementation((...args)=>{
+      const score=original(...args);now=100;return score;
+    });
+    try{
+      expect(()=>prepareFermataCompleteScoresFromReceipt(receipt,calibration,{signal:new AbortController().signal,deadline:100})).toThrow("Истекло время");
+      expect(project).toHaveBeenCalledTimes(1);
+    }finally{project.mockRestore();clock.mockRestore();}
+  });
+  it("keeps all actual notes with a valid budget and rejects an already cancelled request",async()=>{
+    const decoder=createCompatibleFermataSessionDecoder(calibration);
+    const receipt=createFermataContextReceipt(fermataRun39.tokens,header);
+    const controller=new AbortController();
+    const clock=vi.spyOn(performance,"now").mockReturnValue(0);
+    try{
+      const decoded=await decoder.decodeValidatedContext!(receipt,{signal:controller.signal,deadline:100});
+      expect(verifyFermataDecodedParts(receipt.timeline,decoded,calibration)[0]?.notes).toHaveLength(570);
+      controller.abort();
+      await expect(decoder.decodeValidatedContext!(receipt,{signal:controller.signal,deadline:100})).rejects.toThrow("cancelled");
+    }finally{clock.mockRestore();}
+  });
+});

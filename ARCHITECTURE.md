@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,99%** · завершено 10 из 14.  
-Прирост справа — за пакет отдельного пути сборки облегчённого MNN (2026-12-03).
+**Готовность всех 14 направлений: 96,00%** · завершено 10 из 14.  
+Прирост справа — за пакет подключения облегчённого MNN и прерывания декодера (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1104,8 +1104,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
-| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 🟢 +0,1 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,0% | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,1% | 🟢 +0,1 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1503,3 +1503,12 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 - Base b5830ff: [APK №178](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47047983500) completed success; [Text-only licensing candidate №5](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47047255433) and [Fermata conversion №76](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47047255453) completed success, confirming actual combined candidate and original model build. Conversion №77 was still in progress when checked. No repeat of unchanged diagnostics.
 - #14: implemented the previously missing explicit assembly route for the exact modified text-only MNN (new --text-only-receipt, mutually exclusive with ordinary evidence). Before any runtime asset is copied it requires the existing global clearance AND independent variant-specific policy binding to the reviewed build fingerprint, exact pinned ARM64 library, exact modification notice hash and size; then reconstructs the actual combined inventory and checks all existing review, notice, calibration and copied-byte gates. Both Node staging and final APK/AAB verification enforce the same variant clearance; removing the variant label cannot admit the known modified binary. Added deterministic modification attribution export from the verified unapproved inventory, describing four source changes and derived registration, without inventing approval or replacing original notices. The policy file, license allowlist, caches, selected runtime and production workflows are unchanged. No text-only release or production activation. Two targeted regression methods added; new CI required, local full execution not claimed. #14 99.8 → 99.9% (+0.1 pp preliminary engineering estimate) for the actual newly implemented conditional distribution assembly path, not for repeated checks or independent approval. #4 remains 97.0%, overall 95.99% rounded (unrounded +0.007142857 pp). Independent exact distribution clearance, original 16-bin velocity evidence and genuine production inference/PCM still required; generationReady=false, LIVE off, require_music_bundle=false. #2/#3 deferred under §13; ten completed directions and SkyTNT untouched; unavailable manual device checks outside programming backlog.
+
+
+---
+
+## 118. Актуальная точка: подключение облегчённого MNN к сборке и прерывание декодера
+
+- Base 659b2ef: APK №179, conversion №78 and text-only candidate №6 were still running when checked. No duplicate manual reruns. Last confirmed APK №178 success, combined text-only candidate №5 and conversion №76 success.
+- #14: connected the actual conditional reviewed Android build to the text-only assembly route. Explicit reviewed dispatch first requires preflight, global license clearance, exact variant clearance and original velocity review; only then does it restore assets and select ordinary MNN or rebuild the exact text-only binary and receipt. Both diagnostic and reviewed path use the same isolated pinned SDK/NDK/MNN build script in identical runner directories, without changing the Android host SDK environment, caching unapproved binaries, changing allowed licenses or publishing reviewed APK/AAB. No fallback from an unknown variant. Ordinary pushes remain diagnostic. Policy remains BLOCKED; this is implementation of the missing build connection, not clearance or a release. #14 stays 99.9% (no additional credit for CI wiring).
+- #4: implemented interruption of the actual synchronous compatible REMI+ partition search using the existing original composition deadline and abort signal, propagated through validated-receipt and raw sequence decoder paths. Checks stop scanning notes/boundaries, backtracking, and further projection/voice allocation when budget is exhausted, including rejection before independent verification of a late decoder result. The same original notes, partition algorithm, 60–120s bounds, max 64 parts, and diagnostic-only policy are preserved. Added three targeted Vitest cases (expired before projection, expiry during real projection, real 570-note receipt and cancellation) and a workflow contract test. New CI pending; local full tests not claimed. #4 97.0 → 97.1% (+0.1 pp preliminary engineering estimate) for actual interruption inside the decoder, not duplicate credit for outer collection deadline. Overall 96.00% (+0.007142857 pp unrounded). Independent exact distribution clearance, original 16-bin velocity evidence and genuine production inference/PCM remain mandatory. generationReady=false, LIVE off, require_music_bundle=false; #2/#3 deferred under §13, ten completed directions and SkyTNT unchanged. Manual phone/emulator/PC acceptance outside programming backlog.

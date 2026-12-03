@@ -16,12 +16,12 @@ export function createCompatibleFermataSessionDecoder(calibration:readonly numbe
   const decoder:OriginalFermataDecoder={
     diagnosticOnly:true,
     velocityCalibration:frozen,
-    async decodeValidatedContext(receipt){
-      const sequence=prepareFermataCompleteScoresFromReceipt(receipt,frozen);
+    async decodeValidatedContext(receipt,budget){
+      const sequence=prepareFermataCompleteScoresFromReceipt(receipt,frozen,budget);
       return Object.freeze(sequence.parts.map(part=>part.score));
     },
-    async decodeSequence(tokens,header){
-      const sequence=prepareFermataCompleteScores(tokens,header,frozen);
+    async decodeSequence(tokens,header,_structure,_notes,budget){
+      const sequence=prepareFermataCompleteScores(tokens,header,frozen,budget);
       return Object.freeze(sequence.parts.map(part=>part.score));
     },
     async decode(tokens,header){
