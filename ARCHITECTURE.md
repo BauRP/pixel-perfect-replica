@@ -1090,7 +1090,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 <!-- PROGRESS-GRAPH:BEGIN -->
 **Готовность всех 14 направлений: 95,99%** · завершено 10 из 14.  
-Прирост справа — за пакет остановки проверки нативной библиотеки при истечении времени генерации (2026-12-03).
+Прирост справа — за пакет точного совместного комплекта облегчённого Fermata и Sonivox для рассмотрения (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,0% | 🟢 +0,1 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,0% | 0 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1479,3 +1479,11 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Base 7b4df8c: [APK №175](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47045616192) completed success; [ARM64 review №4](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47045616224) and [host comparison №3](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47045616151) still in progress when observed. Do not restart unchanged diagnostics.
 - #4: integrated monotonic generation expiry into actual installed MNN library verification, including the extracted file and each APK/split library stream. New dependency-free Java SoundWorldNativeLibraryIntegrity checks cancellation/interrupt/expiry before and after each bounded read and before success, rejects zero-progress streams, preserves exact SHA256 and size check and 900MB upper bound. Queue-expired generation exits before private model validation, verification must finish before System.loadLibrary, and the same original deadline remains for JNI and receipt. Distinct timeout rejection; synth still enforces exact integrity and cancellation without imposing a new time limit. No cache trust expansion, fake audio, package approval or new dependency. Both Android workflow copy/test paths updated.
 - Local javac and execution of eight integrity scenarios passed for exact helper/test blobs 9bd62648fbb45a65daa6e809f126432dc1544f97 and a469782ea73ac41ef8d8808242ae2e139bbc2848 (valid digest, short/oversized/altered bytes, expiry before and during read, cancellation during read, zero progress). Android integration build pending; no measured speed claim or guarantee that blocking OS reads can be interrupted mid-call. #4 96.9 → 97.0 (+0.1 pp preliminary engineering estimate) for bounded real native work; total 95.99%. #14 remains 99.8%. Known BSD exclusion established in candidate №3, full candidate distribution review, original 16-bin calibration and actual equivalent inference/PCM remain required. generationReady=false, LIVE off, require_music_bundle=false, unchanged license allowlist. #2/#3 deferred under §13, ten completed directions and SkyTNT untouched. Manual device acceptance outside programming backlog.
+
+
+---
+
+## 115. Актуальная точка: точный совместный комплект облегчённого Fermata и Sonivox для рассмотрения
+
+- Confirmed [ARM64 text-only review №4](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47045616224/job/144044519461): 506 actual MNN inputs, all five known BSD paths absent; no matched CV archive members, exact ARM64 library SHA256 8110cc24b8016ba1f637e6701aa27d8f742613c51d8f08978dcc6edcfb85b182, UNAPPROVED review SHA256 21e9e3bad5864c542341945e22e20518c3ead00f64d163a271f9a2f84a69907e. Pinned RapidJSON/other third-party and NDK checks passed. [Host comparison №3](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47045616151/job/144044519521) completed success: four real original contexts, all 192 generated IDs match exactly; output SHA256 5ae2d0f85ef4d7f0b46c981e115ae334a9eedb850e76b70c233c6c83ab8ed117; same four changed source hashes as ARM64 review. Conversion SHA256 b89eea5f2eb70b3524fedc7450c7bf6f9c7c1eacfbc03ec21e571ae93901a17c. Portable Linux greedy scope only, not Android inference, full composition or release approval. APK №175 success; №176 still in progress at start.
+- #14/#4: implemented distinct combined UNAPPROVED text-only music inventory using the actual fresh ARM64 binary/receipt, pinned original INT8 conversion and verified Sonivox library + embedded bank evidence. Existing inventory construction is shared, ordinary production build_candidate still requires ordinary native evidence. Combined diagnostic independently binds the same ARM64 library hash, conversion manifest, exact four modified upstream source hashes and derived registration identity to the confirmed host comparison, preserves native notice/archive evidence and includes it in the existing build fingerprint. Changed model/runtime/transformations or falsely approved receipts fail. The isolated ARM64 workflow restores the already existing caches read-only, generates both inventories from actual bytes in one build and prints the combined inventory, without staging, publishing or saving an unapproved native binary. No change to allowed licenses, existing assembler or package activation; no self-approval. Four targeted regression test methods added; actual new workflow pending, local execution not claimed. #14 remains 99.8%, #4 remains 97.0%, overall 95.99%: do not increase merely for verified prior work or unapproved inventory preparation. Independent original velocity evidence and exact distribution review still needed, as does genuine Android music inference/PCM. generationReady=false, LIVE off, require_music_bundle=false. #2/#3 deferred under §13, ten completed directions and SkyTNT untouched. Inaccessible manual device tests outside programming backlog.

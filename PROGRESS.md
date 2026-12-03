@@ -6057,3 +6057,52 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — точный совместный комплект облегчённого Fermata и Sonivox для рассмотрения
+
+- Confirmed [ARM64 text-only review №4](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47045616224/job/144044519461): 506 actual MNN inputs, all five known BSD paths absent; no matched CV archive members, exact ARM64 library SHA256 8110cc24b8016ba1f637e6701aa27d8f742613c51d8f08978dcc6edcfb85b182, UNAPPROVED review SHA256 21e9e3bad5864c542341945e22e20518c3ead00f64d163a271f9a2f84a69907e. Pinned RapidJSON/other third-party and NDK checks passed. [Host comparison №3](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47045616151/job/144044519521) completed success: four real original contexts, all 192 generated IDs match exactly; output SHA256 5ae2d0f85ef4d7f0b46c981e115ae334a9eedb850e76b70c233c6c83ab8ed117; same four changed source hashes as ARM64 review. Conversion SHA256 b89eea5f2eb70b3524fedc7450c7bf6f9c7c1eacfbc03ec21e571ae93901a17c. Portable Linux greedy scope only, not Android inference, full composition or release approval. APK №175 success; №176 still in progress at start.
+- #14/#4: implemented distinct combined UNAPPROVED text-only music inventory using the actual fresh ARM64 binary/receipt, pinned original INT8 conversion and verified Sonivox library + embedded bank evidence. Existing inventory construction is shared, ordinary production build_candidate still requires ordinary native evidence. Combined diagnostic independently binds the same ARM64 library hash, conversion manifest, exact four modified upstream source hashes and derived registration identity to the confirmed host comparison, preserves native notice/archive evidence and includes it in the existing build fingerprint. Changed model/runtime/transformations or falsely approved receipts fail. The isolated ARM64 workflow restores the already existing caches read-only, generates both inventories from actual bytes in one build and prints the combined inventory, without staging, publishing or saving an unapproved native binary. No change to allowed licenses, existing assembler or package activation; no self-approval. Four targeted regression test methods added; actual new workflow pending, local execution not claimed. #14 remains 99.8%, #4 remains 97.0%, overall 95.99%: do not increase merely for verified prior work or unapproved inventory preparation. Independent original velocity evidence and exact distribution review still needed, as does genuine Android music inference/PCM. generationReady=false, LIVE off, require_music_bundle=false. #2/#3 deferred under §13, ten completed directions and SkyTNT untouched. Inaccessible manual device tests outside programming backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 97% | 97% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,99%** · завершено 10 из 14.  
+Прирост справа — за пакет точного совместного комплекта облегчённого Fermata и Sonivox для рассмотрения (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,0% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

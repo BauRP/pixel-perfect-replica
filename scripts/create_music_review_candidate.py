@@ -30,6 +30,11 @@ def build_candidate(conversion, mnn, synth, bank, mnn_evidence, synth_evidence):
         'mnn':verify_evidence('mnn',mnn_evidence,mnn,metadata['mnnRevision']),
         'sonivox':verify_evidence('sonivox',synth_evidence,synth,SONIVOX_REVISION),
     }
+    return _build_candidate_inventory(conversion,mnn,synth,bank,metadata,native_evidence)
+
+
+def _build_candidate_inventory(conversion,mnn,synth,bank,metadata,native_evidence):
+    """Shared inventory construction only. Never authorizes distribution."""
     proof=read_json(bank)
     if (proof.get("schemaVersion")!=1 or proof.get("embedded") is not True or
         proof.get("revision")!=SONIVOX_REVISION or

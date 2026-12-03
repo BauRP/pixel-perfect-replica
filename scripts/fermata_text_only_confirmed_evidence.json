@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "scope": "confirmed-host-comparison-and-arm64-exclusion-not-release-approval",
+  "sourceRevision": "d407447ed56c4121a11ccbd266dc184ca1ead0c2",
+  "conversionSha256": "b89eea5f2eb70b3524fedc7450c7bf6f9c7c1eacfbc03ec21e571ae93901a17c",
+  "arm64LibrarySha256": "8110cc24b8016ba1f637e6701aa27d8f742613c51d8f08978dcc6edcfb85b182",
+  "arm64ReviewSha256": "21e9e3bad5864c542341945e22e20518c3ead00f64d163a271f9a2f84a69907e",
+  "arm64Run": "https://github.com/BauRP/pixel-perfect-replica/actions/runs/47045616224/job/144044519461",
+  "hostRun": "https://github.com/BauRP/pixel-perfect-replica/actions/runs/47045616151/job/144044519521",
+  "hostBaselineExecutableSha256": "71630db1266ca0daf3e5a4b20f0807574d49894e16d2ad916fbaf9387f78fbe4",
+  "hostCandidateExecutableSha256": "31ffec143b04d67af7ecd9ba9d4851452fff2136ff76fb2e263a1e6be7c2c084",
+  "promptSha256": "ae311a37c072cb97cc03f5f8df9f0a3637b9082e0471fa82e78330eb04f9ca5f",
+  "outputSha256": "5ae2d0f85ef4d7f0b46c981e115ae334a9eedb850e76b70c233c6c83ab8ed117",
+  "candidateOutputSha256": "5ae2d0f85ef4d7f0b46c981e115ae334a9eedb850e76b70c233c6c83ab8ed117",
+  "cases": 4,
+  "generatedIds": 192,
+  "exactTokenMatch": true,
+  "knownBsdCompilerInputsAbsent": true,
+  "candidateSourceHashes": {
+    "source/backend/cpu/compute/CommonOptFunction.h": "17cf703001557d3f55f490686931cc388b078b0045551e17724ca586c69d9efa",
+    "source/backend/cpu/compute/CommonOptFunction.cpp": "7d9e5aaf7c8b3028b788a2dd6abd17326cf036658eb11caacc55b155f495e189",
+    "include/MNN/expr/NeuralNetWorkOp.hpp": "70f16323fab7dd2a82725200f78949cf74fa44d36e33c979c93234357ca6b0f7",
+    "express/NeuralNetWorkOp.cpp": "9754b759052632eef0aa43a600f55bea966f97da39eb1df66142a3774e158b03"
+  },
+  "derivedRegistrationSha256": "dcafd05be77032b16a0d412b3b075d2ca6e29022ac590d5eb9f185dfbae996a1",
+  "androidInferenceVerified": false,
+  "licenseApproved": false,
+  "productionApproved": false
+}

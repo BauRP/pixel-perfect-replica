@@ -7,6 +7,10 @@ on:
       - 'scripts/fermata-mnn-text-only/**'
       - 'scripts/fermata_text_only_evidence.py'
       - 'scripts/fermata_text_only_source.py'
+      - 'scripts/fermata_text_only_confirmed_evidence.json'
+      - 'scripts/create_text_only_music_review.py'
+      - 'scripts/test_create_text_only_music_review.py'
+      - 'scripts/create_music_review_candidate.py'
       - '.github/workflows/fermata-text-only-candidate.yml'
   workflow_dispatch:
 permissions:
@@ -21,6 +25,27 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Restore exact original INT8 conversion for combined review
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            fermata-conversion/mnn
+            fermata-conversion/conversion.json
+            fermata-conversion/FERMATA_UPSTREAM_README.md
+            fermata-conversion/MNN_LICENSE
+          key: fermata-int8-18b6470-mnn-3.6.1-${{ hashFiles('scripts/prepare_fermata_mnn.py') }}
+          fail-on-cache-miss: true
+      - name: Restore exact Sonivox build and embedded bank for combined review
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/sonivox-arm64/libsoundworld_sonivox.so
+            ${{ runner.temp }}/sonivox-arm64/sonivox-embedded-bank.json
+            ${{ runner.temp }}/sonivox-arm64/evidence
+          key: sonivox-candidate-d07f6b3-evidence-v1-${{ hashFiles('native/android/sonivox/**', 'scripts/collect_native_music_evidence.py') }}
+          fail-on-cache-miss: true
+      - name: Verify focused combined inventory contract
+        run: python3 -m unittest scripts.test_create_text_only_music_review scripts.test_create_music_review_candidate
       - name: Install verified Android SDK and NDK
         run: |
           set -euo pipefail
@@ -71,7 +96,16 @@ jobs:
           "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only --format=posix "$lib" > "$RUNNER_TEMP/text-only-exports.txt"
           test "$(awk '{print $1}' "$RUNNER_TEMP/text-only-exports.txt")" = Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIdsGuarded
           review="$RUNNER_TEMP/text-only-review.json"
-          python3 -m scripts.fermata_text_only_evidence --source "$source" --build "$build" --library "$lib" --ndk "$ndk" --review-output "$review" | tee -a "$GITHUB_STEP_SUMMARY"
+          combined="$RUNNER_TEMP/text-only-music-unapproved.json"
+          python3 -m scripts.fermata_text_only_evidence --source "$source" --build "$build" --library "$lib" --ndk "$ndk" --review-output "$review" \
+            --conversion fermata-conversion/mnn \
+            --synth "$RUNNER_TEMP/sonivox-arm64/libsoundworld_sonivox.so" \
+            --bank "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json" \
+            --synth-evidence "$RUNNER_TEMP/sonivox-arm64/evidence" \
+            --combined-output "$combined" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'BEGIN UNAPPROVED COMBINED MUSIC INVENTORY'
+          cat "$combined"
+          echo 'END UNAPPROVED COMBINED MUSIC INVENTORY'
           # Keep the complete review record in the build log without using
           # artifact storage or publishing an unapproved binary.
           echo 'BEGIN UNAPPROVED TEXT-ONLY REVIEW INVENTORY'

@@ -164,9 +164,17 @@ def main():
     p.add_argument("--library", type=Path, required=True)
     p.add_argument("--ndk", type=Path)
     p.add_argument("--review-output", type=Path)
+    for name in ("conversion", "synth", "bank", "synth-evidence", "combined-output"):
+        p.add_argument("--" + name, type=Path)
     args = p.parse_args()
     if bool(args.ndk) != bool(args.review_output):
         p.error("--ndk and --review-output must be supplied together")
+    combined = (args.conversion, args.synth, args.bank, args.synth_evidence, args.combined_output)
+    if any(combined) and (not all(combined) or not args.review_output):
+        p.error("Combined review requires all five inputs and --review-output")
+    if args.combined_output and (args.combined_output.name == "manifest.json"
+            or "offline-music" in args.combined_output.parts):
+        p.error("Unapproved combined review is not a runtime manifest")
     result = report(args.source, args.build, args.library)
     print(json.dumps(result, indent=2, sort_keys=True))
     if not result["cvArchiveExclusionObserved"]:
@@ -179,6 +187,15 @@ def main():
             json.dump(inventory, stream, indent=2, sort_keys=True)
             stream.write("\n")
         print("UNAPPROVED candidate review inventory SHA256:", digest(args.review_output))
+        if args.combined_output:
+            from scripts.create_text_only_music_review import build_text_only_review
+            combined_review = build_text_only_review(
+                args.conversion, args.library, args.synth, args.bank,
+                args.synth_evidence, args.review_output)
+            with args.combined_output.open("x", encoding="utf-8") as stream:
+                json.dump(combined_review, stream, indent=2, sort_keys=True)
+                stream.write("\n")
+            print("UNAPPROVED combined review inventory SHA256:", digest(args.combined_output))
 
 
 if __name__ == "__main__":
