@@ -3,7 +3,7 @@
 <!-- CURRENT-WORK:BEGIN -->
 ## Актуальная архитектура и рабочий приоритет — 03.12.2026
 
-Программный HEAD: текущий main-коммит с актуализацией lifecycle fixtures (родитель f793e32676564283ce6b70e6da42c80f71df21e4); последняя архитектурная точка §157, §§140–156 — предыдущие пакеты. Старые сведения ниже — история.
+Программный HEAD: текущий main-коммит с актуализацией lifecycle fixtures (родитель f793e32676564283ce6b70e6da42c80f71df21e4); последняя архитектурная точка §158, §§140–156 — предыдущие пакеты. Старые сведения ниже — история.
 
 Существующий путь: явный Play → MusicEngine (новая фабрика fermata-session-engine.ts пока не зарегистрирована) → внешний независимый допуск + inspectFermataPackage/calibration → fermata-session.ts → базовый запрос MusicControlPlanner/buildMusicRequest/conditioning без ожидания датчиков → AdaptiveMidiSource → MNN → собственный REMI+ / MIDI → Sonivox → verified-midi-pcm-bridge → GeneratedPcmSession → native-pcm/Android AudioTrack + существующее WAV-хранилище. Необязательные сенсоры через fermata-live-inputs.ts уточняют следующую композицию, не блокируют первый запрос. continuous-midi-scores ограничивает очередь/отмену/предзагрузку, fermata-prefetch-policy ограничивает дополнительную нагрузку по реальным ресурсам.
 
@@ -21,6 +21,8 @@
 История сохраняется. При реальной необходимости уточнить действующее правило, текущее состояние или технический контракт обращаться только к конкретному относящемуся к задаче фрагменту. Обязательные ограничения AGENTS.md, действующие требования безопасности и необходимые зависимости сохраняются. Номера 3, 5, 6 относятся к уточнению рабочего процесса пользователем, а не к постоянным ID направлений или нумерации разделов AGENTS2.md.
 
 **Дополнительное уточнение рабочего цикла:** §141 применяет утверждённые 11 исключений, 16 сокращений и 12 объединений по AGENTS2.md §17.6 к затронутому коду, проверкам, точным кешам, CI, безопасному сохранению и выпуску. Это предыдущее документальное уточнение; текущая точка — §157.
+
+Пакет §158: подтверждённые hardware frames сохраняют право на retained Pause между композициями, включая первый системный Pause до audible callback; до первого аппаратного кадра прежняя terminal Pause сохранена. Монотонные deadlines проверяются при dispatch и при получении model/render receipt; просроченный результат не учитывается, confirmed hold исключается только из render deadline. Добавлены 3 теста и расширен сценарий Pause/Resume. APK №217 для родителя success; новый CI не подтверждён. Полная локальная сборка недоступна. №15 +0,5 п.п. (85,1%), №3 +0,2 п.п. (75,4%), остальные без изменений; независимые допуски не изменены.
 <!-- CURRENT-WORK:END -->
 
 > **Действующая точка на 2026-12-01 — §62 в конце документа.** Пользователь утвердил собственный совместимый декодер Fermata на основе найденной реконструкции RSE. Сохранены оригинальный формат, Fermata/MNN, управление жанрами и защитные условия. Сведения о прежних блокерах, APK и CI ниже являются историческими; не считать ожидание автора обязательным условием реализации.
@@ -1973,3 +1975,12 @@ APK №198 (47075272416) остановилась на test_startup_cancellation
 - Уточнение того же пакета §157: общий consumer.stop при отказе до openingAttempted возвращает подтверждение отсутствия собственной cleanup-работы, не вызывает global native Stop. Source contract добавлен. Дополнительный прирост 0 (устранение обнаруженного дефекта нового preflight).
 
 - APK №215 (47111179273) failure: 15 lifecycle Vitest tests использовали старый неполный status mock; 471/486 tests pass, tsc прошёл. Fermata №109 (47111178756) success. Обновлён status fixture обязательными нулевыми PCM counters/queue и systemPauseRequested=false, fake timers явно включают performance для монотонных сроков. Реальные startup guards не ослаблены. Новый CI ещё не подтверждён; дополнительный прирост 0.
+
+
+## 158. Retained Pause during composition gaps and monotonic receipt fences (03.12.2026)
+
+Пакет §158: подтверждённые hardware frames сохраняют право на retained Pause между композициями, включая первый системный Pause до audible callback; до первого аппаратного кадра прежняя terminal Pause сохранена. Монотонные deadlines проверяются при dispatch и при получении model/render receipt; просроченный результат не учитывается, confirmed hold исключается только из render deadline. Добавлены 3 теста и расширен сценарий Pause/Resume. APK №217 для родителя success; новый CI не подтверждён. Полная локальная сборка недоступна. №15 +0,5 п.п. (85,1%), №3 +0,2 п.п. (75,4%), остальные без изменений; независимые допуски не изменены.
+
+- Explicit Pause accepts PREPARING only with real previous hardware evidence; a pre-audible owner still cancels terminally. Native system Pause first publishes the already verified matching played position, then rechecks cancellation before invoking the retained gate.
+- Model fetch and renderer settlement reject expired monotonic receipts even if WebView timers are delayed. Cancellation wins; confirmed hold time is subtracted only from render duration. No new retry or fabricated score.
+- Следующая точка: №15 устойчивый адаптивный поток и допущенный Play; №3 API 31–37 recovery/resource/route; №2 production package после независимых №4/14. Ручная приёмка отдельно.

@@ -139,18 +139,42 @@ describe("typed admitted Fermata session ownership",()=>{
     audible(true);
     audible(false); // genuine previous sound, now waiting for the next score
     expect(states.at(-1)).toBe("PREPARING");
-    expect(await engine.pauseSession()).toMatchObject({ok:false});
+    expect(await engine.pauseSession()).toMatchObject({ok:true});
+    expect(states.at(-1)).toBe("PAUSED");
+    expect(await engine.resumeSession()).toMatchObject({ok:true});
+    expect(states.at(-1)).toBe("PREPARING");
     expect(await systemPause()).toMatchObject({ok:true});
     expect(states.at(-1)).toBe("PAUSED");
-    expect(pause).toHaveBeenCalledTimes(1);
+    expect(pause).toHaveBeenCalledTimes(2);
     expect(await systemPause()).toMatchObject({ok:false});
-    expect(pause).toHaveBeenCalledTimes(1);
+    expect(pause).toHaveBeenCalledTimes(2);
     expect(await engine.resumeSession()).toMatchObject({ok:true});
-    expect(resume).toHaveBeenCalledTimes(1);
+    expect(resume).toHaveBeenCalledTimes(2);
     const stopping=engine.stopLiveSession();finish(stopped);
     expect(await stopping).toMatchObject({ok:true});
     expect(await systemPause()).toMatchObject({ok:false});
+    expect(pause).toHaveBeenCalledTimes(2);
+  });
+  it("retains the first confirmed hardware position even when an audible callback has not arrived",async()=>{
+    let finish!:(v:SequenceOutcome)=>void;
+    let position!:(frames:number)=>void;
+    let signal:AbortSignal|undefined;
+    const pause=vi.fn(async():Promise<Result>=>({ok:true,value:undefined}));
+    const resume=vi.fn(async():Promise<Result>=>({ok:true,value:undefined}));
+    const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+      async(_s,_g,_f,_d,options,_controls,_audible,frames,onRetained)=>{
+        signal=options?.signal;position=frames!;onRetained?.({pause,resume});
+        return new Promise(resolve=>{finish=resolve;});
+      };
+    const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+    position(48000);
+    expect(await engine.pauseSession()).toMatchObject({ok:true});
+    expect(signal?.aborted).toBe(false);
     expect(pause).toHaveBeenCalledTimes(1);
+    expect(await engine.resumeSession()).toMatchObject({ok:true});
+    const stopping=engine.stopLiveSession();finish(stopped);
+    expect(await stopping).toMatchObject({ok:true});
   });
   it("rejects stale or impossible Android playback counters",()=>{
     const status={audible:true,queuedChunks:1,serviceActive:true,readyForPcm:true,sessionId:7,startRequestId:2,underruns:0,lastAudioError:"",acceptedFrames:100,writtenFrames:80,playedFrames:60};

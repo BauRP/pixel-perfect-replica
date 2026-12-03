@@ -283,6 +283,10 @@ export async function runNativeFermataSession(
                   // A system request must carry actual current-session playback evidence.
                   const frames=confirmedPlaybackFrames(status,nativeSessionId);
                   if(!onSystemPause||frames===null||frames<=0){interrupt();return;}
+                  // Record the matching hardware position before requesting a hold.
+                  // The first observation may already contain a system Pause.
+                  try{onPlayedFrames?.(frames);}catch{/* observer isolation */}
+                  if(cancelled())return;
                   try{
                     const result=await onSystemPause();
                     if(!result.ok&&!cancelled())interrupt();

@@ -62,6 +62,7 @@ async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefet
     return gate.waitOpen(prefetchAbort).then(()=>fetchScore(source,options,prefetchAbort,retry),
       ():Fetched=>({kind:"cancelled"}));
   const deadlineMs=options?.maxScoreWaitMs??120_000;
+  const deadline=performance.now()+deadlineMs;
   return new Promise<Fetched>(resolve=>{
     const controller=new AbortController();
     let finished=false;
@@ -81,20 +82,27 @@ async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefet
     if(cancelled(options)||prefetchAbort?.aborted===true){finish({kind:"cancelled"});return;}
     options?.signal?.addEventListener("abort",onAbort,{once:true});
     prefetchAbort?.addEventListener("abort",onAbort,{once:true});
-    timeout=setTimeout(()=>finish({kind:"failure",message:"Модель не ответила за установленное время"}),deadlineMs);
+    const expire=()=>finish({kind:"failure",message:"Модель не ответила за установленное время"});
+    const receiptAllowed=()=>{
+      if(finished)return false;
+      if(cancelled(options)||prefetchAbort?.aborted===true){onAbort();return false;}
+      if(performance.now()>=deadline){expire();return false;}
+      return true;
+    };
+    timeout=setTimeout(expire,deadlineMs);
     if(options?.isCancelled)polling=setInterval(()=>{if(cancelled(options))onAbort();},100);
     void (async()=>{
-      if(finished)return null;
+      if(!receiptAllowed())return null;
       // Dispatch in this turn, immediately after the open-gate check.
       // One already admitted fetch may settle during a hold; its native
       // deadline stays bounded and no result can enter PCM before resume.
       if(retry&&source.retryAfterSettingsChange)return source.retryAfterSettingsChange(controller.signal);
       return source.next(controller.signal);
     })().then(
-      value=>{if(!finished)finish({kind:"score",value});},
-      error=>finish(error instanceof MusicPreferencesChangedError
+      value=>{if(receiptAllowed())finish({kind:"score",value});},
+      error=>{if(receiptAllowed())finish(error instanceof MusicPreferencesChangedError
         ?{kind:"preferences-changed",message:error.message}
-        :{kind:"failure",message:error instanceof Error?error.message:"Ошибка получения MIDI"}),
+        :{kind:"failure",message:error instanceof Error?error.message:"Ошибка получения MIDI"});},
     );
   });
 }
@@ -131,22 +139,29 @@ async function awaitRenderWithCancel(
       finish({ok:false,code:"ERROR",message:"Рендер музыки не ответил вовремя"});
     };
     const gate=options?.playbackGate;
+    const start=performance.now(),heldBefore=gate?.pauseMilliseconds??0;
+    const remainingTime=()=>deadline-(performance.now()-start-((gate?.pauseMilliseconds??0)-heldBefore));
+    const receiptAllowed=()=>{
+      if(finished)return false;
+      if(cancelled(options)){stop();return false;}
+      if(remainingTime()<=0){expire();return false;}
+      return true;
+    };
     if(gate){
-      const start=performance.now(),heldBefore=gate.pauseMilliseconds;
       const check=()=>{
-        const remaining=deadline-(performance.now()-start-(gate.pauseMilliseconds-heldBefore));
+        const remaining=remainingTime();
         if(remaining<=0)expire();
         else timer=setTimeout(check,Math.min(remaining,250));
       };
       timer=setTimeout(check,Math.min(deadline,250));
     }else timer=setTimeout(expire,deadline);
     void Promise.resolve().then(()=>{
-      if(finished)return null;
+      if(!receiptAllowed())return null;
       return work();
     }).then(value=>{
-      if(!finished)finish(value??{ok:false,code:"ERROR",message:"Рендер не вернул результат"});
+      if(receiptAllowed())finish(value??{ok:false,code:"ERROR",message:"Рендер не вернул результат"});
     },error=>{
-      if(!finished) {
+      if(receiptAllowed()) {
         onCancelled();
         finish({ok:false,code:"ERROR",message:error instanceof Error?error.message:"Ошибка рендера"});
       }

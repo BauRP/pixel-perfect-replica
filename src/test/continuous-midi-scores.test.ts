@@ -117,6 +117,27 @@ describe("genuine model lifecycle deadlines",()=>{
       expect(await task).toMatchObject({ok:false,code:"ERROR",completedScores:0,totalFrames:0});
     }finally{vi.useRealTimers();}
   });
+  it("rejects a model receipt after the monotonic deadline even if its timer has not run",async()=>{
+    let now=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    try{
+      const render=vi.fn(async()=>({ok:true as const,frames:1}));
+      const task=streamRealMidiScores({next:async()=>{now=1001;return {real:true};}},
+        render,{maxScoreWaitMs:1000,maxScores:1});
+      expect(await task).toMatchObject({ok:false,code:"ERROR",completedScores:0});
+      expect(render).not.toHaveBeenCalled();
+    }finally{clock.mockRestore();}
+  });
+  it("rejects a renderer success after the monotonic deadline without counting a completed score",async()=>{
+    let now=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    try{
+      const task=streamRealMidiScores({next:async()=>({real:true})},
+        async()=>{now=1001;return {ok:true,frames:1};},
+        {maxRenderWaitMs:1000,maxScores:1});
+      expect(await task).toMatchObject({ok:false,code:"ERROR",completedScores:0,totalFrames:0});
+    }finally{clock.mockRestore();}
+  });
   it("rejects invalid render deadlines before invoking audio",async()=>{
     const next=vi.fn(async()=>({real:true}));
     const out=await streamRealMidiScores({next},

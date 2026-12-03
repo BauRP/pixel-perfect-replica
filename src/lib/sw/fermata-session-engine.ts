@@ -44,6 +44,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   const emitPosition=(current:Owner,frames:number)=>{
     if(owner!==current||current.abort.signal.aborted||!Number.isSafeInteger(frames)||frames<=0||frames<=(current.playedFrames??0))return;
     current.playedFrames=frames;
+    current.everAudible=true; // Matching hardware frames remain evidence during buffering.
     for(const cb of [...playbackListeners]){
       if(owner!==current||current.abort.signal.aborted)break;
       try{cb(playbackAt(frames));}catch{/* observer isolation */}
@@ -158,10 +159,10 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     const current=owner;
     if(!current||!current.retained||current.abort.signal.aborted)
       return unavailable("Нет активного сохранённого сеанса");
-    // The native system request is issued only after genuine played frames.
-    // During a composition gap the current owner may be PREPARING, not LIVE.
-    // The ordinary UI pause still uses the existing LIVE requirement.
-    const canHold=state==="LIVE"||(system&&state==="PREPARING");
+    // Both explicit and native Pause may retain a previously audible owner
+    // during a composition gap. Native requests carry independently checked
+    // hardware evidence even when the first audible callback was delayed.
+    const canHold=state==="LIVE"||(state==="PREPARING"&&(current.everAudible||system));
     if(hold?(!canHold||current.holdState!==undefined):current.holdState!=="held")
       return unavailable("Музыкальный поток не готов к команде");
     current.holdState=hold?"pausing":"resuming";
