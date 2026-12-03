@@ -215,6 +215,29 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn("d07f6b355fbdfe79d60f0cb9192cbd8a317737e7",script.read_text(encoding="utf-8"))
 
+    def test_apk_status_distinguishes_build_verification_and_publication(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("id: build_debug_apk",source)
+        self.assertIn("id: verify_debug_apk",source)
+        self.assertIn("BUILD_RESULT: ${{ steps.build_debug_apk.outcome }}",source)
+        self.assertIn("VERIFY_RESULT: ${{ steps.verify_debug_apk.outcome }}",source)
+        body=next(b for b in shell_step_bodies(source) if "context=SoundWorld/APK" in b)
+        classify=body.split("gh api --method POST",1)[0]+'\nprintf "%s:%s" "$state" "$context"\n'
+        cases=[
+            ("success","success","success","success","false","success:SoundWorld/APK"),
+            ("failure","success","success","failure","false","failure:SoundWorld/APK"),
+            ("success","success","skipped","success","false","error:SoundWorld/APK"),
+            ("cancelled","success","success","skipped","false","error:SoundWorld/APK"),
+            ("success","success","success","skipped","true","success:SoundWorld/ReviewedMusicBuild"),
+            ("success","success","success","success","true","error:SoundWorld/ReviewedMusicBuild"),
+        ]
+        for job,build,verify,publish,reviewed,expected in cases:
+            result=subprocess.run(["bash","-e","-c",classify],env={**os.environ,
+              "JOB_RESULT":job,"BUILD_RESULT":build,"VERIFY_RESULT":verify,
+              "PUBLICATION_RESULT":publish,"REVIEWED_MUSIC_BUILD":reviewed},
+              capture_output=True,text=True,check=True)
+            self.assertEqual(result.stdout,expected)
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)

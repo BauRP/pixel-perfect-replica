@@ -19,7 +19,7 @@ interface PCMPlugin {
   resumeRetained(args:{sessionId:number}):Promise<{sessionId:number;held:boolean}>;
   stop(): Promise<{requested:boolean}>;
   retryRelease(args:{sessionId:number}):Promise<{sessionId:number;requested:boolean}>;
-  status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;writerActive?:boolean;retainedPause?:boolean;drained?:boolean}>;
+  status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;writerActive?:boolean;retainedPause?:boolean;systemPauseRequested?:boolean;drained?:boolean}>;
 }
 const native = registerPlugin<PCMPlugin>("SoundWorldPlayback");
 // A process-wide PCM bridge is allowed to write only to the foreground

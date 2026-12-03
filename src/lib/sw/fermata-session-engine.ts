@@ -132,7 +132,9 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
         audible=>{if(owner===current&&!abort.signal.aborted&&!current.holdState)publish(audible?"LIVE":"PREPARING");},
         frames=>emitPosition(current,frames),
-        retained=>{if(owner===current&&!abort.signal.aborted)current.retained=retained;});
+        retained=>{if(owner===current&&!abort.signal.aborted)current.retained=retained;},
+        ()=>owner===current&&!abort.signal.aborted?retainedTransition(true):
+          Promise.resolve(unavailable("Музыкальный сеанс остановлен")));
       if(result.ok)return ok();
       if(abort.signal.aborted&&result.code==="UNAVAILABLE")return ok();
       return result;

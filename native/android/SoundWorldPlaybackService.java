@@ -77,6 +77,10 @@ public final class SoundWorldPlaybackService extends Service {
   private long retainedPauseAt=0;
   private volatile long retainedPauseRevision=0;
   private Runnable retainedExpiry;
+  // System Pause requests the producer's existing packet-boundary hold.
+  private long systemPauseDeadline=0;
+  private Runnable systemPauseExpiry;
+  private static final long SYSTEM_PAUSE_TIMEOUT_MS=4_000L;
   private final AtomicBoolean hadPrivateOutput=new AtomicBoolean(false);
   // True only after Android has acknowledged a foreground music session.
   private final AtomicBoolean foregroundReady = new AtomicBoolean(false);
@@ -238,7 +242,8 @@ public final class SoundWorldPlaybackService extends Service {
       return START_NOT_STICKY;
     }
     if (ACTION_PAUSE.equals(action)) {
-      if(!retainedPause){pauseAudio();stopSelf(startId);}
+      if(!foregroundReady.get()){pauseAudio();stopSelf(startId);}
+      else pauseFromSystem(pcmSessionId);
       return START_NOT_STICKY;
     }
     if (!ACTION_START.equals(action)) { pauseAudio(); stopSelf(startId); return START_NOT_STICKY; }
@@ -388,10 +393,37 @@ public final class SoundWorldPlaybackService extends Service {
     return true;
   }
 
+  private void clearSystemPauseRequest(){
+    if(systemPauseExpiry!=null)idleHandler.removeCallbacks(systemPauseExpiry);
+    systemPauseExpiry=null;
+    systemPauseDeadline=0;
+  }
+
+  // Both Handler and the writer enforce the fallback independently.
+  private boolean expireSystemPause(int expectedSession){
+    if(pcmSessionId!=expectedSession||systemPauseDeadline==0||
+       SystemClock.elapsedRealtime()<systemPauseDeadline)return false;
+    stopInterruptedSession(expectedSession);
+    return true;
+  }
+
   private synchronized void pauseFromSystem(int expectedSession){
-    // A repeated system Pause must not destroy a retained app Pause.
-    // Focus loss, unplug and explicit Stop still use the terminal path.
-    if(!retainedPause)stopInterruptedSession(expectedSession);
+    if(active!=this||expectedSession<=0||pcmSessionId!=expectedSession||!foregroundReady.get())return;
+    if(retainedPause||systemPauseDeadline!=0)return;
+    // Without admitted real audio, retain the immediate terminal behavior.
+    if(!readyForPcm()||playedFrames.get()<=0){stopInterruptedSession(expectedSession);return;}
+    systemPauseDeadline=SystemClock.elapsedRealtime()+SYSTEM_PAUSE_TIMEOUT_MS;
+    final long deadline=systemPauseDeadline;
+    systemPauseExpiry=()->{
+      synchronized(this){
+        if(active==this&&pcmSessionId==expectedSession&&systemPauseDeadline==deadline)
+          stopInterruptedSession(expectedSession);
+      }
+    };
+    // If the WebView is suspended or the packet lease cannot settle promptly,
+    // stop safely rather than claiming a hold or continuing indefinitely.
+    if(!idleHandler.postDelayed(systemPauseExpiry,SYSTEM_PAUSE_TIMEOUT_MS))
+      stopInterruptedSession(expectedSession);
   }
 
   private synchronized void stopInterruptedSession(int expectedSession) {
@@ -652,6 +684,7 @@ public final class SoundWorldPlaybackService extends Service {
     AudioTrack track=audioTrack;
     if(!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession)||
        !readyForPcm()||!running.get()||track==null||playedFrames.get()<=0)return false;
+    if(expireSystemPause(expectedSession))return false;
     if(retainedPause){
       // A delayed Handler/writer must not acknowledge an expired hold.
       if(SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS){
@@ -670,6 +703,7 @@ public final class SoundWorldPlaybackService extends Service {
       playedFrames.set(playbackHead.playedFrames());
       retainedPauseRevision++;
       retainedPause=true;
+      clearSystemPauseRequest();
       final long expectedPause=retainedPauseRevision;
       clearRetainedExpiry();
       retainedExpiry=()->{
@@ -733,6 +767,7 @@ public final class SoundWorldPlaybackService extends Service {
   // Called under the same monitor as STOP and nonblocking writes. wait()
   // releases the monitor, retaining the local packet cursor without spinning.
   private synchronized boolean awaitRetainedResume(int expectedSession,AudioTrack track)throws InterruptedException{
+    if(expireSystemPause(expectedSession))return false;
     while(retainedPause&&pcmSessionId==expectedSession&&audioTrack==track&&running.get()){
       long left=RETAINED_PAUSE_TIMEOUT_MS-(SystemClock.elapsedRealtime()-retainedPauseAt);
       if(left<=0){pauseAudio();stopSelf();return false;}
@@ -754,6 +789,7 @@ public final class SoundWorldPlaybackService extends Service {
     paused.set(true);
     running.set(false);
     clearRetainedExpiry();
+    clearSystemPauseRequest();
     retainedPause=false;retainedPauseAt=0;notifyAll();
     byte[] pending;
     while((pending=chunks.poll())!=null)java.util.Arrays.fill(pending,(byte)0);
@@ -789,6 +825,7 @@ public final class SoundWorldPlaybackService extends Service {
     r.put("playedFrames",pcmSessionId>0?playedFrames.get():0);
     r.put("writerActive",hasOutputOwner());
     r.put("retainedPause",retainedPause);
+    r.put("systemPauseRequested",systemPauseDeadline!=0);
     r.put("lastAudioError",audioError());
     return r;
   }
@@ -807,7 +844,7 @@ public final class SoundWorldPlaybackService extends Service {
     }catch(IllegalStateException e){return -1;}
   }
   public synchronized boolean drained(int requested){
-    if(requested<=0||requested!=pcmSessionId||!readyForPcm()||retainedPause||
+    if(requested<=0||requested!=pcmSessionId||!readyForPcm()||retainedPause||systemPauseDeadline!=0||
        !lastAudioError.isEmpty()||acceptedFrames.get()<=0||
        acceptedFrames.get()!=writtenFrames.get()||!chunks.isEmpty())return false;
     AudioTrack track=audioTrack;

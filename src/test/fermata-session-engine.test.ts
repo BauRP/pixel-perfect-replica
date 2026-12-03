@@ -99,6 +99,34 @@ describe("typed admitted Fermata session ownership",()=>{
     const stopping=engine.stopLiveSession();finish(stopped);
     expect(await stopping).toMatchObject({ok:true});
   });
+  it("routes a system pause through the same retained owner and rejects its stale callback",async()=>{
+    let finish!:(v:SequenceOutcome)=>void;
+    let audible!:(v:boolean)=>void;
+    let systemPause!:()=>Promise<Result>;
+    const pause=vi.fn(async():Promise<Result>=>({ok:true,value:undefined}));
+    const resume=vi.fn(async():Promise<Result>=>({ok:true,value:undefined}));
+    const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+      async(_s,_g,_f,_d,_options,_controls,onAudible,_frames,onRetained,onSystemPause)=>{
+        audible=onAudible!;systemPause=onSystemPause!;
+        onRetained?.({pause,resume});
+        return new Promise(resolve=>{finish=resolve;});
+      };
+    const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+    const states:SessionState[]=[];engine.observeEngineState(s=>states.push(s));
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+    audible(true);
+    expect(await systemPause()).toMatchObject({ok:true});
+    expect(states.at(-1)).toBe("PAUSED");
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(await systemPause()).toMatchObject({ok:false});
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(await engine.resumeSession()).toMatchObject({ok:true});
+    expect(resume).toHaveBeenCalledTimes(1);
+    const stopping=engine.stopLiveSession();finish(stopped);
+    expect(await stopping).toMatchObject({ok:true});
+    expect(await systemPause()).toMatchObject({ok:false});
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
   it("rejects stale or impossible Android playback counters",()=>{
     const status={audible:true,queuedChunks:1,serviceActive:true,readyForPcm:true,sessionId:7,startRequestId:2,underruns:0,lastAudioError:"",acceptedFrames:100,writtenFrames:80,playedFrames:60};
     expect(confirmedPlaybackFrames(status,7)).toBe(60);

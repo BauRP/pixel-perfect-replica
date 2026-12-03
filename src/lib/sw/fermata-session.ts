@@ -1,7 +1,7 @@
 import type { Settings } from "./settings";
 import {revokedPcm} from "./pcm-admission";
 import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
-import type { ClipMeta } from "./engine";
+import type { ClipMeta,Result } from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
 import {startOptionalSensorCapture} from "./optional-sensor-start";
 import {getNativePerformanceSnapshot} from "./native-sensors";
@@ -53,6 +53,7 @@ export async function runNativeFermataSession(
   onPlayedFrames?:(frames:number)=>void,
   onRetainedControls?:(controls:RetainedPlaybackControls)=>void,
   onSuspendCapture?:()=>Promise<void>,
+  onSystemPause?:()=>Promise<Result>,
 ):Promise<SequenceOutcome> {
   if(decoder.diagnosticOnly===true)
     return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен к воспроизведению",completedScores:0,totalFrames:0};
@@ -244,7 +245,7 @@ export async function runNativeFermataSession(
             // A command can change it before the reply, so do not interpret
             // a transition-era snapshot as evidence of a failed hold.
             const observedPhase=playbackGate.stableState;
-            void currentAudioSinkStatus().then(status=>{
+            void currentAudioSinkStatus().then(async status=>{
               if(!status){if(++missed>=2)interrupt();return;}
               missed=0;
               if(!status.serviceActive||!status.readyForPcm||status.lastAudioError||
@@ -258,6 +259,14 @@ export async function runNativeFermataSession(
                   interrupt();return;
                 }
                 nativeSessionId=status.sessionId;
+                // Never bypass the producer's packet/WAV lease from a native
+                // notification. Native independently expires an unhandled request.
+                if(status.systemPauseRequested===true&&observedPhase.phase==="open"&&!cancelled()){
+                  if(!onSystemPause){interrupt();return;}
+                  const result=await onSystemPause();
+                  if(!result.ok&&!cancelled())interrupt();
+                  return;
+                }
                 // Only the matching Android session can publish playback evidence.
                 if(!cancelled()){
                   try{onAudible?.(status.audible===true&&status.retainedPause!==true&&playbackGate.isOpen);}catch{/* observer isolation */}
@@ -316,7 +325,8 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
   favorites:()=>ClipMeta[],decoder:OriginalFermataDecoder,options:SequenceOptions={},
   onControls?:(controls:FermataLiveControls)=>void,
   onAudible?:(audible:boolean)=>void,onPlayedFrames?:(frames:number)=>void,
-  onRetainedControls?:(controls:RetainedPlaybackControls)=>void):Promise<SequenceOutcome>{
+  onRetainedControls?:(controls:RetainedPlaybackControls)=>void,
+  onSystemPause?:()=>Promise<Result>):Promise<SequenceOutcome>{
   if(liveWrapperActive||active)
     return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс уже занят",completedScores:0,totalFrames:0};
   liveWrapperActive=true;
@@ -331,7 +341,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
     if(options.signal?.aborted||options.isCancelled?.())
       return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен",completedScores:0,totalFrames:0};
     live=createLiveFermataInputs(favorites,onControls);
-    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close,onAudible,onPlayedFrames,onRetainedControls,live.suspendCapture);
+    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close,onAudible,onPlayedFrames,onRetainedControls,live.suspendCapture,onSystemPause);
   }finally{
     try{
       if(live){

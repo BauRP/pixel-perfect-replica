@@ -255,7 +255,12 @@ class FermataNativeContract(unittest.TestCase):
         service=src("native/android/SoundWorldPlaybackService.java")
         self.assertIn("createMediaSession(pcmSessionId)",service)
         self.assertIn("onPause(){pauseFromSystem(expectedSession);}",service)
-        self.assertIn("if(!retainedPause)stopInterruptedSession(expectedSession);",service)
+        self.assertIn("if(retainedPause||systemPauseDeadline!=0)return;",service)
+        session=src("src/lib/sw/fermata-session.ts")
+        engine=src("src/lib/sw/fermata-session-engine.ts")
+        self.assertIn('status.systemPauseRequested===true&&observedPhase.phase==="open"&&!cancelled()',session)
+        self.assertIn("const result=await onSystemPause()",session)
+        self.assertIn("()=>owner===current&&!abort.signal.aborted?retainedTransition(true)",engine)
         self.assertIn("onStop(){stopInterruptedSession(expectedSession);}",service)
         # The revoked-START branch has a separate neutral foreground
         # notification. The real media notification still requires MediaSession.
