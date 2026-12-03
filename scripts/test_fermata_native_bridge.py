@@ -536,6 +536,15 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("model->generate(ids,firstBatch)",cpp)
         self.assertLess(cpp.index("context->output_tokens.front()!=requiredFirstId"),cpp.index("model->generate(std::min(chunk"))
 
+    def test_prepared_session_generation_reuses_model_but_native_still_checks_identity(self):
+        adapter=src("src/lib/sw/fermata-native.ts")
+        session=src("src/lib/sw/fermata-session.ts")
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        self.assertIn("if(!reusePreparedModel)await prepareNativeFermataModel(signal,audioSessionId)",adapter)
+        self.assertIn("previous,nativeSessionId??0,true)",session)
+        generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
+        self.assertLess(generation.index("if(dir==null||!preparedFilesUnchanged())"),generation.index("output=generateMnnIds("))
+
     def test_model_preparation_releases_native_owner_before_either_receipt(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         prepare=native.split("public void prepareModel(",1)[1].split("public void cancelPreparation(",1)[0]

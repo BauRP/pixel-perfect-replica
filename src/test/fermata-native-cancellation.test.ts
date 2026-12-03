@@ -5,6 +5,9 @@ const driver=vi.hoisted(()=>({
   releases:[] as Array<()=>void>,
   requests:[] as string[],
   cancels:[] as string[],
+  generationRequests:[] as Array<{operationId:string;audioSessionId:number}>,
+  rejectGeneration:false,
+  outputTokens:["<BAR>","<EOS>"] as string[],
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
@@ -17,9 +20,19 @@ vi.mock("@capacitor/core",()=>({
       driver.cancels.push(operationId);
       return new Promise<void>(()=>{});
     },
+    encodeHeader:async({tokens,prefixTokens}:{tokens:string[];prefixTokens:string[]})=>({
+      tokenIds:[...tokens,...prefixTokens].map((_,i)=>i),
+    }),
+    generateIds:async({operationId,audioSessionId}:{operationId:string;audioSessionId:number})=>{
+      driver.generationRequests.push({operationId,audioSessionId});
+      if(driver.rejectGeneration)throw Error("Model must be verified again");
+      return {operationId,tokenIds:driver.outputTokens.map((_,i)=>100+i)};
+    },
+    decodeTokens:async()=>({tokens:driver.outputTokens}),
   }),
 }));
-import {prepareNativeFermataModel} from "../lib/sw/fermata-native";
+import {prepareNativeFermataModel,generateNativeFermataTokens} from "../lib/sw/fermata-native";
+import {createFermataHeader} from "../lib/sw/fermata-conditioning";
 
 afterEach(()=>{vi.useRealTimers();});
 describe("Fermata operation-scoped cancellation",()=>{
@@ -42,5 +55,34 @@ describe("Fermata operation-scoped cancellation",()=>{
     expect(driver.requests[1]).not.toBe(driver.requests[0]);
     driver.releases.shift()!();
     await expect(second).resolves.toBe("/private/fermata-mnn-v1");
+  });
+  it("reuses explicit session preparation but preserves native revalidation and standalone preparation",async()=>{
+    const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:90,keySignature:0,
+      mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!h.ok)throw Error(h.reason);
+    const before=driver.requests.length;
+    const preparation=prepareNativeFermataModel();
+    driver.releases.shift()!();
+    await preparation;
+    expect(driver.requests).toHaveLength(before+1);
+    // Mock receipts exercise command routing only, not musical inference.
+    const signal=new AbortController().signal;
+    await expect(generateNativeFermataTokens(h.value,20,"moderate",signal,false,[],7,true))
+      .resolves.toEqual(["<BAR>","<EOS>"]);
+    await expect(generateNativeFermataTokens(h.value,20,"moderate",signal,false,[],7,true))
+      .resolves.toEqual(["<BAR>","<EOS>"]);
+    expect(driver.requests).toHaveLength(before+1);
+    expect(driver.generationRequests.slice(-2).map(x=>x.audioSessionId)).toEqual([7,7]);
+    expect(driver.generationRequests.at(-1)?.operationId).not.toBe(driver.generationRequests.at(-2)?.operationId);
+    driver.rejectGeneration=true;
+    try{
+      await expect(generateNativeFermataTokens(h.value,20,"moderate",signal,false,[],7,true))
+        .rejects.toThrow("Model must be verified again");
+      expect(driver.requests).toHaveLength(before+1);
+    }finally{driver.rejectGeneration=false;}
+    const standalone=generateNativeFermataTokens(h.value,20);
+    expect(driver.requests).toHaveLength(before+2);
+    driver.releases.shift()!();
+    await expect(standalone).resolves.toEqual(["<BAR>","<EOS>"]);
   });
 });

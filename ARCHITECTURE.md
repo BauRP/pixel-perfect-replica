@@ -1090,7 +1090,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 
 <!-- PROGRESS-GRAPH:BEGIN -->
 **Готовность всех 14 направлений: 95,85%** · завершено 10 из 14.  
-Прирост справа — за пакет сквозного допуска проверенной шкалы громкости (2026-12-03).
+Прирост справа — за пакет исправления компиляции и повторного использования подготовленной модели (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 95,1% | 🟢 +0,5 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 95,1% | 0 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1333,3 +1333,12 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Developer pair importer now identifies the exact original vocabulary SHA256 in its unapproved arithmetic candidate report. Independent calibration review is an additional field of the existing manifest, not a new runtime asset or license. Contract: velocityCalibration = {schemaVersion:1, reviewedBy, reviewedAt, reviewedReportSha256, reportJson}; reportJson contains the exact UTF-8 paired evidence report (max 65536 bytes), SHA256 bound to the independent reviewer decision. Report remains provenanceVerified:false and productionApproved:false; the separate reviewer is responsible for authenticating original paired MIDI/token sources before attesting. No automatic reviewer, guessed mapping, or redistribution of source MIDI. Report includes pinned model/revision/vocab hash, 16 increasing MIDI values and unique bounded pair receipts with their exact hashes. An actual independent report and review have not been obtained.
 - scripts/assemble_reviewed_music_bundle.py requires the calibration review before copying any assets; scripts/fermata-velocity-review.mjs enforces the same admission in full staging; scripts/verify_android_apk.py applies it in final APK/AAB verification via shared verify_packaged_music. Generic inventory-only checks and shell-only diagnostic APK remain unchanged; license clearance is still independently required. Android inspectPackage returns the verified table only from the complete package after verifying the embedded report digest, original identity, scope, values and paired receipts. TypeScript copies/freezes the table, and the future runNativeFermataSession refuses any decoder calibration differing from the reviewed package before model preparation or capture. diagnosticOnly, generationReady=false, LIVE and require_music_bundle=false unchanged. This is a real admission path, not proof of the missing original mapping or production activation.
 - Node helper exact blob c5bb394fbe127c4543c99658ec8484e50f51c307 verified via git hash-object, node --check and local arithmetic admission assertions PASS. Added corresponding Python, Node and TypeScript regression cases; full new CI pending. #4 95.1%, total 95.85% preliminary. #14 stays 99.8% BLOCKED: BSD-3-Clause authorization or proven exclusion and full independently reviewed distribution evidence remain necessary. #2/#3 deferred under §13; no changes to the completed directions or SkyTNT. Manual acceptance excluded from programming backlog.
+
+
+---
+
+## 100. Актуальная точка: строгая типизация и повторное использование подготовленной модели
+
+- Previous main e074294: Fermata [47029524762](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47029524762) completed success; APK [47029524772](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47029524772) failed in TypeScript job 143990645249 before tests/build/publication, four TS4111 errors in fermata-native.ts lines 73–75. Bracket access to Record<string,unknown> fixes the actual compiler cause; strict settings and calibration checks unchanged. An isolated local copy of the corrected parser and calibration function compiled using tsc strict/noPropertyAccessFromIndexSignature/noUncheckedIndexedAccess/exactOptionalPropertyTypes; five Node assertions passed. This is not full repository typecheck or Android CI.
+- The guarded runNativeFermataSession already prepares the verified model once before capture. It now requests reusePreparedModel for subsequent composition/continuation calls; standalone generateNativeFermataTokens retains full preparation by default. No repeated package/notice inspection and model-directory preparation inside the same explicitly prepared session. Android generateIds still requires an existing verified model directory, checks actual file identity stamps and cancellation before invoking MNN, and rejects stale/changed files; no bypass, automatic recovery, warm native model cache, altered inference or changed musical events. Operation-specific IDs and audio-session checks retained. Added targeted adapter routing and native contract regressions. Full new CI pending.
+- #4 remains 95.1%, total 95.85%; no readiness increase for compiler repair or removal of redundant preparation, since the independent original velocity mapping and licensed bundle remain unresolved. #14 remains 99.8% BLOCKED, BSD-3-Clause not authorized and actual linked inclusion proven. No production approval, no change to generationReady=false, LIVE, require_music_bundle=false, model, license allowlist, SkyTNT or completed directions. #2/#3 remain deferred per AGENTS2 §13; inaccessible manual device checks are outside programming backlog. Next: independent original calibration evidence, explicit BSD authorization or proven exclusion, complete per-artifact reviewed bundle; do not substitute further routine validations for those blockers.

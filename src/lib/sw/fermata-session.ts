@@ -95,7 +95,7 @@ export async function runNativeFermataSession(
         if(signal.aborted)throw new Error("Генерация остановлена");
         const generate=(previous:readonly string[],budget:number,abort:AbortSignal)=>
           generateNativeFermataTokens(header,budget,request.diversity,abort,
-            inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0);
+            inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true);
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
         if(decoder.decodeSequence){

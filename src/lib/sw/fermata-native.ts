@@ -70,9 +70,9 @@ export function parseFermataPackageStatus(value:unknown):FermataPackageStatus|nu
   // preparation or rendering through the typed bridge.
   if(status["packageComplete"]===true&&fields.some(field=>field!=="arm64Supported"&&status[field]!==true))
     return null;
-  if(data.velocityCalibration!==undefined){
-    if(status.packageComplete!==true)return null;
-    try{status.velocityCalibration=freezeFermataVelocityCalibration(data.velocityCalibration);}
+  if(data["velocityCalibration"]!==undefined){
+    if(status["packageComplete"]!==true)return null;
+    try{status["velocityCalibration"]=freezeFermataVelocityCalibration(data["velocityCalibration"]);}
     catch{return null;}
   }
   // A malicious/broken bridge claiming "generationReady" must never
@@ -161,13 +161,19 @@ async function prepareNativeModelOnce(signal:AbortSignal|undefined,audioSessionI
 let nativeGenerationBusy=false;
 export async function generateNativeFermataTokens(header:Readonly<FermataHeader>,
     maxTokens=2048,diversity:"familiar"|"moderate"|"experimental"="moderate",
-    signal?:AbortSignal,maxPerformance=false,previous:readonly string[]=[],audioSessionId=0):Promise<readonly string[]> {
+    signal?:AbortSignal,maxPerformance=false,previous:readonly string[]=[],audioSessionId=0,
+    reusePreparedModel=false):Promise<readonly string[]> {
   const prefix=prepareFermataPrefix(header,previous,maxTokens);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   if(nativeGenerationBusy)throw new Error("Музыкальная модель ещё занята");
   nativeGenerationBusy=true;
   try{
-  await prepareNativeFermataModel(signal,audioSessionId);
+  // An explicitly prepared native session already owns a verified model
+  // directory. Avoid re-reading the full package and license evidence for
+  // every composition/continuation. Android still independently checks the
+  // prepared file identity and cancellation before every actual MNN call.
+  // Standalone callers keep the full preparation path by default.
+  if(!reusePreparedModel)await prepareNativeFermataModel(signal,audioSessionId);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   const ids=await encodeNativeFermataHeader(header,prefix);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
