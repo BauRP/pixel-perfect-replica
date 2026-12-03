@@ -95,13 +95,19 @@ export async function runNativeFermataSession(
       if(prepareTimer!==undefined)clearTimeout(prepareTimer);
       if(preparePoll!==undefined)clearInterval(preparePoll);
     }
-    // Capture is optional: start it only after package/model preparation,
-    // but never gate a genuine first score on sensor availability or delay.
-    startOptionalSensorCapture(onPrepared,cancelled);
+    // Snapshot the first base request before optional sensor capture can
+    // influence it. No permission or capture gates music.
+    let captureScheduled=false;
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const source=new AdaptiveMidiSource({
       generate:async(request,signal,header,compositionDeadline)=>{
-        if(signal.aborted)throw new Error("Генерация остановлена");
+        if(signal.aborted||cancelled())throw new Error("Генерация остановлена");
+        // AdaptiveMidiSource has already frozen preferences and conditioning.
+        // Capture belongs to the session, not to an individual model request.
+        if(!captureScheduled){
+          captureScheduled=true;
+          startOptionalSensorCapture(onPrepared,cancelled);
+        }
         const generate=(previous:readonly string[],budget:number,abort:AbortSignal)=>
           generateNativeFermataTokens(header,budget,request.diversity,abort,
             inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline);

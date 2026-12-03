@@ -204,3 +204,32 @@ it("does not retry a late negative receipt after any admitted frames",async()=>{
   expect(result).toMatchObject({ok:false,completedScores:0});
   expect(next).toHaveBeenCalledTimes(1);
 });
+
+it("does not prefetch at zero admitted frames and can replace a revoked score",async()=>{
+  let requests=0;
+  const played:number[]=[];
+  const source={next:async()=>({id:++requests}),discardStale:()=>true};
+  const result=await streamRealMidiScores(source,async(score,progress)=>{
+    const id=(score as {id:number}).id;
+    progress({renderedFrames:0,totalFrames:2});
+    await Promise.resolve();
+    if(id===1){expect(requests).toBe(1);return revokedPcm();}
+    played.push(id);
+    progress({renderedFrames:2,totalFrames:2});
+    return {ok:true,frames:2};
+  },{maxScores:2});
+  expect(result).toMatchObject({ok:true,completedScores:2,totalFrames:4});
+  expect(played).toEqual([2,3]);
+  expect(requests).toBe(3);
+});
+it("disables speculative model calls when the lead is zero",async()=>{
+  const next=vi.fn(async()=>({id:1}));
+  const result=await streamRealMidiScores({next},async(_score,progress)=>{
+    progress({renderedFrames:2,totalFrames:2});
+    await Promise.resolve();await Promise.resolve();
+    expect(next).toHaveBeenCalledTimes(1);
+    return {ok:false,code:"ERROR",message:"renderer cleanup failed"};
+  },{prefetchLeadFrames:0,maxScores:2});
+  expect(result).toMatchObject({ok:false,completedScores:0});
+  expect(next).toHaveBeenCalledTimes(1);
+});

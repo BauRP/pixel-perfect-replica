@@ -29,6 +29,15 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("stepsDestroyed=true;stepsLifecycleAllowed=false",destroy)
         self.assertIn("if(!stepsDestroyed)stepsLifecycleAllowed=true",source)
 
+    def test_step_permission_revocation_releases_native_listener(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        start=source.split("public synchronized void startSteps(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
+        self.assertGreater(start.rindex("granted(Manifest.permission.ACTIVITY_RECOGNITION)"),start.index("registerListener("))
+        self.assertIn('stopStepsInternal();call.reject("Разрешите физическую активность")',start)
+        callback=source.split("public synchronized void onSensorChanged(SensorEvent event)",1)[1].split("int type=",1)[0]
+        self.assertIn("!granted(Manifest.permission.ACTIVITY_RECOGNITION)",callback)
+        self.assertIn("stopStepsInternal();return;",callback)
+
     def test_generated_manifest_is_idempotent_and_preserves_private_services(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/"AndroidManifest.xml"

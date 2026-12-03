@@ -983,6 +983,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     if (!stepsLifecycleAllowed || stepsDestroyed) {
       stopStepsInternal();call.reject("Activity не активна");return;
     }
+    if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {
+      stopStepsInternal();call.reject("Разрешите физическую активность");return;
+    }
     if (!listeningSteps) {call.reject("Не удалось включить шагомер");return;}
     JSObject r = new JSObject();r.put("started", true);call.resolve(r);
   }
@@ -1004,8 +1007,10 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @Override
   public synchronized void onSensorChanged(SensorEvent event) {
-    if (!stepsLifecycleAllowed || stepsDestroyed || !listeningSteps || stepDetector==null || event.sensor!=stepDetector ||
-        !granted(Manifest.permission.ACTIVITY_RECOGNITION)) return;
+    if (!stepsLifecycleAllowed || stepsDestroyed || !listeningSteps || stepDetector==null || event.sensor!=stepDetector) return;
+    if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {
+      stopStepsInternal();return;
+    }
     int type=event.sensor.getType();
     long when=SoundWorldStepTime.currentEventEpochMillis(event.timestamp,
       stepSessionStartNanos,lastStepEventNanos,SystemClock.elapsedRealtimeNanos(),System.currentTimeMillis());

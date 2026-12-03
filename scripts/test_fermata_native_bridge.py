@@ -6,6 +6,16 @@ ROOT=Path(__file__).resolve().parents[1]
 def src(path):return (ROOT/path).read_text(encoding="utf-8")
 
 class FermataNativeContract(unittest.TestCase):
+    def test_optional_capture_starts_only_inside_the_first_valid_model_request(self):
+        session=src("src/lib/sw/fermata-session.ts")
+        source=src("src/lib/sw/adaptive-midi-source.ts")
+        request=session.split("const source=new AdaptiveMidiSource",1)[1].split("const renderer=",1)[0]
+        self.assertEqual(session.count("startOptionalSensorCapture(onPrepared,"),1)
+        self.assertLess(request.index("if(signal.aborted||cancelled())"),request.index("if(!captureScheduled)"))
+        self.assertIn("captureScheduled=true;",request)
+        self.assertIn("startOptionalSensorCapture(onPrepared,cancelled)",request)
+        self.assertLess(source.index("const frozen:Readonly<MusicRequest>"),source.index("this.generator.generate(frozen"))
+
     def test_mnn_jni_only_dynamic_abi_retains_native_evidence(self):
         cmake=src("native/android/fermata-mnn/CMakeLists.txt")
         exports=src("native/android/fermata-mnn/exports.map")
