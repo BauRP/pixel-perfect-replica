@@ -1182,6 +1182,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
             request.checkAudioSession();
             if(cancelled.get())throw new java.io.IOException("Cancelled synthesis");
+            // MIDI is already on disk; do not double-count it. Recheck
+            // the remaining PCM reservation immediately before native work.
+            if(!SoundWorldModelCache.hasPcmRenderSpace(dir.getUsableSpace(),frames))
+              throw new java.io.IOException("Insufficient audio storage before synthesis");
             actual=renderSonivoxFile(midi.getAbsolutePath(),output.getAbsolutePath(),frames,cancelled);
           }finally{
             if(renderMemoryWatcher!=null)renderMemoryWatcher.shutdownNow();

@@ -23,7 +23,8 @@ export interface VerifiedMidiRenderer {
   }):Promise<Uint8Array>;
 }
 export interface RealPcmConsumer {
-  submit(bytes:Uint8Array):Promise<Result<number>>;
+  /** First-packet admission must be rechecked after any asynchronous sink setup. */
+  submit(bytes:Uint8Array,admit?:()=>boolean):Promise<Result<number>>;
   /** Emergency stop for errors/cancelled generation; not after normal playback. */
   stop?():Promise<Result<void>>;
 }
@@ -61,7 +62,7 @@ export async function renderVerifiedMidiToPcm(
   score:unknown,
   renderer:VerifiedMidiRenderer,
   consumer:RealPcmConsumer,
-  options?:{isCancelled?:()=>boolean;onProgress?:(progress:RenderProgress)=>void},
+  options?:{isCancelled?:()=>boolean;onProgress?:(progress:RenderProgress)=>void;isCurrent?:()=>boolean},
 ):Promise<RenderOutcome> {
   const schedule=scheduleDecodedMidiNotes(score);
   if(!schedule.ok)return {ok:false,code:"ERROR",message:schedule.reason};
@@ -73,10 +74,16 @@ export async function renderVerifiedMidiToPcm(
     const total=midiEventFrame(schedule.durationUs,RATE);
     if(total===null||total<=0)
       return {ok:false,code:"ERROR",message:"Некорректная длительность MIDI"};
+    if(options?.isCurrent?.()===false)
+      return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
     if(renderer.beginScore){
       beginAttempted=true;
       await awaitMidiExternal(()=>renderer.beginScore!(score,total),options?.isCancelled,120_000);
     }
+    // A real native renderer can take time to prepare the entire score.
+    // A revoked score must not send even its first audio packet.
+    if(options?.isCurrent?.()===false)
+      return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
     let cursor=0,position=0;
     while(position<total) {
       if(options?.isCancelled?.())
@@ -105,7 +112,11 @@ export async function renderVerifiedMidiToPcm(
         return {ok:false,code:"ERROR",message:"Синтезатор вернул неполный PCM"};
       if(options?.isCancelled?.())
         return {ok:false,code:"UNAVAILABLE",message:"Рендер музыки остановлен"};
-      const accepted=await awaitMidiExternal(()=>consumer.submit(pcm),options?.isCancelled);
+      const admit=position===0?()=>options?.isCurrent?.()!==false&&!options?.isCancelled?.():undefined;
+      const accepted=await awaitMidiExternal(()=>{
+        if(admit&&!admit())return Promise.resolve({ok:false as const,code:"ERROR" as const,message:"Настройки изменились до начала композиции"});
+        return consumer.submit(pcm,admit);
+      },options?.isCancelled);
       if(!accepted.ok)return {ok:false,code:"ERROR",message:accepted.message};
       if(accepted.value!==pcm.byteLength)
         return {ok:false,code:"ERROR",message:"Передана неполная порция настоящего PCM"};
@@ -143,6 +154,7 @@ export async function renderContinuousVerifiedMidiToPcm(
     renderVerifiedMidiToPcm(score,renderer,consumer,{
       isCancelled:()=>finished||options?.signal?.aborted===true||options?.isCancelled?.()===true,
       onProgress,
+      isCurrent:()=>source.isCurrent?.(score)!==false,
     }),options);
   finished=true;
   if(!result.ok&&consumer.stop){

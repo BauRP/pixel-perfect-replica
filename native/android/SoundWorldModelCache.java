@@ -30,6 +30,13 @@ final class SoundWorldModelCache {
     return usable>=frames*4L+midiBytes+8L*1024*1024;
   }
 
+  /** After MIDI is written, the real PCM output still needs its full space
+   * and reserve. Library verification can take time on a low-storage phone. */
+  static boolean hasPcmRenderSpace(long usable,long frames){
+    if(usable<0||frames<60L*48000||frames>120L*48000)return false;
+    return usable>=frames*4L+8L*1024*1024;
+  }
+
   /** Never follow a link or remove user exports. Caller holds SYNTH_OWNER. */
   static void pruneAbandonedAudio(File dir) throws IOException {
     if(!"fermata-audio".equals(dir.getName())||Files.isSymbolicLink(dir.toPath()))

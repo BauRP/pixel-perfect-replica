@@ -30,6 +30,19 @@ export interface MusicRequest {
   stepAccentStrength: number;
   allowProcessedAmbientAudio: boolean;
 }
+/** Only settings that affect a musical request or sensor/runtime policy
+ * can revoke unplayed scores. Keep array order where it determines musical
+ * priority; canonicalize only unordered maps. No sensor observations here. */
+export function musicSettingsRevisionKey(s:Settings):string{
+  return JSON.stringify([
+    s.allowedAllGenres,s.chosenGenreIds,s.favoriteInstrumentIds,
+    Object.entries(s.dislikes).sort(([a],[b])=>a.localeCompare(b)),
+    s.mood,s.speed,s.diversity,s.activityMode,s.segmentSeconds,
+    s.environmentReaction,s.atmosphereTransition,s.useOfEnvironmentSounds,
+    s.stepsInfluence,s.batteryMode,s.musicOnlyMode,s.autoAudioRouting,
+    s.microphonePreference,s.directorRules.filter(r=>r.enabled).map(r=>r.id).sort(),
+  ]);
+}
 export function buildMusicRequest(settings:Settings, plan:ControlPlan, favorites:ClipMeta[]):MusicRequest {
   const allowed = effectiveDirections(settings);
   const excluded = new Set(Object.entries(settings.dislikes)

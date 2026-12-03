@@ -14,6 +14,52 @@ describe("genuine licensed MIDI synthesizer bridge (no fake production audio)",(
     expect(render).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
   });
+  it("releases revoked synthesis before sending its first packet",async()=>{
+    let current=true;
+    const render=vi.fn();
+    const submit=vi.fn();
+    const endScore=vi.fn(async()=>{});
+    const result=await renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,beginScore:async()=>{current=false;},endScore,render,
+    },{submit},{isCurrent:()=>current});
+    expect(result).toMatchObject({ok:false,code:"ERROR"});
+    expect(render).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(endScore).toHaveBeenCalledTimes(1);
+  });
+  it("rejects revocation during the first native PCM read",async()=>{
+    let current=true;
+    const submit=vi.fn();
+    const result=await renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,render:async x=>{current=false;return new Uint8Array(x.frameCount*4);},
+    },{submit},{isCurrent:()=>current});
+    expect(result).toMatchObject({ok:false,code:"ERROR"});
+    expect(submit).not.toHaveBeenCalled();
+  });
+  it("passes the first packet admission to asynchronous sink setup",async()=>{
+    let current=true;
+    const actualSubmit=vi.fn();
+    const result=await renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,render:async x=>new Uint8Array(x.frameCount*4),
+    },{submit:async(bytes,admit)=>{
+      await Promise.resolve();current=false;
+      if(admit&&!admit())return {ok:false,code:"ERROR",message:"revoked"};
+      actualSubmit(bytes);return {ok:true,value:bytes.length};
+    }},{isCurrent:()=>current});
+    expect(result).toMatchObject({ok:false,code:"ERROR"});
+    expect(actualSubmit).not.toHaveBeenCalled();
+  });
+  it("does not interrupt an already admitted musical score on settings change",async()=>{
+    let current=true,packets=0;
+    const result=await renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,render:async x=>new Uint8Array(x.frameCount*4),
+    },{submit:async(bytes,admit)=>{
+      if(admit&&!admit())return {ok:false,code:"ERROR",message:"revoked"};
+      packets++;current=false;return {ok:true,value:bytes.length};
+    }},{isCurrent:()=>current});
+    expect(result).toEqual({ok:true,frames:2_880_000});
+    expect(packets).toBe(240);
+  });
   it("rejects truncated renderer PCM before touching output",async()=>{
     const submit=vi.fn();
     const outcome=await renderVerifiedMidiToPcm(valid(),{

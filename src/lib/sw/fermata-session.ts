@@ -145,7 +145,7 @@ export async function runNativeFermataSession(
     // Do not start a foreground audio service while the first composition
     // is still being generated. Start only when genuine PCM is ready.
     const result=await renderContinuousVerifiedMidiToPcm(source,renderer,{
-      submit:async(bytes)=>{
+      submit:async(bytes,admit)=>{
         if(cancelled())
           return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
         if(!opened){
@@ -193,6 +193,9 @@ export async function runNativeFermataSession(
           },1000);
         }
         if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
+        // Native sink setup/binding may have taken time after the first PCM
+        // was rendered. Revalidate the score before handing it to the queue.
+        if(admit&&!admit())return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
         return session.submit(bytes);
       },
       stop:()=>session.stop(),

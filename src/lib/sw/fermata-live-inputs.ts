@@ -2,6 +2,7 @@ import {getAdapters,type ClipMeta,type Unsubscribe} from "./engine";
 import {getSettingsSnapshot,subscribeSettings} from "./settings";
 import {SerialNativeOperations} from "./serial-native-operations";
 import {MusicControlPlanner} from "./music-control";
+import {musicSettingsRevisionKey} from "./music-preferences";
 import type {Atmosphere} from "./environment-smoothing";
 import type {LiveMusicRequestInputs} from "./adaptive-midi-source";
 
@@ -32,6 +33,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
   const visible=()=>typeof document==="undefined"||document.visibilityState!=="hidden";
   let lastRoute=getSettingsSnapshot().microphonePreference;
   let lastAuto=getSettingsSnapshot().autoAudioRouting;
+  let lastMusicOnly=getSettingsSnapshot().musicOnlyMode;
+  let lastMusicKey=musicSettingsRevisionKey(getSettingsSnapshot());
   const stopOwned=async()=>{
     // Retain ownership after an unconfirmed stop so the next reconcile
     // can retry and will not mistakenly reopen that capture.
@@ -86,11 +89,16 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
     }
     cleanup.push(subscribeSettings(()=>{
       if(closed)return;
-      revision++;
       const settings=getSettingsSnapshot();
+      const key=musicSettingsRevisionKey(settings);
+      if(key!==lastMusicKey){revision++;lastMusicKey=key;}
+      const modeChanged=lastMusicOnly!==settings.musicOnlyMode;
+      const routeChanged=lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting;
       if(settings.musicOnlyMode){planner.reset();lastBird=0;}
       if(requested){
-        void reconcile().catch(()=>undefined);
+        // Genre/mood or an unrelated UI update cannot repeatedly request
+        // denied sensors or queue another native capture start.
+        if(modeChanged||routeChanged)void reconcile().catch(()=>undefined);
         if(visible()&&!settings.musicOnlyMode&&ownsMic&&
            (lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting)){
           invalidateAmbient();
@@ -103,6 +111,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
         }
       }
       lastRoute=settings.microphonePreference;lastAuto=settings.autoAudioRouting;
+      lastMusicOnly=settings.musicOnlyMode;
     }));
     const routeObserved=subscribeOptional(()=>adapters.router.observeInputOutputChanges(()=>{
       if(!closed)invalidateAmbient();
