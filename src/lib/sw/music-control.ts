@@ -72,6 +72,16 @@ export class MusicControlPlanner {
     this.birdVerifiedAt=timestamp;
     return true;
   }
+  /** Expiry is a transition back to the baseline, not merely a display
+   * filter. Preserve the observation ordering fence across this transition. */
+  private expireAmbient(now:number):void {
+    if(this.locked||!Number.isSafeInteger(now)||now-this.lastAmbientEvidenceAt<=AMBIENT_EVIDENCE_MAX_AGE_MS)return;
+    this.atmosphere="unknown";
+    this.lastAmbientEvidenceAt=-Infinity;
+    this.lastMajorChangeAt=-Infinity;
+    this.birdVerifiedAt=0;
+    this.regenerationDue=false;
+  }
   observeAmbient(input: StableAmbientEvent, settings: Settings): boolean {
     if (settings.musicOnlyMode) {
       this.clearSensorEvidence();
@@ -84,6 +94,7 @@ export class MusicControlPlanner {
         input.timestamp > 8.64e15 || input.timestamp <= this.lastAmbientObservationAt) return false;
     // Record a confirmed observation even when cooldown/lock prevents a
     // scene change. An older callback must never refresh the previous scene.
+    this.expireAmbient(input.timestamp);
     this.lastAmbientObservationAt=input.timestamp;
     if(this.locked){
       if(input.atmosphere===this.atmosphere)this.lastAmbientEvidenceAt=input.timestamp;
@@ -135,6 +146,7 @@ export class MusicControlPlanner {
   }
   plan(settings: Settings, now: number): ControlPlan {
     if (settings.musicOnlyMode) this.clearSensorEvidence();
+    else this.expireAmbient(now);
     const tempoBpm = 94 + clamp(settings.speed, -3, 3) * 10;
     const fresh = !settings.musicOnlyMode && this.lastPace && now >= this.lastPace.timestamp &&
       now - this.lastPace.timestamp <= 4500 ? this.lastPace : null;

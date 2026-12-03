@@ -30,6 +30,28 @@ describe("real-world signals to future music directives", () => {
     expect(p.observeAmbient({atmosphere:"traffic",confidence:.9,timestamp:35000},s)).toBe(true);
     expect(p.plan(s,35000).atmosphere).toBe("traffic");
   });
+  it("accepts a new confirmed scene after expiry even inside weak-mode cooldown",()=>{
+    const p=new MusicControlPlanner(),s={...DEFAULT_SETTINGS,environmentReaction:"weak" as const};
+    expect(p.observeAmbient({atmosphere:"rain",confidence:.95,timestamp:1000},s)).toBe(true);
+    expect(p.observeAmbient({atmosphere:"traffic",confidence:.95,timestamp:32000},s)).toBe(true);
+    expect(p.plan(s,32000).atmosphere).toBe("traffic");
+  });
+  it("reacquires the same scene after silence but never restores an older callback",()=>{
+    const p=new MusicControlPlanner(),s=DEFAULT_SETTINGS;
+    p.observeAmbient({atmosphere:"rain",confidence:.95,timestamp:1000},s);
+    expect(p.plan(s,1000).regenerate).toBe(true);
+    expect(p.plan(s,32000).atmosphere).toBe("unknown");
+    expect(p.observeAmbient({atmosphere:"traffic",confidence:.95,timestamp:900},s)).toBe(false);
+    expect(p.observeAmbient({atmosphere:"rain",confidence:.95,timestamp:33000},s)).toBe(true);
+    expect(p.plan(s,33000).regenerate).toBe(true);
+  });
+  it("locking an expired baseline does not resurrect its old weather",()=>{
+    const p=new MusicControlPlanner();
+    p.observeAmbient({atmosphere:"rain",confidence:.95,timestamp:1000},DEFAULT_SETTINGS);
+    expect(p.plan(DEFAULT_SETTINGS,32000).atmosphere).toBe("unknown");
+    p.setAtmosphereLock(true);
+    expect(p.plan(DEFAULT_SETTINGS,32001).atmosphere).toBe("unknown");
+  });
   it("keeps 60+ seconds of continuously verified rain without expensive repeated regeneration",()=>{
     const p=new MusicControlPlanner();
     const settings={...DEFAULT_SETTINGS,directorRules:DEFAULT_SETTINGS.directorRules.map(x=>({

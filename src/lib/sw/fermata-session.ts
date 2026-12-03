@@ -236,7 +236,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
     return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture);
   }finally{
     try{
-      if(live){await live.stopCapture();live.close();}
+      if(live)await live.close();
     }finally{liveWrapperActive=false;}
   }
 }

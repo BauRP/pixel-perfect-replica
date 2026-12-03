@@ -108,6 +108,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private long stepSessionStartNanos=0;
   private long lastStepEventNanos=0;
   private volatile boolean listeningSteps = false;
+  private volatile boolean stepsLifecycleAllowed = true;
+  private volatile boolean stepsDestroyed = false;
   private volatile String actualInput = "";
   private volatile String actualKind = "";
   private volatile String inputPreference = "auto";
@@ -960,6 +962,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @PluginMethod
   public synchronized void startSteps(PluginCall call) {
+    if (!stepsLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
     if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) { call.reject("Разрешите физическую активность"); return; }
     if (sensorManager == null) sensorManager = (SensorManager)getContext().getSystemService(Context.SENSOR_SERVICE);
     if (sensorManager == null) {call.reject("Датчики недоступны");return;}
@@ -976,6 +979,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         if(stepDetector!=null)
           listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL);
       }
+    }
+    if (!stepsLifecycleAllowed || stepsDestroyed) {
+      stopStepsInternal();call.reject("Activity не активна");return;
     }
     if (!listeningSteps) {call.reject("Не удалось включить шагомер");return;}
     JSObject r = new JSObject();r.put("started", true);call.resolve(r);
@@ -998,7 +1004,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @Override
   public synchronized void onSensorChanged(SensorEvent event) {
-    if (!listeningSteps || stepDetector==null || event.sensor!=stepDetector ||
+    if (!stepsLifecycleAllowed || stepsDestroyed || !listeningSteps || stepDetector==null || event.sensor!=stepDetector ||
         !granted(Manifest.permission.ACTIVITY_RECOGNITION)) return;
     int type=event.sensor.getType();
     long when=SoundWorldStepTime.currentEventEpochMillis(event.timestamp,
@@ -1036,7 +1042,13 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     enqueueCaptureStop(null);
   }
 
+  @Override protected void handleOnResume() {
+    super.handleOnResume();
+    if(!stepsDestroyed)stepsLifecycleAllowed=true;
+  }
+
   @Override protected void handleOnPause() {
+    stepsLifecycleAllowed=false;
     // Offload blocking recorder release to a worker. Background media service is separate.
     stopForLifecycle("SoundWorld-Lifecycle-Stop");
     stopStepsInternal();
@@ -1044,6 +1056,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   }
 
   @Override protected void handleOnDestroy() {
+    stepsDestroyed=true;stepsLifecycleAllowed=false;
     if (routingManager != null && audioDeviceObserver != null) {
       routingManager.unregisterAudioDeviceCallback(audioDeviceObserver);
       audioDeviceObserver = null;

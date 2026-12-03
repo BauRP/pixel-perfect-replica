@@ -14,7 +14,7 @@ const birdClass=/\b(?:bird|birds|birdsong|chirp|chirping|tweet)\b/i;
  * package checks, or fabricate pace. Ordinary sensor events update the next
  * composition, never invalidate an already running model invocation. */
 export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
-  inputs:LiveMusicRequestInputs;close:()=>void;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;
+  inputs:LiveMusicRequestInputs;close:()=>Promise<void>;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;
 }{
   const adapters=getAdapters();
   const planner=new MusicControlPlanner();
@@ -22,6 +22,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
   let closed=false,revision=0,lastBird=0;
   const lifecycle=new SerialNativeOperations();
   let requested=false,ownsMic=false,ownsSteps=false;
+  let captureEpoch=0,micEpoch=-1,stepsEpoch=-1;
+  let closing:Promise<void>|undefined;
   let micObserved=false,stepsObserved=false;
   // Optional observers may be unavailable even though the music path is ready.
   // Never open a capture whose observation could not be installed.
@@ -35,52 +37,64 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
   let lastAuto=getSettingsSnapshot().autoAudioRouting;
   let lastMusicOnly=getSettingsSnapshot().musicOnlyMode;
   let lastMusicKey=musicSettingsRevisionKey(getSettingsSnapshot());
+  const revokeEvidence=()=>{
+    captureEpoch++;
+    ambientAfter=stepsAfter=Date.now();
+    planner.reset();lastBird=0;
+  };
   const stopOwned=async()=>{
     // Retain ownership after an unconfirmed stop so the next reconcile
     // can retry and will not mistakenly reopen that capture.
     const [mic,steps]=await Promise.all([
-      ownsMic?adapters.environment.stopCapture().catch(()=>null):Promise.resolve(null),
-      ownsSteps?adapters.activity.stopCapture?.().catch(()=>null):Promise.resolve(null),
+      ownsMic?Promise.resolve().then(()=>adapters.environment.stopCapture()).catch(()=>null):Promise.resolve(null),
+      ownsSteps?Promise.resolve().then(()=>adapters.activity.stopCapture?.()).catch(()=>null):Promise.resolve(null),
     ]);
-    if(mic?.ok)ownsMic=false;
-    if(steps?.ok)ownsSteps=false;
+    if(mic?.ok){ownsMic=false;micEpoch=-1;}
+    if(steps?.ok){ownsSteps=false;stepsEpoch=-1;}
     ambientAfter=stepsAfter=Date.now();
     planner.reset();lastBird=0;
   };
   const reconcile=()=>lifecycle.enqueue(async()=>{
-    const allowed=()=>requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
+    const epoch=captureEpoch;
+    const allowed=()=>epoch===captureEpoch&&requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
     if(!allowed()){
       await stopOwned();
       return;
     }
+    // A failed STOP retains ownership but never authorizes old evidence.
+    if((ownsMic&&micEpoch!==epoch)||(ownsSteps&&stepsEpoch!==epoch))await stopOwned();
+    if(!allowed())return;
     if(micObserved&&!ownsMic){
       ambientAfter=Date.now();
       const result=await Promise.resolve().then(()=>adapters.environment.startCapture()).catch(()=>null);
       ownsMic=result?.ok===true;
+      if(ownsMic)micEpoch=epoch;
     }
     if(allowed()&&stepsObserved&&!ownsSteps&&adapters.activity.startCapture){
       stepsAfter=Date.now();
       const result=await Promise.resolve().then(()=>adapters.activity.startCapture?.()).catch(()=>null);
       ownsSteps=result?.ok===true;
+      if(ownsSteps)stepsEpoch=epoch;
     }
     if(!allowed()){
       await stopOwned();
     }
   });
   const startCapture=()=>{if(closed)return Promise.resolve();requested=true;return reconcile();};
-  const stopCapture=()=>{requested=false;return reconcile();};
-  const close=()=>{
-    if(closed)return;
+  const stopCapture=()=>{requested=false;revokeEvidence();return reconcile();};
+  const close=():Promise<void>=>{
+    if(closing)return closing;
     closed=true;
-    void stopCapture().catch(()=>undefined);
+    // Disable callbacks immediately, even when an Android stop is delayed.
     for(const unsub of cleanup.splice(0).reverse()){try{unsub();}catch{/* release others */}}
-    planner.reset();
+    closing=stopCapture();
+    return closing;
   };
   try{
     if(typeof document!=="undefined"){
       const onVisibility=()=>{
         if(!visible()){
-          planner.reset();lastBird=0;
+          revokeEvidence();
           void lifecycle.enqueue(stopOwned).catch(()=>undefined);
         }else if(requested)void reconcile().catch(()=>undefined);
       };
@@ -94,7 +108,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
       if(key!==lastMusicKey){revision++;lastMusicKey=key;}
       const modeChanged=lastMusicOnly!==settings.musicOnlyMode;
       const routeChanged=lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting;
-      if(settings.musicOnlyMode){planner.reset();lastBird=0;}
+      if(modeChanged)revokeEvidence();
       if(requested){
         // Genre/mood or an unrelated UI update cannot repeatedly request
         // denied sensors or queue another native capture start.
@@ -117,7 +131,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
       if(!closed)invalidateAmbient();
     }));
     micObserved=routeObserved&&subscribeOptional(()=>adapters.environment.observeEnvironment(e=>{
-      if(closed||!requested||!visible()||!ownsMic)return;
+      if(closed||!requested||!visible()||!ownsMic||micEpoch!==captureEpoch)return;
       const settings=getSettingsSnapshot();
       const age=Date.now()-e.timestamp;
       if(settings.musicOnlyMode||!Number.isSafeInteger(e.timestamp)||e.timestamp<ambientAfter||age<0||age>12000||
@@ -131,7 +145,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
       }else lastBird=0;
     }));
     stepsObserved=subscribeOptional(()=>adapters.activity.observeWalkingRunningTransportRest(e=>{
-      if(closed||!requested||!visible()||!ownsSteps||getSettingsSnapshot().musicOnlyMode||
+      if(closed||!requested||!visible()||!ownsSteps||stepsEpoch!==captureEpoch||getSettingsSnapshot().musicOnlyMode||
          typeof e.timestamp!=="number"||!Number.isSafeInteger(e.timestamp)||e.timestamp<stepsAfter)return;
       const age=Date.now()-e.timestamp;
       if(age<0||age>4500)return;
@@ -143,7 +157,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
       if((e.activity==="walking"||e.activity==="running")&&typeof e.bpm==="number")
         planner.observePace({bpm:e.bpm,confidence:e.confidence,timestamp:e.timestamp});
     }));
-  }catch(error){close();throw error;}
+  }catch(error){void close().catch(()=>undefined);throw error;}
   return {inputs:{currentSettings:getSettingsSnapshot,
     currentPlan:()=>planner.plan(getSettingsSnapshot(),Date.now()),
     currentFavorites:()=>favorites().slice(),

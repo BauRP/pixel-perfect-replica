@@ -18,6 +18,17 @@ MAIN = Path(__file__).resolve().parent.parent / "native/android/MainActivity.jav
 
 
 class AndroidLifecycleContractTests(unittest.TestCase):
+    def test_step_sensor_cannot_restart_after_activity_pause_or_destroy(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        start=source.split("public synchronized void startSteps(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
+        self.assertLess(start.index("!stepsLifecycleAllowed || stepsDestroyed"),start.index("registerListener("))
+        self.assertIn('stopStepsInternal();call.reject("Activity не активна")',start)
+        pause=source.split("protected void handleOnPause()",1)[1].split("protected void handleOnDestroy()",1)[0]
+        self.assertLess(pause.index("stepsLifecycleAllowed=false"),pause.index("stopStepsInternal()"))
+        destroy=source.split("protected void handleOnDestroy()",1)[1]
+        self.assertIn("stepsDestroyed=true;stepsLifecycleAllowed=false",destroy)
+        self.assertIn("if(!stepsDestroyed)stepsLifecycleAllowed=true",source)
+
     def test_generated_manifest_is_idempotent_and_preserves_private_services(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/"AndroidManifest.xml"
