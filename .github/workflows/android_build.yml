@@ -153,7 +153,8 @@ jobs:
           path: |
             ${{ runner.temp }}/fermata-arm64/libsoundworld_fermata_mnn.so
             ${{ runner.temp }}/fermata-arm64/evidence
-          key: fermata-arm64-mnn-3.6.1-evidence-v1-${{ hashFiles('native/android/fermata-mnn/**', 'scripts/collect_native_music_evidence.py') }}
+          key: fermata-arm64-mnn-3.6.1-evidence-v2-${{ hashFiles('native/android/fermata-mnn/**', 'scripts/build_ordinary_fermata_arm64.sh', 'scripts/collect_native_music_evidence.py', 'scripts/rapidjson_compiled_inventory.json', 'scripts/ndk_music_inventory.json', 'scripts/remaining_native_compiled_inventory.json', 'scripts/verify_cached_fermata_arm64.py', 'scripts/verify_android_apk.py') }}
+          fail-on-cache-miss: true
       - name: Restore exact ARM64 synthesizer candidate
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
         uses: actions/cache/restore@v4

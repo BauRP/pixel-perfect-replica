@@ -15,6 +15,13 @@ final class SoundWorldModelCache {
     return missing==0||usable>=missing+INSTALL_RESERVE_BYTES;
   }
 
+  /** MIDI and PCM coexist until rendering completes. Check exact bytes and
+   * reserve before creating either temporary file on the private volume. */
+  static boolean hasRenderSpace(long usable,long frames,long midiBytes){
+    if(usable<0||frames<60L*48000||frames>120L*48000||midiBytes<22||midiBytes>1_000_000)return false;
+    return usable>=frames*4L+midiBytes+8L*1024*1024;
+  }
+
   /** Never follow a link or remove user exports. Caller holds SYNTH_OWNER. */
   static void pruneAbandonedAudio(File dir) throws IOException {
     if(!"fermata-audio".equals(dir.getName())||Files.isSymbolicLink(dir.toPath()))

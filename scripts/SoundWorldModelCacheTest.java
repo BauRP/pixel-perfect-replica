@@ -17,6 +17,13 @@ public final class SoundWorldModelCacheTest {
     check(!SoundWorldModelCache.hasInstallSpace(Long.MAX_VALUE,900000001L));
     check(!SoundWorldModelCache.hasInstallSpace(-1,0));
     check(!SoundWorldModelCache.hasInstallSpace(100,-1));
+    long frames=120L*48000,midiBytes=1_000_000,renderBytes=frames*4L+midiBytes+8L*1024*1024;
+    check(SoundWorldModelCache.hasRenderSpace(renderBytes,frames,midiBytes));
+    check(!SoundWorldModelCache.hasRenderSpace(renderBytes-1,frames,midiBytes));
+    check(!SoundWorldModelCache.hasRenderSpace(Long.MAX_VALUE,Long.MAX_VALUE,midiBytes));
+    check(!SoundWorldModelCache.hasRenderSpace(Long.MAX_VALUE,frames,1_000_001));
+    check(!SoundWorldModelCache.hasRenderSpace(-1,frames,midiBytes));
+    check(SoundWorldModelCache.hasRenderSpace(60L*48000*4+22+8L*1024*1024,60L*48000,22));
     Path root=Files.createTempDirectory("soundworld-cache-test");
     Path dir=Files.createDirectory(root.resolve("fermata-mnn-v1"));
     Path keep=Files.writeString(dir.resolve("llm.mnn"),"approved");

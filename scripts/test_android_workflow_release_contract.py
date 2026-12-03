@@ -164,6 +164,25 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
             self.assertEqual(json.loads((Path(directory)/"fermata-host-velocity.json").read_text()),
                              [4+8*i for i in range(16)])
 
+    def test_ordinary_native_cache_reuses_only_exact_recipe_and_evidence(self):
+        workflow=APK_WORKFLOW.parent/"fermata-mnn.yml"
+        source=workflow.read_text(encoding="utf-8")
+        native=source.split("  android-runtime:",1)[1].split("  android-synth:",1)[0]
+        key=next(line.strip() for line in native.splitlines() if "key: fermata-arm64" in line)
+        self.assertIn("evidence-v2-",key)
+        for item in ("build_ordinary_fermata_arm64.sh","verify_cached_fermata_arm64.py","ndk_music_inventory.json","remaining_native_compiled_inventory.json"):
+            self.assertIn(item,key)
+        self.assertEqual(source.count(key),3)
+        self.assertIn(key,APK_WORKFLOW.read_text(encoding="utf-8"))
+        self.assertIn("if: steps.ordinary_runtime.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'",native)
+        self.assertIn("python3 -m scripts.verify_cached_fermata_arm64",native)
+        self.assertNotIn("restore-keys:",native)
+        self.assertLess(native.index("Verify native cache evidence"),native.index("actions/cache/save@v4"))
+        script=APK_WORKFLOW.parents[2]/"scripts/build_ordinary_fermata_arm64.sh"
+        result=subprocess.run(["bash","-n",str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("d407447ed56c4121a11ccbd266dc184ca1ead0c2",script.read_text(encoding="utf-8"))
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)

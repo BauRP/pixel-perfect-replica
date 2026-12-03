@@ -1119,14 +1119,14 @@ public final class SoundWorldFermataPlugin extends Plugin {
              (!dir.isDirectory()&&!dir.mkdirs()))throw new java.io.IOException("Cannot create audio directory");
           // Also retry startup cleanup if an older plugin still owned a file.
           SoundWorldModelCache.pruneAbandonedAudio(dir);
-          if(dir.getUsableSpace()<frames*4L+8L*1024*1024)
-            throw new java.io.IOException("Insufficient audio storage");
           byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP);
           try{
             if(bytes.length<22||bytes.length>1_000_000||bytes[0]!=77||bytes[1]!=84||
                bytes[2]!=104||bytes[3]!=100)
               throw new IllegalArgumentException("Invalid MIDI file");
             SoundWorldSynthMidiPolicy.validate(bytes,frames);
+            if(!SoundWorldModelCache.hasRenderSpace(dir.getUsableSpace(),frames,bytes.length))
+              throw new java.io.IOException("Insufficient audio storage");
             midi=File.createTempFile("score-",".mid",dir);
             output=File.createTempFile("render-",".pcm",dir);
             try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}

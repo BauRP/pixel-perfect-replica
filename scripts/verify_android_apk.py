@@ -34,13 +34,19 @@ def elf_load_alignment(file):
     entsize,count=struct.unpack_from("<HH",header,54)
     if entsize<56 or count<1 or count>1024:
         raise ValueError("Invalid ELF program header table")
+    if offset<64 or entsize>256:
+        raise ValueError("Invalid ELF program header offset or size")
     file.seek(offset)
     alignments=[]
     for _ in range(count):
         entry=file.read(entsize)
         if len(entry)!=entsize: raise ValueError("Truncated ELF program header")
         if struct.unpack_from("<I",entry,0)[0]==1:
-            alignments.append(struct.unpack_from("<Q",entry,48)[0])
+            segment_offset,address=struct.unpack_from("<QQ",entry,8)
+            align=struct.unpack_from("<Q",entry,48)[0]
+            if align<1 or align&(align-1) or segment_offset%align!=address%align:
+                raise ValueError("Invalid ELF LOAD segment alignment")
+            alignments.append(align)
     if not alignments: raise ValueError("ELF contains no PT_LOAD segment")
     return min(alignments)
 
@@ -155,16 +161,16 @@ def verify(path,require_music=False):
         verify_native_abis(libs_by_abi,bool(music_entries) or require_music)
         print("VERIFIED: native ABI inventory:",", ".join(
             f"{abi}={len(libs)}" for abi,libs in sorted(libs_by_abi.items())))
-        # Report the compatibility of all ARM64 libraries without claiming
-        # an Android 16/17 device test or breaking the diagnostic APK.
+        # Every ARM64 APK must satisfy the actual 16 KiB loading contract.
+        # This is binary compatibility, not a device or playback test.
         unaligned=[]
         for entry in native_entries:
             if entry.startswith("lib/arm64-v8a/"):
                 with z.open(entry) as file:
                     if elf_load_alignment(file)<16384: unaligned.append(entry)
         print("ARM64 16 KiB page alignment:", "all ELF LOAD segments aligned" if not unaligned else ", ".join(unaligned))
-        if manifest_name in z.namelist() and unaligned:
-            raise ValueError("Music APK contains incompatible ARM64 libraries: "+", ".join(unaligned))
+        if unaligned:
+            raise ValueError("APK contains incompatible ARM64 libraries: "+", ".join(unaligned))
         with open(path,"rb") as apk_file:
             for entry in native_entries:
                 info=z.getinfo(entry)
@@ -178,8 +184,7 @@ def verify(path,require_music=False):
                 offset=info.header_offset+30+name_len+extra_len
                 if offset%16384:
                     print("16 KiB ZIP alignment warning:",entry)
-                    if manifest_name in z.namelist():
-                        raise ValueError("Music APK ARM64 ZIP payload is not 16 KiB aligned: "+entry)
+                    raise ValueError("APK ARM64 ZIP payload is not 16 KiB aligned: "+entry)
         data=z.read("AndroidManifest.xml")
     assert u16(data,0)==3, "Not an Android binary manifest"
     strings=[]
@@ -228,6 +233,7 @@ def verify(path,require_music=False):
     assert "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" in strings, "Foreground media permission missing"
     assert "android.permission.WAKE_LOCK" in strings, "MediaPlayer wake lock permission missing"
     assert sdk.get("minSdkVersion")==31, f"Expected minSdk 31, actual: {sdk}"
+    assert sdk.get("targetSdkVersion")==36, f"Expected current pinned targetSdk 36, actual: {sdk}"
     assert package=="kz.soundworld.ar", f"Unexpected application ID: {package}"
     print(f"VERIFIED: YAMNet bundled; minSdk={sdk['minSdkVersion']}; targetSdk={sdk.get('targetSdkVersion')}; package={package}")
 if __name__=="__main__":

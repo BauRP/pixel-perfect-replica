@@ -6472,3 +6472,54 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — точный кеш обычного MNN и Android ARM64/хранилище
+
+- Base fe0a89e: APK №183 success (128 Python, 400 Vitest, 9 delivery tests; actual minSdk 31/targetSdk 36, ARM64 16 KiB ELF alignment passed, no ZIP alignment warning). Fermata №82 convert, tokenizer and Sonivox jobs success; Android MNN runtime still in progress at observation. JSON regression resolved. No duplicate manual runs.
+- №2: implemented exact ordinary MNN ARM64 native build reuse. Extracted unchanged pinned SDK/NDK/CMake/MNN build recipe to scripts/build_ordinary_fermata_arm64.sh; new v2 cache key binds recipe, bridge sources, native evidence collector, all three pinned inventories and cache/ELF validators. On exact push hit skip SDK download and native compilation, always verify original source revision, library and receipt SHA, notices, linker maps, pinned inventories, ELF AArch64 and page alignment. Fresh miss/manual dispatch compiles pinned native runtime, checks same evidence before cache save; manual dispatch forces fresh bytes. Reviewed assembly and inventory use identical new key with no approximate restore or approval; text-only candidate and Sonivox caches untouched, no new unapproved publication. One initial v2 build is necessary before reuse; old cache not deleted. Native reuse time saving not measured yet. Added focused workflow contract, retained all required statuses and gates. №2 90.0 → 91.0 (+1.0 p.p. preliminary engineering estimate).
+- №3: APK verifier now requires the existing pinned targetSdk 36 in addition to minSdk 31 and actual 16 KiB ARM64 ELF/ZIP alignment for every APK, not only music builds. ELF PT_LOAD requires power-of-two alignment and offset/address congruence; AAB shares the stronger ELF parser. Previous actual APK satisfied prior page alignment checks; new full check pending. Android native synthesis admission now accounts for both temporary MIDI and actual PCM plus the existing reserve before creating files, using bounded 60–120s frames and original MIDI byte length; retains cancellation, cleanup and private storage. Added six Java boundary cases and ELF positive/negative cases. No runtime API/SDK upgrade, no device test claim, no changes to completed directions. №3 58.0 → 59.0 (+1.0 p.p. preliminary for binary admission + real storage path).
+- №4 remains 97.2%, №14 99.9%; no new independent velocity or licensing evidence. BLOCKED, generationReady=false, LIVE off, require_music_bundle=false. No repeated general audits, no model substitution, no new licenses. SkyTNT reserve unchanged. Full CI pending, local full execution not claimed. Manual phone/emulator/PC acceptance outside programming backlog. Overall 96.22% rounded (+0.142857143 p.p.). Next: validate the new native cache path from actual CI and continue independent Android and Sonivox reuse/release tasks, retaining exact music gates.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.9% | 99.9% | 0 |
+| 4 | Fermata / MNN | 97.2% | 97.2% | 0 |
+| 2 | Android APK и сборка | 90.0% | 91.0% | +1.0 |
+| 3 | Android 12–17 | 58.0% | 59.0% | +1.0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 96,22%** · завершено 10 из 14.  
+Прирост справа — за пакет точного кеша MNN и совместимости ARM64/хранилища (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 91,0% | 🟢 +1,0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 59,0% | 🟢 +1,0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

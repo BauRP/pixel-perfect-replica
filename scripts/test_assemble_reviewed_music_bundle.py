@@ -1,12 +1,14 @@
 """Pure developer-side preflight tests; fixtures are metadata, not music."""
 import unittest
+import io
+import struct
 import hashlib
 import json
 import tempfile
 from pathlib import Path
 import zipfile
 from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance, require_reviewed_velocity_calibration, require_candidate_variant_clearance, TEXT_ONLY_VARIANT, TEXT_ONLY_NOTICE
-from scripts.verify_android_apk import verify_music_inventory, require_packaged_music_manifest, packaged_music_entries, native_abi_inventory, verify_native_abis
+from scripts.verify_android_apk import elf_load_alignment, verify_music_inventory, require_packaged_music_manifest, packaged_music_entries, native_abi_inventory, verify_native_abis
 from scripts.verify_diagnostic_aab import verify as verify_aab
 
 def reviewed_fixture():
@@ -19,6 +21,23 @@ def reviewed_fixture():
             for path,role in paths.items()]}
 
 class BundlePreflight(unittest.TestCase):
+    def test_actual_elf_load_alignment_requires_power_of_two_and_congruence(self):
+        def elf(align,offset,address):
+            header=bytearray(64)
+            header[:6]=b"\x7fELF\x02\x01"
+            struct.pack_into("<Q",header,32,64)
+            struct.pack_into("<HH",header,54,56,1)
+            ph=bytearray(56)
+            struct.pack_into("<I",ph,0,1)
+            struct.pack_into("<QQ",ph,8,offset,address)
+            struct.pack_into("<Q",ph,48,align)
+            return io.BytesIO(header+ph)
+        self.assertEqual(elf_load_alignment(elf(16384,0x100,0x4100)),16384)
+        self.assertEqual(elf_load_alignment(elf(4096,0,0x1000)),4096)
+        for alignment,offset,address in ((0,0,0),(24576,0,0),(16384,1,0)):
+            with self.assertRaisesRegex(ValueError,"Invalid ELF LOAD"):
+                elf_load_alignment(elf(alignment,offset,address))
+
     def test_velocity_review_binds_exact_candidate_bytes_and_pinned_identity(self):
         report={"model":"haster/Fermata-0.2B-v1","revision":"18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
                 "originalVocabularySha256":"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224",
