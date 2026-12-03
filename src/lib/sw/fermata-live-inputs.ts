@@ -1,11 +1,15 @@
-import {getAdapters,type ClipMeta,type Unsubscribe} from "./engine";
-import {getSettingsSnapshot,subscribeSettings} from "./settings";
+import {getAdapters,type ClipMeta,type Unsubscribe,type MusicEngine,type Result} from "./engine";
+import {getSettingsSnapshot,subscribeSettings,type Settings} from "./settings";
 import {SerialNativeOperations} from "./serial-native-operations";
 import {MusicControlPlanner} from "./music-control";
 import {musicSettingsRevisionKey} from "./music-preferences";
 import type {Atmosphere} from "./environment-smoothing";
 import type {LiveMusicRequestInputs} from "./adaptive-midi-source";
 
+/** Only explicit commands for an existing, admitted live session.
+ * A positive result means the next composition request was changed, not
+ * that audio has already been generated or played. */
+export type FermataLiveControls=Pick<MusicEngine,"lockAtmosphere"|"requestNextVariation">;
 const known=new Set<Atmosphere>(["rain","traffic","nature","indoor","quiet"]);
 const birdClass=/\b(?:bird|birds|birdsong|chirp|chirping|tweet)\b/i;
 
@@ -13,7 +17,7 @@ const birdClass=/\b(?:bird|birds|birdsong|chirp|chirping|tweet)\b/i;
  * open a microphone until startCapture is explicitly called after Play and
  * package checks, or fabricate pace. Ordinary sensor events update the next
  * composition, never invalidate an already running model invocation. */
-export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
+export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(controls:FermataLiveControls)=>void):{
   inputs:LiveMusicRequestInputs;close:()=>Promise<void>;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;
 }{
   const adapters=getAdapters();
@@ -80,7 +84,43 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[]):{
       await stopOwned();
     }
   });
-  const startCapture=()=>{if(closed)return Promise.resolve();requested=true;return reconcile();};
+  const unavailable=(message:string):Result=>({ok:false,code:"UNAVAILABLE",message});
+  const controls:FermataLiveControls=Object.freeze({
+    lockAtmosphere:async(locked:boolean):Promise<Result>=>{
+      if(closed||!requested)return unavailable("Музыкальный сеанс не активен");
+      const settings=getSettingsSnapshot();
+      // Evaluate expiry BEFORE locking. Never preserve a stale or unknown
+      // observation as though it were a confirmed environment.
+      const plan=planner.plan(settings,Date.now());
+      if(locked&&(settings.musicOnlyMode||!visible()||plan.atmosphere==="unknown"))
+        return unavailable("Нет подтверждённой атмосферы для сохранения");
+      if(plan.lockedAtmosphere!==locked){
+        planner.setAtmosphereLock(locked);
+        revision++;
+      }
+      return {ok:true,value:undefined};
+    },
+    requestNextVariation:async(settings:Settings):Promise<Result>=>{
+      if(closed||!requested)return unavailable("Музыкальный сеанс не активен");
+      if(musicSettingsRevisionKey(settings)!==musicSettingsRevisionKey(getSettingsSnapshot()))
+        return unavailable("Настройки изменились, повторите команду");
+      // Fence the unplayed remainder and the pending model request. Never
+      // interrupt already admitted PCM or manufacture a new composition.
+      revision++;
+      return {ok:true,value:undefined};
+    },
+  });
+  let controlsPublished=false;
+  const startCapture=()=>{
+    if(closed)return Promise.resolve();
+    requested=true;
+    const pending=reconcile();
+    if(!controlsPublished){
+      controlsPublished=true;
+      try{onControls?.(controls);}catch{/* optional listener cannot block capture */}
+    }
+    return pending;
+  };
   const stopCapture=()=>{requested=false;revokeEvidence();return reconcile();};
   const close=():Promise<void>=>{
     if(closing)return closing;

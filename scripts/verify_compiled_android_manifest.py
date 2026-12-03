@@ -141,7 +141,8 @@ def verify_manifest(data):
         require(attr(node,"foregroundServiceType") in ((INTEGER,2),(HEX,2)),
                 "Compiled playback service type must be mediaPlayback: "+service)
         enabled=attr(node,"enabled")
-        require(enabled is None or (enabled[0]==BOOLEAN and enabled[1]!=0),"Disabled compiled playback service: "+service)
+        require(enabled is None or enabled in ((BOOLEAN,0xffffffff),(BOOLEAN,1)),
+                "Disabled or invalid compiled playback service: "+service)
         require(not children(index,"intent-filter"),"Unexpected playback service intent filter: "+service)
     return True
 

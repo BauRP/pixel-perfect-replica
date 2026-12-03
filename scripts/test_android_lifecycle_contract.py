@@ -107,7 +107,7 @@ class AndroidLifecycleContractTests(unittest.TestCase):
     def test_compiled_manifest_checks_actual_typed_service_attributes(self):
         # Minimal binary AXML fixture, not a real APK or device test.
         def fixture(exported=0,service_type=2,restricted=False,filter_present=False,
-                    min_sdk=31,target_sdk=36,max_sdk=None,duplicate_sdk=False,app_enabled=None):
+                    min_sdk=31,target_sdk=36,max_sdk=None,duplicate_sdk=False,app_enabled=None,service_enabled=None):
             strings=[]
             chunks=[]
             def idx(s):
@@ -134,8 +134,10 @@ class AndroidLifecycleContractTests(unittest.TestCase):
                 start("uses-permission",attrs);end("uses-permission")
             start("application",[] if app_enabled is None else [(ANDROID,"enabled",0x12,app_enabled)])
             for service in SERVICES:
-                start("service",[(ANDROID,"name",3,"."+service),(ANDROID,"exported",0x12,exported),
-                                 (ANDROID,"foregroundServiceType",0x11,service_type)])
+                attrs=[(ANDROID,"name",3,"."+service),(ANDROID,"exported",0x12,exported),
+                       (ANDROID,"foregroundServiceType",0x11,service_type)]
+                if service_enabled is not None:attrs.append((ANDROID,"enabled",0x12,service_enabled))
+                start("service",attrs)
                 if filter_present:start("intent-filter");end("intent-filter")
                 end("service")
             end("application");end("manifest")
@@ -152,11 +154,15 @@ class AndroidLifecycleContractTests(unittest.TestCase):
             return struct.pack("<HHI",3,8,len(body)+8)+body
         self.assertTrue(verify_manifest(fixture()))
         self.assertTrue(verify_manifest(fixture(app_enabled=0xffffffff)))
+        self.assertTrue(verify_manifest(fixture(service_enabled=1)))
+        self.assertTrue(verify_manifest(fixture(service_enabled=0xffffffff)))
         for kwargs,reason in (({"exported":0xffffffff},"must be private"),({"service_type":1},"mediaPlayback"),
                               ({"restricted":True},"restricted compiled permission"),({"filter_present":True},"intent filter"),
                               ({"min_sdk":30},"SDK range"),({"target_sdk":35},"SDK range"),
                               ({"max_sdk":36},"maximum SDK"),({"duplicate_sdk":True},"single compiled uses-sdk"),
-                              ({"app_enabled":0},"Disabled or invalid compiled application")):
+                              ({"app_enabled":0},"Disabled or invalid compiled application"),
+                              ({"service_enabled":0},"Disabled or invalid compiled playback service"),
+                              ({"service_enabled":2},"Disabled or invalid compiled playback service")):
             with self.subTest(kwargs=kwargs),self.assertRaisesRegex(ValueError,reason):
                 verify_manifest(fixture(**kwargs))
         with self.assertRaises(ValueError):

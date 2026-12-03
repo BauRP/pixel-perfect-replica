@@ -1,7 +1,7 @@
 import type { Settings } from "./settings";
 import {revokedPcm} from "./pcm-admission";
 import type { ClipMeta } from "./engine";
-import { createLiveFermataInputs } from "./fermata-live-inputs";
+import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
 import {startOptionalSensorCapture} from "./optional-sensor-start";
 import {getNativePerformanceSnapshot} from "./native-sensors";
 import {allowsFermataPrefetch,type PrefetchHealth} from "./fermata-prefetch-policy";
@@ -264,13 +264,16 @@ export async function runNativeFermataSession(
  * starts only after the complete local package is confirmed and only with
  * permissions already granted; no surprise permission dialog. */
 export async function runFermataWithLiveInputs(settings:Settings,genres:string[],
-  favorites:()=>ClipMeta[],decoder:OriginalFermataDecoder,options:SequenceOptions={}):Promise<SequenceOutcome>{
+  favorites:()=>ClipMeta[],decoder:OriginalFermataDecoder,options:SequenceOptions={},
+  onControls?:(controls:FermataLiveControls)=>void):Promise<SequenceOutcome>{
   if(liveWrapperActive||active)
     return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс уже занят",completedScores:0,totalFrames:0};
   liveWrapperActive=true;
   let live:ReturnType<typeof createLiveFermataInputs>|undefined;
   try{
-    live=createLiveFermataInputs(favorites);
+    // Expose commands only from the first validated model request; never
+    // register or activate a diagnostic decoder as the production engine.
+    live=createLiveFermataInputs(favorites,onControls);
     return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close);
   }finally{
     try{

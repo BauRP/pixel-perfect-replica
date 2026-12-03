@@ -1,7 +1,7 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
 import {getAdapters,registerAdapters,type EnvironmentEvent,type Result} from "../lib/sw/engine";
 import {getSettingsSnapshot,updateSettings,DEFAULT_SETTINGS} from "../lib/sw/settings";
-import {createLiveFermataInputs} from "../lib/sw/fermata-live-inputs";
+import {createLiveFermataInputs,type FermataLiveControls} from "../lib/sw/fermata-live-inputs";
 const previous=getAdapters();
 const saved=getSettingsSnapshot();
 const ok=():Result=>({ok:true,value:undefined});
@@ -64,4 +64,62 @@ it("revokes observations immediately on close even if Android has not acknowledg
     await closing;
     expect(stop).toHaveBeenCalledTimes(1);
   }finally{release();await live.close();}
+});
+
+it("locks only confirmed atmosphere, fences explicit commands and revokes them on close",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  const clock=vi.spyOn(Date,"now").mockReturnValue(1000);
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:async()=>ok(),
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}}});
+  let commands:FermataLiveControls|undefined;
+  const publish=vi.fn((c:FermataLiveControls)=>{commands=c;});
+  const live=createLiveFermataInputs(()=>[],publish);
+  try{
+    expect(publish).not.toHaveBeenCalled();
+    await live.startCapture();
+    const controls=commands!;
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(await controls.lockAtmosphere(true)).toMatchObject({ok:false});
+    expect(live.inputs.revision()).toBe(0);
+    emit({label:"rain",confidence:.99,timestamp:1000,source:"phoneMic"});
+    expect(await controls.lockAtmosphere(true)).toMatchObject({ok:true});
+    expect(live.inputs.revision()).toBe(1);
+    clock.mockReturnValue(40000);
+    emit({label:"traffic",confidence:.99,timestamp:40000,source:"phoneMic"});
+    expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"rain",lockedAtmosphere:true});
+    expect(await controls.lockAtmosphere(true)).toMatchObject({ok:true});
+    expect(live.inputs.revision()).toBe(1);
+    expect(await controls.lockAtmosphere(false)).toMatchObject({ok:true});
+    expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"unknown",lockedAtmosphere:false});
+    expect(live.inputs.revision()).toBe(2);
+    expect(await controls.requestNextVariation({...getSettingsSnapshot(),speed:3})).toMatchObject({ok:false});
+    expect(await controls.requestNextVariation(getSettingsSnapshot())).toMatchObject({ok:true});
+    expect(live.inputs.revision()).toBe(3);
+    await live.close();
+    expect(await controls.requestNextVariation(getSettingsSnapshot())).toMatchObject({ok:false});
+    expect(await controls.lockAtmosphere(true)).toMatchObject({ok:false});
+  }finally{await live.close();}
+});
+it("does not lock expired observations or restart analysis in music-only mode",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  const clock=vi.spyOn(Date,"now").mockReturnValue(1000);
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:async()=>ok(),
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}}});
+  let commands:FermataLiveControls|undefined;
+  const live=createLiveFermataInputs(()=>[],c=>{commands=c;});
+  try{
+    await live.startCapture();
+    emit({label:"rain",confidence:.99,timestamp:1000,source:"phoneMic"});
+    clock.mockReturnValue(32001);
+    expect(await commands!.lockAtmosphere(true)).toMatchObject({ok:false});
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    updateSettings(s=>({...s,musicOnlyMode:true}));
+    expect(await commands!.lockAtmosphere(true)).toMatchObject({ok:false});
+    expect(await commands!.requestNextVariation(getSettingsSnapshot())).toMatchObject({ok:true});
+    expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"unknown",lockedAtmosphere:false});
+  }finally{await live.close();}
 });
