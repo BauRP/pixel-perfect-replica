@@ -295,6 +295,32 @@ describe("reachable partition and error isolation",()=>{
       expect(project).not.toHaveBeenCalled();
     }finally{project.mockRestore();}
   });
+  it("rejects an impossible internal silence before projecting any candidate",()=>{
+    const project=vi.spyOn(timelineProjection,"projectFermataDiagnosticScore");
+    try{
+      const raw=[...many(20),"<BAR>","<BAR>","<BAR>",...many(20),"<EOS>"];
+      expect(()=>prepareFermataCompleteScores(raw,header,calibration)).toThrow("excessive original silent gap");
+      expect(project).not.toHaveBeenCalled();
+    }finally{project.mockRestore();}
+  });
+  it("enforces the shared 64-part limit before projection, including bar boundaries",()=>{
+    const slow=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:5,keySignature:0,
+      mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!slow.ok)throw Error(slow.reason);
+    const project=vi.spyOn(timelineProjection,"projectFermataDiagnosticScore");
+    try{
+      // At 5 BPM a 3/4 bar lasts 36s; at most three bars fit in one part.
+      expect(()=>prepareFermataCompleteScores([...many(193),"<EOS>"],slow.value,calibration))
+        .toThrow("within 64 score parts");
+      expect(project).not.toHaveBeenCalled();
+      const exact=prepareFermataCompleteScores([...many(192),"<EOS>"],slow.value,calibration);
+      expect(exact.parts).toHaveLength(64);
+      expect(exact.parts.every(p=>p.score.durationUs===108_000_000)).toBe(true);
+      expect(exact.noteCount).toBe(192);
+      expect(verifyFermataDecodedParts(decodeFermataCompatibleTimeline(exact.rawTokens,slow.value),
+        exact.parts.map(p=>p.score),calibration)).toHaveLength(64);
+    }finally{project.mockRestore();}
+  });
   it("preserves the exact two-second leading rest admitted by the shared score gate",()=>{
     const first=bar(24);first[2]="<BEAT_2>";
     const x=prepareFermataCompleteSequence([...first,...many(19),"<EOS>"],header,calibration);

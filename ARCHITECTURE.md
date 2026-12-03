@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,89%** · завершено 10 из 14.  
-Прирост справа — за текущий пакет импорта оригинальных эталонов и неполной калибровки (2026-12-03); отдельно учтена коррекция +0,2 п.п. за предыдущую оптимизацию.
+**Готовность всех 14 направлений: 95,90%** · завершено 10 из 14.  
+Прирост справа — за пакет ограничения и оптимизации разбиения оригинальной композиции (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 95,6% | 🟢 +0,3 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 95,8% | 🟢 +0,2 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1353,3 +1353,13 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - scripts/fermata-reference-midi.ts now exposes partial coverage with explicit null for unknown values, independent pair counts per bin and exact missing-bin list. Rejects cross-pair conflicts and non-increasing observations even before all 16 bins are available. CLI --coverage produces a separate paired-midi-coverage-only report, never accepted by existing release gates requiring paired-midi-arithmetic-candidate. Full candidate generation still requires all 16 bins; no interpolation, fake author evidence, new runtime dependency or approval. Two targeted regression cases cover receipt formats and partial coverage.
 - Local exact new normalization source (blob 63d15d785455df850883fbb0140f6ebd2293c451, verified git hash-object) passed isolated tsc --noEmit with strict, noPropertyAccessFromIndexSignature, noUncheckedIndexedAccess and exactOptionalPropertyTypes, using the header compiler's declared public signature. This is a type check of the new module, not full runtime tests. Full new CI pending. Corrected previous #4 estimate from 95.1 to 95.3 (+0.2 pp for preparation reuse, as reported in chat); new import capability +0.3 pp to 95.6. Overall 95.89% preliminary.
 - #14 99.8% unchanged: still no authenticated original 16-bin report, approved BSD-3-Clause inclusion or proven exclusion, nor complete reviewed distribution evidence. No policy override; generationReady=false, LIVE off, require_music_bundle=false. No separate Android work until #14 and #4 complete; ten completed directions and SkyTNT untouched. Manual acceptance is not a programming backlog item.
+
+
+---
+
+## 102. Актуальная точка: ограниченное разбиение полной оригинальной композиции
+
+- Previous main fe3bd04: APK [47032927725](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47032927725) and Fermata [47032927717](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47032927717) still in progress at last observed status. No new success claim.
+- The original complete score partitioner previously could produce more than the 64 parts accepted by integrity and adaptive source admission. A single shared MAX_FERMATA_SCORE_PARTS now applies to all three. A reverse dynamic lower bound on required parts uses the farthest duration-legal bar ignoring musical constraints; it rejects an impossible 65+ part context before projection, and prunes branches that cannot fit the remaining budget. Dead suffix memoization now includes remaining allowance, preserving alternative feasible paths. The bound is conservative; exact 60–120s duration, original note crossings, original meters, voice allocation and note preservation checks stay unchanged. Excessive original gaps that cannot be repaired by legal cuts are rejected before projection (one microsecond rounding margin, percussion rejection preserved). These are explicit unrenderable candidate errors under the existing one-retry policy, not repaired music.
+- Isolated JS comparison of the relaxed lower bound against exhaustive dynamic programming: 1500 deterministic generated boundary cases passed. Added targeted Vitest cases for impossible internal gaps, 193 bars at 5 BPM exceeding 64 parts, and exact 192-bar/64-part valid control. Full repository tests and Android build of this commit are not yet confirmed. #4 95.6 → 95.8 (+0.2 pp preliminary), total 95.90%.
+- Original model card (https://huggingface.co/haster/Fermata-0.2B-v1/blob/main/README.md) describes CONTINUE but does not provide the exact instruction syntax or 16-bin velocity mapping; no invented grammar or calibration. #14 99.8% unchanged: independent original paired evidence and exact authorized distribution remain unavailable; linked BSD-3-Clause not permitted. No change to model, license allowlist, generationReady=false, LIVE, require_music_bundle=false, SkyTNT or completed directions. #2/#3 deferred under §13. Manual acceptance excluded from programming backlog.

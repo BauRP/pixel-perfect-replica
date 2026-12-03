@@ -5,7 +5,7 @@
  */
 import type {FermataCompatibleTimeline} from "./fermata-compatible-timeline";
 import {fermataMeterTicks} from "./fermata-atomic-notes";
-import {validateDecodedMidiScore,fermataTickAtUs,type DecodedMidiScore} from "./decoded-midi-score";
+import {validateDecodedMidiScore,fermataTickAtUs,MAX_FERMATA_SCORE_PARTS,type DecodedMidiScore} from "./decoded-midi-score";
 
 function mismatch(detail:string):never{
   throw Error("Fermata decoded score differs from original context: "+detail);
@@ -38,7 +38,7 @@ function inspectFermataDecodedParts(
   timeline:FermataCompatibleTimeline,parts:readonly unknown[],calibration?:readonly number[],
 ):Readonly<{scores:readonly DecodedMidiScore[];observed:ReadonlyMap<number,number>}>{
   if(!timeline.ended||timeline.unfinishedTokens.length||!timeline.notes.length||
-     !Array.isArray(parts)||parts.length<1||parts.length>64)mismatch("incomplete score batch");
+     !Array.isArray(parts)||parts.length<1||parts.length>MAX_FERMATA_SCORE_PARTS)mismatch("incomplete score batch");
   const boundaries=new Set(timeline.barEndTicks.slice(0,-1));
   const bpm=timeline.tempoBpm;
   const us=(tick:number)=>Math.round(tick*60_000_000/(24*bpm));

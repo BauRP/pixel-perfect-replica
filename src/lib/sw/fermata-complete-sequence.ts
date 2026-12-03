@@ -5,7 +5,7 @@
 import type {FermataHeader} from "./fermata-conditioning";
 import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore,type FermataTimedNote} from "./fermata-compatible-timeline";
 import {fermataMeterTicks} from "./fermata-atomic-notes";
-import {validateDecodedMidiScore,MAX_EDGE_REST_US,type DecodedMidiScore} from "./decoded-midi-score";
+import {validateDecodedMidiScore,MAX_EDGE_REST_US,MAX_INTERNAL_REST_US,MAX_FERMATA_SCORE_PARTS,type DecodedMidiScore} from "./decoded-midi-score";
 import {encodeDecodedMidiFile} from "./decoded-midi-events";
 import {allocateFermataMidiVoices,FermataMidiVoiceCapacityError} from "./fermata-midi-voices";
 import type {RealScoreSource} from "./continuous-midi-scores";
@@ -56,12 +56,20 @@ export function prepareFermataCompleteScores(
   // partitioning. Reject once, before costly repeated score projection.
   // Channel 9 and original durations are never altered.
   const activeDrums=new Map<number,number>();
+  let soundingUntil=0,excessiveGap=false;
   for(const n of timeline.notes){
+    // An internal gap longer than the existing score limit cannot be
+    // fixed by a legal cut: two allowed edge rests sum to only 4 seconds.
+    // Keep a one-microsecond margin for relative-tick rounding.
+    if(atUs(n.startTick)-atUs(soundingUntil)>MAX_INTERNAL_REST_US+1)
+      excessiveGap=true;
+    soundingUntil=Math.max(soundingUntil,n.endTick);
     if(n.channel!==9)continue;
     if((activeDrums.get(n.pitch)??-1)>n.startTick)
       throw new FermataUnrenderableCompositionError("No complete 60–120 second Fermata partition: overlapping percussion");
     activeDrums.set(n.pitch,n.endTick);
   }
+  if(excessiveGap)throw new FermataUnrenderableCompositionError("No complete Fermata partition: excessive original silent gap");
   const starts=tokens.flatMap((t,i)=>t==="<BAR>"?[i]:[]);
   const boundaries=[0,...timeline.barEndTicks.slice(0,-1),timeline.durationTicks];
   const tokenOffsets=[...starts,tokens.length];
@@ -88,7 +96,20 @@ export function prepareFermataCompleteScores(
     }
     return lo-1;
   };
-  const dead=new Set<number>();
+  // Lower bound on the number of remaining parts, ignoring musical
+  // constraints. Taking the farthest duration-legal bar is optimal for
+  // this relaxed problem; a real partition cannot use fewer cuts.
+  const minParts=Array<number>(last+1).fill(Infinity);
+  minParts[last]=0;
+  for(let i=last-1;i>=0;i--){
+    const far=furthest(i);
+    if(far>i)minParts[i]=1+minParts[far]!;
+  }
+  if(minParts[0]!>MAX_FERMATA_SCORE_PARTS)
+    throw new FermataUnrenderableCompositionError("No complete Fermata partition within 64 score parts");
+  // Failure depends on the remaining part allowance, not just the start.
+  // A suffix rejected with a smaller allowance may succeed with more.
+  const dead=new Map<number,number>();
   const parts:FermataScorePart[]=[];
   const stack=[{i:0,j:furthest(0)}];
   let attempts=0;
@@ -96,16 +117,17 @@ export function prepareFermataCompleteScores(
   while(stack.length){
     const frame=stack[stack.length-1]!;
     const i=frame.i,j=frame.j--;
+    const remaining=MAX_FERMATA_SCORE_PARTS-parts.length;
     const start=boundaries[i]!;
     if(j<=i||atUs(boundaries[j]!-start)<60_000_000){
       // All longer alternatives at this start were exhausted. Its
       // independent suffix cannot be made playable by a different prefix.
-      dead.add(i);
+      dead.set(i,Math.max(dead.get(i)??0,remaining));
       stack.pop();
       if(parts.length)parts.pop();
       continue;
     }
-    if(!safe[j]||dead.has(j)||indices[j]===indices[i]||
+    if(!safe[j]||minParts[j]!>remaining-1||(dead.get(j)??-1)>=remaining-1||indices[j]===indices[i]||
       (j!==last&&atUs(timeline.durationTicks-boundaries[j]!)<60_000_000))continue;
     const end=boundaries[j]!;
     // Exact same relative-tick rounding and edge-rest limit as the score

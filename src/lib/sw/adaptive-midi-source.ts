@@ -8,7 +8,7 @@ import type { Settings } from "./settings";
 import type { ClipMeta } from "./engine";
 import type { ControlPlan } from "./music-control";
 import { buildMusicRequest, type MusicRequest } from "./music-preferences";
-import { validateDecodedMidiScore, type DecodedMidiScore } from "./decoded-midi-score";
+import { validateDecodedMidiScore, MAX_FERMATA_SCORE_PARTS, type DecodedMidiScore } from "./decoded-midi-score";
 import {encodeDecodedMidiFile} from "./decoded-midi-events";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
@@ -18,12 +18,11 @@ import { buildFermataConditioning, type FermataHeader } from "./fermata-conditio
  * part is returned. A settings revision invalidates the whole old queue.
  */
 export type FermataScoreBatch=Readonly<{kind:"fermata-score-batch";scores:readonly unknown[]}>;
-const MAX_BATCH_SCORES=64;
 function scoreBatch(value:unknown):readonly unknown[]{
   if(value&&typeof value==="object"&&!Array.isArray(value)&&
      (value as {kind?:unknown}).kind==="fermata-score-batch"){
     const scores=(value as Partial<FermataScoreBatch>).scores;
-    if(!Array.isArray(scores)||scores.length<1||scores.length>MAX_BATCH_SCORES)
+    if(!Array.isArray(scores)||scores.length<1||scores.length>MAX_FERMATA_SCORE_PARTS)
       throw Error("Неверное количество частей партитуры Fermata");
     return scores;
   }
