@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,91%** · завершено 10 из 14.  
-Прирост справа — за пакет повторного использования проверенной партитуры без повторного декодирования (2026-12-03).
+**Готовность всех 14 направлений: 95,93%** · завершено 10 из 14.  
+Прирост справа — за пакет передачи подготовленного MIDI в Sonivox без повторной сериализации (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,0% | 🟢 +0,2 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,2% | 🟢 +0,2 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1373,3 +1373,12 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - src/lib/sw/fermata-compatible-timeline.ts mints an immutable FermataContextReceipt from the original context and validated header. Private WeakSet identity prevents a fabricated structurally similar receipt entering the optimized path; raw snapshot, notes and timing remain immutable. No persistent strong-reference cache. The complete collector supplies this exact receipt to the admission callback. prepareFermataCompleteScoresFromReceipt uses the existing partition algorithm on the same parsed timeline; old raw-input wrapper remains supported. Native session's optional decodeValidatedContext path avoids redundant raw/bar/note parsing and preserves the final verifyFermataDecodedParts check of every note against the original timeline/calibration. Existing custom decoder fallback unchanged. Compatible decoder remains diagnosticOnly; host saved-long diagnostic now exercises this path. Targeted Vitest covers the original 570-note/114s fixture, snapshot independence, fabricated receipt rejection, incomplete EOS rejection and exact score equivalence. New full CI and actual runtime results not yet confirmed.
 - Considered retaining MNN weights across JNI calls. Pinned upstream Llm::reset and generate_init reset context, but safe model retention across cancellation, thermal/memory changes and ownership lifetimes was not established; no persistent native weight cache added. Do not claim native loading optimization. This package only removes repeated musical parsing, with no changes to actual notes or generation.
 - #4 95.8 → 96.0 (+0.2 pp preliminary); total 95.91%. #14 99.8% unchanged: original calibration, exact reviewed distribution evidence, BSD-3-Clause authorization or proven exclusion still outstanding. No new license authorization, no model or LIVE/generationReady/require_music_bundle activation. #2/#3 remain deferred under §13; completed ten directions and SkyTNT unchanged. Inaccessible manual checks excluded.
+
+
+---
+
+## 104. Актуальная точка: передача подготовленного MIDI в Sonivox
+
+- Previous main 87ed20a: [APK 47034601999](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47034601999) failed at Python test_native_music_operations_cancel_when_bound_audio_session_ends, job 144007531461, because the previous static assertion counted two complete-context admission branches while there are now three. TypeScript reached Python tests. The assertion now covers all three branches and explicitly verifies the new receipt path and final original-note integrity gate. Existing session ownership/cancellation assertions retained. [Fermata 47034602021](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47034602021) was still in progress when checked.
+- New src/lib/sw/fermata-prepared-midi.ts validates each score and serializes genuine MIDI before adaptive queue admission. The immutable validator-created score identity is the key of a private weak map holding its base64 representation; an admitted score consumes its exact prepared string once at the existing native beginScore boundary. No strong retention of discarded compositions or caller-provided bytes. Copies and standalone callers follow the same original full serializer, not the prepared cache. Rejects files over the existing Android 1,000,000-byte bound before queue admission. Native renderMidi still checks actual MIDI policy, package licensing, audio-session ownership, PCM length and cancellation; no changes to musical content, synth, general playback or readiness flags. Existing atomic batch and instrument-plan checks retained. Added focused Vitest for byte-exact handoff, one-time reuse, original input mutation, and rejection of copied invalid scores.
+- #4 96.0 → 96.2 (+0.2 pp preliminary) for the implemented handoff and earlier native size admission. #14 99.8% unchanged. Full new CI not confirmed; no local execution claim. Original calibration, exact reviewed music bundle and BSD-3-Clause authorization or proven exclusion still block production. No new licenses or activation. #2/#3 deferred per §13, ten completed directions and SkyTNT unchanged. Manual device acceptance outside programming backlog.

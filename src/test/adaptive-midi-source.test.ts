@@ -1,5 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import {AdaptiveMidiSource} from "../lib/sw/adaptive-midi-source";
+import {consumePreparedFermataMidi,prepareFermataMidiForRender} from "../lib/sw/fermata-prepared-midi";
+import * as midiEvents from "../lib/sw/decoded-midi-events";
 import type {MusicRequest} from "../lib/sw/music-preferences";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
 import {MusicControlPlanner} from "../lib/sw/music-control";
@@ -149,6 +151,37 @@ describe("local, instrument-only adaptive model handoff",()=>{
     expect(generate).toHaveBeenCalledTimes(1);
     expect(await source.next()).toEqual(score());
     expect(generate).toHaveBeenCalledTimes(2);
+  });
+  it("passes already serialized immutable scores to the native renderer exactly once",async()=>{
+    const s=setup(),first=score(),second=score();
+    second.notes[0]!.pitch=67;
+    const expectedFirst=Array.from(midiEvents.encodeDecodedMidiFile(first));
+    const expectedSecond=Array.from(midiEvents.encodeDecodedMidiFile(second));
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile");
+    try{
+      const source=new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:[first,second]})},s.inputs);
+      const admitted=await source.next();
+      expect(encode).toHaveBeenCalledTimes(2);
+      first.notes[0]!.pitch=72;
+      expect(Array.from(atob(consumePreparedFermataMidi(admitted)),c=>c.charCodeAt(0))).toEqual(expectedFirst);
+      expect(Array.from(atob(consumePreparedFermataMidi(await source.next())),c=>c.charCodeAt(0))).toEqual(expectedSecond);
+      expect(encode).toHaveBeenCalledTimes(2);
+      expect(Array.from(atob(consumePreparedFermataMidi(admitted)),c=>c.charCodeAt(0))).toEqual(expectedFirst);
+      expect(encode).toHaveBeenCalledTimes(3);
+    }finally{encode.mockRestore();}
+  });
+  it("does not allow copied or mutated score objects to borrow prepared MIDI",()=>{
+    const checked=prepareFermataMidiForRender(score());
+    if(!checked.ok)throw Error(checked.reason);
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile");
+    try{
+      const invalid={...checked.value,notes:[]};
+      expect(()=>consumePreparedFermataMidi(invalid)).toThrow("note count");
+      expect(encode).toHaveBeenCalledTimes(1);
+      expect(Object.isFrozen(checked.value.notes[0])).toBe(true);
+      consumePreparedFermataMidi(checked.value);
+      expect(encode).toHaveBeenCalledTimes(1);
+    }finally{encode.mockRestore();}
   });
   it("atomically rejects a batch with a forbidden or invalid later part",async()=>{
     const s=setup(),forbidden=score();

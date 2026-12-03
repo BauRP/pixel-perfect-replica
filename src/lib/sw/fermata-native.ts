@@ -10,7 +10,7 @@ import type { FermataHeader } from "./fermata-conditioning";
 import {prepareFermataPrefix} from "./fermata-prefix";
 import {splitFermataAtomicBars} from "./fermata-atomic-bars";
 import {collectFermataDiagnosticSegment, type FermataDiagnosticCollection} from "./fermata-diagnostic-collection";
-import { encodeDecodedMidiFile } from "./decoded-midi-events";
+import {consumePreparedFermataMidi} from "./fermata-prepared-midi";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import type { VerifiedMidiRenderer } from "./verified-midi-pcm-bridge";
 
@@ -260,11 +260,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
       if(synthOwner!==null||closing)throw new Error("Синтезатор занят другой партитурой");
       // Serialization is synchronous and can reject an invalid score.
       // Do not acquire a native owner until we have valid bytes to render.
-      const midi=encodeDecodedMidiFile(score);
-      let binary="";
-      for(let i=0;i<midi.length;i+=8192)
-        binary+=String.fromCharCode(...midi.subarray(i,i+8192));
-      const encoded=btoa(binary);
+      const encoded=consumePreparedFermataMidi(score);
       const requestedOperation=newOperationId();
       synthOwner=owner;
       operationId=requestedOperation;

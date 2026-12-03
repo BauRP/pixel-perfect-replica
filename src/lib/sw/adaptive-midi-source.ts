@@ -8,8 +8,8 @@ import type { Settings } from "./settings";
 import type { ClipMeta } from "./engine";
 import type { ControlPlan } from "./music-control";
 import { buildMusicRequest, type MusicRequest } from "./music-preferences";
-import { validateDecodedMidiScore, MAX_FERMATA_SCORE_PARTS, type DecodedMidiScore } from "./decoded-midi-score";
-import {encodeDecodedMidiFile} from "./decoded-midi-events";
+import { MAX_FERMATA_SCORE_PARTS, type DecodedMidiScore } from "./decoded-midi-score";
+import {prepareFermataMidiForRender} from "./fermata-prepared-midi";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
 
@@ -142,17 +142,15 @@ export class AdaptiveMidiSource implements RealScoreSource {
       // Validate the complete batch atomically; never play the first part
       // of a batch that contains a malformed or excluded later part.
       for(const part of scoreBatch(value)){
-        const checked=validateDecodedMidiScore(part);
+        const checked=prepareFermataMidiForRender(part);
         if(!checked.ok)throw new Error("Генератор вернул неправильную партитуру: "+checked.reason);
         for(const note of checked.value.notes){
           if(note.channel===9 ? !conditioning.value.drums : !allowedPrograms.has(note.program))
             throw new Error("Fermata вернула запрещённую или незапланированную партию");
         }
-        // The native renderer must be able to serialize every score before
-        // the first one enters the queue. Structural validation alone does
-        // not detect overlapping same-pitch MIDI events or channel exhaustion.
-        try{encodeDecodedMidiFile(checked.value);}
-        catch(error){throw Error("Невоспроизводимая партитура Fermata: "+(error instanceof Error?error.message:String(error)));}
+        // The prepared snapshot already passed full MIDI serialization,
+        // including voice capacity and the native file-size limit. The
+        // exact immutable score carries that prepared MIDI to Sonivox.
         accepted.push(checked.value);
       }
       // Explicit favorites are required across the entire current plan,
