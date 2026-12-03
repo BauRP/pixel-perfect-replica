@@ -4,6 +4,7 @@
  */
 import type { FermataHeader } from "./fermata-conditioning";
 import { prepareFermataPrefix } from "./fermata-prefix";
+import {remainingFermataGenerationMs} from "./fermata-generation-deadline";
 import {createFermataContextReceipt,type FermataContextReceipt,type FermataCompatibleTimeline} from "./fermata-compatible-timeline";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import {FermataUnrenderableCompositionError} from "./fermata-complete-sequence";
@@ -66,23 +67,29 @@ export async function collectFermataDiagnosticSegment(
 class FermataContextExhaustedError extends Error{
   constructor(){super("Fermata complete context ended without natural EOS: original window exhausted");this.name="FermataContextExhaustedError";}
 }
+function assertCollectionActive(signal:AbortSignal,deadline?:number):void{
+  if(signal.aborted)throw Error("Fermata generation cancelled");
+  if(deadline!==undefined)remainingFermataGenerationMs(deadline);
+}
 async function collectCompleteReceipt(
-  header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
+  header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,deadline?:number,
 ):Promise<FermataContextReceipt>{
   let raw:readonly string[]=Object.freeze([]);
   for(let pass=0;pass<4;pass++){
-    if(signal.aborted)throw Error("Fermata generation cancelled");
+    assertCollectionActive(signal,deadline);
     const budget=4096-header.tokens.length-raw.length;
     if(budget<1)break;
     const previous=prepareFermataPrefix(header,raw,budget);
+    assertCollectionActive(signal,deadline);
     const next=await generate(previous,budget,signal);
-    if(signal.aborted)throw Error("Fermata generation cancelled");
+    assertCollectionActive(signal,deadline);
     if(!Array.isArray(next)||next.length<=previous.length||next.length>previous.length+budget||
        previous.some((token,index)=>next[index]!==token))
       throw Error("Fermata extension changed its original prefix or exceeded its budget");
     // Validate and snapshot once. The exact same immutable receipt can
     // then be consumed by the complete sequence decoder.
     const receipt=createFermataContextReceipt(next,header);
+    assertCollectionActive(signal,deadline);
     raw=receipt.raw;
     if(receipt.timeline.ended)return receipt;
     // A genuinely full, validated context can never grow further. It is
@@ -110,19 +117,20 @@ export async function collectFermataCompleteContext(
 export async function collectFermataPlayableResult<T>(
   header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
   requireAllPlanned:boolean,admit:(raw:readonly string[],timeline:FermataCompatibleTimeline,receipt:FermataContextReceipt)=>Promise<T>,
+  deadline?:number,
 ):Promise<T>{
   const started=performance.now();
   for(let attempt=0;attempt<2;attempt++){
     let receipt:Awaited<ReturnType<typeof collectCompleteReceipt>>;
     try{
-      receipt=await collectCompleteReceipt(header,generate,signal);
+      receipt=await collectCompleteReceipt(header,generate,signal,deadline);
     }catch(error){
       if(!(error instanceof FermataContextExhaustedError))throw error;
-      if(signal.aborted)throw Error("Fermata generation cancelled");
+      assertCollectionActive(signal,deadline);
       if(attempt!==0||performance.now()-started>20_000)throw error;
       continue;
     }
-    if(signal.aborted)throw Error("Fermata generation cancelled");
+    assertCollectionActive(signal,deadline);
     const {raw,timeline}=receipt;
     if(!timeline.ended||timeline.unfinishedTokens.length)
       throw Error("Fermata complete score lacks original EOS");
@@ -137,15 +145,16 @@ export async function collectFermataPlayableResult<T>(
     else if(missing.length)rejection=Error("Fermata omitted explicitly selected instruments: "+missing.join(", "));
     else{
       try{
+        assertCollectionActive(signal,deadline);
         const value=await admit(raw,timeline,receipt);
-        if(signal.aborted)throw Error("Fermata generation cancelled");
+        assertCollectionActive(signal,deadline);
         return value;
       }catch(error){
         if(!(error instanceof FermataUnrenderableCompositionError))throw error;
         rejection=error;
       }
     }
-    if(signal.aborted)throw Error("Fermata generation cancelled");
+    assertCollectionActive(signal,deadline);
     if(attempt!==0||performance.now()-started>20_000)throw rejection;
     // The next collector starts with an empty original prefix.
   }

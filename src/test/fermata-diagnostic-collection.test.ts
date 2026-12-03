@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
-import {collectFermataDiagnosticSegment,collectFermataCompleteContext,collectFermataPlayableContext} from "../lib/sw/fermata-diagnostic-collection";
+import {collectFermataDiagnosticSegment,collectFermataCompleteContext,collectFermataPlayableContext,collectFermataPlayableResult} from "../lib/sw/fermata-diagnostic-collection";
 import {fermataRun37} from "./fixtures/fermata-run37";
 import {fermataRun39} from "./fixtures/fermata-run39";
 import {vi} from "vitest";
@@ -211,6 +211,43 @@ describe("playable original context acquisition",()=>{
         calls++;now+=20_001;return [...testBars(2),"<EOS>"];
       },signal())).rejects.toThrow("shorter than 60");
       expect(calls).toBe(1);
+    }finally{clock.mockRestore();}
+  });
+});
+
+
+describe("single composition deadline during collection and admission",()=>{
+  it("does not start inference on an expired budget",async()=>{
+    const clock=vi.spyOn(performance,"now").mockReturnValue(100);
+    const generate=vi.fn(async()=>[...testBars(30),"<EOS>"]);
+    try{
+      await expect(collectFermataPlayableResult(header,generate,signal(),false,async raw=>raw,100)).rejects.toThrow("Истекло время");
+      expect(generate).not.toHaveBeenCalled();
+    }finally{clock.mockRestore();}
+  });
+  it("rejects a late original response before decoding or retrying",async()=>{
+    let now=0;const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const generate=vi.fn(async()=>{now=100;return [...testBars(30),"<EOS>"];});
+    const admit=vi.fn(async(raw:readonly string[])=>raw);
+    try{
+      await expect(collectFermataPlayableResult(header,generate,signal(),false,admit,100)).rejects.toThrow("Истекло время");
+      expect(generate).toHaveBeenCalledTimes(1);expect(admit).not.toHaveBeenCalled();
+    }finally{clock.mockRestore();}
+  });
+  it("rejects late decoder admission even without an abort event",async()=>{
+    let now=0;const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const generate=vi.fn(async()=>[...testBars(30),"<EOS>"]);
+    const admit=vi.fn(async(raw:readonly string[])=>{now=100;return raw;});
+    try{
+      await expect(collectFermataPlayableResult(header,generate,signal(),false,admit,100)).rejects.toThrow("Истекло время");
+      expect(generate).toHaveBeenCalledTimes(1);expect(admit).toHaveBeenCalledTimes(1);
+    }finally{clock.mockRestore();}
+  });
+  it("admits a complete result within the original budget",async()=>{
+    const clock=vi.spyOn(performance,"now").mockReturnValue(10);
+    const raw=[...testBars(30),"<EOS>"];
+    try{
+      await expect(collectFermataPlayableResult(header,async()=>raw,signal(),false,async tokens=>tokens,100)).resolves.toEqual(raw);
     }finally{clock.mockRestore();}
   });
 });

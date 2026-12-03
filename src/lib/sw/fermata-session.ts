@@ -106,7 +106,7 @@ export async function runNativeFermataSession(
           const decode=decoder.decodeValidatedContext.bind(decoder);
           const scores=await collectFermataPlayableResult(header,generate,signal,
             request.preferredInstruments.length>0,async (_tokens,timeline,receipt)=>
-              verifyFermataDecodedParts(timeline,await decode(receipt),calibration));
+              verifyFermataDecodedParts(timeline,await decode(receipt),calibration),compositionDeadline);
           if(signal.aborted)throw Error("Генерация остановлена");
           const batch:FermataScoreBatch={kind:"fermata-score-batch",scores};
           return batch;
@@ -116,7 +116,7 @@ export async function runNativeFermataSession(
           const scores=await collectFermataPlayableResult(header,generate,signal,
             request.preferredInstruments.length>0,async (tokens,timeline)=>
               verifyFermataDecodedParts(timeline,
-                await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens)),calibration));
+                await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens)),calibration),compositionDeadline);
           if(signal.aborted)throw Error("Генерация остановлена");
           const batch:FermataScoreBatch={kind:"fermata-score-batch",scores};
           return batch;
@@ -127,7 +127,7 @@ export async function runNativeFermataSession(
           request.preferredInstruments.length>0,async (tokens,timeline)=>{
             const score=await decoder.decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens));
             return verifyFermataDecodedParts(timeline,[score],calibration)[0]!;
-          });
+          },compositionDeadline);
       },
     },inputs,options.maxScoreWaitMs??120_000);
     const renderer=createNativeSonivoxRenderer(()=>nativeSessionId??0);
