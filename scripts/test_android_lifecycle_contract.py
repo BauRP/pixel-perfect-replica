@@ -8,8 +8,10 @@ from pathlib import Path
 import re
 import unittest
 import tempfile
+import struct
 import xml.etree.ElementTree as ET
-from scripts.configure_android_manifest import configure, A, PERMISSIONS, SERVICES
+from scripts.configure_android_manifest import configure, A, ANDROID, PACKAGE, PERMISSIONS, SERVICES
+from scripts.verify_compiled_android_manifest import verify_manifest
 
 
 MAIN = Path(__file__).resolve().parent.parent / "native/android/MainActivity.java"
@@ -59,6 +61,56 @@ class AndroidLifecycleContractTests(unittest.TestCase):
             content=(root/name).read_text(encoding="utf-8")
             self.assertIn("python3 scripts/configure_android_manifest.py android/app/src/main/AndroidManifest.xml",content)
             self.assertNotIn("text.replace('</application>'",content)
+            self.assertIn('python3 -m scripts.verify_compiled_android_manifest "$apk"',content)
+
+    def test_compiled_manifest_checks_actual_typed_service_attributes(self):
+        # Minimal binary AXML fixture, not a real APK or device test.
+        def fixture(exported=0,service_type=2,restricted=False,filter_present=False):
+            strings=[]
+            chunks=[]
+            def idx(s):
+                if s is None:return 0xffffffff
+                if s not in strings:strings.append(s)
+                return strings.index(s)
+            def start(name,attributes=()):
+                attrs=b""
+                for namespace,key,kind,value in attributes:
+                    attrs+=struct.pack("<IIIHBBI",idx(namespace),idx(key),0xffffffff,8,0,kind,
+                                       idx(value) if kind==3 else value)
+                ext=struct.pack("<IIHHHHHH",idx(None),idx(name),20,20,len(attributes),0,0,0)
+                chunks.append(struct.pack("<HHIII",0x102,16,16+len(ext)+len(attrs),1,0xffffffff)+ext+attrs)
+            def end(name):
+                chunks.append(struct.pack("<HHIIIII",0x103,16,24,1,0xffffffff,idx(None),idx(name)))
+            start("manifest",[(None,"package",3,PACKAGE)])
+            for permission in PERMISSIONS:
+                attrs=[(ANDROID,"name",3,permission)]
+                if restricted and permission==PERMISSIONS[0]:attrs.append((ANDROID,"maxSdkVersion",0x10,32))
+                start("uses-permission",attrs);end("uses-permission")
+            start("application")
+            for service in SERVICES:
+                start("service",[(ANDROID,"name",3,"."+service),(ANDROID,"exported",0x12,exported),
+                                 (ANDROID,"foregroundServiceType",0x11,service_type)])
+                if filter_present:start("intent-filter");end("intent-filter")
+                end("service")
+            end("application");end("manifest")
+            payload=b"";offsets=[]
+            for s in strings:
+                raw=s.encode("utf-8")
+                offsets.append(len(payload))
+                payload+=bytes((len(s),len(raw)))+raw+b"\0"
+            payload+=b"\0"*((-len(payload))%4)
+            start_at=28+4*len(strings)
+            pool=struct.pack("<HHIIIIII",1,28,start_at+len(payload),len(strings),0,256,start_at,0)
+            pool+=b"".join(struct.pack("<I",x) for x in offsets)+payload
+            body=pool+b"".join(chunks)
+            return struct.pack("<HHI",3,8,len(body)+8)+body
+        self.assertTrue(verify_manifest(fixture()))
+        for kwargs,reason in (({"exported":0xffffffff},"must be private"),({"service_type":1},"mediaPlayback"),
+                              ({"restricted":True},"restricted compiled permission"),({"filter_present":True},"intent filter")):
+            with self.subTest(kwargs=kwargs),self.assertRaisesRegex(ValueError,reason):
+                verify_manifest(fixture(**kwargs))
+        with self.assertRaises(ValueError):
+            verify_manifest(fixture()[:-1])
 
     def test_capacitor_onresume_override_is_public(self):
         src = MAIN.read_text(encoding="utf-8")

@@ -786,22 +786,30 @@ public final class SoundWorldFermataPlugin extends Plugin {
             File temp=File.createTempFile("asset-",".tmp",dir);
             try {
               MessageDigest digest=MessageDigest.getInstance("SHA-256");
-              long copied=0;
+              long copied=0,nextSpaceCheck=4L*1024*1024;
               byte[] buffer=new byte[65536];
               try(InputStream in=context.getAssets().open("offline-music/"+path);
                   FileOutputStream out=new FileOutputStream(temp)) {
                 int n;
                 while((n=in.read(buffer))!=-1) {
                   checkPreparation(cancelled);
+                  if(n==0)throw new java.io.IOException("Model stream made no progress");
                   copied+=n;
                   if(copied>size)throw new java.io.IOException("Unexpected model size");
                   out.write(buffer,0,n);
                   digest.update(buffer,0,n);
+                  if(copied>=nextSpaceCheck){
+                    if(!SoundWorldModelCache.hasRemainingInstallSpace(dir.getUsableSpace(),missingBytes,copied))
+                      throw new InsufficientModelStorage(missingBytes-copied);
+                    nextSpaceCheck=copied+4L*1024*1024;
+                  }
                 }
                 // Commit only a fully verified and flushed private cache file.
                 if(copied!=size||!expected.equals(hexDigest(digest.digest())))
                   throw new java.io.IOException("MNN asset checksum mismatch");
                 checkPreparation(cancelled);
+                if(!SoundWorldModelCache.hasRemainingInstallSpace(dir.getUsableSpace(),missingBytes,copied))
+                  throw new InsufficientModelStorage(missingBytes-copied);
                 out.getFD().sync();
               }
               if(copied!=size)

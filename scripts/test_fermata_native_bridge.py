@@ -516,6 +516,10 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(prepare.index("missingBytes+=size"),prepare.index("hasInstallSpace(dir.getUsableSpace(),missingBytes)"))
         self.assertLess(prepare.index("hasInstallSpace(dir.getUsableSpace(),missingBytes)"),prepare.index('File.createTempFile("asset-",".tmp",dir)'))
         self.assertEqual(prepare.count("hasInstallSpace(dir.getUsableSpace(),missingBytes)"),2)
+        self.assertIn("nextSpaceCheck=copied+4L*1024*1024",prepare)
+        self.assertEqual(prepare.count("hasRemainingInstallSpace(dir.getUsableSpace(),missingBytes,copied)"),2)
+        self.assertLess(prepare.index("hasRemainingInstallSpace"),prepare.index("out.getFD().sync()"))
+        self.assertIn("if(n==0)throw new java.io.IOException",prepare)
         self.assertLess(prepare.index("!temp.renameTo(dest)"),prepare.index("missingBytes-=size"))
         self.assertIn("missing==0||usable>=missing+INSTALL_RESERVE_BYTES",cache)
 

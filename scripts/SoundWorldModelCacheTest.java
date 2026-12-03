@@ -17,6 +17,13 @@ public final class SoundWorldModelCacheTest {
     check(!SoundWorldModelCache.hasInstallSpace(Long.MAX_VALUE,900000001L));
     check(!SoundWorldModelCache.hasInstallSpace(-1,0));
     check(!SoundWorldModelCache.hasInstallSpace(100,-1));
+    long copied=40_000_000L,missing=120_000_000L;
+    check(SoundWorldModelCache.hasRemainingInstallSpace(missing-copied+reserve,missing,copied));
+    check(!SoundWorldModelCache.hasRemainingInstallSpace(missing-copied+reserve-1,missing,copied));
+    check(SoundWorldModelCache.hasRemainingInstallSpace(reserve,missing,missing));
+    check(!SoundWorldModelCache.hasRemainingInstallSpace(reserve-1,missing,missing));
+    check(!SoundWorldModelCache.hasRemainingInstallSpace(Long.MAX_VALUE,missing,missing+1));
+    check(!SoundWorldModelCache.hasRemainingInstallSpace(Long.MAX_VALUE,missing,-1));
     long frames=120L*48000,midiBytes=1_000_000,renderBytes=frames*4L+midiBytes+8L*1024*1024;
     check(SoundWorldModelCache.hasRenderSpace(renderBytes,frames,midiBytes));
     check(!SoundWorldModelCache.hasRenderSpace(renderBytes-1,frames,midiBytes));

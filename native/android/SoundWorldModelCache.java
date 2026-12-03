@@ -15,6 +15,14 @@ final class SoundWorldModelCache {
     return missing==0||usable>=missing+INSTALL_RESERVE_BYTES;
   }
 
+  /** While copying large weights, preserve room for the remaining complete
+   * inventory plus reserve. A different process can consume storage mid-copy. */
+  static boolean hasRemainingInstallSpace(long usable,long missingAtStart,long copied){
+    if(missingAtStart<1||missingAtStart>900000000L||copied<0||copied>missingAtStart||usable<0)
+      return false;
+    return usable>=missingAtStart-copied+INSTALL_RESERVE_BYTES;
+  }
+
   /** MIDI and PCM coexist until rendering completes. Check exact bytes and
    * reserve before creating either temporary file on the private volume. */
   static boolean hasRenderSpace(long usable,long frames,long midiBytes){

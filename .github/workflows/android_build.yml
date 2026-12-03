@@ -334,6 +334,7 @@ jobs:
           verify_args=("$apk")
           if [[ "$REQUIRE_MUSIC_BUNDLE" == true ]]; then verify_args+=(--require-music); fi
           python3 scripts/verify_android_apk.py "${verify_args[@]}"
+          python3 -m scripts.verify_compiled_android_manifest "$apk"
       # An explicit commit marker also permits a single release-format build
       # on main without requiring workflow_dispatch access. Ordinary pushes
       # still build just the diagnostic APK; music clearance is unchanged.

@@ -6574,3 +6574,54 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — полный переход Sonivox v2 и Android-хранилище/итоговый манифест
+
+- Base e05c829: Fermata №84 6/6 success. Actual ordinary MNN v2 cache hit (20 MB, recovered and revalidated in logs; compile skipped), Sonivox v2 freshly compiled/verified/saved and review inventory passed. APK №185 at Gradle build when observed, previous stale test failures resolved before it; last confirmed APK №183 until final result. No duplicate manual runs.
+- №2: migrated the remaining isolated text-only consumer to exact confirmed v2 Sonivox key, explicitly validates all original bank/native evidence before starting the expensive candidate rebuild. Existing v1 cache retained, no publishing/approval. All consumer keys synchronized. No new source changes to the already confirmed MNN/ Sonivox recipes or validators (avoid needless cache invalidation). №2 92.0→92.5 (+0.5 p.p., preliminary estimate).
+- №3: added real in-progress disk-space admission for the largest private model assets on Android: check remaining inventory plus 16 MiB reserve after each 4 MiB written and before fsync, reject zero-progress stream, reuse existing precise insufficient-space response and temp cleanup; never alter user files or lower integrity requirements. Java boundary cases cover changing free space, last chunk reserve and invalid accounting. Added compiled APK binary XML structural verifier (not string pool presence): exact five existing permissions, no restricted/duplicate permission, both private mediaPlayback services, exact typed exported=false/service type, no disabled service or intent-filter, compiled package. Invoked on actual APK in all three build paths after existing verification and before publication; no extra permissions, UI changes or weakening of license gates. Focused binary XML positive/negative regression and workflow contract. №3 59.5→60.5 (+1.0 p.p. preliminary). No API/SDK upgrade, device checks not claimed.
+- №4 97.2%, №14 99.9% remain unchanged: original independently supported velocity table and exact independent distribution decision missing. Reallocated available work to Android/build; no repeated author audit or new invented calibration. BLOCKED, generationReady=false, LIVE off, require_music_bundle=false; ten completed directions and SkyTNT untouched. New CI pending; no local full test claim. Manual device/PC acceptance outside programming backlog. Overall 96.44% (+0.107142857 p.p. unrounded). Next: verify current actual APK and text-only migration, continue remaining Android/release tasks.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.9% | 99.9% | 0 |
+| 4 | Fermata / MNN | 97.2% | 97.2% | 0 |
+| 2 | Android APK и сборка | 92.0% | 92.5% | +0.5 |
+| 3 | Android 12–17 | 59.5% | 60.5% | +1.0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 96,44%** · завершено 10 из 14.  
+Прирост справа — за пакет полного перехода Sonivox v2 и Android-хранилища/итогового манифеста (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 92,5% | 🟢 +0,5 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜⬜▪️▪️▪️▪️ | 60,5% | 🟢 +1,0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->
