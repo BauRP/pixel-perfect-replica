@@ -133,7 +133,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
         audible=>{if(owner===current&&!abort.signal.aborted&&!current.holdState)publish(audible?"LIVE":"PREPARING");},
         frames=>emitPosition(current,frames),
         retained=>{if(owner===current&&!abort.signal.aborted)current.retained=retained;},
-        ()=>owner===current&&!abort.signal.aborted?retainedTransition(true):
+        ()=>owner===current&&!abort.signal.aborted?retainedTransition(true,true):
           Promise.resolve(unavailable("Музыкальный сеанс остановлен")));
       if(result.ok)return ok();
       if(abort.signal.aborted&&result.code==="UNAVAILABLE")return ok();
@@ -149,11 +149,15 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     publish("PREPARING");
     return accepted;
   };
-  const retainedTransition=async(hold:boolean):Promise<Result>=>{
+  const retainedTransition=async(hold:boolean,system=false):Promise<Result>=>{
     const current=owner;
     if(!current||!current.retained||current.abort.signal.aborted)
       return unavailable("Нет активного сохранённого сеанса");
-    if(hold?(state!=="LIVE"||current.holdState!==undefined):current.holdState!=="held")
+    // The native system request is issued only after genuine played frames.
+    // During a composition gap the current owner may be PREPARING, not LIVE.
+    // The ordinary UI pause still uses the existing LIVE requirement.
+    const canHold=state==="LIVE"||(system&&state==="PREPARING");
+    if(hold?(!canHold||current.holdState!==undefined):current.holdState!=="held")
       return unavailable("Музыкальный поток не готов к команде");
     current.holdState=hold?"pausing":"resuming";
     publish("RECOVERING");

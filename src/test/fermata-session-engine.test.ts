@@ -115,6 +115,9 @@ describe("typed admitted Fermata session ownership",()=>{
     const states:SessionState[]=[];engine.observeEngineState(s=>states.push(s));
     expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
     audible(true);
+    audible(false); // genuine previous sound, now waiting for the next score
+    expect(states.at(-1)).toBe("PREPARING");
+    expect(await engine.pauseSession()).toMatchObject({ok:false});
     expect(await systemPause()).toMatchObject({ok:true});
     expect(states.at(-1)).toBe("PAUSED");
     expect(pause).toHaveBeenCalledTimes(1);

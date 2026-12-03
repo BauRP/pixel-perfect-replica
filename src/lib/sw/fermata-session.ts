@@ -262,9 +262,13 @@ export async function runNativeFermataSession(
                 // Never bypass the producer's packet/WAV lease from a native
                 // notification. Native independently expires an unhandled request.
                 if(status.systemPauseRequested===true&&observedPhase.phase==="open"&&!cancelled()){
-                  if(!onSystemPause){interrupt();return;}
-                  const result=await onSystemPause();
-                  if(!result.ok&&!cancelled())interrupt();
+                  // A system request must carry actual current-session playback evidence.
+                  const frames=confirmedPlaybackFrames(status,nativeSessionId);
+                  if(!onSystemPause||frames===null||frames<=0){interrupt();return;}
+                  try{
+                    const result=await onSystemPause();
+                    if(!result.ok&&!cancelled())interrupt();
+                  }catch{interrupt();}
                   return;
                 }
                 // Only the matching Android session can publish playback evidence.

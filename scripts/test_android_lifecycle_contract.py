@@ -291,6 +291,11 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("if(retainedPause||systemPauseDeadline!=0)return;",src)
         self.assertIn("else pauseFromSystem(pcmSessionId);",src)
         self.assertIn("if(expireSystemPause(expectedSession))return false;",src)
+        self.assertIn("if(expireSystemPause(requestedSessionId))return EnqueueResult.UNAVAILABLE;",src)
+        hold=src.split("public synchronized boolean retainAudioPause",1)[1].split("private boolean retainedRouteSafe",1)[0]
+        self.assertLess(hold.index("track.pause()"),hold.rindex("if(expireSystemPause(expectedSession))return false;"))
+        self.assertLess(hold.rindex("if(expireSystemPause(expectedSession))return false;"),hold.index("retainedPause=true;"))
+        self.assertEqual(src.count("!outputWake.isHeld()||lastRealPcmAt-wakeRenewedAt>=60_000L"),2)
         self.assertIn("idleHandler.postDelayed(systemPauseExpiry,SYSTEM_PAUSE_TIMEOUT_MS)",src)
         self.assertIn("SYSTEM_PAUSE_TIMEOUT_MS=4_000L",src)
         self.assertIn("retainedPause=true;\n      clearSystemPauseRequest();",src)

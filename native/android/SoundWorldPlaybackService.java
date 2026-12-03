@@ -314,6 +314,7 @@ public final class SoundWorldPlaybackService extends Service {
         !readyForPcm() || pcm == null || pcm.length == 0 ||
         pcm.length % 4 != 0 || pcm.length > 192000)
       return EnqueueResult.UNAVAILABLE;
+    if(expireSystemPause(requestedSessionId))return EnqueueResult.UNAVAILABLE;
     if(retainedPause)return EnqueueResult.BACKPRESSURE;
     if (!running.get() && writerActive.get())
       return EnqueueResult.UNAVAILABLE; // old writer releasing its AudioTrack
@@ -526,10 +527,6 @@ public final class SoundWorldPlaybackService extends Service {
         }
         try {
         lastRealPcmAt = SystemClock.elapsedRealtime();
-        if(outputWake!=null&&lastRealPcmAt-wakeRenewedAt>=60_000L){
-          outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS);
-          wakeRenewedAt=lastRealPcmAt;
-        }
         // Same lock as pauseAudio: late writer must not call play AFTER stop.
         synchronized (this) {
           if(!awaitRetainedResume(expectedSession,routeTrack))break;
@@ -539,6 +536,12 @@ public final class SoundWorldPlaybackService extends Service {
           }
           if (!SoundWorldPcmLifecyclePolicy.mayPrepareOutput(
               foregroundReady.get(), paused.get(), running.get())) break;
+          // A retained pause can outlast the remaining wake-lock lease.
+          // Renew only after the same session is allowed to write again.
+          if(outputWake!=null&&(!outputWake.isHeld()||lastRealPcmAt-wakeRenewedAt>=60_000L)){
+            outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS);
+            wakeRenewedAt=lastRealPcmAt;
+          }
           if (audioTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) audioTrack.play();
         }
         checkPrivateOutputRoute(routeTrack,hadPrivateOutput,expectedSession);
@@ -558,6 +561,10 @@ public final class SoundWorldPlaybackService extends Service {
               observedPauseRevision=retainedPauseRevision;
               lastHardwareProgress=SystemClock.elapsedRealtime();
               lastRealPcmAt=lastHardwareProgress;
+              if(outputWake!=null&&(!outputWake.isHeld()||lastRealPcmAt-wakeRenewedAt>=60_000L)){
+                outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS);
+                wakeRenewedAt=lastRealPcmAt;
+              }
             }
             if(pcmSessionId!=expectedSession||audioTrack!=routeTrack||
                !currentStartRequest(activeStartRequest)||
@@ -696,11 +703,14 @@ public final class SoundWorldPlaybackService extends Service {
       if(track.getPlayState()!=AudioTrack.PLAYSTATE_PLAYING)return false;
       track.pause();
       if(track.getPlayState()!=AudioTrack.PLAYSTATE_PAUSED)throw new IllegalStateException("AudioTrack pause not confirmed");
+      // Vendor pause/read can take time while the Handler waits for this lock.
+      if(expireSystemPause(expectedSession))return false;
       retainedPauseAt=SystemClock.elapsedRealtime();
       // Count the frames that actually played before pause confirmation. The
       // writer shares this head, so Resume cannot mistake them for new sound.
       playbackHead.observe(writtenFrames.get(),track.getPlaybackHeadPosition(),retainedPauseAt);
       playedFrames.set(playbackHead.playedFrames());
+      if(expireSystemPause(expectedSession))return false;
       retainedPauseRevision++;
       retainedPause=true;
       clearSystemPauseRequest();
