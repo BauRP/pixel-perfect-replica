@@ -196,7 +196,7 @@ export async function runNativeFermataSession(
         // Native sink setup/binding may have taken time after the first PCM
         // was rendered. Revalidate the score before handing it to the queue.
         if(admit&&!admit())return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
-        return session.submit(bytes);
+        return session.submit(bytes,admit);
       },
       stop:()=>session.stop(),
     },sessionOptions);

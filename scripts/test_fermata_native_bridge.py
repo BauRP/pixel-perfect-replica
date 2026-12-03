@@ -454,7 +454,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("request.cancelled.get()",read)
         self.assertIn("discardStoppedRenderedScore()",read)
         self.assertIn("native.bindMidiPcm({renderId:requestedId,audioSessionId:id})",adapter)
-        self.assertLess(session.index("await renderer.bindAudioSession(nativeSessionId)"),session.index("return session.submit(bytes)"))
+        self.assertLess(session.index("await renderer.bindAudioSession(nativeSessionId)"),session.index("return session.submit(bytes,admit)"))
 
     def test_model_cache_rejects_replaced_files_and_symbolic_links(self):
         model=src("native/android/SoundWorldFermataPlugin.java")
@@ -649,6 +649,43 @@ class FermataNativeContract(unittest.TestCase):
         main=src("src/native/main.tsx")
         self.assertIn("installNativeFermataAdapter()",main)
         self.assertLess(main.index("installNativeFermataAdapter()"),main.index("createRoot(root)"))
+
+
+import io
+import struct
+import unittest
+import zipfile
+from scripts.verify_android_apk import verify_packaged_elf_abis
+
+def elf(machine=183, bits=2, endian=1, kind=3):
+    return b"\x7fELF"+bytes((bits,endian,1))+bytes(9)+struct.pack("<HH",kind,machine)
+
+class PackagedElfAbiTests(unittest.TestCase):
+    def verify(self, entries, app_bundle=False):
+        raw=io.BytesIO()
+        with zipfile.ZipFile(raw,"w") as archive:
+            for name,data in entries:
+                archive.writestr(name,data)
+        with zipfile.ZipFile(raw) as archive:
+            verify_packaged_elf_abis(archive,archive.namelist(),app_bundle)
+
+    def test_actual_abi_headers(self):
+        self.verify([("lib/arm64-v8a/liba.so",elf()),("lib/x86_64/libb.so",elf(62)),
+                     ("assets/test",b"not a library")])
+        self.verify([("base/lib/arm64-v8a/liba.so",elf()),
+                     ("feature/lib/x86_64/libb.so",elf(62))],True)
+
+    def test_reject_wrong_architecture_or_type(self):
+        for data in (elf(62),elf(bits=1),elf(endian=2),elf(kind=2),b"ELF"):
+            with self.subTest(data=data),self.assertRaisesRegex(ValueError,"does not match"):
+                self.verify([("lib/arm64-v8a/liba.so",data)])
+        with self.assertRaisesRegex(ValueError,"does not match"):
+            self.verify([("base/lib/arm64-v8a/liba.so",elf()),
+                         ("feature/lib/x86_64/libb.so",elf())],True)
+
+    def test_reject_unknown_directory(self):
+        with self.assertRaisesRegex(ValueError,"Unsupported Android native ABI"):
+            self.verify([("lib/unknown/liba.so",elf())])
 
 if __name__=="__main__":
     unittest.main()

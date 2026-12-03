@@ -13,7 +13,7 @@ export const PCM_MINIMUM_SAVE_BYTES = PCM_BYTES_PER_SECOND * 60; // user require
 export const PCM_TRANSFER_BYTES = 48000; // quarter-second chunks (bridge size bound)
 
 export type AudioSink = {
-  append(chunk: Uint8Array): Promise<Result<"queued">>;
+  append(chunk: Uint8Array, admit?:()=>boolean): Promise<Result<"queued">>;
   /** Stop the real output, not just WAV persistence, on failure or user stop. */
   stop?(): Promise<void>;
 };
@@ -50,7 +50,7 @@ export class GeneratedPcmSession {
    * Serialize every packet, preserving playback order and 120s WAV boundaries.
    * The returned Promise resolves only after actual queue/storage acknowledgement.
    */
-  submit(pcm: Uint8Array): Promise<Result<number>> {
+  submit(pcm: Uint8Array, admit?:()=>boolean): Promise<Result<number>> {
     if (this.stopRequested || this.state === "error") return Promise.resolve({
       ok:false, code:"UNAVAILABLE", message:"Поток остановлен",
     });
@@ -64,7 +64,7 @@ export class GeneratedPcmSession {
     this.pending++;
     // Copy immediately so a model reusing its output buffer cannot corrupt queued samples.
     const owned = pcm.slice();
-    const next = this.chain.then(()=>this.process(owned)).finally(()=>{this.pending--;});
+    const next = this.chain.then(()=>this.process(owned,admit)).finally(()=>{this.pending--;});
     this.chain = next.then(()=>undefined,()=>undefined);
     return next;
   }
@@ -142,18 +142,26 @@ export class GeneratedPcmSession {
     return {ok:true,value:undefined};
   }
 
-  private async process(pcm:Uint8Array):Promise<Result<number>> {
+  private async process(pcm:Uint8Array,admit?:()=>boolean):Promise<Result<number>> {
     if (this.state === "error") return {ok:false,code:"ERROR",message:this.lastFailure ?? "Ошибка потока"};
     let processed = 0;
     try {
       while(processed < pcm.length) {
         if(this.stopRequested)return {ok:false,code:"UNAVAILABLE",message:"Поток остановлен"};
+        // Only the first packet of a new score is subject to preference
+        // revocation. Once a packet is admitted, its remaining bytes must
+        // not be truncated or duplicated by another settings update.
+        if(processed===0&&admit&&!admit())
+          return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
         const opened = await this.openIfNeeded();
         if(!opened.ok) return this.fail(opened.message);
         const length = Math.min(PCM_TRANSFER_BYTES, pcm.length-processed, PCM_SEGMENT_BYTES-this.bytes);
         const part = pcm.subarray(processed,processed+length);
         // Output is queued before the persisted WAV bytes. Never claim audible here.
-        const pushed = await this.bounded(this.sink.append(part));
+        if(this.stopRequested)return {ok:false,code:"UNAVAILABLE",message:"Поток остановлен"};
+        if(processed===0&&admit&&!admit())
+          return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
+        const pushed = await this.bounded(this.sink.append(part,processed===0?admit:undefined));
         if(!pushed.ok) return this.fail(pushed.message);
         if(this.id===null)
           return {ok:false,code:"UNAVAILABLE",message:"Поток остановлен после ошибки"};
@@ -263,9 +271,9 @@ export function createNativeGeneratedPcmSession(settings:Settings,genres:string[
   const outputPromise=import("./native-pcm");
   const libraryPromise=import("./native-music-library");
   const sink:AudioSink={
-    append:async(bytes)=>{
+    append:async(bytes,admit)=>{
       const x=await outputPromise;
-      return x.appendRealPcm(bytes);
+      return x.appendRealPcm(bytes,admit);
     },
     stop:async()=> (await outputPromise).stopNativeAudioSink(),
   };

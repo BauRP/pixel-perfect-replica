@@ -40,6 +40,40 @@ describe("real PCM stream without fabricated audio",()=>{
     expect(r.recorded).toEqual([{id:"1",length:480,finished:false,aborted:true}]);
     expect(p.status.completedClips).toBe(0);
   });
+  it("checks admission after waiting behind an earlier packet",async()=>{
+    const r=rig();let release:()=>void=()=>{};
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const p=new GeneratedPcmSession({append:async(chunk)=>{
+      await gate;return r.sink.append(chunk);
+    }},r.store,DEFAULT_SETTINGS,[]);
+    const first=p.submit(new Uint8Array(4));let current=true;
+    const second=p.submit(new Uint8Array(4),()=>current);
+    current=false;release();
+    expect((await first).ok).toBe(true);
+    expect((await second).ok).toBe(false);
+    expect(r.sent).toEqual([4]);
+    expect(r.recorded[0]?.length).toBe(4);
+  });
+  it("does not send PCM revoked while opening WAV storage",async()=>{
+    const r=rig();let current=true;
+    const p=new GeneratedPcmSession(r.sink,{...r.store,
+      begin:async()=>{const opened=await r.store.begin();current=false;return opened;}
+    },DEFAULT_SETTINGS,[]);
+    expect((await p.submit(new Uint8Array(4),()=>current)).ok).toBe(false);
+    expect(r.sent).toEqual([]);
+    expect(r.recorded[0]?.length).toBe(0);
+    expect((await p.stop()).ok).toBe(true);
+    expect(r.recorded[0]?.aborted).toBe(true);
+  });
+  it("does not truncate an already admitted multi-part packet",async()=>{
+    const r=rig();let current=true;
+    const p=new GeneratedPcmSession({append:async(chunk,admit)=>{
+      expect(admit?.()??true).toBe(true);
+      current=false;return r.sink.append(chunk);
+    }},r.store,DEFAULT_SETTINGS,[]);
+    expect((await p.submit(new Uint8Array(PCM_TRANSFER_BYTES+4),()=>current)).ok).toBe(true);
+    expect(r.sent).toEqual([PCM_TRANSFER_BYTES,4]);
+  });
   it("copies reused source buffers and uses bounded packets",async()=>{
     const r=rig();const p=new GeneratedPcmSession(r.sink,r.store,DEFAULT_SETTINGS,[]);
     const chunk=new Uint8Array(PCM_TRANSFER_BYTES+4);

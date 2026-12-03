@@ -4,9 +4,9 @@ import hashlib
 import sys
 import zipfile
 try:
-    from .verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music, native_abi_inventory, verify_native_abis
+    from .verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music, native_abi_inventory, verify_native_abis, verify_packaged_elf_abis
 except ImportError:
-    from verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music, native_abi_inventory, verify_native_abis
+    from verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music, native_abi_inventory, verify_native_abis, verify_packaged_elf_abis
 
 def verify(path,require_music=False):
     with zipfile.ZipFile(path) as bundle:
@@ -26,6 +26,7 @@ def verify(path,require_music=False):
             raise ValueError("Unapproved music runtime in diagnostic bundle")
         libraries=native_abi_inventory(names,app_bundle=True)
         verify_native_abis(libraries,require_music)
+        verify_packaged_elf_abis(bundle,names,app_bundle=True)
         for name in names:
             parts=name.split("/")
             if len(parts)==4 and parts[1:3]==["lib","arm64-v8a"] and parts[3].endswith(".so"):

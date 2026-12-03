@@ -122,6 +122,29 @@ def native_abi_inventory(names, app_bundle=False):
             result.setdefault(parts[1],set()).add(parts[2])
     return result
 
+# Android ABI directory names must match the actual ELF identification.
+# A renamed binary can pass an alignment-only check but cannot be loaded.
+_ELF_ABIS={"arm64-v8a":(2,183),"x86_64":(2,62),"armeabi-v7a":(1,40),"x86":(1,3)}
+
+def verify_elf_abi(archive, name, abi):
+    expected=_ELF_ABIS.get(abi)
+    if expected is None:
+        raise ValueError("Unsupported Android native ABI: "+abi)
+    with archive.open(name) as stream:
+        header=stream.read(20)
+    if (len(header)!=20 or header[:4]!=b"\x7fELF" or header[5:7]!=b"\x01\x01"
+            or (header[4],struct.unpack_from("<H",header,18)[0])!=expected
+            or struct.unpack_from("<H",header,16)[0]!=3):
+        raise ValueError("Native ELF does not match packaged ABI: "+name)
+
+def verify_packaged_elf_abis(archive, names, app_bundle=False):
+    for name in names:
+        parts=name.split("/")
+        if app_bundle:
+            parts=parts[1:]
+        if len(parts)==3 and parts[0]=="lib" and parts[2].endswith(".so"):
+            verify_elf_abi(archive,name,parts[1])
+
 def verify_native_abis(libraries, music):
     if music:
         if set(libraries)!={"arm64-v8a"} or not libraries["arm64-v8a"]:
@@ -159,6 +182,7 @@ def verify(path,require_music=False):
             verify_packaged_music(z,music_entries)
         libs_by_abi=native_abi_inventory(names)
         verify_native_abis(libs_by_abi,bool(music_entries) or require_music)
+        verify_packaged_elf_abis(z,names)
         print("VERIFIED: native ABI inventory:",", ".join(
             f"{abi}={len(libs)}" for abi,libs in sorted(libs_by_abi.items())))
         # Every ARM64 APK must satisfy the actual 16 KiB loading contract.

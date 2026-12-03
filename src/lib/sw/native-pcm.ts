@@ -177,7 +177,7 @@ async function boundedPcmReceipt(request:Promise<QueueReceipt>):Promise<QueueRec
   finally{if(timer!==undefined)clearTimeout(timer);}
 }
 
-export async function appendRealPcm(pcm:Uint8Array):Promise<Result<"queued">> {
+export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<Result<"queued">> {
   if(Capacitor.getPlatform()!=="android") return unavailable("Аудиовывод Android недоступен");
   if(!validatePcmChunk(pcm))return {ok:false,code:"ERROR",message:"Неверный размер или формат PCM"};
   // Capture session and payload BEFORE waiting; a reusable model buffer may be overwritten.
@@ -194,6 +194,9 @@ export async function appendRealPcm(pcm:Uint8Array):Promise<Result<"queued">> {
         for(let attempt=0;attempt<25;attempt++){
           if(!matchingPcmSession(activeSessionId,sessionId))
             return unavailable("Музыкальная сессия сменилась во время передачи PCM");
+          // Revalidate immediately before the actual native dispatch. A
+          // previous negative backpressure receipt did not accept any bytes.
+          if(admit&&!admit())return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
           const acknowledgment=await boundedPcmReceipt(native.appendPcm({base64:encoded,sessionId}));
           if(!matchingPcmSession(activeSessionId,sessionId))
             return unavailable("Музыкальная сессия остановлена до подтверждения PCM");
