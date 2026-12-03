@@ -285,6 +285,24 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn('"Воспроизведение музыки":retainedPause?"Пауза":"Ожидание настоящего аудио"',src)
         self.assertIn("!paused.get() && !retainedPause",src)
 
+    def test_system_pause_does_not_destroy_a_confirmed_hold(self):
+        src=MAIN.with_name("SoundWorldPlaybackService.java").read_text()
+        self.assertIn("onPause(){pauseFromSystem(expectedSession);}",src)
+        self.assertIn("if(!retainedPause)stopInterruptedSession(expectedSession);",src)
+        self.assertIn("if(!retainedPause){pauseAudio();stopSelf(startId);}",src)
+        self.assertIn("if(!retainedPause)builder.addAction",src)
+        self.assertIn("retainedPause!=held||retainedPauseRevision!=phase",src)
+        self.assertIn("PlaybackState.STATE_BUFFERING",src)
+        self.assertIn("PlaybackState.STATE_STOPPED",src)
+
+    def test_final_drain_requires_monotonic_hardware_head(self):
+        src=MAIN.with_name("SoundWorldPlaybackService.java").read_text()
+        drain=src.split("public synchronized boolean drained(int requested)",1)[1].split("public int measuredUnderruns",1)[0]
+        self.assertIn("playbackHead.observe(written,track.getPlaybackHeadPosition(),now)",drain)
+        self.assertIn("playedFrames.set(playbackHead.playedFrames())",drain)
+        self.assertIn("return playbackHead.playedFrames()==written;",drain)
+        self.assertNotIn("pendingHardwareFrames()",drain)
+
     def test_playing_requires_hardware_head_progress(self):
         src = MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")
         self.assertIn("head.observe(written,track.getPlaybackHeadPosition(),now)",src)

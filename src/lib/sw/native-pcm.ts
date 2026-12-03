@@ -332,6 +332,14 @@ export async function recoverNativeAudioRelease(expectedSession:number|null,sign
   return current()?released:unavailable("Аудиосеанс изменился");
 }
 
+/** A drain receipt needs matching, complete hardware counters as well as the flag. */
+export function confirmedAudioDrain(status:Awaited<ReturnType<typeof currentAudioSinkStatus>>,
+  id:number,expectedFrames:number):boolean{
+  return Number.isSafeInteger(expectedFrames)&&expectedFrames>0&&status?.drained===true&&
+    status.retainedPause===false&&status.acceptedFrames===expectedFrames&&
+    status.writtenFrames===expectedFrames&&confirmedPlaybackFrames(status,id)===expectedFrames;
+}
+
 /** Wait for genuine frames already queued to finish playing, without
  * inserting silence or treating a queue receipt as audible completion.
  * A user Stop or focus loss invalidates the session immediately. */
@@ -347,7 +355,7 @@ export async function drainNativeAudioSink(expectedFrames:number,cancelled:()=>b
       return {ok:false,code:"ERROR",message:status?.lastAudioError||"Аудиосессия потеряна"};
     if(cancelled()||!matchingPcmSession(activeSessionId,id))return unavailable("Воспроизведение прервано");
     if(!status.readyForPcm)return unavailable("Android остановил аудиосеанс");
-    if(status.drained===true&&status.acceptedFrames===expectedFrames&&status.writtenFrames===expectedFrames)
+    if(confirmedAudioDrain(status,id,expectedFrames))
       return {ok:true,value:undefined};
     await new Promise<void>(resolve=>setTimeout(resolve,100));
   }

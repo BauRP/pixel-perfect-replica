@@ -23,7 +23,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const adapters=getAdapters();
   const planner=new MusicControlPlanner();
   const cleanup:Unsubscribe[]=[];
-  let closed=false,revision=0,lastBird=0;
+  let closed=false,revision=0,lastBird=0,lastBirdObservation=0;
   const lifecycle=new SerialNativeOperations();
   let requested=false,ownsMic=false,ownsSteps=false;
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1;
@@ -41,7 +41,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let ambientEvidence=false,paceEvidence=false;
   const invalidateAmbient=()=>{
     if(ambientEvidence){revision++;ambientEvidence=false;}
-    ambientAfter=Date.now();planner.invalidateAmbient();lastBird=0;
+    ambientAfter=Date.now();planner.invalidateAmbient();lastBird=lastBirdObservation=0;
   };
   const visible=()=>typeof document==="undefined"||document.visibilityState!=="hidden";
   let lastRoute=getSettingsSnapshot().microphonePreference;
@@ -53,7 +53,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     if(ambientEvidence||paceEvidence)revision++;
     ambientEvidence=paceEvidence=false;
     ambientAfter=stepsAfter=Date.now();
-    planner.reset();lastBird=0;
+    planner.reset();lastBird=lastBirdObservation=0;
   };
   const stopMic=async()=>{
     micEpoch=-1;
@@ -81,7 +81,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     // Retain ownership on failure. A full stop revokes both streams.
     await Promise.all([stopMic(),stopSteps()]);
     ambientAfter=stepsAfter=Date.now();
-    planner.reset();lastBird=0;
+    planner.reset();lastBird=lastBirdObservation=0;
   };
   const reconcile=()=>lifecycle.enqueue(async()=>{
     const epoch=captureEpoch;
@@ -233,6 +233,10 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       if(settings.musicOnlyMode||!Number.isSafeInteger(e.timestamp)||e.timestamp<ambientAfter||age<0||age>12000||
          !known.has(e.label as Atmosphere))return;
       if(planner.observeAmbient({atmosphere:e.label as Atmosphere,confidence:e.confidence,timestamp:e.timestamp},settings))ambientEvidence=true;
+      // The planner also returns false for a valid same-scene observation.
+      // Independently fence the chronology of bird confirmation windows.
+      if(e.timestamp<=lastBirdObservation)return;
+      lastBirdObservation=e.timestamp;
       if(e.label==="nature"&&typeof e.rawLabel==="string"&&birdClass.test(e.rawLabel)&&
          Number.isFinite(e.confidence)&&e.confidence>=.65&&e.confidence<=1){
         if(lastBird>0&&e.timestamp-lastBird>=650&&e.timestamp-lastBird<=10000)

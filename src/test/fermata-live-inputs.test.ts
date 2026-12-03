@@ -270,3 +270,23 @@ it("does not lock expired observations or restart analysis in music-only mode",a
     expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"unknown",lockedAtmosphere:false});
   }finally{await live.close();}
 });
+
+it("does not turn duplicate or out-of-order bird observations into new musical evidence",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  const clock=vi.spyOn(Date,"now").mockReturnValue(1000);
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false,
+    directorRules:DEFAULT_SETTINGS.directorRules.map(rule=>rule.id==="birds-melody"?{...rule,enabled:true}:rule)}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:async()=>ok(),
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}}});
+  const live=createLiveFermataInputs(()=>[]);
+  const bird=(timestamp:number)=>emit({label:"nature",rawLabel:"Bird",confidence:.99,timestamp,source:"phoneMic"});
+  try{
+    await live.startCapture();
+    clock.mockReturnValue(3000);
+    bird(3000);bird(1500);bird(3000);
+    expect(live.inputs.currentPlan().directorEffects).not.toContain("brighter-melody");
+    clock.mockReturnValue(3650);bird(3650);
+    expect(live.inputs.currentPlan().directorEffects).toContain("brighter-melody");
+  }finally{await live.close();}
+});

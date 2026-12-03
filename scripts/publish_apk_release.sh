@@ -63,7 +63,7 @@ from pathlib import Path
 from urllib.parse import quote
 release = json.load(sys.stdin)
 repo, tag, expected_draft = sys.argv[1:]
-if release.get("tag_name") != tag or release.get("draft") != (expected_draft == "true"):
+if release.get("tag_name") != tag or release.get("draft") != (expected_draft == "true") or release.get("prerelease") is not True:
     raise SystemExit("GitHub did not confirm the expected release publication state")
 entries = release.get("assets", [])
 assets = {a.get("name"): a for a in entries}
@@ -89,6 +89,15 @@ print(url)
 }
 
 download_url="$(verify_assets false)"
+# GitHub ignores --target for an existing tag. Check the actual git ref.
+gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" | python3 -c '
+import json, sys
+ref = json.load(sys.stdin)
+tag, sha = sys.argv[1:]
+obj = ref.get("object", {})
+if ref.get("ref") != "refs/tags/" + tag or obj.get("type") != "commit" or obj.get("sha") != sha:
+    raise SystemExit("GitHub did not confirm the exact APK source commit")
+' "$tag" "$GITHUB_SHA"
 published_ok=1
 trap - EXIT
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then

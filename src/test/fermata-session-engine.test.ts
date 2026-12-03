@@ -5,7 +5,7 @@ import type {FermataPackageStatus} from "../lib/sw/fermata-native";
 import type {SequenceOutcome} from "../lib/sw/continuous-midi-scores";
 import type {SessionState,Result} from "../lib/sw/engine";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
-import {confirmedPlaybackFrames} from "../lib/sw/native-pcm";
+import {confirmedPlaybackFrames,confirmedAudioDrain} from "../lib/sw/native-pcm";
 const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"]};
 const calibration=Array.from({length:16},(_,i)=>i+1);
 const decoder:OriginalFermataDecoder={velocityCalibration:calibration,decode:async()=>null};
@@ -107,6 +107,16 @@ describe("typed admitted Fermata session ownership",()=>{
     expect(confirmedPlaybackFrames({...status,acceptedFrames:79},7)).toBeNull();
     expect(confirmedPlaybackFrames({...status,serviceActive:false},7)).toBeNull();
     expect(confirmedPlaybackFrames({...status,lastAudioError:"lost"},7)).toBeNull();
+  });
+  it("accepts a final drain only with exact played frames and a current unheld session",()=>{
+    const status={audible:false,queuedChunks:0,serviceActive:true,readyForPcm:true,sessionId:7,startRequestId:2,underruns:0,lastAudioError:"",acceptedFrames:100,writtenFrames:100,playedFrames:100,retainedPause:false,drained:true};
+    expect(confirmedAudioDrain(status,7,100)).toBe(true);
+    expect(confirmedAudioDrain({...status,playedFrames:99},7,100)).toBe(false);
+    expect(confirmedAudioDrain({...status,playedFrames:101},7,100)).toBe(false);
+    expect(confirmedAudioDrain({...status,retainedPause:true},7,100)).toBe(false);
+    expect(confirmedAudioDrain({...status,drained:false},7,100)).toBe(false);
+    expect(confirmedAudioDrain(status,8,100)).toBe(false);
+    expect(confirmedAudioDrain(status,7,0)).toBe(false);
   });
   it("stops a hanging admission and rejects its late result without inspecting or starting",async()=>{
     let release!:(v:Result<OriginalFermataDecoder>)=>void;

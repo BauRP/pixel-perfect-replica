@@ -195,7 +195,7 @@ public final class SoundWorldPlaybackService extends Service {
     releaseMediaSession();
     session=new MediaSession(this,"SoundWorld AR");
     session.setCallback(new MediaSession.Callback(){
-      @Override public void onPause(){stopInterruptedSession(expectedSession);}
+      @Override public void onPause(){pauseFromSystem(expectedSession);}
       @Override public void onStop(){stopInterruptedSession(expectedSession);}
     });
     session.setActive(true);
@@ -211,16 +211,16 @@ public final class SoundWorldPlaybackService extends Service {
       .putExtra(EXTRA_SESSION,pcmSessionId);
     PendingIntent stopIntent = PendingIntent.getService(
       this, pcmSessionId, stop, PendingIntent.FLAG_IMMUTABLE);
-    return new Notification.Builder(this, CHANNEL)
+    Notification.Builder builder=new Notification.Builder(this, CHANNEL)
       .setContentTitle("SoundWorld AR")
       .setContentText(message)
       .setSmallIcon(android.R.drawable.ic_media_play)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
-      .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()))
-      .addAction(android.R.drawable.ic_media_pause, "Пауза", pauseIntent)
-      .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Стоп", stopIntent)
-      .build();
+      .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()));
+    // A confirmed hold is already paused. Never expose a native-only Resume.
+    if(!retainedPause)builder.addAction(android.R.drawable.ic_media_pause, "Пауза", pauseIntent);
+    return builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Стоп", stopIntent).build();
   }
 
   @Override public synchronized int onStartCommand(Intent intent, int flags, int startId) {
@@ -238,8 +238,7 @@ public final class SoundWorldPlaybackService extends Service {
       return START_NOT_STICKY;
     }
     if (ACTION_PAUSE.equals(action)) {
-      pauseAudio();
-      stopSelf(startId);
+      if(!retainedPause){pauseAudio();stopSelf(startId);}
       return START_NOT_STICKY;
     }
     if (!ACTION_START.equals(action)) { pauseAudio(); stopSelf(startId); return START_NOT_STICKY; }
@@ -387,6 +386,12 @@ public final class SoundWorldPlaybackService extends Service {
     pauseAudio();
     stopSelf();
     return true;
+  }
+
+  private synchronized void pauseFromSystem(int expectedSession){
+    // A repeated system Pause must not destroy a retained app Pause.
+    // Focus loss, unplug and explicit Stop still use the terminal path.
+    if(!retainedPause)stopInterruptedSession(expectedSession);
   }
 
   private synchronized void stopInterruptedSession(int expectedSession) {
@@ -605,10 +610,16 @@ public final class SoundWorldPlaybackService extends Service {
   private synchronized void publishState(boolean playing) {
     MediaSession currentSession = session;
     if (currentSession == null) return;
+    final boolean held=retainedPause;
+    final long phase=retainedPauseRevision;
+    final boolean ownsSession=pcmSessionId>0;
+    int playbackState=!ownsSession?PlaybackState.STATE_STOPPED:
+      held?PlaybackState.STATE_PAUSED:playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_BUFFERING;
+    long actions=!ownsSession?0L:held?PlaybackState.ACTION_STOP:
+      PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP;
     PlaybackState state = new PlaybackState.Builder()
-      .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP)
-      .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-        PlaybackState.PLAYBACK_POSITION_UNKNOWN, playing ? 1f : 0f).build();
+      .setActions(actions)
+      .setState(playbackState,PlaybackState.PLAYBACK_POSITION_UNKNOWN,playing?1f:0f).build();
     try { currentSession.setPlaybackState(state); } catch (IllegalStateException ignored) {}
     final int expectedSession=pcmSessionId;
     if(expectedSession<=0||!foregroundReady.get()||!currentStartRequest(activeStartRequest))return;
@@ -618,7 +629,7 @@ public final class SoundWorldPlaybackService extends Service {
       synchronized(this){
         if(active!=this||pcmSessionId!=expectedSession||session!=currentSession||
            !foregroundReady.get()||!currentStartRequest(activeStartRequest)||
-           actualPlayback!=playing||paused.get())return;
+           actualPlayback!=playing||paused.get()||retainedPause!=held||retainedPauseRevision!=phase)return;
         NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         if(manager!=null){
           try{
@@ -796,10 +807,19 @@ public final class SoundWorldPlaybackService extends Service {
     }catch(IllegalStateException e){return -1;}
   }
   public synchronized boolean drained(int requested){
-    return requested>0 && requested==pcmSessionId && foregroundReady.get() &&
-      !paused.get() && !retainedPause && running.get() && lastAudioError.isEmpty() &&
-      acceptedFrames.get()>0 && acceptedFrames.get()==writtenFrames.get() &&
-      chunks.isEmpty() && pendingHardwareFrames()==0;
+    if(requested<=0||requested!=pcmSessionId||!readyForPcm()||retainedPause||
+       !lastAudioError.isEmpty()||acceptedFrames.get()<=0||
+       acceptedFrames.get()!=writtenFrames.get()||!chunks.isEmpty())return false;
+    AudioTrack track=audioTrack;
+    if(track==null)return false;
+    // Use the same checked monotonic head as the writer and retained pause.
+    try{
+      long written=writtenFrames.get(),now=SystemClock.elapsedRealtime();
+      playbackHead.observePauseRevision(retainedPauseRevision,now);
+      playbackHead.observe(written,track.getPlaybackHeadPosition(),now);
+      playedFrames.set(playbackHead.playedFrames());
+      return playbackHead.playedFrames()==written;
+    }catch(RuntimeException failure){return false;}
   }
   public int measuredUnderruns() { return lastUnderruns; }
   public String audioError() { return lastAudioError; }

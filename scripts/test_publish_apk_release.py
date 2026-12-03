@@ -36,6 +36,11 @@ elif args[0] == "api":
         print("HTTP 500: verification request failed", file=sys.stderr)
         sys.exit(1)
     tag = args[1].split("/")[-1]
+    if "/git/ref/tags/" in args[1]:
+        print(json.dumps({"ref": "refs/tags/" + tag, "object": {
+            "type": "tag" if mode == "annotated" else "commit",
+            "sha": "b"*40 if mode == "wrong_commit" else os.environ["GITHUB_SHA"]}}))
+        sys.exit(0)
     assets = []
     for name in ("soundworld-ar-debug.apk", "soundworld-ar-debug.apk.sha256"):
         asset = {"name": name, "state": "uploaded", "size": (Path("output") / name).stat().st_size,
@@ -54,7 +59,7 @@ elif args[0] == "api":
         if mode != "missing" or not name.endswith(".apk"):
             assets.append(asset)
     if mode == "duplicate": assets.append(dict(assets[0]))
-    print(json.dumps({"tag_name": tag, "draft": False, "assets": assets}))
+    print(json.dumps({"tag_name": tag, "draft": False, "prerelease": mode != "not_prerelease", "assets": assets}))
 else:
     sys.exit(2)
 '''
@@ -95,7 +100,7 @@ class ApkReleasePublishingTests(unittest.TestCase):
         url = "https://github.com/BauRP/test/releases/download/soundworld-ar-build-100-2/soundworld-ar-debug.apk"
         self.assertIn(f"[Download APK]({url})", summary)
         self.assertEqual(outputs, f"download_url={url}\n")
-        self.assertEqual([c[:2] for c in calls], [["release", "create"], ["api", "repos/BauRP/test/releases/tags/soundworld-ar-build-100-2"]])
+        self.assertEqual([c[:2] for c in calls], [["release", "create"], ["api", "repos/BauRP/test/releases/tags/soundworld-ar-build-100-2"], ["api", "repos/BauRP/test/git/ref/tags/soundworld-ar-build-100-2"]])
         self.assertNotIn("--draft", calls[0])
         self.assertIn("output/soundworld-ar-debug.apk", calls[0])
 
@@ -124,6 +129,14 @@ class ApkReleasePublishingTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(["release", "delete"], [c[:2] for c in calls])
                 self.assertEqual((summary, outputs), ("", ""))
+
+    def test_release_must_be_diagnostic_and_point_at_exact_build_commit(self):
+        for failure in ("wrong_commit", "annotated", "not_prerelease"):
+            with self.subTest(failure=failure):
+                result,calls,summary,outputs=self.run_publisher(failure=failure)
+                self.assertNotEqual(result.returncode,0)
+                self.assertIn(["release","delete"],[c[:2] for c in calls])
+                self.assertEqual((summary,outputs),("",""))
 
     def test_non_apk_link_is_rejected(self):
         result, _, summary, outputs = self.run_publisher(failure="url")
