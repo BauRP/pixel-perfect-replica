@@ -5602,3 +5602,55 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — импорт числовых оригинальных токенов и исключение повторных источников
+
+- Main base 6137bd0: [APK №167](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47036303108) and [Fermata №73](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47036303103) both completed success according to GitHub Actions run metadata. No reviewed music distribution or actual guarded Android inference claimed.
+- №4: scripts/fermata-reference-receipt.ts now accepts a header and numeric-only original output IDs, reverses only the externally hash-verified original dictionary, rejects duplicate inverse IDs, unknown IDs, overlong contexts and inconsistent supplied strings. Records idSource=supplied-ids-decoded, preserves both previous formats. The paired MIDI CLI (scripts/fermata-velocity-pairs.ts) now rejects duplicate normalized header/body contexts despite JSON reformatting and duplicate MIDI digests across different receipts. Raw source SHA256 and independent review remain mandatory. No new model, default calibration, invented notes or runtime dependency. New targeted Vitest controls in src/test/fermata-reference-midi.test.ts.
+- №14: duplicate MIDI digests are independently rejected in the Python bundle assembly/final package validation, Node staging and native Android review inspection (scripts/assemble_reviewed_music_bundle.py, scripts/fermata-velocity-review.mjs, native/android/SoundWorldFermataPlugin.java). Existing report format and independent provenance/approval requirements retained; added Python regression for same MIDI with different receipt hash. Canonical context deduplication applies in the importer; independent reviewer still establishes source authenticity. No new license authorization or complete independent original mapping; #14 remains 99.8% BLOCKED.
+- Local isolated TypeScript strict compilation of the new receipt module against the original header constructor and 10 targeted Node assertions passed (numeric input, unknown/ambiguous IDs, mismatched supplied strings, duplicate contexts/MIDI, independent source, empty/oversized context). Not a full repository test run. New CI pending. #4 96.5 → 96.6 (+0.1 pp preliminary) only for added import functionality, not for confirmed original calibration. Overall 95.96%. No progress credited for duplicate checks alone.
+- Real release blockers remain: actual independently sourced paired original MIDI/token evidence or authoritative original 16-bin calibration; explicit BSD-3-Clause authorization for confirmed linked MNN components or safe proven exclusion; complete independently reviewed exact distribution and real offline production path. No repeated general audit or guessed calibration. generationReady=false, LIVE off, require_music_bundle=false. Android #2/#3 remain deferred under AGENTS2 §13; all ten completed directions and SkyTNT untouched. Manual phone/emulator/PC acceptance is outside programming backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 96.5% | 96.6% | +0.1 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,96%** · завершено 10 из 14.  
+Прирост справа — за пакет импорта числовых оригинальных токенов и исключения повторных источников (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,6% | 🟢 +0,1 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

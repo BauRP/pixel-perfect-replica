@@ -279,13 +279,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
       if(!(value instanceof Integer)||(Integer)value<=previous||(Integer)value>127)return null;
       previous=(Integer)value;
     }
-    Set<String> seen=new HashSet<>();
+    Set<String> seen=new HashSet<>(),seenMidi=new HashSet<>();
     for(int i=0;i<receipts.length();i++){
       JSONObject item=receipts.optJSONObject(i);
       if(item==null||!(item.opt("sourceUrl") instanceof String)||!item.optString("sourceUrl").startsWith("https://")||
          !(item.opt("receiptSha256") instanceof String)||!item.optString("receiptSha256").matches("[a-f0-9]{64}")||
          !(item.opt("midiSha256") instanceof String)||!item.optString("midiSha256").matches("[a-f0-9]{64}")||
-         !seen.add(item.optString("receiptSha256"))||!(item.opt("noteCount") instanceof Integer)||
+         !seen.add(item.optString("receiptSha256"))||!seenMidi.add(item.optString("midiSha256"))||!(item.opt("noteCount") instanceof Integer)||
          item.getInt("noteCount")<1||item.getInt("noteCount")>50000)return null;
     }
     return values;

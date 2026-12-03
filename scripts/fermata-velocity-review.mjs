@@ -21,13 +21,13 @@ export function requireReviewedVelocityCalibration(manifest){
   if(!Array.isArray(doc.values)||doc.values.length!==16||doc.values.some((v,i)=>
       !Number.isSafeInteger(v)||v<1||v>127||(i>0&&v<=doc.values[i-1])))fail("invalid velocity values");
   if(!Array.isArray(doc.receipts)||!doc.receipts.length||doc.receipts.length>64)fail("missing paired evidence");
-  const seen=new Set();
+  const seen=new Set(),seenMidi=new Set();
   for(const item of doc.receipts){
     if(!item||typeof item.sourceUrl!=="string"||!item.sourceUrl.startsWith("https://")||
        typeof item.receiptSha256!=="string"||!sha.test(item.receiptSha256)||
-       typeof item.midiSha256!=="string"||!sha.test(item.midiSha256)||seen.has(item.receiptSha256)||
+       typeof item.midiSha256!=="string"||!sha.test(item.midiSha256)||seen.has(item.receiptSha256)||seenMidi.has(item.midiSha256)||
        !Number.isSafeInteger(item.noteCount)||item.noteCount<1||item.noteCount>50000)fail("invalid paired evidence receipt");
-    seen.add(item.receiptSha256);
+    seen.add(item.receiptSha256);seenMidi.add(item.midiSha256);
   }
   return Object.freeze([...doc.values]);
 }

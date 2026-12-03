@@ -5,7 +5,7 @@
  */
 import {createFermataHeader,type FermataHeader,type FermataGenre,type FermataEnsemble,type FermataMode} from "../src/lib/sw/fermata-conditioning";
 export function normalizeFermataReferenceReceipt(input:unknown,vocab:Readonly<Record<string,number>>):Readonly<{
-  header:FermataHeader;tokens:readonly string[];ids:readonly number[];idSource:"supplied-and-verified"|"exact-vocabulary";
+  header:FermataHeader;tokens:readonly string[];ids:readonly number[];idSource:"supplied-and-verified"|"exact-vocabulary"|"supplied-ids-decoded";
 }>{
   if(!input||typeof input!=="object"||Array.isArray(input))throw Error("Invalid reference receipt");
   const data=input as {header?:unknown;tokens?:unknown;ids?:unknown;status?:unknown};
@@ -46,11 +46,46 @@ export function normalizeFermataReferenceReceipt(input:unknown,vocab:Readonly<Re
     return id;
   };
   h.forEach(exactId);
-  if(!Array.isArray(data.tokens)||!data.tokens.length||h.length+data.tokens.length>4096)
-    throw Error("Invalid original reference context length");
-  const ids=Object.freeze(Array.from(data.tokens,exactId));
+  // Some original sources expose numerical IDs without token strings.
+  // Recover strings from the exact pinned dictionary, never from a tokenizer
+  // guess or a reconstructed MIDI. Conflicting supplied strings still fail.
+  let body:readonly unknown[];
+  const idsOnly=data.tokens===undefined;
+  if(idsOnly){
+    if(!Array.isArray(data.ids)||!data.ids.length||h.length+data.ids.length>4096)
+      throw Error("Invalid original reference context length");
+    const byId=new Map<number,string>();
+    for(const [token,id] of Object.entries(vocab)){
+      if(!Number.isSafeInteger(id)||id<0||id>=9507||byId.has(id))
+        throw Error("Invalid original vocabulary inverse");
+      byId.set(id,token);
+    }
+    body=Array.from(data.ids,(id:unknown)=>{
+      if(typeof id!=="number"||!Number.isSafeInteger(id)||!byId.has(id))
+        throw Error("Unknown original reference ID");
+      return byId.get(id)!;
+    });
+  }else{
+    if(!Array.isArray(data.tokens)||!data.tokens.length||h.length+data.tokens.length>4096)
+      throw Error("Invalid original reference context length");
+    body=data.tokens;
+  }
+  const ids=Object.freeze(Array.from(body,exactId));
   if(data.ids!==undefined&&(!Array.isArray(data.ids)||data.ids.length!==ids.length||
     ids.some((id,i)=>id!==(data.ids as unknown[])[i])))throw Error("Reference token IDs differ from original vocabulary");
-  return Object.freeze({header:created.value,tokens:Object.freeze([...data.tokens] as string[]),ids,
-    idSource:data.ids===undefined?"exact-vocabulary":"supplied-and-verified"});
+  return Object.freeze({header:created.value,tokens:Object.freeze([...body] as string[]),ids,
+    idSource:idsOnly?"supplied-ids-decoded":data.ids===undefined?"exact-vocabulary":"supplied-and-verified"});
+}
+
+/** The same normalized original context is not a new source merely because
+ * its JSON formatting or receipt layout changed. A reused MIDI file is also
+ * not independent evidence. Keep the original byte digests for review. */
+export function createFermataReferenceIdentitySet(){
+  const contexts=new Set<string>(),midis=new Set<string>();
+  return (receipt:ReturnType<typeof normalizeFermataReferenceReceipt>,midiSha256:string):void=>{
+    const context=JSON.stringify([receipt.header.tokens,receipt.ids]);
+    if(contexts.has(context)||midis.has(midiSha256))
+      throw Error("Duplicate original reference context or MIDI");
+    contexts.add(context);midis.add(midiSha256);
+  };
 }

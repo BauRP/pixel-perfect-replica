@@ -129,15 +129,17 @@ def require_reviewed_velocity_calibration(manifest):
     if not isinstance(receipts,list) or not 1<=len(receipts)<=64:
         raise ValueError("Missing original paired velocity evidence")
     seen=set()
+    seen_midi=set()
     for item in receipts:
         if (not isinstance(item,dict) or not isinstance(item.get("sourceUrl"),str)
             or not item["sourceUrl"].startswith("https://")
             or any(not isinstance(item.get(k),str) or not re.fullmatch(r"[a-f0-9]{64}",item[k])
                    for k in ("receiptSha256","midiSha256"))
-            or item["receiptSha256"] in seen or type(item.get("noteCount")) is not int
+            or item["receiptSha256"] in seen or item["midiSha256"] in seen_midi or type(item.get("noteCount")) is not int
             or not 1<=item["noteCount"]<=50000):
             raise ValueError("Invalid paired velocity evidence receipt")
         seen.add(item["receiptSha256"])
+        seen_midi.add(item["midiSha256"])
     return values
 
 def read_music_license_policy():

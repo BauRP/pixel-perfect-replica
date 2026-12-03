@@ -1089,8 +1089,8 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 По указанию пользователя (2026-12-02) действующий формат графика — AGENTS2.md §14. Числа берутся из последней программной записи PROGRESS.md, все 14 направлений сохраняются. Порядок показа: подтверждённые 100% сверху, затем по убыванию; отображаемые номера заново присваиваются 1–14 после сортировки, без пропусков. Постоянные технические ID остаются в учёте разработки и правилах. Мелкий шрифт названий, процентов, номеров и прироста; непрерывные полосы около 3 px в чате; минимальные интервалы; в Markdown компактные 10-сегментные полосы. График не определяет рабочую очередность: §68 и техническая точка §72 остаются в силе. Изменение только документационное, никаких новых функций или допусков.
 
 <!-- PROGRESS-GRAPH:BEGIN -->
-**Готовность всех 14 направлений: 95,95%** · завершено 10 из 14.  
-Прирост справа — за пакет проверки оригинальных токенов непосредственно во время MNN inference (2026-12-03).
+**Готовность всех 14 направлений: 95,96%** · завершено 10 из 14.  
+Прирост справа — за пакет импорта числовых оригинальных токенов и исключения повторных источников (2026-12-03).
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|
@@ -1105,7 +1105,7 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 | 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
 | 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
-| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,5% | 🟢 +0,3 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,6% | 🟢 +0,1 |
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
 | 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
 
@@ -1393,3 +1393,14 @@ SkyTNT MIDI-Model TV2O Medium (https://huggingface.co/skytnt/midi-model-tv2o-med
 - Renamed the JNI entry point to generateMnnIdsGuarded in Java, C++, export map and exact ABI assertion in the Fermata workflow. This prevents a mismatched older native library from silently accepting the new Java call without executing the guard. Native source hash changes invalidate the existing hash-keyed runtime cache. No changes to upstream model/runtime source or packaging admission.
 - Local Java compilation and execution of exact source/test blobs 7aa3c4138892ca1e3990b9163ed5eaea95edeee6 and c57713a968d9632e46f424f1adb10d0f6342eb30 passed after correcting a duplicate test variable. Existing prefix controls and new valid split-batch, resumed note, meter, premature EOS, unknown/undeclared token and post-EOS cases passed. This is not Android JNI compilation or actual guarded MNN inference. New full CI not confirmed.
 - #4 96.2 → 96.5 (+0.3 pp preliminary) for early native output rejection, not a measured inference speed increase. #14 remains 99.8% BLOCKED: BSD-3-Clause authorization or proven exclusion, independent original 16-bin calibration, and full reviewed package still outstanding. No model substitution, new license, LIVE/generationReady/require_music_bundle activation or independent Android directions work. Ten completed directions and SkyTNT untouched; manual device acceptance excluded.
+
+
+---
+
+## 106. Актуальная точка: импорт числовых оригинальных токенов и исключение повторных источников
+
+- Main base 6137bd0: [APK №167](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47036303108) and [Fermata №73](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47036303103) both completed success according to GitHub Actions run metadata. No reviewed music distribution or actual guarded Android inference claimed.
+- №4: scripts/fermata-reference-receipt.ts now accepts a header and numeric-only original output IDs, reverses only the externally hash-verified original dictionary, rejects duplicate inverse IDs, unknown IDs, overlong contexts and inconsistent supplied strings. Records idSource=supplied-ids-decoded, preserves both previous formats. The paired MIDI CLI (scripts/fermata-velocity-pairs.ts) now rejects duplicate normalized header/body contexts despite JSON reformatting and duplicate MIDI digests across different receipts. Raw source SHA256 and independent review remain mandatory. No new model, default calibration, invented notes or runtime dependency. New targeted Vitest controls in src/test/fermata-reference-midi.test.ts.
+- №14: duplicate MIDI digests are independently rejected in the Python bundle assembly/final package validation, Node staging and native Android review inspection (scripts/assemble_reviewed_music_bundle.py, scripts/fermata-velocity-review.mjs, native/android/SoundWorldFermataPlugin.java). Existing report format and independent provenance/approval requirements retained; added Python regression for same MIDI with different receipt hash. Canonical context deduplication applies in the importer; independent reviewer still establishes source authenticity. No new license authorization or complete independent original mapping; #14 remains 99.8% BLOCKED.
+- Local isolated TypeScript strict compilation of the new receipt module against the original header constructor and 10 targeted Node assertions passed (numeric input, unknown/ambiguous IDs, mismatched supplied strings, duplicate contexts/MIDI, independent source, empty/oversized context). Not a full repository test run. New CI pending. #4 96.5 → 96.6 (+0.1 pp preliminary) only for added import functionality, not for confirmed original calibration. Overall 95.96%. No progress credited for duplicate checks alone.
+- Real release blockers remain: actual independently sourced paired original MIDI/token evidence or authoritative original 16-bin calibration; explicit BSD-3-Clause authorization for confirmed linked MNN components or safe proven exclusion; complete independently reviewed exact distribution and real offline production path. No repeated general audit or guessed calibration. generationReady=false, LIVE off, require_music_bundle=false. Android #2/#3 remain deferred under AGENTS2 §13; all ten completed directions and SkyTNT untouched. Manual phone/emulator/PC acceptance is outside programming backlog.

@@ -1,7 +1,7 @@
 /** Local developer importer; no network or production approval.
  * bun scripts/fermata-velocity-pairs.ts original-vocab.json pairs.json report.json
  * pairs.json: [{receipt,midi,receiptSha256,midiSha256,sourceUrl}]
- * receipt: {header: FermataHeader|string[],tokens:string[],ids?:number[]}
+ * receipt: {header: FermataHeader|string[],tokens?:string[],ids?:number[]} (at least one body representation)
  * Optional --coverage emits a separate, non-admissible partial report.
  * Independently establish the origin of each pair before relying on it.
  */
@@ -10,7 +10,7 @@ import {createHash} from "node:crypto";
 import {resolve,dirname} from "node:path";
 import {decodeFermataCompatibleTimeline} from "../src/lib/sw/fermata-compatible-timeline";
 import {readFermataReferenceMidi,recoverFermataReferenceCalibration,collectFermataReferenceCoverage} from "./fermata-reference-midi";
-import {normalizeFermataReferenceReceipt} from "./fermata-reference-receipt";
+import {normalizeFermataReferenceReceipt,createFermataReferenceIdentitySet} from "./fermata-reference-receipt";
 const [vocabFile,pairFile,output,...extra]=process.argv.slice(2);
 const coverageOnly=extra.length===1&&extra[0]==="--coverage";
 if(!vocabFile||!pairFile||!output||(extra.length&&!coverageOnly))throw Error("Usage: fermata-velocity-pairs.ts original-vocab.json pairs.json report.json [--coverage]");
@@ -30,6 +30,7 @@ if(Object.keys(vocab).length!==9507)throw Error("Invalid vocabulary size");
 const index=JSON.parse(read(pairFile,256*1024).toString("utf8"));
 if(!Array.isArray(index)||index.length<1||index.length>64)throw Error("Invalid reference pair inventory");
 const receipts:unknown[]=[],seen=new Set<string>();
+const registerIdentity=createFermataReferenceIdentitySet();
 const pairs=index.map(item=>{
   if(!item||typeof item.receipt!=="string"||typeof item.midi!=="string"||
      typeof item.sourceUrl!=="string"||!item.sourceUrl.startsWith("https://"))throw Error("Missing reference provenance");
@@ -42,6 +43,7 @@ const pairs=index.map(item=>{
   const value=normalizeFermataReferenceReceipt(JSON.parse(r.toString("utf8")),vocab);
   const timeline=decodeFermataCompatibleTimeline(value.tokens,value.header);
   const midi=readFermataReferenceMidi(m);
+  registerIdentity(value,midiSha256);
   receipts.push({sourceUrl:item.sourceUrl,receiptSha256,midiSha256,noteCount:midi.notes.length,idSource:value.idSource});
   return {timeline,midi};
 });

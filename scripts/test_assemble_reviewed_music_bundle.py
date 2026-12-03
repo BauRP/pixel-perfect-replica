@@ -53,6 +53,13 @@ class BundlePreflight(unittest.TestCase):
         bind()
         with self.assertRaisesRegex(ValueError,"evidence receipt"):
             require_reviewed_velocity_calibration(manifest)
+        report["receipts"][-1]={**report["receipts"][0],"receiptSha256":"c"*64}
+        bind()
+        with self.assertRaisesRegex(ValueError,"evidence receipt"):
+            require_reviewed_velocity_calibration(manifest)
+        report["receipts"][-1]["midiSha256"]="d"*64
+        bind()
+        self.assertEqual(require_reviewed_velocity_calibration(manifest),list(range(1,17)))
 
     def test_complete_metadata_is_only_preflight(self):
         self.assertEqual(len(preflight(reviewed_fixture())),len(REQUIRED)+1)

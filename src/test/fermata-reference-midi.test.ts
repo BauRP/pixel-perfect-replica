@@ -3,7 +3,7 @@ import {createFermataHeader} from "../lib/sw/fermata-conditioning";
 import {decodeFermataCompatibleTimeline} from "../lib/sw/fermata-compatible-timeline";
 import {readFermataReferenceMidi,recoverFermataReferenceCalibration,observeFermataReferencePair,collectFermataReferenceCoverage} from "../../scripts/fermata-reference-midi";
 
-import {normalizeFermataReferenceReceipt} from "../../scripts/fermata-reference-receipt";
+import {normalizeFermataReferenceReceipt,createFermataReferenceIdentitySet} from "../../scripts/fermata-reference-receipt";
 
 // Synthetic arithmetic controls, not author evidence.
 function smf(tracks:number[][],division=24){
@@ -54,6 +54,26 @@ describe("paired reference MIDI import",()=>{
     expect(()=>normalizeFermataReferenceReceipt({header,tokens,ids:raw.ids.map(i=>i+1)},vocab)).toThrow("IDs differ");
     expect(()=>normalizeFermataReferenceReceipt({header:{...header,drums:true},tokens},vocab)).toThrow("metadata differs");
     expect(()=>normalizeFermataReferenceReceipt({header,tokens:[...tokens,"<UNKNOWN>"]},vocab)).toThrow("Unknown original");
+  });
+  it("imports numerical-only original receipts and rejects reused musical evidence",()=>{
+    const tokens=["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_1>","<VELOCITY_0>","<EOS>"];
+    const vocab=Object.fromEntries([...header.tokens,...tokens,"<PITCH_61>"].map((token,i)=>[token,i]));
+    const ids=tokens.map(t=>vocab[t]!);
+    const numeric=normalizeFermataReferenceReceipt({header:header.tokens,ids},vocab);
+    const textual=normalizeFermataReferenceReceipt({header,tokens},vocab);
+    expect(numeric.tokens).toEqual(tokens);
+    expect(numeric.ids).toEqual(ids);
+    expect(numeric.idSource).toBe("supplied-ids-decoded");
+    expect(()=>normalizeFermataReferenceReceipt({header,ids:[9507]},vocab)).toThrow("Unknown original reference ID");
+    expect(()=>normalizeFermataReferenceReceipt({header,ids}, {...vocab,duplicate:ids[0]!})).toThrow("inverse");
+    expect(()=>normalizeFermataReferenceReceipt({header,ids:[]},vocab)).toThrow("context length");
+    expect(()=>normalizeFermataReferenceReceipt({header,ids:Array(4096).fill(ids[0])},vocab)).toThrow("context length");
+    const register=createFermataReferenceIdentitySet();
+    register(textual,"a".repeat(64));
+    expect(()=>register(numeric,"b".repeat(64))).toThrow("Duplicate");
+    const different=normalizeFermataReferenceReceipt({header,tokens:tokens.map(t=>t==="<PITCH_60>"?"<PITCH_61>":t)},vocab);
+    expect(()=>register(different,"a".repeat(64))).toThrow("Duplicate");
+    expect(()=>register(different,"b".repeat(64))).not.toThrow();
   });
   it("rejects changed notes, tempo and missing meter evidence",()=>{
     const x=pair([0,1]);
