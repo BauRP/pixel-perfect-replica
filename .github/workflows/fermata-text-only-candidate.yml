@@ -70,5 +70,11 @@ jobs:
           "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$lib" | grep -F AArch64
           "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only --format=posix "$lib" > "$RUNNER_TEMP/text-only-exports.txt"
           test "$(awk '{print $1}' "$RUNNER_TEMP/text-only-exports.txt")" = Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIdsGuarded
-          python3 -m scripts.fermata_text_only_evidence --source "$source" --build "$build" --library "$lib" | tee -a "$GITHUB_STEP_SUMMARY"
+          review="$RUNNER_TEMP/text-only-review.json"
+          python3 -m scripts.fermata_text_only_evidence --source "$source" --build "$build" --library "$lib" --ndk "$ndk" --review-output "$review" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Keep the complete review record in the build log without using
+          # artifact storage or publishing an unapproved binary.
+          echo 'BEGIN UNAPPROVED TEXT-ONLY REVIEW INVENTORY'
+          cat "$review"
+          echo 'END UNAPPROVED TEXT-ONLY REVIEW INVENTORY'
           echo 'Diagnostic candidate only. Full source and distribution provenance, real inference and independent license clearance remain mandatory.' >> "$GITHUB_STEP_SUMMARY"

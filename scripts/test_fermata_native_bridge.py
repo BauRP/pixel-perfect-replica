@@ -398,7 +398,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("operationId:requestedOperation,audioSessionId:currentSession()",adapter)
         self.assertIn("createNativeSonivoxRenderer(()=>nativeSessionId??0)",session)
         # Every complete-context pass must keep the current native audio owner.
-        self.assertIn('maxPerformance",previous,nativeSessionId??0,true)',session)
+        self.assertIn('maxPerformance",previous,nativeSessionId??0,true,compositionDeadline)',session)
         self.assertIn("collectFermataPlayableResult(header,generate,signal,",session)
         self.assertEqual(session.count("request.preferredInstruments.length>0,async (tokens,timeline)=>"),2)
         self.assertEqual(session.count("collectFermataPlayableResult(header,generate,signal,"),3)
@@ -564,7 +564,7 @@ class FermataNativeContract(unittest.TestCase):
         session=src("src/lib/sw/fermata-session.ts")
         native=src("native/android/SoundWorldFermataPlugin.java")
         self.assertIn("if(!reusePreparedModel)await prepareNativeFermataModel(signal,audioSessionId)",adapter)
-        self.assertIn("previous,nativeSessionId??0,true)",session)
+        self.assertIn("previous,nativeSessionId??0,true,compositionDeadline)",session)
         generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
         self.assertLess(generation.index("if(dir==null||!preparedFilesUnchanged())"),generation.index("output=generateMnnIdsGuarded("))
 

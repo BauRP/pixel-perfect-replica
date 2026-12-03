@@ -27,6 +27,11 @@ set(LLM_SUPPORT_HTTP_RESOURCE OFF CACHE BOOL "" FORCE)
 # experiment with the Android ARM64 SIMD kernels.
 set(MNN_USE_SSE OFF CACHE BOOL "" FORCE)
 add_subdirectory("${MNN_SOURCE}" "${CMAKE_CURRENT_BINARY_DIR}/mnn" EXCLUDE_FROM_ALL)
+# dflash uses std::isnan/isinf; original image headers supplied <cmath>
+# transitively. Include it explicitly for this exact translation unit in
+# BOTH host builds, without changing ARM64 candidate source or math code.
+set_property(SOURCE "${MNN_SOURCE}/transformers/llm/engine/src/speculative_decoding/dflash.cpp"
+  TARGET_DIRECTORY llm APPEND PROPERTY COMPILE_OPTIONS -include cmath)
 # Name matches the existing exclusion module's exact link target. This is
 # an executable, not the JNI shared object and never staged for Android.
 add_executable(soundworld_fermata_mnn probe.cpp)

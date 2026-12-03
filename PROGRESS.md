@@ -5957,3 +5957,53 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — исправление двух CI-блокеров и точный инвентарь облегчённого MNN
+
+- Confirmed earlier results: [APK №173](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47044156374) success. [ARM64 candidate №3](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47044156232), job 144039654622, success: 506 actual upstream compiler inputs, none of the five known BSD paths, no matched CV archive contributions/extractions, library 92,238,872 bytes, SHA256 8110cc24b8016ba1f637e6701aa27d8f742613c51d8f08978dcc6edcfb85b182. This proves exclusion of those known paths for that exact candidate, not full license approval.
+- Base efd6fe8: [APK №174](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47044752734), job 144041638130, failed two stale Python source-contract assertions after compositionDeadline was appended to the existing native audioSessionId/prepared-model call. Corrected both assertions to require the actual full argument list, preserving the tested safety requirements. [Host comparison №2](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47044156439), job 144039655547, compiled and ran the baseline; candidate compilation failed in dflash.cpp because removal of the transitive image header removed declarations of std::isnan/std::isinf. Added explicit C++ standard cmath include via source-specific CMake compile options for that translation unit in both Linux host builds. Actual ARM64 candidate and upstream source transformations unchanged. Local synthetic CMake two-directory target compile succeeded with the same TARGET_DIRECTORY source-specific option, confirming the mechanism only. No actual candidate inference claim.
+- #14: extended isolated candidate evidence to generate a distinct UNAPPROVED distribution-review inventory of actual compiler files with SHA256 and source-declaration clues, derived registration source with original/modified hashes and exact two-line deletion, actual linker data, pinned third-party inputs, and original upstream and NDK notice/archive hashes. Existing pinned inventory gates reused; different dependencies or remaining flagged files fail, not approved automatically. Records exact output bytes in separate review format, printed in diagnostic job logs without uploading binary or consuming artifact quota. Ordinary production evidence and bundle acceptance remain unchanged; no modified source may masquerade as original unmodified upstream. New ARM64 inventory capture and host comparison must finish; no new full checks claimed. #14 remains 99.8%, #4 remains 96.9% (previous preliminary estimate), total 95.98%; no readiness increase for fixing tests/build and preparing review. Original 16-bin calibration still lacks independent source evidence; complete independent exact distribution review and real inference/PCM remain mandatory. generationReady=false, LIVE off, require_music_bundle=false, license allowlist unchanged. #2/#3 deferred under §13; ten finished directions and SkyTNT untouched. No inaccessible device/emulator acceptance counted as programming work.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 96.9% | 96.9% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,98%** · завершено 10 из 14.  
+Прирост справа — за пакет исправления двух CI-блокеров и точного инвентаря облегчённого MNN (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,9% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->
