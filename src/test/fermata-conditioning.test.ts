@@ -65,6 +65,24 @@ describe("Fermata original conditioning tokens without fake notes",()=>{
     const banned=buildFermataConditioning({...mk(active()),directorEffects:["accent-step-percussion"],excludedInstruments:["i2-07"]});
     expect(banned.ok&&banned.value.drums).toBe(false);
   });
+  it("uses baseline, confirmed rain and baseline again in the original Fermata header",()=>{
+    const planner=new MusicControlPlanner();
+    const s={...active(),diversity:"familiar" as const,speed:-1,
+      dislikes:{"i1-01":"excluded" as const},
+      directorRules:DEFAULT_SETTINGS.directorRules.map(x=>({...x,enabled:x.id==="rain-soft"}))};
+    const at=(time:number)=>buildFermataConditioning(buildMusicRequest(s,planner.plan(s,time),[]));
+    const before=at(1000);
+    expect(before.ok&&before.value.drums).toBe(true);
+    expect(planner.observeAmbient({atmosphere:"rain",confidence:.2,timestamp:1500},s)).toBe(false);
+    expect(at(1500)).toEqual(before);
+    expect(planner.observeAmbient({atmosphere:"rain",confidence:.95,timestamp:2000},s)).toBe(true);
+    const during=at(2000);
+    expect(during.ok&&during.value.drums).toBe(false);
+    expect(during.ok&&during.value.genre).toBe("electronic");
+    expect(during.ok&&during.value.text).toContain("<TEMPO_84>");
+    expect(during.ok&&during.value.programs.includes(0)).toBe(false);
+    expect(at(32001)).toEqual(before);
+  });
   it("rotates selected genre families for moderate diversity, but not familiar",()=>{
     const request=mk({...DEFAULT_SETTINGS,chosenGenreIds:["g01-s01","g02-s01"]});
     const first=buildFermataConditioning({...request,diversity:"moderate"},0);

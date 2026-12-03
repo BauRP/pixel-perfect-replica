@@ -7,6 +7,10 @@ import type { RenderOutcome, RenderProgress } from "./verified-midi-pcm-bridge";
 
 export interface RealScoreSource {
   next(signal?:AbortSignal):Promise<unknown|null>; // null = deliberate end
+  /** Optional preference fence for already prepared but unplayed scores. */
+  isCurrent?(score:unknown):boolean;
+  /** Permit one fresh request after discarding an explicitly stale score. */
+  discardStale?(score:unknown):boolean;
 }
 export type SequenceProgress=Readonly<{
   completedScores:number;
@@ -137,6 +141,18 @@ export async function streamRealMidiScores(
     if(next.kind==="failure")return fail("ERROR",next.message);
     if(next.value===null)return completedScores>0?{ok:true,completedScores,totalFrames}:
       fail("UNAVAILABLE","Генератор не предоставил настоящую композицию");
+    // A model response can have arrived before a later explicit user change.
+    // Replace at most once at this boundary; never replay a revoked score,
+    // retry a native failure, or loop on rapidly changing preferences.
+    if(source.isCurrent?.(next.value)===false){
+      if(source.discardStale?.(next.value)!==true)
+        return fail("ERROR","Настройки изменились: подготовленная композиция отклонена");
+      next=await fetchScore(source,options);
+      if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
+      if(next.kind==="failure")return fail("ERROR",next.message);
+      if(next.value===null||source.isCurrent?.(next.value)===false)
+        return fail("ERROR","Не получена актуальная композиция после изменения настроек");
+    }
     const score=next.value;
     let prefetched:Promise<Fetched>|null=null,lastFrame=0,lastTotal=0;
     let prefetchAbort:AbortController|null=null;
@@ -147,7 +163,11 @@ export async function streamRealMidiScores(
     };
     let renderResult:RenderOutcome;
     try{
-      renderResult=await awaitRenderWithCancel(()=>renderOne(score,p=>{
+      renderResult=await awaitRenderWithCancel(()=>{
+        // Recheck at the actual renderer dispatch, not only before its queued microtask.
+        if(source.isCurrent?.(score)===false)
+          return Promise.resolve({ok:false,code:"ERROR",message:"Настройки изменились: композиция больше не актуальна"});
+        return renderOne(score,p=>{
         if(!progressOpen)throw new Error("Позднее событие завершённого MIDI-рендера");
         if(!Number.isSafeInteger(p.renderedFrames)||!Number.isSafeInteger(p.totalFrames)||
            p.renderedFrames<lastFrame||p.renderedFrames>p.totalFrames||
@@ -161,7 +181,8 @@ export async function streamRealMidiScores(
           prefetchAbort=new AbortController();
           prefetched=fetchScore(source,options,prefetchAbort.signal);
         }
-      }), options, cancelUnusedPrefetch);
+        });
+      }, options, cancelUnusedPrefetch);
     }catch(e){
       cancelUnusedPrefetch();
       return fail("ERROR",e instanceof Error?e.message:"Ошибка потока MIDI");

@@ -6,7 +6,7 @@
 export function startOptionalSensorCapture(start:(()=>Promise<void>)|undefined,
   cancelled:()=>boolean):void {
   if(!start||cancelled())return;
-  void Promise.resolve().then(()=>{
-    if(!cancelled())return start();
+  void Promise.resolve().then(async()=>{
+    if(!cancelled())await start();
   }).catch(()=>undefined);
 }

@@ -50,9 +50,28 @@ export class AdaptiveMidiSource implements RealScoreSource {
   private sequenceIndex=0;
   private pending:readonly DecodedMidiScore[]=[];
   private pendingRevision:number|null=null;
+  private readonly scoreRevisions=new WeakMap<object,number>();
   constructor(private readonly generator:LicensedLocalMidiGenerator,
     private readonly inputs:LiveMusicRequestInputs,
     private readonly maxWaitMs=120_000) {}
+
+  /** A prepared score may wait outside this source while current music plays.
+   * Keep the original immutable MIDI object and fence its actual admission.
+   * Environment updates intentionally do not increment the settings revision. */
+  isCurrent(score:unknown):boolean{
+    return typeof score==="object"&&score!==null&&
+      this.scoreRevisions.get(score)===this.inputs.revision();
+  }
+  /** Drop only the old, unplayed remainder. The current audio is not touched. */
+  discardStale(score:unknown):boolean{
+    if(typeof score!=="object"||score===null)return false;
+    const revision=this.scoreRevisions.get(score);
+    if(revision===undefined||revision===this.inputs.revision())return false;
+    if(this.pendingRevision===revision){
+      this.pending=[];this.pendingRevision=null;
+    }
+    return true;
+  }
 
   async next(signal?:AbortSignal):Promise<unknown|null>{
     if(this.nativeInFlight)
@@ -165,6 +184,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
       }
       // A delayed timer or synchronous MIDI work must not admit an expired batch.
       remainingFermataGenerationMs(compositionDeadline);
+      for(const part of accepted)this.scoreRevisions.set(part,revision);
       this.pending=Object.freeze(accepted.slice(1));
       this.pendingRevision=this.pending.length?revision:null;
       // Advance conditioning once per actual model composition, not per cut.

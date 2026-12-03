@@ -129,3 +129,42 @@ describe("genuine model lifecycle deadlines",()=>{
     expect(next).not.toHaveBeenCalled();
   });
 });
+
+describe("prepared music preference admission",()=>{
+  it("replaces a stale prefetched score once without replaying it",async()=>{
+    let revision=1,requests=0;
+    const played:number[]=[];
+    let ready:()=>void=()=>{};
+    const prefetched=new Promise<void>(resolve=>{ready=resolve;});
+    const src={
+      next:async()=>{const score={id:++requests,revision};if(requests===2)ready();return score;},
+      isCurrent:(v:unknown)=>(v as {revision:number}).revision===revision,
+      discardStale:vi.fn(()=>true),
+    };
+    const out=await streamRealMidiScores(src,async(value,progress)=>{
+      const id=(value as {id:number}).id;played.push(id);
+      progress({renderedFrames:1,totalFrames:1});
+      if(id===1){await prefetched;revision=2;}
+      return {ok:true,frames:1};
+    },{maxScores:2});
+    expect(out).toMatchObject({ok:true,completedScores:2});
+    expect(played).toEqual([1,3]);
+    expect(src.discardStale).toHaveBeenCalledTimes(1);
+    expect(requests).toBe(3);
+  });
+  it("fails closed after one stale replacement without rendering or looping",async()=>{
+    const next=vi.fn(async()=>({id:1}));
+    const render=vi.fn(async()=>({ok:true as const,frames:1}));
+    const out=await streamRealMidiScores({next,isCurrent:()=>false,discardStale:()=>true},render);
+    expect(out).toMatchObject({ok:false,completedScores:0});
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(render).not.toHaveBeenCalled();
+  });
+  it("checks again at actual render dispatch",async()=>{
+    let checks=0;
+    const render=vi.fn(async()=>({ok:true as const,frames:1}));
+    const out=await streamRealMidiScores({next:async()=>({id:1}),isCurrent:()=>++checks===1},render);
+    expect(out).toMatchObject({ok:false,completedScores:0});
+    expect(render).not.toHaveBeenCalled();
+  });
+});

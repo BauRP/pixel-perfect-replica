@@ -41,6 +41,22 @@ describe("local, instrument-only adaptive model handoff",()=>{
     await expect(new AdaptiveMidiSource({generate},s.inputs).next()).rejects.toThrow("исключены");
     expect(generate).not.toHaveBeenCalled();
   });
+  it("revokes an already returned immutable score and discards only its unplayed batch",async()=>{
+    const s=setup();
+    const generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),score()]}));
+    const source=new AdaptiveMidiSource({generate},s.inputs);
+    const prepared=await source.next();
+    expect(source.isCurrent(prepared)).toBe(true);
+    expect(source.discardStale(prepared)).toBe(false);
+    s.change();
+    expect(source.isCurrent(prepared)).toBe(false);
+    expect(source.discardStale(prepared)).toBe(true);
+    const fresh=await source.next();
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(source.isCurrent(fresh)).toBe(true);
+    expect(source.discardStale({})).toBe(false);
+    expect(source.isCurrent({})).toBe(false);
+  });
   it("rejects a late score from previous preferences",async()=>{
     const s=setup();let release:(v:unknown)=>void=()=>undefined;
     const source=new AdaptiveMidiSource({generate:()=>new Promise(resolve=>{release=resolve;})},s.inputs);
