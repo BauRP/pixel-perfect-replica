@@ -24,7 +24,7 @@ def length16(b,p):
     k=u16(b,p);p+=2
     if k&32768:k=((k&32767)<<16)|u16(b,p);p+=2
     return k,p
-def elf_load_alignment(file):
+def elf_load_alignment(file, file_size=None):
     # ELF64 little-endian program headers. Android 16 KiB pages require
     # each PT_LOAD segment to be aligned at least to 16384 bytes.
     header=file.read(64)
@@ -36,6 +36,8 @@ def elf_load_alignment(file):
         raise ValueError("Invalid ELF program header table")
     if offset<64 or entsize>256:
         raise ValueError("Invalid ELF program header offset or size")
+    if file_size is not None and offset+entsize*count>file_size:
+        raise ValueError("ELF program header table exceeds packaged file")
     file.seek(offset)
     alignments=[]
     for _ in range(count):
@@ -43,6 +45,9 @@ def elf_load_alignment(file):
         if len(entry)!=entsize: raise ValueError("Truncated ELF program header")
         if struct.unpack_from("<I",entry,0)[0]==1:
             segment_offset,address=struct.unpack_from("<QQ",entry,8)
+            disk_size,memory_size=struct.unpack_from("<QQ",entry,32)
+            if disk_size>memory_size or (file_size is not None and disk_size>0 and segment_offset+disk_size>file_size):
+                raise ValueError("ELF LOAD segment exceeds file or memory bounds")
             align=struct.unpack_from("<Q",entry,48)[0]
             if align<1 or align&(align-1) or segment_offset%align!=address%align:
                 raise ValueError("Invalid ELF LOAD segment alignment")
@@ -107,7 +112,7 @@ def verify_packaged_music(z,music_entries,root=""):
             raise ValueError("Packaged music asset checksum mismatch: "+name)
         if item["role"] in ("mnn-arm64","synth-arm64"):
             with z.open(name) as library:
-                if elf_load_alignment(library)<16384:
+                if elf_load_alignment(library,z.getinfo(name).file_size)<16384:
                     raise ValueError("Native music library is not 16 KiB page aligned: "+name)
     print("VERIFIED: actual staged music files preserved; inference not verified")
 
@@ -191,7 +196,7 @@ def verify(path,require_music=False):
         for entry in native_entries:
             if entry.startswith("lib/arm64-v8a/"):
                 with z.open(entry) as file:
-                    if elf_load_alignment(file)<16384: unaligned.append(entry)
+                    if elf_load_alignment(file,z.getinfo(entry).file_size)<16384: unaligned.append(entry)
         print("ARM64 16 KiB page alignment:", "all ELF LOAD segments aligned" if not unaligned else ", ".join(unaligned))
         if unaligned:
             raise ValueError("APK contains incompatible ARM64 libraries: "+", ".join(unaligned))

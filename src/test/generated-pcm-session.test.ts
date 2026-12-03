@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { GeneratedPcmSession, PCM_SEGMENT_BYTES, PCM_MINIMUM_SAVE_BYTES, PCM_TRANSFER_BYTES } from "../lib/sw/generated-pcm-session";
 import { DEFAULT_SETTINGS } from "../lib/sw/settings";
+import {revokedPcm} from "../lib/sw/pcm-admission";
 import type { ClipMeta, Result } from "../lib/sw/engine";
 
 function rig() {
@@ -73,6 +74,21 @@ describe("real PCM stream without fabricated audio",()=>{
     }},r.store,DEFAULT_SETTINGS,[]);
     expect((await p.submit(new Uint8Array(PCM_TRANSFER_BYTES+4),()=>current)).ok).toBe(true);
     expect(r.sent).toEqual([PCM_TRANSFER_BYTES,4]);
+  });
+  it("preserves earlier PCM and resumes after explicit zero-delivery revocation",async()=>{
+    const r=rig();let deny=false,stops=0;
+    const p=new GeneratedPcmSession({append:async(chunk)=>deny?revokedPcm():r.sink.append(chunk),
+      stop:async()=>{stops++;}},r.store,DEFAULT_SETTINGS,[]);
+    expect((await p.submit(new Uint8Array(4))).ok).toBe(true);
+    deny=true;
+    expect(await p.submit(new Uint8Array(4),()=>true)).toMatchObject({ok:false,preferencesRevoked:true});
+    expect(p.status.state).toBe("streaming");
+    expect(r.recorded[0]?.length).toBe(4);
+    expect(stops).toBe(0);
+    deny=false;
+    expect((await p.submit(new Uint8Array(4),()=>true)).ok).toBe(true);
+    expect(r.sent).toEqual([4,4]);
+    expect(r.recorded[0]?.length).toBe(8);
   });
   it("copies reused source buffers and uses bounded packets",async()=>{
     const r=rig();const p=new GeneratedPcmSession(r.sink,r.store,DEFAULT_SETTINGS,[]);

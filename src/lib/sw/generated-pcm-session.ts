@@ -6,6 +6,7 @@
  */
 import type { ClipMeta, Result } from "./engine";
 import type { Settings } from "./settings";
+import {isPcmRevoked,revokedPcm} from "./pcm-admission";
 
 export const PCM_BYTES_PER_SECOND = 48000 * 2 * 2;
 export const PCM_SEGMENT_BYTES = PCM_BYTES_PER_SECOND * 120;
@@ -152,7 +153,7 @@ export class GeneratedPcmSession {
         // revocation. Once a packet is admitted, its remaining bytes must
         // not be truncated or duplicated by another settings update.
         if(processed===0&&admit&&!admit())
-          return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
+          return revokedPcm();
         const opened = await this.openIfNeeded();
         if(!opened.ok) return this.fail(opened.message);
         const length = Math.min(PCM_TRANSFER_BYTES, pcm.length-processed, PCM_SEGMENT_BYTES-this.bytes);
@@ -160,9 +161,14 @@ export class GeneratedPcmSession {
         // Output is queued before the persisted WAV bytes. Never claim audible here.
         if(this.stopRequested)return {ok:false,code:"UNAVAILABLE",message:"Поток остановлен"};
         if(processed===0&&admit&&!admit())
-          return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
+          return revokedPcm();
         const pushed = await this.bounded(this.sink.append(part,processed===0?admit:undefined));
-        if(!pushed.ok) return this.fail(pushed.message);
+        if(!pushed.ok){
+          // An explicit negative admission before any bytes were accepted
+          // preserves the previous recording and the live audio sink.
+          if(processed===0&&admit&&isPcmRevoked(pushed))return pushed;
+          return this.fail(pushed.message);
+        }
         if(this.id===null)
           return {ok:false,code:"UNAVAILABLE",message:"Поток остановлен после ошибки"};
         const written = await this.bounded(this.store.append(this.id,part));

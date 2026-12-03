@@ -1,4 +1,5 @@
 import type { Settings } from "./settings";
+import {revokedPcm} from "./pcm-admission";
 import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs } from "./fermata-live-inputs";
 import {startOptionalSensorCapture} from "./optional-sensor-start";
@@ -195,7 +196,7 @@ export async function runNativeFermataSession(
         if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
         // Native sink setup/binding may have taken time after the first PCM
         // was rendered. Revalidate the score before handing it to the queue.
-        if(admit&&!admit())return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
+        if(admit&&!admit())return revokedPcm();
         return session.submit(bytes,admit);
       },
       stop:()=>session.stop(),

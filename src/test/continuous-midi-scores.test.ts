@@ -1,5 +1,6 @@
 import {describe,it,expect,vi} from "vitest";
 import {MusicPreferencesChangedError,streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
+import {revokedPcm} from "../lib/sw/pcm-admission";
 describe("bounded MIDI composition sequence",()=>{
   it("abandons the next model request when current rendering fails",async()=>{
     let requests=0,aborted=false;
@@ -186,4 +187,20 @@ describe("explicit preference recovery",()=>{
     expect(retryAfterSettingsChange).toHaveBeenCalledTimes(1);
     expect(render).not.toHaveBeenCalled();
   });
+});
+
+it("shares one replacement allowance across late and early preference revocations",async()=>{
+  const next=vi.fn(async()=>({id:1}));
+  const render=vi.fn(async()=>revokedPcm());
+  const result=await streamRealMidiScores({next,discardStale:()=>true},render,{maxScores:1});
+  expect(result).toMatchObject({ok:false,completedScores:0});
+  expect(next).toHaveBeenCalledTimes(2);expect(render).toHaveBeenCalledTimes(2);
+});
+it("does not retry a late negative receipt after any admitted frames",async()=>{
+  const next=vi.fn(async()=>({id:1}));
+  const result=await streamRealMidiScores({next,discardStale:()=>true},async(_s,progress)=>{
+    progress({renderedFrames:1,totalFrames:2});return revokedPcm();
+  },{maxScores:1});
+  expect(result).toMatchObject({ok:false,completedScores:0});
+  expect(next).toHaveBeenCalledTimes(1);
 });

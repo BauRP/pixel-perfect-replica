@@ -1,5 +1,6 @@
 import {describe,it,expect,vi} from "vitest";
 import {renderVerifiedMidiToPcm,renderContinuousVerifiedMidiToPcm} from "../lib/sw/verified-midi-pcm-bridge";
+import {revokedPcm} from "../lib/sw/pcm-admission";
 const valid=()=>({durationUs:60_000_000,notes:[
   {track:0,channel:0,program:0,pitch:64,velocity:95,startUs:0,endUs:60_000_000},
 ]});
@@ -163,5 +164,40 @@ describe("genuine consecutive MIDI scores",()=>{
     },{submit:async bytes=>({ok:true,value:bytes.length}),stop});
     expect(result).toMatchObject({ok:false,completedScores:1});
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("late preference recovery after native cleanup",()=>{
+  it("renders a fresh score after zero-delivery revocation without stopping output",async()=>{
+    let revision=1,requests=0,packets=0;
+    const first=valid(),second=valid();
+    const endScore=vi.fn(async()=>{});
+    const stop=vi.fn(async()=>({ok:true as const,value:undefined}));
+    const result=await renderContinuousVerifiedMidiToPcm({
+      next:async()=>++requests===1?first:second,
+      isCurrent:s=>s===second||revision===1,
+      discardStale:s=>s===first&&revision===2,
+    },{
+      ready:async()=>true,beginScore:async()=>{},endScore,
+      render:async x=>new Uint8Array(x.frameCount*4),
+    },{
+      submit:async(bytes)=>{
+        if(revision===1){revision=2;return revokedPcm();}
+        packets++;return {ok:true,value:bytes.length};
+      },stop,
+    },{maxScores:1});
+    expect(result).toEqual({ok:true,completedScores:1,totalFrames:2_880_000});
+    expect(requests).toBe(2);expect(packets).toBe(240);
+    expect(endScore).toHaveBeenCalledTimes(2);expect(stop).not.toHaveBeenCalled();
+  });
+  it("never recovers if revoked native renderer release fails",async()=>{
+    let current=true;
+    const next=vi.fn(async()=>valid());
+    const result=await renderContinuousVerifiedMidiToPcm({next,isCurrent:()=>current,discardStale:()=>true},{
+      ready:async()=>true,beginScore:async()=>{current=false;},
+      endScore:async()=>{throw Error("release failed");},render:vi.fn(),
+    },{submit:vi.fn()},{maxScores:1});
+    expect(result).toMatchObject({ok:false,message:"release failed"});
+    expect(next).toHaveBeenCalledTimes(1);
   });
 });

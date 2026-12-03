@@ -38,6 +38,24 @@ class BundlePreflight(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"Invalid ELF LOAD"):
                 elf_load_alignment(elf(alignment,offset,address))
 
+    def test_elf_load_segments_must_fit_actual_packaged_bytes(self):
+        def elf(disk,memory,offset=0):
+            header=bytearray(64)
+            header[:6]=b"\x7fELF\x02\x01"
+            struct.pack_into("<Q",header,32,64)
+            struct.pack_into("<HH",header,54,56,1)
+            ph=bytearray(56)
+            struct.pack_into("<I",ph,0,1)
+            struct.pack_into("<QQ",ph,8,offset,offset)
+            struct.pack_into("<QQQ",ph,32,disk,memory,16384)
+            return io.BytesIO(header+ph)
+        self.assertEqual(elf_load_alignment(elf(120,240),120),16384)
+        for disk,memory,offset in ((121,240,0),(100,99,0),(10,10,120)):
+            with self.subTest(disk=disk,memory=memory,offset=offset),self.assertRaisesRegex(ValueError,"ELF LOAD segment exceeds"):
+                elf_load_alignment(elf(disk,memory,offset),120)
+        with self.assertRaisesRegex(ValueError,"table exceeds"):
+            elf_load_alignment(elf(1,1),119)
+
     def test_velocity_review_binds_exact_candidate_bytes_and_pinned_identity(self):
         report={"model":"haster/Fermata-0.2B-v1","revision":"18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
                 "originalVocabularySha256":"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224",

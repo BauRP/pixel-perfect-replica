@@ -4,6 +4,7 @@
  * At most one future score is fetched; multi-hour sessions retain no history.
  */
 import type { RenderOutcome, RenderProgress } from "./verified-midi-pcm-bridge";
+import {isPcmRevoked,revokedPcm} from "./pcm-admission";
 
 /** Only an explicit preference revocation is recoverable, never an
  * arbitrary model error or a timeout that might leave native work running. */
@@ -144,10 +145,10 @@ export async function streamRealMidiScores(
   let next=await fetchScore(source,options);
   const fail=(code:"ERROR"|"UNAVAILABLE",message:string):SequenceOutcome=>
     ({ok:false,code,message,completedScores,totalFrames});
+  let replaced=false;
   while(completedScores<maxScores){
     if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
-    let replaced=false;
-    if(next.kind==="preferences-changed"&&source.retryAfterSettingsChange){
+    if(!replaced&&next.kind==="preferences-changed"&&source.retryAfterSettingsChange){
       replaced=true;
       // Wait for the revoked native call to settle, then request current
       // preferences once, within the existing fetch timeout and Stop signal.
@@ -163,6 +164,7 @@ export async function streamRealMidiScores(
     if(source.isCurrent?.(next.value)===false){
       if(replaced||source.discardStale?.(next.value)!==true)
         return fail("ERROR","Настройки изменились: подготовленная композиция отклонена");
+      replaced=true;
       next=await fetchScore(source,options);
       if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
       if(next.kind==="failure"||next.kind==="preferences-changed")return fail("ERROR",next.message);
@@ -182,7 +184,7 @@ export async function streamRealMidiScores(
       renderResult=await awaitRenderWithCancel(()=>{
         // Recheck at the actual renderer dispatch, not only before its queued microtask.
         if(source.isCurrent?.(score)===false)
-          return Promise.resolve({ok:false,code:"ERROR",message:"Настройки изменились: композиция больше не актуальна"});
+          return Promise.resolve(revokedPcm());
         return renderOne(score,p=>{
         if(!progressOpen)throw new Error("Позднее событие завершённого MIDI-рендера");
         if(!Number.isSafeInteger(p.renderedFrames)||!Number.isSafeInteger(p.totalFrames)||
@@ -210,6 +212,16 @@ export async function streamRealMidiScores(
     }
     if(!renderResult.ok){
       cancelUnusedPrefetch();
+      // Only a confirmed zero-delivery revocation after renderer cleanup
+      // may consume the same single replacement allowance for this boundary.
+      if(!replaced&&lastFrame===0&&!prefetched&&isPcmRevoked(renderResult)&&
+         source.discardStale?.(score)===true){
+        replaced=true;
+        next=await fetchScore(source,options,undefined,Boolean(source.retryAfterSettingsChange));
+        if(next.kind==="score"&&next.value===null)
+          return fail("ERROR","Не получена актуальная композиция после изменения настроек");
+        continue;
+      }
       return fail(renderResult.code,renderResult.message);
     }
     if(!Number.isSafeInteger(renderResult.frames)||renderResult.frames<1||
@@ -217,7 +229,7 @@ export async function streamRealMidiScores(
       cancelUnusedPrefetch();
       return fail("ERROR","Подтверждена неверная длительность музыкального фрагмента");
     }
-    totalFrames+=renderResult.frames;completedScores++;
+    totalFrames+=renderResult.frames;completedScores++;replaced=false;
     if(completedScores>=maxScores){
       cancelUnusedPrefetch();
       return {ok:true,completedScores,totalFrames};

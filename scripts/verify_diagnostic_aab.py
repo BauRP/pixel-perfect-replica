@@ -31,7 +31,7 @@ def verify(path,require_music=False):
             parts=name.split("/")
             if len(parts)==4 and parts[1:3]==["lib","arm64-v8a"] and parts[3].endswith(".so"):
                 with bundle.open(name) as library:
-                    if elf_load_alignment(library)<16384:
+                    if elf_load_alignment(library,bundle.getinfo(name).file_size)<16384:
                         raise ValueError("ARM64 library lacks 16 KiB ELF alignment: "+name)
         digest=hashlib.sha256()
         with bundle.open("base/assets/yamnet.tflite") as model:

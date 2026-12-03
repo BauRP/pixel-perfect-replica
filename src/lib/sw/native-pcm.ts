@@ -6,6 +6,7 @@
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import type { Result } from "./engine";
+import {revokedPcm} from "./pcm-admission";
 import { pcmToBase64 } from "./pcm-base64";
 import { SerialNativeOperations } from "./serial-native-operations";
 
@@ -196,7 +197,7 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
             return unavailable("Музыкальная сессия сменилась во время передачи PCM");
           // Revalidate immediately before the actual native dispatch. A
           // previous negative backpressure receipt did not accept any bytes.
-          if(admit&&!admit())return {ok:false,code:"ERROR",message:"Настройки изменились до начала композиции"};
+          if(admit&&!admit())return revokedPcm();
           const acknowledgment=await boundedPcmReceipt(native.appendPcm({base64:encoded,sessionId}));
           if(!matchingPcmSession(activeSessionId,sessionId))
             return unavailable("Музыкальная сессия остановлена до подтверждения PCM");
