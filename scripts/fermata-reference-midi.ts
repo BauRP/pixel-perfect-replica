@@ -141,13 +141,33 @@ export function observeFermataReferencePair(timeline:FermataCompatibleTimeline,m
     fail("non-increasing reference velocity bins");
   return observed;
 }
-export function recoverFermataReferenceCalibration(pairs:readonly {timeline:FermataCompatibleTimeline;midi:RefMidi}[]):readonly number[]{
+type RefPair=Readonly<{timeline:FermataCompatibleTimeline;midi:RefMidi}>;
+export type FermataReferenceCoverage=Readonly<{
+  values:readonly (number|null)[];
+  pairCounts:readonly number[];
+  missingBins:readonly number[];
+}>;
+/** Exact partial coverage is useful for seeking additional source pairs.
+ * Null means unknown, not a default. Cross-pair conflicts and inconsistent
+ * ordering fail even before all sixteen bins have been observed. */
+export function collectFermataReferenceCoverage(pairs:readonly RefPair[]):FermataReferenceCoverage{
   if(!pairs.length||pairs.length>64)fail("invalid pair count");
   const observed=new Map<number,number>();
+  const pairCounts=Array<number>(16).fill(0);
   for(const pair of pairs)for(const [bin,velocity] of observeFermataReferencePair(pair.timeline,pair.midi)){
     if(observed.has(bin)&&observed.get(bin)!==velocity)fail("conflict across reference pairs");
-    observed.set(bin,velocity);
+    if(!Number.isInteger(bin)||bin<0||bin>15||!Number.isInteger(velocity)||velocity<1||velocity>127)
+      fail("invalid reference bin observation");
+    observed.set(bin,velocity);pairCounts[bin]=pairCounts[bin]!+1;
   }
-  if(observed.size!==16)fail("incomplete evidence "+observed.size+"/16 bins");
-  return freezeFermataVelocityCalibration(Array.from({length:16},(_,i)=>observed.get(i)));
+  const ordered=[...observed].sort(([a],[b])=>a-b);
+  if(ordered.some(([,v],i)=>i>0&&v<=ordered[i-1]![1]))fail("non-increasing velocity across reference pairs");
+  const values=Array.from({length:16},(_,i)=>observed.get(i)??null);
+  const missingBins=values.flatMap((v,i)=>v===null?[i]:[]);
+  return Object.freeze({values:Object.freeze(values),pairCounts:Object.freeze(pairCounts),missingBins:Object.freeze(missingBins)});
+}
+export function recoverFermataReferenceCalibration(pairs:readonly RefPair[]):readonly number[]{
+  const coverage=collectFermataReferenceCoverage(pairs);
+  if(coverage.missingBins.length)fail("incomplete evidence "+(16-coverage.missingBins.length)+"/16 bins");
+  return freezeFermataVelocityCalibration(coverage.values);
 }

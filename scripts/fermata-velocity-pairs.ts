@@ -1,16 +1,19 @@
 /** Local developer importer; no network or production approval.
  * bun scripts/fermata-velocity-pairs.ts original-vocab.json pairs.json report.json
  * pairs.json: [{receipt,midi,receiptSha256,midiSha256,sourceUrl}]
- * receipt: {header: FermataHeader,tokens:string[],ids:number[]}
+ * receipt: {header: FermataHeader|string[],tokens:string[],ids?:number[]}
+ * Optional --coverage emits a separate, non-admissible partial report.
  * Independently establish the origin of each pair before relying on it.
  */
 import {readFileSync,statSync,writeFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {resolve,dirname} from "node:path";
 import {decodeFermataCompatibleTimeline} from "../src/lib/sw/fermata-compatible-timeline";
-import {readFermataReferenceMidi,recoverFermataReferenceCalibration} from "./fermata-reference-midi";
+import {readFermataReferenceMidi,recoverFermataReferenceCalibration,collectFermataReferenceCoverage} from "./fermata-reference-midi";
+import {normalizeFermataReferenceReceipt} from "./fermata-reference-receipt";
 const [vocabFile,pairFile,output,...extra]=process.argv.slice(2);
-if(!vocabFile||!pairFile||!output||extra.length)throw Error("Usage: fermata-velocity-pairs.ts original-vocab.json pairs.json report.json");
+const coverageOnly=extra.length===1&&extra[0]==="--coverage";
+if(!vocabFile||!pairFile||!output||(extra.length&&!coverageOnly))throw Error("Usage: fermata-velocity-pairs.ts original-vocab.json pairs.json report.json [--coverage]");
 const read=(path:string,max:number)=>{
   const s=statSync(path);
   if(!s.isFile()||s.size<1||s.size>max)throw Error("Invalid reference file size");
@@ -36,17 +39,15 @@ const pairs=index.map(item=>{
   if(receiptSha256!==item.receiptSha256||midiSha256!==item.midiSha256||seen.has(receiptSha256))
     throw Error("Reference digest mismatch or duplicate receipt");
   seen.add(receiptSha256);
-  const value=JSON.parse(r.toString("utf8"));
-  if(!Array.isArray(value.header?.tokens)||!Array.isArray(value.tokens)||!Array.isArray(value.ids)||
-     value.tokens.length!==value.ids.length||value.tokens.some((t:unknown,i:number)=>
-       typeof t!=="string"||!Object.hasOwn(vocab,t)||vocab[t]!==value.ids[i])||
-     value.header.tokens.some((t:unknown)=>typeof t!=="string"||!Object.hasOwn(vocab,t)))
-    throw Error("Reference token IDs differ from original vocabulary");
+  const value=normalizeFermataReferenceReceipt(JSON.parse(r.toString("utf8")),vocab);
   const timeline=decodeFermataCompatibleTimeline(value.tokens,value.header);
   const midi=readFermataReferenceMidi(m);
-  receipts.push({sourceUrl:item.sourceUrl,receiptSha256,midiSha256,noteCount:midi.notes.length});
+  receipts.push({sourceUrl:item.sourceUrl,receiptSha256,midiSha256,noteCount:midi.notes.length,idSource:value.idSource});
   return {timeline,midi};
 });
-const values=recoverFermataReferenceCalibration(pairs);
-writeFileSync(output,JSON.stringify({model:"haster/Fermata-0.2B-v1",revision:"18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
-  scope:"paired-midi-arithmetic-candidate",originalVocabularySha256:sha(vocabBytes),values,receipts,provenanceVerified:false,productionApproved:false},null,2)+"\n",{flag:"wx"});
+const common={model:"haster/Fermata-0.2B-v1",revision:"18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+  originalVocabularySha256:sha(vocabBytes),receipts,provenanceVerified:false,productionApproved:false};
+const report=coverageOnly?
+  {...common,scope:"paired-midi-coverage-only",...collectFermataReferenceCoverage(pairs)}:
+  {...common,scope:"paired-midi-arithmetic-candidate",values:recoverFermataReferenceCalibration(pairs)};
+writeFileSync(output,JSON.stringify(report,null,2)+"\n",{flag:"wx"});

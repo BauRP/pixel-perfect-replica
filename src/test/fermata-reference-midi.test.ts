@@ -1,7 +1,9 @@
 import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
 import {decodeFermataCompatibleTimeline} from "../lib/sw/fermata-compatible-timeline";
-import {readFermataReferenceMidi,recoverFermataReferenceCalibration,observeFermataReferencePair} from "../../scripts/fermata-reference-midi";
+import {readFermataReferenceMidi,recoverFermataReferenceCalibration,observeFermataReferencePair,collectFermataReferenceCoverage} from "../../scripts/fermata-reference-midi";
+
+import {normalizeFermataReferenceReceipt} from "../../scripts/fermata-reference-receipt";
 
 // Synthetic arithmetic controls, not author evidence.
 function smf(tracks:number[][],division=24){
@@ -31,6 +33,27 @@ describe("paired reference MIDI import",()=>{
     expect(recoverFermataReferenceCalibration([low,high])).toEqual(table);
     expect(()=>recoverFermataReferenceCalibration([low])).toThrow("8/16");
     expect(()=>recoverFermataReferenceCalibration([low,pair([0,1],1),high])).toThrow("conflict across");
+  });
+  it("reports precise missing bins and rejects cross-pair ordering before full calibration",()=>{
+    const partial=collectFermataReferenceCoverage([pair([0,3]),pair([3,15])]);
+    expect(partial.values[0]).toBe(table[0]);
+    expect(partial.values[1]).toBeNull();
+    expect(partial.pairCounts[3]).toBe(2);
+    expect(partial.missingBins).toEqual([1,2,4,5,6,7,8,9,10,11,12,13,14]);
+    expect(Object.isFrozen(partial.values)).toBe(true);
+    expect(()=>collectFermataReferenceCoverage([pair([0],20),pair([1])])).toThrow("non-increasing");
+  });
+  it("imports exact raw header arrays and derives only dictionary-backed missing IDs",()=>{
+    const tokens=["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_60>","<DURATION_1>","<VELOCITY_0>","<EOS>"];
+    const vocab=Object.fromEntries([...header.tokens,...tokens].map((token,i)=>[token,i]));
+    const raw=normalizeFermataReferenceReceipt({status:"raw-output",header:header.tokens,tokens},vocab);
+    expect(raw.header).toEqual(header);
+    expect(raw.ids).toEqual(tokens.map(t=>vocab[t]));
+    expect(raw.idSource).toBe("exact-vocabulary");
+    expect(normalizeFermataReferenceReceipt({header,tokens,ids:raw.ids},vocab).idSource).toBe("supplied-and-verified");
+    expect(()=>normalizeFermataReferenceReceipt({header,tokens,ids:raw.ids.map(i=>i+1)},vocab)).toThrow("IDs differ");
+    expect(()=>normalizeFermataReferenceReceipt({header:{...header,drums:true},tokens},vocab)).toThrow("metadata differs");
+    expect(()=>normalizeFermataReferenceReceipt({header,tokens:[...tokens,"<UNKNOWN>"]},vocab)).toThrow("Unknown original");
   });
   it("rejects changed notes, tempo and missing meter evidence",()=>{
     const x=pair([0,1]);

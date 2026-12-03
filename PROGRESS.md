@@ -5344,3 +5344,55 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — импорт оригинальных эталонов и частичное восстановление калибровки
+
+- Main base f608fb2. [Fermata 47031047584](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47031047584) success. [APK 47031047493](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47031047493) failed at Python tests: 122 of 123 passed; stale assertion of old generation argument list in job 143995701232. TypeScript check reached Python tests. Corrected literal to include explicit reuse flag and preserve actual audio-session ID requirement. No weakening or skipping of tests.
+- Accounting correction from previous chat: 95.1 → 95.3 (+0.2 pp for implemented previous model preparation reuse; overall 95.86% rounded). This is not new work or new CI credit; record separately so current increment is accurate.
+- №4: new scripts/fermata-reference-receipt.ts normalizes both original header-array output and typed header receipts, canonicalizes original conditioning, verifies supplied token IDs and derives missing IDs only from pinned original dictionary verified by importer SHA256. Records ID provenance. scripts/fermata-reference-midi.ts collects exact partial bin coverage and independent pair counts; null and explicit missing bins retained, no guessed values. Contradictory cross-pair data fails early. scripts/fermata-velocity-pairs.ts --coverage exports distinct non-admissible partial report; default complete candidate still requires all 16 values and existing independent provenance review. Exact source digests retained. Added two focused tests for actual receipt layouts and partial coverage, plus repaired outdated native contract assertion. This closes an actual import incompatibility and enables incremental recovery from independent reference pairs, but does not supply those pairs.
+- Exact new normalization source hash 63d15d785455df850883fbb0140f6ebd2293c451 matched locally; isolated strict tsc --noEmit passed with header compiler public signature. Full new repository tests/Android compilation not confirmed. #4 95.3 → 95.6 (+0.3 pp preliminary). #14 remains 99.8%: original calibration evidence and independently reviewed licensed bundle absent; BSD-3-Clause remains unauthorized. No altered model, policy or LIVE readiness. #2/#3 deferred per §13, ten completed directions and SkyTNT unchanged; inaccessible manual tests excluded.
+- Overall estimate 95.89% (+0.03 pp compared with corrected previous report, +0.04 pp compared with previous repository baseline); new CI pending.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 95.3% | 95.6% | +0.3 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,89%** · завершено 10 из 14.  
+Прирост справа — за текущий пакет импорта оригинальных эталонов и неполной калибровки (2026-12-03); отдельно учтена коррекция +0,2 п.п. за предыдущую оптимизацию.
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 95,6% | 🟢 +0,3 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->
