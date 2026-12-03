@@ -170,19 +170,27 @@ export async function streamRealMidiScores(
   const fail=(code:"ERROR"|"UNAVAILABLE",message:string):SequenceOutcome=>
     ({ok:false,code,message,completedScores,totalFrames});
   let replaced=false;
+  const waitForBoundary=async():Promise<boolean>=>{
+    try{
+      const gate=options?.playbackGate;
+      while(gate&&!gate.isOpen)await gate.waitOpen(options?.signal);
+      return !cancelled(options);
+    }catch{return false;}
+  };
   while(completedScores<maxScores){
     // A prefetched score may settle while paused. Do not consume the one
     // replacement allowance or interpret an end receipt until explicit resume.
-    if(options?.playbackGate&&!options.playbackGate.isOpen){
-      try{await options.playbackGate.waitOpen(options.signal);}
-      catch{return fail("UNAVAILABLE","Музыкальный поток остановлен");}
-    }
+    if(options?.playbackGate&&!options.playbackGate.isOpen&&!await waitForBoundary())
+      return fail("UNAVAILABLE","Музыкальный поток остановлен");
     if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
     if(!replaced&&next.kind==="preferences-changed"&&source.retryAfterSettingsChange){
       replaced=true;
       // Wait for the revoked native call to settle, then request current
       // preferences once, within the existing fetch timeout and Stop signal.
       next=await fetchScore(source,options,undefined,true);
+      // A replacement can also settle during a later retained hold.
+      if(options?.playbackGate&&!options.playbackGate.isOpen&&!await waitForBoundary())
+        return fail("UNAVAILABLE","Музыкальный поток остановлен");
       if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
     }
     if(next.kind==="failure"||next.kind==="preferences-changed")return fail("ERROR",next.message);
@@ -196,6 +204,9 @@ export async function streamRealMidiScores(
         return fail("ERROR","Настройки изменились: подготовленная композиция отклонена");
       replaced=true;
       next=await fetchScore(source,options);
+      // A replacement can also settle during a later retained hold.
+      if(options?.playbackGate&&!options.playbackGate.isOpen&&!await waitForBoundary())
+        return fail("UNAVAILABLE","Музыкальный поток остановлен");
       if(cancelled(options)||next.kind==="cancelled")return fail("UNAVAILABLE","Музыкальный поток остановлен");
       if(next.kind==="failure"||next.kind==="preferences-changed")return fail("ERROR",next.message);
       if(next.value===null||source.isCurrent?.(next.value)===false)
@@ -250,6 +261,9 @@ export async function streamRealMidiScores(
          source.discardStale?.(score)===true){
         replaced=true;
         next=await fetchScore(source,options,undefined,Boolean(source.retryAfterSettingsChange));
+        // A replacement can also settle during a later retained hold.
+        if(options?.playbackGate&&!options.playbackGate.isOpen&&!await waitForBoundary())
+          return fail("UNAVAILABLE","Музыкальный поток остановлен");
         if(next.kind==="score"&&next.value===null)
           return fail("ERROR","Не получена актуальная композиция после изменения настроек");
         continue;

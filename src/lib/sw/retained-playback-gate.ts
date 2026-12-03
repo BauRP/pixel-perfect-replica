@@ -110,7 +110,9 @@ export class RetainedPlaybackGate {
         await this.change(undefined,remaining);
         if(this.signal.aborted)throw Error("Музыкальный поток остановлен");
       }
-      if(this.signal.aborted)return unavailable("Музыкальный поток остановлен");
+      // close() may wake a busy lease without aborting the caller's signal.
+      if(this.signal.aborted||!this.accepting||this.phase!=="pausing")
+        return unavailable("Музыкальный поток остановлен");
       const result=await this.nativeHold(true);
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(!result.ok)throw Error(result.message);

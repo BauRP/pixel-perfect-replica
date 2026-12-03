@@ -79,3 +79,14 @@ describe("retained playback packet boundary",()=>{
     gate.close();
   });
 });
+
+it("does not issue native pause if close and packet release wake a pending pause",async()=>{
+  const {gate,native,fatal}=setup();
+  const release=await gate.enter();
+  const pending=gate.pause();
+  gate.close();
+  release();
+  expect(await pending).toMatchObject({ok:false,code:"UNAVAILABLE"});
+  expect(native).not.toHaveBeenCalled();
+  expect(fatal).not.toHaveBeenCalled();
+});

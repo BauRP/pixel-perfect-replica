@@ -14,7 +14,12 @@ apk="output/soundworld-ar-debug.apk"
 checksum="${apk}.sha256"
 test -s "$apk"
 test -s "$checksum"
-(cd output && sha256sum --check soundworld-ar-debug.apk.sha256)
+# The downloadable checksum must identify this exact APK, not any other
+# file accepted by sha256sum --check (or a list of unrelated paths).
+if ! cmp -s "$checksum" <(cd output && sha256sum soundworld-ar-debug.apk); then
+  echo "Invalid diagnostic APK checksum file" >&2
+  exit 1
+fi
 # This public prerelease channel is only for the diagnostic shell, even
 # when invoked from another workflow. Inspect the real archive, not a flag.
 python3 - "$apk" <<'PY'

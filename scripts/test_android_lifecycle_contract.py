@@ -235,6 +235,9 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("playedFrames.set(playbackHead.playedFrames())",hold)
         self.assertIn("head=playbackHead",source)
         self.assertIn("idleHandler.postDelayed(retainedExpiry,RETAINED_PAUSE_TIMEOUT_MS)",hold)
+        repeated=hold.split("if(retainedPause){",1)[1].split("return true;",1)[0]
+        self.assertIn("SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS",repeated)
+        self.assertIn("pauseAudio();stopSelf();return false;",repeated)
         self.assertIn("clearRetainedExpiry()",resume)
         self.assertIn("wait(Math.min(left,250L))",source)
         self.assertIn("if(retainedPause)return EnqueueResult.BACKPRESSURE",source)

@@ -61,7 +61,7 @@ else:
 
 
 class ApkReleasePublishingTests(unittest.TestCase):
-    def run_publisher(self, *, failure="", run="100", attempt="2", corrupt=False, music_entry=None):
+    def run_publisher(self, *, failure="", run="100", attempt="2", corrupt=False, music_entry=None, checksum_target=None):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             (folder / "bin").mkdir()
@@ -74,7 +74,10 @@ class ApkReleasePublishingTests(unittest.TestCase):
                 archive.writestr("AndroidManifest.xml",b"test fixture, not an APK")
                 if music_entry:archive.writestr(music_entry,b"test fixture")
             digest = "0" * 64 if corrupt else hashlib.sha256(apk.read_bytes()).hexdigest()
-            (folder / "output/soundworld-ar-debug.apk.sha256").write_text(f"{digest}  {apk.name}\n")
+            target = apk.name if checksum_target is None else checksum_target
+            if checksum_target is not None:
+                (folder / "output" / checksum_target).write_bytes(apk.read_bytes())
+            (folder / "output/soundworld-ar-debug.apk.sha256").write_text(f"{digest}  {target}\n")
             env = {**os.environ, "PATH": f"{folder / 'bin'}:{os.environ['PATH']}",
                    "GH_TOKEN": "unused-test-token", "GITHUB_REPOSITORY": "BauRP/test",
                    "GITHUB_RUN_ID": run, "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_SHA": "a" * 40,
@@ -148,6 +151,13 @@ class ApkReleasePublishingTests(unittest.TestCase):
                 self.assertIn("Refusing to publish a music runtime",result.stderr)
                 self.assertEqual(calls,[])
                 self.assertEqual((summary,outputs),("",""))
+
+    def test_valid_checksum_for_wrong_filename_never_uploads(self):
+        result,calls,summary,outputs=self.run_publisher(checksum_target="other.apk")
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("Invalid diagnostic APK checksum file",result.stderr)
+        self.assertEqual(calls,[])
+        self.assertEqual((summary,outputs),("",""))
 
     def test_checksum_mismatch_never_uploads(self):
         result, calls, summary, outputs = self.run_publisher(corrupt=True)

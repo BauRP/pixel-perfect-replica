@@ -296,3 +296,52 @@ it("defers a stale prefetched score until explicit resume and replaces it with t
     expect(played).toEqual([1,3]);expect(discard).toHaveBeenCalledTimes(1);
   }finally{abort.abort();gate.close();}
 });
+
+it("does not dispatch a replacement score received during a retained hold",async()=>{
+  const abort=new AbortController();
+  const gate=new RetainedPlaybackGate(abort.signal,async()=>({ok:true,value:undefined}),async()=>{},()=>{},()=>abort.abort());
+  let began!:()=>void;
+  const started=new Promise<void>(resolve=>{began=resolve;});
+  let provide!:(value:unknown)=>void;
+  const replacement=new Promise<unknown>(resolve=>{provide=resolve;});
+  const score={id:2};
+  const render=vi.fn(async()=>({ok:true as const,frames:1}));
+  const source={next:async()=>{throw new MusicPreferencesChangedError("Настройки изменились");},
+    retryAfterSettingsChange:async()=>{began();return replacement;}};
+  const result=streamRealMidiScores(source,render,{signal:abort.signal,playbackGate:gate,maxScores:1});
+  try{
+    await started;
+    expect(await gate.pause()).toMatchObject({ok:true});
+    provide(score);
+    for(let i=0;i<12;i++)await Promise.resolve();
+    expect(render).not.toHaveBeenCalled();
+    expect(await gate.resume()).toMatchObject({ok:true});
+    expect(await result).toMatchObject({ok:true,completedScores:1,totalFrames:1});
+    expect(render).toHaveBeenCalledTimes(1);
+  }finally{abort.abort();gate.close();}
+});
+
+it("defers a failed stale-score replacement until resume or Stop",async()=>{
+  const abort=new AbortController();
+  const gate=new RetainedPlaybackGate(abort.signal,async()=>({ok:true,value:undefined}),async()=>{},()=>{},()=>abort.abort());
+  let began!:()=>void;
+  const started=new Promise<void>(resolve=>{began=resolve;});
+  let provide!:(value:unknown)=>void;
+  const replacement=new Promise<unknown>(resolve=>{provide=resolve;});
+  let calls=0,settled=false;
+  const source={next:async()=>{if(++calls===1)return {id:1};began();return replacement;},
+    isCurrent:()=>false,discardStale:()=>true};
+  const render=vi.fn(async()=>({ok:true as const,frames:1}));
+  const result=streamRealMidiScores(source,render,{signal:abort.signal,playbackGate:gate,maxScores:1}).then(value=>{settled=true;return value;});
+  try{
+    await started;
+    expect(await gate.pause()).toMatchObject({ok:true});
+    provide(null);
+    for(let i=0;i<12;i++)await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(render).not.toHaveBeenCalled();
+    abort.abort();
+    expect(await result).toMatchObject({ok:false,code:"UNAVAILABLE",completedScores:0});
+    expect(calls).toBe(2);
+  }finally{abort.abort();gate.close();}
+});

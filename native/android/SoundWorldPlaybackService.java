@@ -641,7 +641,13 @@ public final class SoundWorldPlaybackService extends Service {
     AudioTrack track=audioTrack;
     if(!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession)||
        !readyForPcm()||!running.get()||track==null||playedFrames.get()<=0)return false;
-    if(retainedPause)return true;
+    if(retainedPause){
+      // A delayed Handler/writer must not acknowledge an expired hold.
+      if(SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS){
+        pauseAudio();stopSelf();return false;
+      }
+      return true;
+    }
     try{
       if(track.getPlayState()!=AudioTrack.PLAYSTATE_PLAYING)return false;
       track.pause();
