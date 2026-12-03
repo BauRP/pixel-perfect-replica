@@ -233,3 +233,33 @@ it("disables speculative model calls when the lead is zero",async()=>{
   expect(result).toMatchObject({ok:false,completedScores:0});
   expect(next).toHaveBeenCalledTimes(1);
 });
+
+it("defers speculation under resource pressure but requests the next score at the boundary",async()=>{
+  const next=vi.fn(async()=>({id:1}));
+  let renders=0;
+  const result=await streamRealMidiScores({next},async(_score,progress)=>{
+    renders++;
+    progress({renderedFrames:1,totalFrames:1});
+    await Promise.resolve();await Promise.resolve();
+    expect(next).toHaveBeenCalledTimes(renders);
+    return {ok:true,frames:1};
+  },{maxScores:2,canPrefetch:()=>false});
+  expect(result).toMatchObject({ok:true,completedScores:2});
+  expect(next).toHaveBeenCalledTimes(2);
+});
+it("can resume speculation within the same score after resource pressure clears",async()=>{
+  let permitted=false;
+  const next=vi.fn(async()=>({id:1}));
+  const result=await streamRealMidiScores({next},async(_score,progress)=>{
+    progress({renderedFrames:1,totalFrames:2});
+    await Promise.resolve();await Promise.resolve();
+    if(next.mock.calls.length===1){
+      permitted=true;
+      progress({renderedFrames:2,totalFrames:2});
+      await Promise.resolve();await Promise.resolve();
+      expect(next).toHaveBeenCalledTimes(2);
+    }else progress({renderedFrames:2,totalFrames:2});
+    return {ok:true,frames:2};
+  },{maxScores:2,canPrefetch:()=>permitted});
+  expect(result).toMatchObject({ok:true,completedScores:2});
+});

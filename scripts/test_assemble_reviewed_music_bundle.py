@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 import zipfile
 from scripts.assemble_reviewed_music_bundle import preflight, REQUIRED, require_music_license_clearance, require_reviewed_velocity_calibration, require_candidate_variant_clearance, TEXT_ONLY_VARIANT, TEXT_ONLY_NOTICE
-from scripts.verify_android_apk import elf_load_alignment, verify_music_inventory, require_packaged_music_manifest, packaged_music_entries, native_abi_inventory, verify_native_abis
+from scripts.verify_android_apk import elf_load_alignment, verify_music_inventory, require_packaged_music_manifest, packaged_music_entries, native_abi_inventory, verify_native_abis, verify_packaged_elf_abis
 from scripts.verify_diagnostic_aab import verify as verify_aab
 
 def reviewed_fixture():
@@ -241,6 +241,26 @@ class BundlePreflight(unittest.TestCase):
                 verify_native_abis(native_abi_inventory(["base/"+name for name in names]+["feature/"+extra],True),True)
         with self.assertRaisesRegex(ValueError,"music runtime is missing"):
             verify_native_abis(native_abi_inventory(names[1:]),True)
+
+    def test_x86_64_elf_segments_are_checked_in_apk_and_aab(self):
+        header=bytearray(64)
+        header[:7]=b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<HH",header,16,3,62)
+        struct.pack_into("<Q",header,32,64)
+        struct.pack_into("<HH",header,54,56,1)
+        ph=bytearray(56)
+        struct.pack_into("<I",ph,0,1)
+        struct.pack_into("<QQQ",ph,32,120,120,4096)
+        for bundle in (False,True):
+            name=("base/" if bundle else "")+"lib/x86_64/libfixture.so"
+            for raw,valid in ((header+ph,True),(header+ph[:30],False)):
+                data=io.BytesIO()
+                with zipfile.ZipFile(data,"w") as archive:archive.writestr(name,raw)
+                with zipfile.ZipFile(data) as archive:
+                    if valid:verify_packaged_elf_abis(archive,[name],bundle)
+                    else:
+                        with self.assertRaisesRegex(ValueError,"table exceeds"):
+                            verify_packaged_elf_abis(archive,[name],bundle)
 
     def test_diagnostic_preserves_existing_abi_coverage(self):
         names=["lib/arm64-v8a/libmediapipe.so","lib/x86_64/libmediapipe.so"]

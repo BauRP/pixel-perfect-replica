@@ -3,6 +3,8 @@ import {revokedPcm} from "./pcm-admission";
 import type { ClipMeta } from "./engine";
 import { createLiveFermataInputs } from "./fermata-live-inputs";
 import {startOptionalSensorCapture} from "./optional-sensor-start";
+import {getNativePerformanceSnapshot} from "./native-sensors";
+import {allowsFermataPrefetch,type PrefetchHealth} from "./fermata-prefetch-policy";
 import type { FermataHeader } from "./fermata-conditioning";
 import {collectFermataPlayableResult} from "./fermata-diagnostic-collection";
 import type {FermataContextReceipt} from "./fermata-compatible-timeline";
@@ -64,7 +66,23 @@ export async function runNativeFermataSession(
   if(options.signal?.aborted)externalAbort();
   const externalCancelled=options.isCancelled;
   const cancelled=()=>interrupted||sessionAbort.signal.aborted||externalCancelled?.()===true;
-  const sessionOptions:SequenceOptions={...options,signal:sessionAbort.signal,isCancelled:cancelled};
+  // Resource measurements are asynchronous and never delay audio admission.
+  // Unknown/stale health disables speculative work, not an explicit boundary request.
+  let health:PrefetchHealth|null=null,measuredAt=-Infinity,lastHealthRequest=-Infinity;
+  let healthPending=false;
+  const refreshHealth=()=>{
+    const now=performance.now();
+    if(healthPending||cancelled()||now-lastHealthRequest<10_000)return;
+    healthPending=true;lastHealthRequest=now;
+    void getNativePerformanceSnapshot().then(snapshot=>{
+      if(cancelled())return;
+      health=snapshot;
+      measuredAt=now;
+    }).catch(()=>{health=null;}).finally(()=>{healthPending=false;});
+  };
+  const sessionOptions:SequenceOptions={...options,signal:sessionAbort.signal,isCancelled:cancelled,
+    canPrefetch:()=>allowsFermataPrefetch(health,measuredAt,performance.now(),inputs.currentSettings().batteryMode)&&
+      options.canPrefetch?.()!==false};
   try{
     const packageState=await inspectFermataPackage();
     if(!packageState?.packageComplete||!packageState.arm64Supported)
@@ -186,7 +204,9 @@ export async function runNativeFermataSession(
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           // Once sound is active, native focus loss/headphone disconnect
           // must cancel the producer even during a long model calculation.
+          refreshHealth();
           monitor=setInterval(()=>{
+            refreshHealth();
             if(checking||interrupted)return;
             checking=true;
             void currentAudioSinkStatus().then(status=>{

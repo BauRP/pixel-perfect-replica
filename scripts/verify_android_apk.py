@@ -149,6 +149,12 @@ def verify_packaged_elf_abis(archive, names, app_bundle=False):
             parts=parts[1:]
         if len(parts)==3 and parts[0]=="lib" and parts[2].endswith(".so"):
             verify_elf_abi(archive,name,parts[1])
+            # A correct x86_64 machine ID alone does not establish a loadable
+            # binary. Apply the existing ELF64 segment bounds checks as well;
+            # the separate ARM64 16 KiB requirement is unchanged.
+            if parts[1]=="x86_64":
+                with archive.open(name) as stream:
+                    elf_load_alignment(stream,archive.getinfo(name).file_size)
 
 def verify_native_abis(libraries, music):
     if music:

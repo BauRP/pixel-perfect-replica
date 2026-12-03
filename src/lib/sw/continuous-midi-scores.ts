@@ -33,6 +33,8 @@ export type SequenceOptions=Readonly<{
   onProgress?:(progress:SequenceProgress)=>void;
   /** Zero disables speculative generation; a positive lead starts only after admitted PCM. */
   prefetchLeadFrames?:number;
+  /** Optional resource gate for speculative work only; never blocks a boundary request. */
+  canPrefetch?:()=>boolean;
   maxScores?:number;
   /** Timeout for a genuine on-device model call, including prefetch. */
   maxScoreWaitMs?:number;
@@ -41,6 +43,9 @@ export type SequenceOptions=Readonly<{
 }>;
 type Fetched={kind:"score";value:unknown|null}|{kind:"failure";message:string}|{kind:"cancelled"}|{kind:"preferences-changed";message:string};
 
+function prefetchAllowed(options?:SequenceOptions):boolean {
+  try{return options?.canPrefetch?.()!==false;}catch{return false;}
+}
 function cancelled(options?:SequenceOptions):boolean {
   return options?.signal?.aborted===true||options?.isCancelled?.()===true;
 }
@@ -198,7 +203,7 @@ export async function streamRealMidiScores(
         // A zero-frame callback is not an audio admission. Starting work here
         // could block the single permitted stale-score replacement and waste inference.
         if(lead>0&&p.renderedFrames>0&&!prefetched&&completedScores+1<maxScores&&
-           p.totalFrames-p.renderedFrames<=lead&&!cancelled(options)){
+           p.totalFrames-p.renderedFrames<=lead&&!cancelled(options)&&prefetchAllowed(options)){
           prefetchAbort=new AbortController();
           prefetched=fetchScore(source,options,prefetchAbort.signal);
         }

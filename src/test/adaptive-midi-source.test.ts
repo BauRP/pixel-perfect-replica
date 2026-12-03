@@ -315,3 +315,28 @@ describe("local, instrument-only adaptive model handoff",()=>{
     await expect(source.next()).rejects.toThrow("неправильную партитуру");
   });
 });
+
+it("passes base, confirmed rain and expired base through the actual request and conditioning path",async()=>{
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"],speed:1,
+    diversity:"familiar" as const,directorRules:[{id:"rain-soft",enabled:true}]};
+  const planner=new MusicControlPlanner();
+  let now=1000;
+  const seen:Array<{request:Readonly<MusicRequest>;drums:boolean;programs:readonly number[]}>=[];
+  const source=new AdaptiveMidiSource({generate:async(request,_signal,header)=>{
+    seen.push({request,drums:header.drums,programs:header.programs});
+    return score();
+  }},{currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,now),
+    currentFavorites:()=>[],revision:()=>0});
+  await source.next();
+  now=2000;
+  expect(planner.observeAmbient({atmosphere:"rain",confidence:.99,timestamp:now},settings)).toBe(true);
+  await source.next();
+  now=32001;
+  await source.next();
+  expect(seen.map(s=>s.request.atmosphere)).toEqual(["unknown","rain","unknown"]);
+  expect(seen.map(s=>s.drums)).toEqual([true,false,true]);
+  expect(seen.map(s=>s.request.compositionBpm)).toEqual([104,104,104]);
+  expect(seen.every(s=>s.request.genreCandidates.includes("g02-s01")&&s.programs.includes(4))).toBe(true);
+  expect(seen[1]!.request.directorEffects).toContain("soften-arrangement");
+  expect(seen[2]!.request.directorEffects).not.toContain("soften-arrangement");
+});
