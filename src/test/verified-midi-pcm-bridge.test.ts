@@ -61,6 +61,30 @@ describe("genuine licensed MIDI synthesizer bridge (no fake production audio)",(
     expect(result).toEqual({ok:true,frames:2_880_000});
     expect(packets).toBe(240);
   });
+  it("rejects a valid-sized PCM receipt arriving after the monotonic render deadline",async()=>{
+    let now=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const submit=vi.fn(),endScore=vi.fn(async()=>{});
+    try{
+      const result=await renderVerifiedMidiToPcm(valid(),{
+        ready:async()=>true,beginScore:async()=>{},endScore,
+        render:async x=>{now=12001;return new Uint8Array(x.frameCount*4);},
+      },{submit});
+      expect(result).toMatchObject({ok:false,code:"ERROR"});
+      expect(submit).not.toHaveBeenCalled();
+      expect(endScore).toHaveBeenCalledTimes(1);
+    }finally{clock.mockRestore();}
+  });
+  it("does not report a final packet as delivered after cancellation inside submission",async()=>{
+    let cancelled=false;
+    const progress=vi.fn();
+    const result=await renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,render:async x=>new Uint8Array(x.frameCount*4),
+    },{submit:async bytes=>{cancelled=true;return {ok:true,value:bytes.byteLength};}},
+    {isCancelled:()=>cancelled,onProgress:progress});
+    expect(result).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(progress).not.toHaveBeenCalled();
+  });
   it("rejects truncated renderer PCM before touching output",async()=>{
     const submit=vi.fn();
     const outcome=await renderVerifiedMidiToPcm(valid(),{

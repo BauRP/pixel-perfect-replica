@@ -189,6 +189,47 @@ describe("real PCM stream without fabricated audio",()=>{
       expect(r.recorded[0]?.aborted).toBe(true);
     }finally{vi.useRealTimers();}
   });
+  it("does not count a late WAV write or stop the output twice after terminal drain timeout",async()=>{
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
+    try{
+      const r=rig();
+      let completeOutput!:(value:Result<"queued">)=>void;
+      let completeWrite!:(value:Result<number>)=>void;
+      const stop=vi.fn(async()=>{});
+      const append=vi.fn((_id:string,_chunk:Uint8Array)=>new Promise<Result<number>>(resolve=>{completeWrite=resolve;}));
+      const p=new GeneratedPcmSession({append:()=>new Promise<Result<"queued">>(resolve=>{completeOutput=resolve;}),stop},
+        {...r.store,append},DEFAULT_SETTINGS,[]);
+      const packet=p.submit(new Uint8Array(4));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(completeOutput).toBeTypeOf("function");
+      const stopping=p.stop();
+      await vi.advanceTimersByTimeAsync(11000);
+      completeOutput({ok:true,value:"queued"});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(completeWrite).toBeTypeOf("function");
+      await vi.advanceTimersByTimeAsync(1001);
+      expect(await stopping).toMatchObject({ok:false,code:"TIMEOUT"});
+      completeWrite({ok:true,value:4});
+      expect(await packet).toMatchObject({ok:false});
+      expect(p.status).toMatchObject({state:"error",bytesInCurrentClip:0,completedClips:0});
+      expect(r.recorded[0]?.aborted).toBe(true);
+      expect(stop).toHaveBeenCalledTimes(1);
+    }finally{vi.useRealTimers();}
+  });
+  it("rejects a late WAV begin even if its timeout callback has not run",async()=>{
+    let now=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const r=rig();
+    const p=new GeneratedPcmSession(r.sink,{...r.store,begin:async()=>{
+      const opened=await r.store.begin();now=12001;return opened;
+    }},DEFAULT_SETTINGS,[]);
+    try{
+      expect(await p.submit(new Uint8Array(4))).toMatchObject({ok:false});
+      expect(p.status.state).toBe("error");
+      expect(r.sent).toEqual([]);
+      expect(r.recorded[0]?.aborted).toBe(true);
+    }finally{clock.mockRestore();}
+  });
   it("aborts a native WAV created after the begin timeout",async()=>{
     vi.useFakeTimers();
     try {

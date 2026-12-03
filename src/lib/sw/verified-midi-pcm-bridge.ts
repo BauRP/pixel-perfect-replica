@@ -44,6 +44,11 @@ async function awaitMidiExternal<T>(
   action:()=>Promise<T>, isCancelled?:()=>boolean, timeoutMs=MIDI_EXTERNAL_DEADLINE_MS,
 ):Promise<T> {
   if(isCancelled?.())throw new Error("Рендер музыки остановлен");
+  const expires=performance.now()+timeoutMs;
+  const assertCurrent=()=>{
+    if(isCancelled?.())throw new Error("Рендер музыки остановлен");
+    if(performance.now()>=expires)throw new Error("Синтезатор не ответил вовремя");
+  };
   let timer:ReturnType<typeof setTimeout>|undefined;
   let poll:ReturnType<typeof setInterval>|undefined;
   const guard=new Promise<never>((_,reject)=>{
@@ -52,7 +57,11 @@ async function awaitMidiExternal<T>(
       if(isCancelled())reject(new Error("Рендер музыки остановлен"));
     },100);
   });
-  try{return await Promise.race([Promise.resolve().then(action),guard]);}
+  try{
+    const value=await Promise.race([Promise.resolve().then(()=>{assertCurrent();return action();}),guard]);
+    assertCurrent();
+    return value;
+  }
   finally{
     if(timer!==undefined)clearTimeout(timer);
     if(poll!==undefined)clearInterval(poll);

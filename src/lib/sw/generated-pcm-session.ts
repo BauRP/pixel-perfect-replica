@@ -34,6 +34,10 @@ export class GeneratedPcmSession {
   private bytes = 0;
   private chain: Promise<unknown> = Promise.resolve();
   private stopRequested = false;
+  // A failed terminal drain revokes outstanding writer receipts. Ordinary
+  // Stop still lets an already accepted packet finish before closing its WAV.
+  private invalidated = false;
+  private sinkStop: Promise<void> | null = null;
   private lastFailure: string | null = null;
   private completed = 0;
   private pending = 0;
@@ -76,11 +80,16 @@ export class GeneratedPcmSession {
    * counted as a finished frame or used to resume playback.
    */
   private async bounded<T>(operation:Promise<Result<T>>):Promise<Result<T>> {
+    const expires=performance.now()+this.operationTimeoutMs;
+    const timeout=():Result<T>=>({ok:false,code:"TIMEOUT",message:"Аудиомодуль не ответил вовремя"});
     let timer:ReturnType<typeof setTimeout>|undefined;
     const deadline=new Promise<Result<T>>(resolve=>{
-      timer=setTimeout(()=>resolve({ok:false,code:"TIMEOUT",message:"Аудиомодуль не ответил вовремя"}),this.operationTimeoutMs);
+      timer=setTimeout(()=>resolve(timeout()),this.operationTimeoutMs);
     });
-    try{return await Promise.race([operation,deadline]);}
+    try{
+      const result=await Promise.race([operation,deadline]);
+      return performance.now()>=expires?timeout():result;
+    }
     catch(e){return {ok:false,code:"ERROR",
       message:e instanceof Error?e.message:"Ошибка нативного аудиомодуля"};}
     finally{if(timer!==undefined)clearTimeout(timer);}
@@ -90,14 +99,14 @@ export class GeneratedPcmSession {
     if (this.id !== null) return {ok:true,value:undefined};
     const opening = this.store.begin(this.settings, this.genres);
     const started = await this.bounded(opening);
-    if (!started.ok) {
+    if (!started.ok || this.invalidated) {
       // An Android begin callback can arrive after its deadline. Abort any
       // recording created too late instead of leaving an orphan WAV behind.
       void opening.then((late) => {
         if (late.ok) return this.bestEffortCleanup(() => this.store.abort(late.value));
         return undefined;
       }, () => undefined);
-      return started;
+      return started.ok?{ok:false,code:"UNAVAILABLE",message:"Запись отозвана"}:started;
     }
     this.id = started.value;
     this.bytes = 0;
@@ -128,14 +137,14 @@ export class GeneratedPcmSession {
     // WAV, so register a separate cleanup for a late successful finish.
     const finishing = Promise.resolve().then(() => this.store.finish(id));
     const finished = await this.bounded(finishing);
-    if (!finished.ok) {
+    if (!finished.ok || this.invalidated) {
       if (this.store.discardFinished) {
         void finishing.then((late) => {
           if (late.ok) return this.bestEffortCleanup(() => this.store.discardFinished!(id));
           return undefined;
         }, () => undefined);
       }
-      return finished;
+      return finished.ok?{ok:false,code:"UNAVAILABLE",message:"Запись отозвана"}:finished;
     }
     this.completed++;
     this.id = null;
@@ -163,6 +172,7 @@ export class GeneratedPcmSession {
         if(processed===0&&admit&&!admit())
           return revokedPcm();
         const pushed = await this.bounded(this.sink.append(part,processed===0?admit:undefined));
+        if(this.invalidated)return {ok:false,code:"UNAVAILABLE",message:"Поток отозван"};
         if(!pushed.ok){
           // An explicit negative admission before any bytes were accepted
           // preserves the previous recording and the live audio sink.
@@ -172,6 +182,7 @@ export class GeneratedPcmSession {
         if(this.id===null)
           return {ok:false,code:"UNAVAILABLE",message:"Поток остановлен после ошибки"};
         const written = await this.bounded(this.store.append(this.id,part));
+        if(this.invalidated)return {ok:false,code:"UNAVAILABLE",message:"Запись отозвана"};
         if(!written.ok) return this.fail(written.message);
         // Android returns total persisted PCM bytes for THIS recording.
         // A missing/duplicated/partial acknowledgement must never be counted
@@ -201,7 +212,14 @@ export class GeneratedPcmSession {
     await this.bounded(result);
   }
 
+  private stopSinkOnce():Promise<void>{
+    this.sinkStop??=Promise.resolve().then(()=>this.sink.stop?.());
+    return this.sinkStop;
+  }
+
   private async fail(message:string):Promise<Result<number>> {
+    if(this.state==="error"||this.invalidated)
+      return {ok:false,code:"ERROR",message:this.lastFailure??message};
     this.state = "error";
     this.lastFailure = message;
     const current = this.id;
@@ -209,7 +227,7 @@ export class GeneratedPcmSession {
     this.bytes = 0;
     // Stop queued real audio even if writing its WAV has failed.
     await Promise.all([
-      ...(this.sink.stop ? [this.bestEffortCleanup(()=>this.sink.stop!())] : []),
+      ...(this.sink.stop ? [this.bestEffortCleanup(()=>this.stopSinkOnce())] : []),
       ...(current !== null ? [this.bestEffortCleanup(()=>this.store.abort(current))] : []),
     ]);
     return {ok:false,code:"ERROR",message};
@@ -223,13 +241,14 @@ export class GeneratedPcmSession {
       const drained=await this.bounded(this.chain.then(():Result<void>=>({ok:true,value:undefined})));
       if(!drained.ok) {
         // A failed queue drain must never publish an incomplete WAV.
+        this.invalidated=true;
         this.state="error";
         this.lastFailure=drained.message;
         const incomplete=this.id;
         this.id=null;
         this.bytes=0;
         await Promise.all([
-          ...(this.sink.stop?[this.bestEffortCleanup(()=>this.sink.stop!())]:[]),
+          ...(this.sink.stop?[this.bestEffortCleanup(()=>this.stopSinkOnce())]:[]),
           ...(incomplete!==null?[this.bestEffortCleanup(()=>this.store.abort(incomplete))]:[]),
         ]);
         return drained;
@@ -243,13 +262,13 @@ export class GeneratedPcmSession {
           this.id = null;
           this.bytes = 0;
           await Promise.all([
-            ...(this.sink.stop ? [this.bestEffortCleanup(()=>this.sink.stop!())] : []),
+            ...(this.sink.stop ? [this.bestEffortCleanup(()=>this.stopSinkOnce())] : []),
             ...(unfinished !== null ? [this.bestEffortCleanup(()=>this.store.abort(unfinished))] : []),
           ]);
           return result;
         }
         if (this.sink.stop) {
-          const stopResult = await this.bounded(Promise.resolve().then(()=>this.sink.stop!()).then(
+          const stopResult = await this.bounded(this.stopSinkOnce().then(
             ():Result => ({ok:true,value:undefined}),
             (e):Result => ({ok:false,code:"ERROR",message:e instanceof Error?e.message:"Ошибка остановки звука"}),
           ));
