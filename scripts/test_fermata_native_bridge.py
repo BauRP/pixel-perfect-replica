@@ -348,6 +348,13 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("public synchronized com.getcapacitor.JSObject statusSnapshot()",service)
         self.assertEqual(plugin.count("SoundWorldPlaybackService.revokeStartRequests();"),2)
         self.assertIn("status.startRequestId===startRequestId && status.readyForPcm",bridge)
+        self.assertIn("confirmedNativeAudioStart(status,startRequestId)",bridge)
+        self.assertIn("status.serviceActive===true",bridge)
+        self.assertIn("status.acceptedFrames===0&&status.writtenFrames===0&&status.playedFrames===0",bridge)
+        self.assertIn("if(performance.now()>=statusDeadline)break;",bridge)
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertLess(session.index("const vacant=await confirmNativeAudioReleased()"),session.index("openingAttempted=true;"))
+        self.assertLess(session.index("if(!vacant.ok)return"),session.index("openingAttempted=true;"))
 
     def test_synth_requires_real_variable_pcm_and_mnn_total_deadline(self):
         synth=src("native/android/sonivox/sonivox_pcm.cpp")

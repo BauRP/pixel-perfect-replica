@@ -83,9 +83,19 @@ export async function observeNativeAudioStop(onStop:(id:number)=>void):Promise<(
   }
   return async()=>{closed=true;await boundedNativeCall(()=>handle.remove(),1500);};
 }
-export async function currentAudioSinkStatus() {
-  if(Capacitor.getPlatform()!=="android") return null;
-  try {return await boundedNativeCall(()=>native.status(),1500);}catch{return null;}
+export async function currentAudioSinkStatus(timeoutMs=1500) {
+  if(Capacitor.getPlatform()!=="android"||!Number.isFinite(timeoutMs)||timeoutMs<=0) return null;
+  try {return await boundedNativeCall(()=>native.status(),Math.min(timeoutMs,1500));}catch{return null;}
+}
+
+/** New Play authorizes only an empty, active, matching, healthy audio sink. */
+export function confirmedNativeAudioStart(status:Awaited<ReturnType<typeof currentAudioSinkStatus>>,startRequestId:number):boolean{
+  return !!status&&Number.isSafeInteger(startRequestId)&&startRequestId>0&&
+    status.startRequestId===startRequestId && status.readyForPcm===true&&
+    status.serviceActive===true&&Number.isSafeInteger(status.sessionId)&&status.sessionId>0&&
+    status.lastAudioError===""&&status.audible===false&&status.retainedPause===false&&
+    status.systemPauseRequested===false&&status.queuedChunks===0&&
+    status.acceptedFrames===0&&status.writtenFrames===0&&status.playedFrames===0;
 }
 
 /**
@@ -121,19 +131,19 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
       return unavailable("Музыкальная сессия уже остановлена");
     // ContextCompat.startForegroundService only REQUESTS startup; Android
     // invokes onStartCommand later. Do not send music to an unready service.
-    const statusDeadline=Date.now()+4500;
+    const statusDeadline=performance.now()+4500;
     for(let attempt=0;attempt<24;attempt++) {
-      const remaining=statusDeadline-Date.now();
+      const remaining=statusDeadline-performance.now();
       if(remaining<=0)break;
-      const status=await boundedNativeCall(()=>native.status(),Math.min(1200,remaining));
+      const status=await currentAudioSinkStatus(Math.min(1200,remaining));
       if(generation!==requestGeneration)
         return unavailable("Музыкальная сессия уже остановлена");
-      if(status.startRequestId===startRequestId && status.readyForPcm && Number.isSafeInteger(status.sessionId) &&
-         status.sessionId > 0) {
+      if(performance.now()>=statusDeadline)break;
+      if(status&&confirmedNativeAudioStart(status,startRequestId)) {
         activeSessionId=status.sessionId;
         return {ok:true,value:"preparing"};
       }
-      if(status.startRequestId===startRequestId&&status.lastAudioError) {
+      if(status?.startRequestId===startRequestId&&status.lastAudioError) {
         if(generation===requestGeneration) await boundedNativeCall(()=>native.stop()).catch(()=>{});
         return {ok:false,code:"ERROR",message:status.lastAudioError};
       }
@@ -303,14 +313,16 @@ export function validPlaybackObservation(played:number|null,previous:number,audi
 /** STOP acknowledgement is a request, not proof that the old writer has released AudioTrack. */
 export async function confirmNativeAudioReleased():Promise<Result<void>>{
   if(Capacitor.getPlatform()!=="android")return unavailable("Нет Android аудиослужбы");
-  const deadline=Date.now()+4000;
+  const deadline=performance.now()+4000;
   do{
-    const status=await currentAudioSinkStatus();
+    const remaining=deadline-performance.now();
+    if(remaining<=0)break;
+    const status=await currentAudioSinkStatus(remaining);
+    if(performance.now()>=deadline)break;
     if(status!==null&&status.serviceActive===false&&status.writerActive===false&&status.sessionId===0&&
        status.readyForPcm===false&&status.audible===false)return {ok:true,value:undefined};
-    if(Date.now()>=deadline)break;
-    await new Promise<void>(resolve=>setTimeout(resolve,100));
-  }while(Date.now()<deadline);
+    await new Promise<void>(resolve=>setTimeout(resolve,Math.min(100,Math.max(0,deadline-performance.now()))));
+  }while(performance.now()<deadline);
   return {ok:false,code:"TIMEOUT",message:"Android не подтвердил освобождение аудиовыхода"};
 }
 
@@ -353,10 +365,11 @@ export async function drainNativeAudioSink(expectedFrames:number,cancelled:()=>b
   const id=activeSessionId;
   if(id===null||!Number.isSafeInteger(expectedFrames)||expectedFrames<1)
     return unavailable("Нет подтверждённой сессии для завершения звука");
-  const deadline=Date.now()+15000;
-  while(Date.now()<deadline){
+  const deadline=performance.now()+15000;
+  while(performance.now()<deadline){
     if(cancelled()||!matchingPcmSession(activeSessionId,id))return unavailable("Воспроизведение прервано");
-    const status=await currentAudioSinkStatus();
+    const status=await currentAudioSinkStatus(deadline-performance.now());
+    if(performance.now()>=deadline)break;
     if(!status||status.sessionId!==id||!status.serviceActive||status.lastAudioError)
       return {ok:false,code:"ERROR",message:status?.lastAudioError||"Аудиосессия потеряна"};
     if(cancelled()||!matchingPcmSession(activeSessionId,id))return unavailable("Воспроизведение прервано");

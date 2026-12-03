@@ -17,6 +17,7 @@ type Owner={
   retained?:RetainedPlaybackControls;
   holdState?:"pausing"|"held"|"resuming";
   playedFrames?:number;
+  everAudible?:boolean;
   done:Promise<Result>;
 };
 type Admission=()=>Promise<Result<OriginalFermataDecoder>>;
@@ -130,7 +131,11 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       accept(ok()); // accepted Play, NOT audible success
       const result=await run(settings,genres,deps.favorites,admission.value,{signal:abort.signal},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
-        audible=>{if(owner===current&&!abort.signal.aborted&&!current.holdState)publish(audible?"LIVE":"PREPARING");},
+        audible=>{
+          if(owner!==current||abort.signal.aborted||current.holdState)return;
+          if(audible)current.everAudible=true;
+          publish(audible?"LIVE":"PREPARING");
+        },
         frames=>emitPosition(current,frames),
         retained=>{if(owner===current&&!abort.signal.aborted)current.retained=retained;},
         ()=>owner===current&&!abort.signal.aborted?retainedTransition(true,true):
@@ -178,14 +183,21 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   return {
     ...unavailableAdapters.engine,
     checkAvailability:async()=>{
-      const admission=await withTimeout(admit(),10000);
+      const admission=await cancellableAdmission(new AbortController().signal);
       return admission.ok?{ok:true,value:{model:"haster/Fermata-0.2B-v1"}}:admission;
     },
     startLiveSession:start,
     stopLiveSession:()=>stop("IDLE"),
     // The retained path is available only after real audible evidence. Before
     // native admission, preserve the terminal cancellation of preparation.
-    pauseSession:()=>owner?.retained?retainedTransition(true):stop("PAUSED"),
+    pauseSession:()=>{
+      const current=owner;
+      // The PCM adapter can exist before the first hardware frame. Pause
+      // must still cancel preparation, rather than reject the user's command.
+      if(current?.retained&&(current.everAudible||current.holdState!==undefined))
+        return retainedTransition(true);
+      return stop("PAUSED");
+    },
     resumeSession:()=>owner?.retained?retainedTransition(false):state==="PAUSED"?start(getSettingsSnapshot()):
       Promise.resolve(unavailable("Нет приостановленного музыкального сеанса")),
     undoAtmosphereChange:()=>owner?.controls?.undoAtmosphereChange()??

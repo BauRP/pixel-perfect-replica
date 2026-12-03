@@ -5,7 +5,7 @@ import type {FermataPackageStatus} from "../lib/sw/fermata-native";
 import type {SequenceOutcome} from "../lib/sw/continuous-midi-scores";
 import type {SessionState,Result} from "../lib/sw/engine";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
-import {confirmedPlaybackFrames,confirmedAudioDrain,validPlaybackObservation} from "../lib/sw/native-pcm";
+import {confirmedPlaybackFrames,confirmedAudioDrain,validPlaybackObservation,confirmedNativeAudioStart} from "../lib/sw/native-pcm";
 const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"]};
 const calibration=Array.from({length:16},(_,i)=>i+1);
 const decoder:OriginalFermataDecoder={velocityCalibration:calibration,decode:async()=>null};
@@ -73,6 +73,28 @@ describe("typed admitted Fermata session ownership",()=>{
     expect(await engine.resumeSession()).toMatchObject({ok:false});
     remove();removeLate();
   });
+  it("cancels preparation when retained controls arrive before the first audible frame",async()=>{
+    let finish!:(v:SequenceOutcome)=>void;
+    let signal:AbortSignal|undefined;
+    const pause=vi.fn(async():Promise<Result>=>({ok:true,value:undefined}));
+    const resume=vi.fn(async():Promise<Result>=>({ok:true,value:undefined}));
+    const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+      async(_s,_g,_f,_d,options,_controls,_audible,_frames,onRetained)=>{
+        signal=options?.signal;
+        onRetained?.({pause,resume});
+        return new Promise(resolve=>{finish=resolve;});
+      };
+    const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+    const states:SessionState[]=[];engine.observeEngineState(s=>states.push(s));
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+    const stopping=engine.pauseSession();
+    expect(signal?.aborted).toBe(true);
+    expect(pause).not.toHaveBeenCalled();
+    finish(stopped);
+    expect(await stopping).toMatchObject({ok:true});
+    expect(states.at(-1)).toBe("PAUSED");
+    expect(await engine.stopLiveSession()).toMatchObject({ok:true});
+  });
   it("pauses and resumes the same admitted owner without another model start",async()=>{
     let finish!:(v:SequenceOutcome)=>void;
     let audible!:(v:boolean)=>void;
@@ -138,6 +160,19 @@ describe("typed admitted Fermata session ownership",()=>{
     expect(confirmedPlaybackFrames({...status,acceptedFrames:79},7)).toBeNull();
     expect(confirmedPlaybackFrames({...status,serviceActive:false},7)).toBeNull();
     expect(confirmedPlaybackFrames({...status,lastAudioError:"lost"},7)).toBeNull();
+  });
+  it("requires a matching healthy empty native startup receipt",()=>{
+    const status={audible:false,queuedChunks:0,serviceActive:true,readyForPcm:true,sessionId:7,startRequestId:2,underruns:0,lastAudioError:"",acceptedFrames:0,writtenFrames:0,playedFrames:0,retainedPause:false,systemPauseRequested:false};
+    expect(confirmedNativeAudioStart(status,2)).toBe(true);
+    expect(confirmedNativeAudioStart(status,3)).toBe(false);
+    expect(confirmedNativeAudioStart({...status,serviceActive:false},2)).toBe(false);
+    expect(confirmedNativeAudioStart({...status,lastAudioError:"lost"},2)).toBe(false);
+    expect(confirmedNativeAudioStart({...status,acceptedFrames:1},2)).toBe(false);
+    expect(confirmedNativeAudioStart({...status,playedFrames:1},2)).toBe(false);
+    expect(confirmedNativeAudioStart({...status,retainedPause:true},2)).toBe(false);
+    expect(confirmedNativeAudioStart({...status,systemPauseRequested:true},2)).toBe(false);
+    expect(confirmedNativeAudioStart({...status,audible:true},2)).toBe(false);
+    expect(confirmedNativeAudioStart({...status,queuedChunks:1},2)).toBe(false);
   });
   it("rejects impossible or regressing stable playback evidence",()=>{
     expect(validPlaybackObservation(0,0,false)).toBe(true);
