@@ -16,6 +16,13 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("startOptionalSensorCapture(onPrepared,cancelled)",request)
         self.assertLess(source.index("const frozen:Readonly<MusicRequest>"),source.index("this.generator.generate(frozen"))
 
+    def test_live_sensor_shutdown_precedes_audio_drain_and_cleanup(self):
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertIn('sessionAbort.signal.addEventListener("abort",stopCapture,{once:true})',session)
+        self.assertIn("if(externalCancelled?.()===true)sessionAbort.abort()",session)
+        self.assertLess(session.index("    stopCapture();"),session.index("const drained=await drainNativeAudioSink"))
+        self.assertIn("options,live.startCapture,live.close",session)
+
     def test_mnn_jni_only_dynamic_abi_retains_native_evidence(self):
         cmake=src("native/android/fermata-mnn/CMakeLists.txt")
         exports=src("native/android/fermata-mnn/exports.map")
@@ -668,7 +675,15 @@ import zipfile
 from scripts.verify_android_apk import verify_packaged_elf_abis
 
 def elf(machine=183, bits=2, endian=1, kind=3):
-    return b"\x7fELF"+bytes((bits,endian,1))+bytes(9)+struct.pack("<HH",kind,machine)
+    header=bytearray(64)
+    header[:7]=b"\x7fELF"+bytes((bits,endian,1))
+    struct.pack_into("<HH",header,16,kind,machine)
+    struct.pack_into("<Q",header,32,64)
+    struct.pack_into("<HH",header,54,56,1)
+    ph=bytearray(56)
+    struct.pack_into("<I",ph,0,1)
+    struct.pack_into("<QQQ",ph,32,120,120,4096)
+    return bytes(header+ph)
 
 class PackagedElfAbiTests(unittest.TestCase):
     def verify(self, entries, app_bundle=False):

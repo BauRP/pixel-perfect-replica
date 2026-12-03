@@ -42,6 +42,7 @@ export async function runNativeFermataSession(
   settings:Settings,genres:string[],inputs:LiveMusicRequestInputs,
   decoder:OriginalFermataDecoder,options:SequenceOptions={},
   onPrepared?:()=>Promise<void>,
+  onStopping?:()=>Promise<void>,
 ):Promise<SequenceOutcome> {
   if(decoder.diagnosticOnly===true)
     return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен к воспроизведению",completedScores:0,totalFrames:0};
@@ -60,12 +61,21 @@ export async function runNativeFermataSession(
   let interrupted=false;
   let removeStopObserver:(()=>Promise<void>)|undefined;
   const sessionAbort=new AbortController();
+  // Revoke optional capture synchronously on Stop/focus loss, before waiting
+  // for renderer, WAV or Android audio cleanup. The wrapper awaits the same close.
+  const stopCapture=()=>{
+    try{void onStopping?.().catch(()=>undefined);}catch{/* other cleanup still runs */}
+  };
+  sessionAbort.signal.addEventListener("abort",stopCapture,{once:true});
   const interrupt=()=>{interrupted=true;sessionAbort.abort();};
   const externalAbort=()=>sessionAbort.abort();
   options.signal?.addEventListener("abort",externalAbort,{once:true});
   if(options.signal?.aborted)externalAbort();
   const externalCancelled=options.isCancelled;
-  const cancelled=()=>interrupted||sessionAbort.signal.aborted||externalCancelled?.()===true;
+  const cancelled=()=>{
+    if(externalCancelled?.()===true)sessionAbort.abort();
+    return interrupted||sessionAbort.signal.aborted;
+  };
   // Resource measurements are asynchronous and never delay audio admission.
   // Unknown/stale health disables speculative work, not an explicit boundary request.
   let health:PrefetchHealth|null=null,measuredAt=-Infinity,lastHealthRequest=-Infinity;
@@ -227,6 +237,8 @@ export async function runNativeFermataSession(
       },
       stop:()=>session.stop(),
     },sessionOptions);
+    // No next composition needs sensor evidence once the producer ends.
+    stopCapture();
     if(result.ok&&opened){
       const drained=await drainNativeAudioSink(result.totalFrames,
         cancelled);
@@ -259,7 +271,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
   let live:ReturnType<typeof createLiveFermataInputs>|undefined;
   try{
     live=createLiveFermataInputs(favorites);
-    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture);
+    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close);
   }finally{
     try{
       if(live)await live.close();

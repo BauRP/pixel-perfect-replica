@@ -75,6 +75,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private final AtomicBoolean snapshotInFlight = new AtomicBoolean(false);
   private final AtomicBoolean capturing = new AtomicBoolean(false);
   private final AtomicLong captureEpoch = new AtomicLong();
+  private volatile boolean captureLifecycleAllowed = true;
   private volatile long lastStopEpoch = 0;
   private volatile long activeCaptureEpoch = -1;
   // A new microphone session gets NEW inference flags, isolating old workers.
@@ -366,6 +367,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @PluginMethod
   public void startAnalysis(PluginCall call) {
+    if (!captureLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
     if (!hasYamnetAsset()) { call.reject("Модель YAMNet отсутствует в APK"); return; }
     long epoch=captureEpoch.incrementAndGet();
     queueCaptureStart(call, true, epoch);
@@ -373,6 +375,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @PluginMethod
   public void startMicrophoneProbe(PluginCall call) {
+    if (!captureLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
     long epoch=captureEpoch.incrementAndGet();
     queueCaptureStart(call, false, epoch);
   }
@@ -395,12 +398,13 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   /** All I/O and model initialization happens off the Android UI thread. */
   private void openCapture(PluginCall call, boolean classify, long epoch) {
+    if (!captureLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
     if (!granted(Manifest.permission.RECORD_AUDIO)) {
       call.reject("Требуется разрешение микрофона");
       return;
     }
     synchronized (captureLock) {
-      if(epoch!=captureEpoch.get()) {call.reject("Запуск микрофона отменён");return;}
+      if(epoch!=captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed) {call.reject("Запуск микрофона отменён");return;}
       if(inferenceCleanupPending.get()) {call.reject("YAMNet ещё освобождает ресурсы предыдущей проверки");return;}
       if (capturing.get()) {
         // A rapid Stop -> Start must not reuse the OLD recorder and then
@@ -433,7 +437,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
             .build();
           preparedClassifier = AudioClassifier.createFromOptions(getContext(), options);
         }
-        if (epoch != captureEpoch.get()) throw new IllegalStateException("Запуск отменён");
+        if (epoch != captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed ||
+            !granted(Manifest.permission.RECORD_AUDIO)) throw new IllegalStateException("Запуск отменён");
         try {
           rec = new AudioRecord(MediaRecorder.AudioSource.MIC, captureRate,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
@@ -464,7 +469,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         // changes. No fallback from a genuine recorder to an invented device.
         AudioDeviceInfo best = preferredInputDevice();
         if (best != null) rec.setPreferredDevice(best);
-        if (epoch != captureEpoch.get()) throw new IllegalStateException("Запуск отменён");
+        if (epoch != captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed ||
+            !granted(Manifest.permission.RECORD_AUDIO)) throw new IllegalStateException("Запуск отменён");
         try {
           rec.startRecording();
           if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
@@ -488,7 +494,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
             throw new IllegalStateException("Резервный микрофон 48 кГц не инициализирован", initialError);
           AudioDeviceInfo fallback = preferredInputDevice();
           if (fallback != null) rec.setPreferredDevice(fallback);
-          if (epoch != captureEpoch.get()) throw new IllegalStateException("Запуск отменён");
+          if (epoch != captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed ||
+            !granted(Manifest.permission.RECORD_AUDIO)) throw new IllegalStateException("Запуск отменён");
           rec.startRecording();
           if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
             throw new IllegalStateException("Резервный микрофон 48 кГц не начал запись", initialError);
@@ -511,7 +518,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         scheduledWindows = 0;
         batteryThrottledWindows = 0;
         analysisStride = 1;
-        if (epoch != captureEpoch.get()) throw new IllegalStateException("Запуск отменён");
+        if (epoch != captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed ||
+            !granted(Manifest.permission.RECORD_AUDIO)) throw new IllegalStateException("Запуск отменён");
         activeCaptureEpoch = epoch;
         capturing.set(true);
         powerRefreshBusy = new AtomicBoolean(false);
@@ -558,7 +566,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   }
 
   private boolean currentCapture(AudioRecord rec, long epoch) {
-    return SoundWorldCapturePolicy.canEmit(rec, recorder, epoch, activeCaptureEpoch, capturing.get());
+    return captureLifecycleAllowed && !stepsDestroyed && epoch>=lastStopEpoch &&
+        SoundWorldCapturePolicy.canEmit(rec, recorder, epoch, activeCaptureEpoch, capturing.get());
   }
 
   private void readMic(AudioRecord rec, long epoch, int sampleRate, AtomicBoolean busy, AtomicBoolean healthy) {
@@ -1049,11 +1058,12 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @Override protected void handleOnResume() {
     super.handleOnResume();
-    if(!stepsDestroyed)stepsLifecycleAllowed=true;
+    if(!stepsDestroyed){stepsLifecycleAllowed=true;captureLifecycleAllowed=true;}
   }
 
   @Override protected void handleOnPause() {
     stepsLifecycleAllowed=false;
+    captureLifecycleAllowed=false;
     // Offload blocking recorder release to a worker. Background media service is separate.
     stopForLifecycle("SoundWorld-Lifecycle-Stop");
     stopStepsInternal();
@@ -1061,7 +1071,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   }
 
   @Override protected void handleOnDestroy() {
-    stepsDestroyed=true;stepsLifecycleAllowed=false;
+    stepsDestroyed=true;stepsLifecycleAllowed=false;captureLifecycleAllowed=false;
     if (routingManager != null && audioDeviceObserver != null) {
       routingManager.unregisterAudioDeviceCallback(audioDeviceObserver);
       audioDeviceObserver = null;

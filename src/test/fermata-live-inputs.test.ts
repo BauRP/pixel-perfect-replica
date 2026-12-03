@@ -41,3 +41,27 @@ describe("live musical context lifecycle",()=>{
     expect(stop).toHaveBeenCalled();
   });
 });
+
+it("revokes observations immediately on close even if Android has not acknowledged stop",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  let release:()=>void=()=>{};
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const stop=vi.fn(async()=>{await gate;return ok();});
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:stop,
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}}});
+  const live=createLiveFermataInputs(()=>[]);
+  const rain=()=>emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+  try{
+    await live.startCapture();rain();
+    expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+    const closing=live.close();
+    expect(live.close()).toBe(closing);
+    rain();
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    release();
+    await closing;
+    expect(stop).toHaveBeenCalledTimes(1);
+  }finally{release();await live.close();}
+});

@@ -27,7 +27,19 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(pause.index("stepsLifecycleAllowed=false"),pause.index("stopStepsInternal()"))
         destroy=source.split("protected void handleOnDestroy()",1)[1]
         self.assertIn("stepsDestroyed=true;stepsLifecycleAllowed=false",destroy)
-        self.assertIn("if(!stepsDestroyed)stepsLifecycleAllowed=true",source)
+        self.assertIn("if(!stepsDestroyed){stepsLifecycleAllowed=true;captureLifecycleAllowed=true;}",source)
+
+    def test_microphone_start_and_emission_require_active_activity(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        for method in ("startAnalysis","startMicrophoneProbe","openCapture"):
+            part=source.split("void "+method+"(",1)[1].split("}",1)[0]
+            self.assertIn("!captureLifecycleAllowed || stepsDestroyed",part)
+        current=source.split("private boolean currentCapture(",1)[1].split("}",1)[0]
+        self.assertIn("captureLifecycleAllowed && !stepsDestroyed && epoch>=lastStopEpoch",current)
+        pause=source.split("protected void handleOnPause()",1)[1].split("protected void handleOnDestroy()",1)[0]
+        self.assertLess(pause.index("captureLifecycleAllowed=false"),pause.index("stopForLifecycle("))
+        destroy=source.split("protected void handleOnDestroy()",1)[1]
+        self.assertLess(destroy.index("captureLifecycleAllowed=false"),destroy.index("captureCommands.shutdown()"))
 
     def test_step_permission_revocation_releases_native_listener(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
