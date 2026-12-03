@@ -270,6 +270,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('state==="PREPARING"&&(current.everAudible||system)',engine)
         self.assertIn("current.everAudible=true; // Matching hardware frames",engine)
         self.assertLess(session.index("onPlayedFrames?.(frames)"),session.index("const result=await onSystemPause()"))
+        self.assertLess(session.index("if(playbackGate.stableState?.version!==observedPhase.version)return;"),session.index("const result=await onSystemPause()"))
         self.assertIn("onStop(){stopInterruptedSession(expectedSession);}",service)
         # The revoked-START branch has a separate neutral foreground
         # notification. The real media notification still requires MediaSession.

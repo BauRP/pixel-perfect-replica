@@ -262,13 +262,14 @@ export async function runNativeFermataSession(
           refreshHealth();
           monitor=setInterval(()=>{
             if(playbackGate.isOpen)refreshHealth();
-            if(checking||interrupted)return;
+            if(checking||cancelled())return;
             checking=true;
             // Sample the stable gate phase before the asynchronous native read.
             // A command can change it before the reply, so do not interpret
             // a transition-era snapshot as evidence of a failed hold.
             const observedPhase=playbackGate.stableState;
             void currentAudioSinkStatus().then(async status=>{
+              if(cancelled())return;
               if(!status){if(++missed>=2)interrupt();return;}
               missed=0;
               if(!status.serviceActive||!status.readyForPcm||status.lastAudioError||
@@ -300,6 +301,10 @@ export async function runNativeFermataSession(
                   // The first observation may already contain a system Pause.
                   try{onPlayedFrames?.(frames);}catch{/* observer isolation */}
                   if(cancelled())return;
+                  // A position observer may synchronously initiate explicit Pause.
+                  // That same owner now handles the native request; do not issue
+                  // a second transition or interrupt the accepted manual hold.
+                  if(playbackGate.stableState?.version!==observedPhase.version)return;
                   try{
                     const result=await onSystemPause();
                     if(!result.ok&&!cancelled())interrupt();
@@ -312,7 +317,7 @@ export async function runNativeFermataSession(
                   if(!cancelled())try{onPlayedFrames?.(played);}catch{/* observer isolation */}
                 }
               }
-            }).catch(()=>{if(++missed>=2)interrupt();}).finally(()=>{checking=false;});
+            }).catch(()=>{if(!cancelled()&&++missed>=2)interrupt();}).finally(()=>{checking=false;});
           },1000);
         }
         if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};

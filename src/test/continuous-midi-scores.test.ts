@@ -391,3 +391,63 @@ it("does not start speculative inference when Pause wins the dispatch microtask"
     expect(calls).toBe(2);
   }finally{abort.abort();gate.close();}
 });
+
+
+it("cancels a model wait during retained pause using only the legacy Stop predicate",async()=>{
+  vi.useFakeTimers();
+  const owner=new AbortController();
+  const gate=new RetainedPlaybackGate(owner.signal,async()=>({ok:true,value:undefined}),async()=>{},()=>{},()=>owner.abort());
+  let stopped=false;
+  const next=vi.fn(async()=>({id:1}));
+  const render=vi.fn(async()=>({ok:true as const,frames:1}));
+  try{
+    expect(await gate.pause()).toMatchObject({ok:true});
+    const running=streamRealMidiScores({next},render,{playbackGate:gate,isCancelled:()=>stopped});
+    await vi.advanceTimersByTimeAsync(0);
+    stopped=true;
+    await vi.advanceTimersByTimeAsync(101);
+    expect(await running).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(next).not.toHaveBeenCalled();expect(render).not.toHaveBeenCalled();
+  }finally{gate.close();vi.useRealTimers();}
+});
+it("cancels the composition boundary wait independently of the retained gate owner",async()=>{
+  vi.useFakeTimers();
+  const owner=new AbortController();
+  const stop=new AbortController();
+  const gate=new RetainedPlaybackGate(owner.signal,async()=>({ok:true,value:undefined}),async()=>{},()=>{},()=>owner.abort());
+  let provide!:(value:unknown)=>void;
+  const next=vi.fn(()=>new Promise<unknown>(resolve=>{provide=resolve;}));
+  const render=vi.fn(async()=>({ok:true as const,frames:1}));
+  try{
+    const running=streamRealMidiScores({next},render,{playbackGate:gate,signal:stop.signal});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await gate.pause()).toMatchObject({ok:true});
+    provide({id:1});await vi.advanceTimersByTimeAsync(0);
+    stop.abort();
+    expect(await running).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(render).not.toHaveBeenCalled();expect(owner.signal.aborted).toBe(false);
+  }finally{gate.close();vi.useRealTimers();}
+});
+it("does not publish expired renderer progress or allocate another model request",async()=>{
+  let now=0;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  const next=vi.fn(async()=>({id:1}));
+  const report=vi.fn();
+  try{
+    const result=await streamRealMidiScores({next},async(_score,progress)=>{
+      now=1001;progress({renderedFrames:1,totalFrames:1});
+      return {ok:true,frames:1};
+    },{maxRenderWaitMs:1000,maxScores:2,onProgress:report});
+    expect(result).toMatchObject({ok:false,code:"ERROR",completedScores:0,totalFrames:0});
+    expect(report).not.toHaveBeenCalled();expect(next).toHaveBeenCalledTimes(1);
+  }finally{clock.mockRestore();}
+});
+it("does not prefetch when a progress observer synchronously stops the sequence",async()=>{
+  const stop=new AbortController();
+  const next=vi.fn(async()=>({id:1}));
+  const result=await streamRealMidiScores({next},async(_score,progress)=>{
+    progress({renderedFrames:1,totalFrames:1});return {ok:true,frames:1};
+  },{signal:stop.signal,maxScores:2,onProgress:()=>stop.abort()});
+  expect(result).toMatchObject({ok:false,code:"UNAVAILABLE",completedScores:0,totalFrames:0});
+  expect(next).toHaveBeenCalledTimes(1);
+});

@@ -51,6 +51,30 @@ function prefetchAllowed(options?:SequenceOptions):boolean {
 function cancelled(options?:SequenceOptions):boolean {
   return options?.signal?.aborted===true||options?.isCancelled?.()===true;
 }
+/** The hold belongs to the playback owner, but an individual fetch can
+ * also be revoked. Combine both cancellation sources and legacy Stop polling
+ * only while waiting; no inference budget is spent on an explicit hold. */
+async function waitForOpenGate(options?:SequenceOptions,extra?:AbortSignal):Promise<boolean>{
+  const gate=options?.playbackGate;
+  if(cancelled(options)||extra?.aborted)return false;
+  if(!gate||gate.isOpen)return true;
+  const abort=new AbortController();
+  const stop=()=>abort.abort();
+  let poll:ReturnType<typeof setInterval>|undefined;
+  options?.signal?.addEventListener("abort",stop,{once:true});
+  extra?.addEventListener("abort",stop,{once:true});
+  try{
+    if(cancelled(options)||extra?.aborted)stop();
+    if(options?.isCancelled)poll=setInterval(()=>{if(cancelled(options))stop();},100);
+    while(!gate.isOpen)await gate.waitOpen(abort.signal);
+    return !abort.signal.aborted&&!cancelled(options)&&!extra?.aborted;
+  }catch{return false;}
+  finally{
+    if(poll!==undefined)clearInterval(poll);
+    options?.signal?.removeEventListener("abort",stop);
+    extra?.removeEventListener("abort",stop);
+  }
+}
 /** Every local model call is bounded even if the native inference engine
  * never resolves or ignores AbortSignal. Never substitute fake notes. */
 async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbort?:AbortSignal,retry=false):Promise<Fetched>{
@@ -58,9 +82,11 @@ async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefet
   // Wait before allocating the native deadline, not after starting inference.
   await Promise.resolve();
   const gate=options?.playbackGate;
-  if(gate&&!gate.isOpen)
-    return gate.waitOpen(prefetchAbort).then(()=>fetchScore(source,options,prefetchAbort,retry),
-      ():Fetched=>({kind:"cancelled"}));
+  if(cancelled(options)||prefetchAbort?.aborted)return {kind:"cancelled"};
+  if(gate&&!gate.isOpen){
+    if(!await waitForOpenGate(options,prefetchAbort))return {kind:"cancelled"};
+    return fetchScore(source,options,prefetchAbort,retry);
+  }
   const deadlineMs=options?.maxScoreWaitMs??120_000;
   const deadline=performance.now()+deadlineMs;
   return new Promise<Fetched>(resolve=>{
@@ -82,7 +108,10 @@ async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefet
     if(cancelled(options)||prefetchAbort?.aborted===true){finish({kind:"cancelled"});return;}
     options?.signal?.addEventListener("abort",onAbort,{once:true});
     prefetchAbort?.addEventListener("abort",onAbort,{once:true});
-    const expire=()=>finish({kind:"failure",message:"Модель не ответила за установленное время"});
+    const expire=()=>{
+      if(cancelled(options)||prefetchAbort?.aborted){onAbort();return;}
+      finish({kind:"failure",message:"Модель не ответила за установленное время"});
+    };
     const receiptAllowed=()=>{
       if(finished)return false;
       if(cancelled(options)||prefetchAbort?.aborted===true){onAbort();return false;}
@@ -111,7 +140,7 @@ async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefet
  * indefinitely. This releases only the JavaScript wait; native code must still
  * implement cancellation on its own. Late progress callbacks are ignored. */
 async function awaitRenderWithCancel(
-  work:()=>Promise<RenderOutcome>, options:SequenceOptions|undefined,
+  work:(receiptAllowed:()=>boolean)=>Promise<RenderOutcome>, options:SequenceOptions|undefined,
   onCancelled:()=>void,
 ):Promise<RenderOutcome> {
   const deadline=options?.maxRenderWaitMs??180_000;
@@ -135,6 +164,7 @@ async function awaitRenderWithCancel(
     options?.signal?.addEventListener("abort",stop,{once:true});
     if(options?.isCancelled)poll=setInterval(()=>{if(cancelled(options))stop();},100);
     const expire=()=>{
+      if(cancelled(options)){stop();return;}
       onCancelled();
       finish({ok:false,code:"ERROR",message:"Рендер музыки не ответил вовремя"});
     };
@@ -157,7 +187,7 @@ async function awaitRenderWithCancel(
     }else timer=setTimeout(expire,deadline);
     void Promise.resolve().then(()=>{
       if(!receiptAllowed())return null;
-      return work();
+      return work(receiptAllowed);
     }).then(value=>{
       if(receiptAllowed())finish(value??{ok:false,code:"ERROR",message:"Рендер не вернул результат"});
     },error=>{
@@ -189,13 +219,7 @@ export async function streamRealMidiScores(
   const fail=(code:"ERROR"|"UNAVAILABLE",message:string):SequenceOutcome=>
     ({ok:false,code,message,completedScores,totalFrames});
   let replaced=false;
-  const waitForBoundary=async():Promise<boolean>=>{
-    try{
-      const gate=options?.playbackGate;
-      while(gate&&!gate.isOpen)await gate.waitOpen(options?.signal);
-      return !cancelled(options);
-    }catch{return false;}
-  };
+  const waitForBoundary=()=>waitForOpenGate(options);
   while(completedScores<maxScores){
     // A prefetched score may settle while paused. Do not consume the one
     // replacement allowance or interpret an end receipt until explicit resume.
@@ -241,12 +265,12 @@ export async function streamRealMidiScores(
     };
     let renderResult:RenderOutcome;
     try{
-      renderResult=await awaitRenderWithCancel(()=>{
+      renderResult=await awaitRenderWithCancel(receiptAllowed=>{
         // Recheck at the actual renderer dispatch, not only before its queued microtask.
         if(source.isCurrent?.(score)===false)
           return Promise.resolve(revokedPcm());
         return renderOne(score,p=>{
-        if(!progressOpen)throw new Error("Позднее событие завершённого MIDI-рендера");
+        if(!progressOpen||!receiptAllowed())throw new Error("Позднее событие завершённого MIDI-рендера");
         if(!Number.isSafeInteger(p.renderedFrames)||!Number.isSafeInteger(p.totalFrames)||
            p.renderedFrames<lastFrame||p.renderedFrames>p.totalFrames||
            p.totalFrames<1||(lastTotal!==0&&p.totalFrames!==lastTotal))
@@ -254,6 +278,8 @@ export async function streamRealMidiScores(
         lastFrame=p.renderedFrames;lastTotal=p.totalFrames;
         options?.onProgress?.({completedScores,totalRenderedFrames:totalFrames+p.renderedFrames,
           currentScoreFrames:p.renderedFrames,currentScoreTotalFrames:p.totalFrames});
+        // A synchronous observer may Stop or consume the remaining deadline.
+        if(!receiptAllowed())throw new Error("Музыкальный поток остановлен или просрочен");
         // A zero-frame callback is not an audio admission. Starting work here
         // could block the single permitted stale-score replacement and waste inference.
         if(lead>0&&p.renderedFrames>0&&!prefetched&&completedScores+1<maxScores&&
