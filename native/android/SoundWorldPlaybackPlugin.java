@@ -140,6 +140,27 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     });
   }
 
+  @PluginMethod public void retainPause(PluginCall call){retainedCommand(call,true);}
+  @PluginMethod public void resumeRetained(PluginCall call){retainedCommand(call,false);}
+  private void retainedCommand(PluginCall call,boolean hold){
+    if(destroyed){call.reject("Activity уничтожена");return;}
+    Integer requested=call.getInt("sessionId");
+    if(requested==null||requested<=0){call.reject("Аудиосессия не подтверждена");return;}
+    lifecycleHandler.post(()->{
+      if(destroyed){call.reject("Activity уничтожена");return;}
+      SoundWorldPlaybackService service=SoundWorldPlaybackService.current();
+      if(service==null||service.sessionId()!=requested){call.reject("Аудиосессия сменилась");return;}
+      if(!hold&&(getActivity()==null||getActivity().isFinishing()||getActivity().isDestroyed()||
+          !getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))){
+        call.reject("Откройте приложение, чтобы продолжить музыку");return;
+      }
+      boolean accepted=hold?service.retainAudioPause(requested):service.resumeRetainedAudio(requested);
+      if(!accepted){call.reject("Android не подтвердил сохранённый сеанс");return;}
+      JSObject result=new JSObject();result.put("sessionId",requested);result.put("held",hold);
+      call.resolve(result);
+    });
+  }
+
   @PluginMethod public void status(PluginCall call) {
     SoundWorldPlaybackService s=SoundWorldPlaybackService.current();
     if(s!=null){call.resolve(s.statusSnapshot());return;}
@@ -148,7 +169,7 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     r.put("readyForPcm",false);r.put("sessionId",0);r.put("startRequestId",0);
     r.put("underruns",-1);r.put("acceptedFrames",0);r.put("writtenFrames",0);
     r.put("drained",false);r.put("lastAudioError","");
-    r.put("playedFrames",0);r.put("writerActive",SoundWorldPlaybackService.hasOutputOwner());
+    r.put("playedFrames",0);r.put("writerActive",SoundWorldPlaybackService.hasOutputOwner());r.put("retainedPause",false);
     call.resolve(r);
   }
 }

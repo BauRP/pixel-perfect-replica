@@ -69,6 +69,12 @@ public final class SoundWorldPlaybackService extends Service {
   private final AtomicBoolean running = new AtomicBoolean(false);
   private final AtomicBoolean writerActive = new AtomicBoolean(false);
   private final AtomicBoolean paused = new AtomicBoolean(false);
+  // Separate from terminal pauseAudio(): retain the same native track, packet
+  // cursor and queue only for an explicit, quiesced producer.
+  private volatile boolean retainedPause=false;
+  private long retainedPauseAt=0;
+  private volatile long retainedPauseRevision=0;
+  private final AtomicBoolean hadPrivateOutput=new AtomicBoolean(false);
   // True only after Android has acknowledged a foreground music session.
   private final AtomicBoolean foregroundReady = new AtomicBoolean(false);
   private volatile boolean actualPlayback = false;
@@ -84,6 +90,7 @@ public final class SoundWorldPlaybackService extends Service {
   // not consume power and display an indefinite "waiting for audio" notice.
   private static final long NEVER_FED_TIMEOUT_MS = 120_000L;
   private static final long STALLED_STREAM_TIMEOUT_MS = 120_000L;
+  private static final long RETAINED_PAUSE_TIMEOUT_MS = 120_000L;
   private static final long STALLED_HARDWARE_WRITE_MS = 5_000L;
   private static final long HARDWARE_RETRY_MS = 10L;
   private final Handler idleHandler = new Handler(Looper.getMainLooper());
@@ -277,6 +284,8 @@ public final class SoundWorldPlaybackService extends Service {
       acceptedFrames.set(0);
       writtenFrames.set(0);
       playedFrames.set(0);
+      retainedPause=false;retainedPauseAt=0;retainedPauseRevision=0;
+      hadPrivateOutput.set(false);
       paused.set(false);
       foregroundReady.set(true);
       idleHandler.removeCallbacks(noFirstPcm);
@@ -297,6 +306,7 @@ public final class SoundWorldPlaybackService extends Service {
         !readyForPcm() || pcm == null || pcm.length == 0 ||
         pcm.length % 4 != 0 || pcm.length > 192000)
       return EnqueueResult.UNAVAILABLE;
+    if(retainedPause)return EnqueueResult.BACKPRESSURE;
     if (!running.get() && writerActive.get())
       return EnqueueResult.UNAVAILABLE; // old writer releasing its AudioTrack
     if (writerActive.compareAndSet(false, true)) {
@@ -427,7 +437,7 @@ public final class SoundWorldPlaybackService extends Service {
           foregroundReady.get(), paused.get(), running.get())) return;
       observedTrack=audioTrack;
       final AudioTrack routeTrack=observedTrack;
-      final AtomicBoolean hadPrivateOutput=new AtomicBoolean(false);
+      long observedPauseRevision=retainedPauseRevision;
       checkPrivateOutputRoute(routeTrack,hadPrivateOutput,expectedSession);
       routingListener=router->{
         if(router!=routeTrack||audioTrack!=routeTrack||pcmSessionId!=expectedSession)return;
@@ -437,15 +447,25 @@ public final class SoundWorldPlaybackService extends Service {
       observedTrack.addOnRoutingChangedListener(routingListener,idleHandler);
       SoundWorldPlaybackHead head=new SoundWorldPlaybackHead();
       while (running.get() && !paused.get()) {
+        synchronized(this){
+          if(!awaitRetainedResume(expectedSession,routeTrack))break;
+          if(observedPauseRevision!=retainedPauseRevision){
+            observedPauseRevision=retainedPauseRevision;
+            lastRealPcmAt=SystemClock.elapsedRealtime();
+          }
+        }
         byte[] pcm = chunks.poll(actualPlayback||pendingHardwareFrames()>0?100:500, TimeUnit.MILLISECONDS);
         if (pcm == null) {
-          if (SoundWorldPcmLifecyclePolicy.idleExpired(
-              lastRealPcmAt, SystemClock.elapsedRealtime(), STALLED_STREAM_TIMEOUT_MS)) {
-            lastAudioError = "Поток настоящего PCM не поступал две минуты";
-            foregroundReady.set(false);
-            running.set(false);
-            stopSelf();
-            break;
+          synchronized(this){
+            if(retainedPause||observedPauseRevision!=retainedPauseRevision)continue;
+            if (SoundWorldPcmLifecyclePolicy.idleExpired(
+                lastRealPcmAt, SystemClock.elapsedRealtime(), STALLED_STREAM_TIMEOUT_MS)) {
+              lastAudioError = "Поток настоящего PCM не поступал две минуты";
+              foregroundReady.set(false);
+              running.set(false);
+              stopSelf();
+              break;
+            }
           }
           refreshPlaybackHead(routeTrack,head,expectedSession);
           lastUnderruns = routeTrack.getUnderrunCount();
@@ -459,6 +479,11 @@ public final class SoundWorldPlaybackService extends Service {
         }
         // Same lock as pauseAudio: late writer must not call play AFTER stop.
         synchronized (this) {
+          if(!awaitRetainedResume(expectedSession,routeTrack))break;
+          if(observedPauseRevision!=retainedPauseRevision){
+            observedPauseRevision=retainedPauseRevision;
+            lastRealPcmAt=SystemClock.elapsedRealtime();
+          }
           if (!SoundWorldPcmLifecyclePolicy.mayPrepareOutput(
               foregroundReady.get(), paused.get(), running.get())) break;
           if (audioTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) audioTrack.play();
@@ -475,6 +500,12 @@ public final class SoundWorldPlaybackService extends Service {
           // nonblocking write and a bounded wait preserve exact packet order
           // while allowing Pause/Stop to revoke output between writes.
           synchronized(this){
+            if(!awaitRetainedResume(expectedSession,routeTrack))break;
+            if(observedPauseRevision!=retainedPauseRevision){
+              observedPauseRevision=retainedPauseRevision;
+              lastHardwareProgress=SystemClock.elapsedRealtime();
+              lastRealPcmAt=lastHardwareProgress;
+            }
             if(pcmSessionId!=expectedSession||audioTrack!=routeTrack||
                !currentStartRequest(activeStartRequest)||
                !SoundWorldPcmLifecyclePolicy.mayPrepareOutput(foregroundReady.get(),paused.get(),running.get()))break;
@@ -490,10 +521,13 @@ public final class SoundWorldPlaybackService extends Service {
           }
           refreshPlaybackHead(routeTrack,head,expectedSession);
           if(written==0){
-            if(SoundWorldPcmLifecyclePolicy.idleExpired(lastHardwareProgress,
-               SystemClock.elapsedRealtime(),STALLED_HARDWARE_WRITE_MS)){
-              lastAudioError="Android не принимает PCM более пяти секунд";
-              running.set(false);break;
+            synchronized(this){
+              if(retainedPause||observedPauseRevision!=retainedPauseRevision)continue;
+              if(SoundWorldPcmLifecyclePolicy.idleExpired(lastHardwareProgress,
+                 SystemClock.elapsedRealtime(),STALLED_HARDWARE_WRITE_MS)){
+                lastAudioError="Android не принимает PCM более пяти секунд";
+                running.set(false);break;
+              }
             }
             Thread.sleep(HARDWARE_RETRY_MS);
           }else lastHardwareProgress=SystemClock.elapsedRealtime();
@@ -537,8 +571,9 @@ public final class SoundWorldPlaybackService extends Service {
 
   private synchronized void refreshPlaybackHead(AudioTrack track,SoundWorldPlaybackHead head,int expectedSession){
     if(pcmSessionId!=expectedSession||audioTrack!=track||
-       !currentStartRequest(activeStartRequest)||!foregroundReady.get()||!running.get()||paused.get())return;
+       !currentStartRequest(activeStartRequest)||!foregroundReady.get()||!running.get()||paused.get()||retainedPause)return;
     long now=SystemClock.elapsedRealtime(),written=writtenFrames.get();
+    head.observePauseRevision(retainedPauseRevision,now);
     head.observe(written,track.getPlaybackHeadPosition(),now);
     playedFrames.set(head.playedFrames());
     if(head.stalled(now)){
@@ -572,11 +607,87 @@ public final class SoundWorldPlaybackService extends Service {
         if(manager!=null){
           try{
             manager.notify(NOTIFICATION_ID,notification(playing?
-              "Воспроизведение музыки":"Ожидание настоящего аудио"));
+              "Воспроизведение музыки":retainedPause?"Пауза":"Ожидание настоящего аудио"));
           }catch(RuntimeException ignored){/* Audio ownership is unchanged. */}
         }
       }
     });
+  }
+
+  /** Explicit retained pause only after genuine playback has begun.
+   * No flush, no new service, no new session ID. Existing terminal controls
+   * remain unchanged until the producer is wired to this contract. */
+  public synchronized boolean retainAudioPause(int expectedSession){
+    AudioTrack track=audioTrack;
+    if(!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession)||
+       !readyForPcm()||!running.get()||track==null||playedFrames.get()<=0)return false;
+    if(retainedPause)return true;
+    try{
+      if(track.getPlayState()!=AudioTrack.PLAYSTATE_PLAYING)return false;
+      track.pause();
+      if(track.getPlayState()!=AudioTrack.PLAYSTATE_PAUSED)throw new IllegalStateException("AudioTrack pause not confirmed");
+      retainedPauseAt=SystemClock.elapsedRealtime();
+      retainedPauseRevision++;
+      retainedPause=true;
+      actualPlayback=false;
+      publishState(false);
+      return true;
+    }catch(RuntimeException failure){
+      lastAudioError="Android не подтвердил сохранённую паузу";
+      pauseAudio();stopSelf();return false;
+    }
+  }
+
+  private boolean retainedRouteSafe(AudioTrack track){
+    if(!hadPrivateOutput.get())return true;
+    // A previously private stream cannot resume into an unknown/public route.
+    if(Build.VERSION.SDK_INT>=36){
+      boolean confirmed=false;
+      for(AudioDeviceInfo device:track.getRoutedDevices()){
+        if(device==null||!isPrivateOutput(device))return false;
+        confirmed=true;
+      }
+      return confirmed;
+    }
+    AudioDeviceInfo device=track.getRoutedDevice();
+    return device!=null&&isPrivateOutput(device);
+  }
+
+  public synchronized boolean resumeRetainedAudio(int expectedSession){
+    AudioTrack track=audioTrack;
+    if(!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession)||
+       !readyForPcm()||!running.get()||track==null||!retainedPause)return false;
+    try{
+      if(SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS||
+         !retainedRouteSafe(track)){
+        pauseAudio();stopSelf();return false;
+      }
+      checkPrivateOutputRoute(track,hadPrivateOutput,expectedSession);
+      if(!readyForPcm()||pcmSessionId!=expectedSession)return false;
+      track.play();
+      if(track.getPlayState()!=AudioTrack.PLAYSTATE_PLAYING)throw new IllegalStateException("AudioTrack resume not confirmed");
+      retainedPause=false;retainedPauseAt=0;
+      // Actual LIVE is still confirmed only by advancing playback head.
+      actualPlayback=false;
+      notifyAll();
+      publishState(false);
+      return true;
+    }catch(RuntimeException failure){
+      lastAudioError="Android не подтвердил возобновление звука";
+      pauseAudio();stopSelf();return false;
+    }
+  }
+
+  // Called under the same monitor as STOP and nonblocking writes. wait()
+  // releases the monitor, retaining the local packet cursor without spinning.
+  private synchronized boolean awaitRetainedResume(int expectedSession,AudioTrack track)throws InterruptedException{
+    while(retainedPause&&pcmSessionId==expectedSession&&audioTrack==track&&running.get()){
+      long left=RETAINED_PAUSE_TIMEOUT_MS-(SystemClock.elapsedRealtime()-retainedPauseAt);
+      if(left<=0){pauseAudio();stopSelf();return false;}
+      wait(Math.min(left,250L));
+    }
+    return pcmSessionId==expectedSession&&audioTrack==track&&currentStartRequest(activeStartRequest)&&
+      SoundWorldPcmLifecyclePolicy.mayPrepareOutput(foregroundReady.get(),paused.get(),running.get());
   }
 
   public synchronized void pauseAudio() {
@@ -590,6 +701,7 @@ public final class SoundWorldPlaybackService extends Service {
     foregroundReady.set(false);
     paused.set(true);
     running.set(false);
+    retainedPause=false;retainedPauseAt=0;notifyAll();
     byte[] pending;
     while((pending=chunks.poll())!=null)java.util.Arrays.fill(pending,(byte)0);
     // Stopping the JS queue alone is insufficient: AudioTrack may still hold
@@ -613,7 +725,7 @@ public final class SoundWorldPlaybackService extends Service {
       foregroundReady.get(), paused.get(), running.get(), writerActive.get());
   }
 
-  public boolean isAudible() { return currentStartRequest(activeStartRequest)&&actualPlayback && running.get() && !paused.get(); }
+  public boolean isAudible() { return currentStartRequest(activeStartRequest)&&actualPlayback && running.get() && !paused.get() && !retainedPause; }
   public synchronized com.getcapacitor.JSObject statusSnapshot(){
     com.getcapacitor.JSObject r=new com.getcapacitor.JSObject();
     r.put("audible",isAudible());r.put("queuedChunks",bufferedChunks());
@@ -623,6 +735,7 @@ public final class SoundWorldPlaybackService extends Service {
     r.put("writtenFrames",writtenFrameCount());r.put("drained",drained(pcmSessionId));
     r.put("playedFrames",pcmSessionId>0?playedFrames.get():0);
     r.put("writerActive",hasOutputOwner());
+    r.put("retainedPause",retainedPause);
     r.put("lastAudioError",audioError());
     return r;
   }
@@ -642,7 +755,7 @@ public final class SoundWorldPlaybackService extends Service {
   }
   public synchronized boolean drained(int requested){
     return requested>0 && requested==pcmSessionId && foregroundReady.get() &&
-      !paused.get() && running.get() && lastAudioError.isEmpty() &&
+      !paused.get() && !retainedPause && running.get() && lastAudioError.isEmpty() &&
       acceptedFrames.get()>0 && acceptedFrames.get()==writtenFrames.get() &&
       chunks.isEmpty() && pendingHardwareFrames()==0;
   }

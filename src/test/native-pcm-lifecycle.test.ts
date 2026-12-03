@@ -15,6 +15,7 @@ const driver=vi.hoisted(()=>({
   startRequestId: 0,
   statusRequestOverride: null as number|null,
   stopListener: null as null|((event:{sessionId:number})=>void),
+  held:false,
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
@@ -30,7 +31,7 @@ vi.mock("@capacitor/core",()=>({
       if(driver.hangStart)driver.releaseStart=null;
     }),
     status:()=>driver.hangStatus?new Promise<never>(()=>{}):
-      Promise.resolve(driver.releaseStatus??{readyForPcm:true,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:""}),
+      Promise.resolve(driver.releaseStatus??{readyForPcm:true,serviceActive:true,audible:false,retainedPause:driver.held,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:""}),
     appendPcm:({base64}:{base64:string})=>{
       driver.packetValues.push(base64);
       if(driver.rejectPacket)return Promise.reject(new Error("native write rejected"));
@@ -40,11 +41,13 @@ vi.mock("@capacitor/core",()=>({
         driver.receipts.push(()=>resolve({queued:true}));
       });
     },
-    stop:async()=>{driver.events.push("stop");return {requested:true};},
+    retainPause:async({sessionId}:{sessionId:number})=>{driver.held=true;driver.events.push("hold");return {sessionId,held:true};},
+    resumeRetained:async({sessionId}:{sessionId:number})=>{driver.held=false;driver.events.push("resume");return {sessionId,held:false};},
+    stop:async()=>{driver.held=false;driver.events.push("stop");return {requested:true};},
     pause:async()=>{driver.events.push("pause");return {audible:false};},
   }),
 }));
-import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm,observeNativeAudioStop,confirmNativeAudioReleased} from "../lib/sw/native-pcm";
+import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm,observeNativeAudioStop,confirmNativeAudioReleased,setNativeRetainedPause,authorizedNativeAudioSessionId} from "../lib/sw/native-pcm";
 
 // The real bridge serializes lifecycle calls across multiple microtasks.
 // Wait until the native mock actually receives START, not a fixed one-tick guess.
@@ -56,6 +59,22 @@ async function waitForNativeStart(count:number):Promise<void>{
 }
 
 describe("Android real PCM lifecycle ordering",()=>{
+  it("retains the authorized session on explicit pause and resumes without another START",async()=>{
+    driver.events.length=0;driver.packetValues.length=0;
+    const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await start).ok).toBe(true);
+    try{
+      const id=authorizedNativeAudioSessionId();
+      expect(await setNativeRetainedPause(true)).toMatchObject({ok:true});
+      expect(authorizedNativeAudioSessionId()).toBe(id);
+      expect(await appendRealPcm(new Uint8Array(4))).toMatchObject({ok:false});
+      expect(driver.packetValues).toHaveLength(0);
+      expect(await setNativeRetainedPause(false)).toMatchObject({ok:true});
+      expect(authorizedNativeAudioSessionId()).toBe(id);
+      expect(await appendRealPcm(new Uint8Array(4))).toMatchObject({ok:true});
+      expect(driver.events).toEqual(["start","hold","resume"]);
+    }finally{await stopNativeAudioSink();}
+  });
   it("requires the Android service and hardware writer both to release ownership",async()=>{
     vi.useFakeTimers();
     try{

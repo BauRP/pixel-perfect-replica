@@ -436,6 +436,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("service.sessionId()==audioSessionId&&service.readyForPcm()",model)
         self.assertIn("operationId:requestedOperation,audioSessionId:currentSession()",adapter)
         self.assertIn("createNativeSonivoxRenderer(()=>nativeSessionId??0)",session)
+        self.assertIn("first.sessionId!==authorizedNativeAudioSessionId()",session)
         # Every complete-context pass must keep the current native audio owner.
         self.assertIn('maxPerformance",previous,nativeSessionId??0,true,compositionDeadline)',session)
         self.assertIn("collectFermataPlayableResult(header,generate,signal,",session)

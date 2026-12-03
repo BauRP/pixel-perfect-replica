@@ -1,5 +1,6 @@
 """Local signing contract; temporary test certificate and non-app ZIP only."""
 import hashlib
+import stat
 from pathlib import Path
 import subprocess
 import tempfile
@@ -55,6 +56,33 @@ class SigningTests(unittest.TestCase):
                 verify.assert_called_once()
                 run.assert_not_called()
             self.assertFalse((root/"out.aab").exists())
+
+    def test_rejects_unsafe_bundle_entries_before_signing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/"fixture.aab"
+            for name in ("../outside","base/../outside","/outside",
+                         "base//file","base\\file","base/./file","C:/file","base//"):
+                with self.subTest(name=name):
+                    with zipfile.ZipFile(source,"w") as bundle:
+                        bundle.writestr(name,b"fixture")
+                    with self.assertRaisesRegex(ValueError,"Unsafe bundle entry"):
+                        signing.payload_hashes(source)
+            with zipfile.ZipFile(source,"w") as bundle:
+                link=zipfile.ZipInfo("base/link")
+                link.create_system=3
+                link.external_attr=(stat.S_IFLNK|0o777)<<16
+                bundle.writestr(link,b"outside")
+            with self.assertRaisesRegex(ValueError,"Unsafe bundle entry"):
+                signing.payload_hashes(source)
+            with zipfile.ZipFile(source,"w") as bundle:
+                bundle.writestr("base/file",b"fixture")
+                bundle.writestr("base/file/child",b"fixture")
+            with self.assertRaisesRegex(ValueError,"both file and directory"):
+                signing.payload_hashes(source)
+            with zipfile.ZipFile(source,"w") as bundle:
+                bundle.writestr("base/",b"")
+                bundle.writestr("base/assets/file",b"fixture")
+            self.assertEqual(len(signing.payload_hashes(source)),1)
 
     def test_existing_output_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -14,6 +14,10 @@ public final class SoundWorldPlaybackHeadTest {
     check(wrap.playing(0x100000010L,20));check(!wrap.stalled(20));
     check(wrap.playedFrames()==0x100000008L);
     check(h.playedFrames()==110);
+    h.observePauseRevision(1,30000);
+    check(h.playedFrames()==110);check(!h.playing(200,30000));check(!h.stalled(34999));
+    h.observePauseRevision(1,34999);check(h.stalled(35000));
+    h.observe(200,120,35000);check(h.playedFrames()==120);check(h.playing(200,35000));
     System.out.println("PASS: real playback head, drain, stall and wrap");
   }
 }

@@ -2,7 +2,7 @@ package kz.soundworld.ar;
 
 /** Writer-local accounting for AudioTrack's unsigned, wrapping hardware head. */
 final class SoundWorldPlaybackHead {
-  private long previous=0,played=0,lastAdvance=-1,pendingSince=-1;
+  private long previous=0,played=0,lastAdvance=-1,pendingSince=-1,pauseRevision=0;
   void observe(long written,int rawHead,long now){
     long head=Integer.toUnsignedLong(rawHead);
     long delta=(head-previous)&0xffffffffL;
@@ -13,6 +13,13 @@ final class SoundWorldPlaybackHead {
     if(delta>0)lastAdvance=now;
     if(written==played){pendingSince=-1;lastAdvance=-1;}
     else if(pendingSince<0||delta>0)pendingSince=now;
+  }
+  /** A deliberate retained pause is not hardware starvation. Preserve the exact head. */
+  void observePauseRevision(long revision,long now){
+    if(revision==pauseRevision)return;
+    pauseRevision=revision;
+    lastAdvance=-1;
+    if(pendingSince>=0)pendingSince=now;
   }
   long playedFrames(){return played;}
   boolean playing(long written,long now){

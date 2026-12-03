@@ -11,19 +11,16 @@ import subprocess
 import tempfile
 import zipfile
 if __package__:
-    from .verify_diagnostic_aab import verify
+    from .verify_diagnostic_aab import verify, verified_bundle_entries
 else:
-    from verify_diagnostic_aab import verify
+    from verify_diagnostic_aab import verify, verified_bundle_entries
 
 SIGNATURE = re.compile(r"META-INF/[A-Z0-9_-]{1,8}\.(SF|RSA|DSA|EC)")
 
 def payload_hashes(path, signed=False):
     result = {}
     with zipfile.ZipFile(path) as bundle:
-        names = bundle.namelist()
-        if len(names) != len(set(names)):
-            raise ValueError("Duplicate AAB entries")
-        for entry in bundle.infolist():
+        for entry in verified_bundle_entries(bundle):
             upper = entry.filename.upper()
             if SIGNATURE.fullmatch(upper):
                 if not signed:

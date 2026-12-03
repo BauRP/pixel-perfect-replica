@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Inspect unsigned AAB packaging, never approve music distribution or playback."""
 import hashlib
+import stat
 import sys
 import zipfile
 try:
@@ -8,11 +9,37 @@ try:
 except ImportError:
     from verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music, native_abi_inventory, verify_native_abis, verify_packaged_elf_abis
 
+def verified_bundle_entries(bundle):
+    """Reject ambiguous ZIP paths before inspecting or signing any payload."""
+    entries=bundle.infolist()
+    names=set()
+    files=set()
+    for entry in entries:
+        name=entry.filename
+        parts=name.rstrip("/").split("/")
+        mode=stat.S_IFMT(entry.external_attr >> 16)
+        if (not name or name.endswith("//") or entry.orig_filename!=name or "\\" in name or
+            any(not part or part in (".","..") or ":" in part or
+                any(ord(ch)<32 or ord(ch)==127 for ch in part) for part in parts) or
+            entry.flag_bits & 1 or
+            mode not in (0,stat.S_IFREG,stat.S_IFDIR) or
+            (mode==stat.S_IFDIR and not entry.is_dir()) or
+            (mode==stat.S_IFREG and entry.is_dir())):
+            raise ValueError("Unsafe bundle entry: "+repr(name))
+        canonical="/".join(parts)
+        if canonical in names:
+            raise ValueError("Duplicate bundle entries: "+repr(name))
+        names.add(canonical)
+        if not entry.is_dir():files.add(canonical)
+    for name in names:
+        parts=name.split("/")
+        if any("/".join(parts[:i]) in files for i in range(1,len(parts))):
+            raise ValueError("Bundle path is both file and directory: "+repr(name))
+    return entries
+
 def verify(path,require_music=False):
     with zipfile.ZipFile(path) as bundle:
-        names=bundle.namelist()
-        if len(set(names))!=len(names):
-            raise ValueError("Duplicate bundle entries")
+        names=[entry.filename for entry in verified_bundle_entries(bundle)]
         required=("BundleConfig.pb","base/manifest/AndroidManifest.xml",
                   "base/dex/classes.dex","base/assets/public/index.html","base/assets/yamnet.tflite")
         if not all(name in names and bundle.getinfo(name).file_size>0 for name in required):

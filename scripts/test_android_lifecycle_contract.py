@@ -220,6 +220,20 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(start.index("existing.readyForPcm()"),start.index("Lifecycle.State.RESUMED"))
         self.assertLess(start.index("Lifecycle.State.RESUMED"),start.index("reserveStartRequest()"))
 
+    def test_retained_pause_preserves_track_and_packet_cursor(self):
+        source=MAIN.with_name("SoundWorldPlaybackService.java").read_text()
+        hold=source.split("public synchronized boolean retainAudioPause",1)[1].split("private boolean retainedRouteSafe",1)[0]
+        self.assertIn("track.pause()",hold)
+        self.assertNotIn(".flush()",hold)
+        self.assertNotIn("pcmSessionId =",hold)
+        resume=source.split("public synchronized boolean resumeRetainedAudio",1)[1].split("private synchronized boolean awaitRetainedResume",1)[0]
+        self.assertLess(resume.index("!retainedRouteSafe(track)"),resume.index("track.play()"))
+        self.assertIn("notifyAll()",resume)
+        self.assertIn("retainedPauseRevision",source)
+        self.assertIn("wait(Math.min(left,250L))",source)
+        self.assertIn("if(retainedPause)return EnqueueResult.BACKPRESSURE",source)
+        self.assertIn("retainedPause=false;retainedPauseAt=0;notifyAll()",source)
+
     def test_destroyed_playback_plugin_cannot_revoke_recreated_activity(self):
         source=MAIN.with_name("SoundWorldPlaybackPlugin.java").read_text()
         for method in ("pause","stop"):
