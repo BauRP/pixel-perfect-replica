@@ -7,12 +7,59 @@ The Gradle build remains the authoritative validation.
 from pathlib import Path
 import re
 import unittest
+import tempfile
+import xml.etree.ElementTree as ET
+from scripts.configure_android_manifest import configure, A, PERMISSIONS, SERVICES
 
 
 MAIN = Path(__file__).resolve().parent.parent / "native/android/MainActivity.java"
 
 
 class AndroidLifecycleContractTests(unittest.TestCase):
+    def test_generated_manifest_is_idempotent_and_preserves_private_services(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"AndroidManifest.xml"
+            path.write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application android:label="original"><activity android:name=".MainActivity" android:exported="true"/></application></manifest>')
+            configure(path)
+            once=path.read_bytes()
+            configure(path)
+            self.assertEqual(path.read_bytes(),once)
+            root=ET.parse(path).getroot()
+            self.assertEqual({n.get(A+"name") for n in root.findall("uses-permission")},set(PERMISSIONS)|{"android.permission.INTERNET"})
+            app=root.find("application")
+            self.assertEqual(app.get(A+"label"),"original")
+            self.assertEqual(app.find("activity").get(A+"exported"),"true")
+            self.assertEqual({n.get(A+"name") for n in app.findall("service")},{"."+s for s in SERVICES})
+            for service in app.findall("service"):
+                self.assertEqual(service.get(A+"exported"),"false")
+                self.assertEqual(service.get(A+"foregroundServiceType"),"mediaPlayback")
+            self.assertFalse(app.findall("receiver"))
+
+    def test_manifest_conflicts_fail_without_partial_write(self):
+        for declaration in ('<service android:name=".SoundWorldPlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback"/>',
+                            '<service android:name=".SoundWorldPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback"><intent-filter/></service>'):
+            with tempfile.TemporaryDirectory() as directory:
+                path=Path(directory)/"AndroidManifest.xml"
+                path.write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>'+declaration+'</application></manifest>')
+                before=path.read_bytes()
+                with self.assertRaisesRegex(ValueError,"Conflicting private playback service"):
+                    configure(path)
+                self.assertEqual(path.read_bytes(),before)
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"AndroidManifest.xml"
+            path.write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.RECORD_AUDIO" android:maxSdkVersion="32"/><application/></manifest>')
+            before=path.read_bytes()
+            with self.assertRaisesRegex(ValueError,"Conflicting permission"):
+                configure(path)
+            self.assertEqual(path.read_bytes(),before)
+
+    def test_all_android_build_paths_use_shared_manifest_configuration(self):
+        root=MAIN.parents[2]
+        for name in (".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml","codemagic.yaml"):
+            content=(root/name).read_text(encoding="utf-8")
+            self.assertIn("python3 scripts/configure_android_manifest.py android/app/src/main/AndroidManifest.xml",content)
+            self.assertNotIn("text.replace('</application>'",content)
+
     def test_capacitor_onresume_override_is_public(self):
         src = MAIN.read_text(encoding="utf-8")
         self.assertRegex(src, r"@Override\s+public\s+void\s+onResume\s*\(\s*\)")

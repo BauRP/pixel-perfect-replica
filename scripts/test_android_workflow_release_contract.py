@@ -183,6 +183,24 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn("d407447ed56c4121a11ccbd266dc184ca1ead0c2",script.read_text(encoding="utf-8"))
 
+    def test_sonivox_cache_keeps_signal_check_and_exact_native_evidence(self):
+        source=(APK_WORKFLOW.parent/"fermata-mnn.yml").read_text(encoding="utf-8")
+        native=source.split("  android-synth:",1)[1].split("  review-inventory:",1)[0]
+        key=next(line.strip() for line in native.splitlines() if "key: sonivox-candidate" in line)
+        self.assertIn("evidence-v2-",key)
+        for name in ("build_sonivox_arm64.sh","verify_cached_sonivox_arm64.py","ndk_music_inventory.json","remaining_native_compiled_inventory.json"):
+            self.assertIn(name,key)
+        self.assertEqual(source.count(key),3)
+        self.assertIn(key,APK_WORKFLOW.read_text(encoding="utf-8"))
+        self.assertIn("if: steps.synth_runtime.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'",native)
+        self.assertLess(native.index("pcm_signal_test.cpp"),native.index("Restore exact Sonivox runtime"))
+        self.assertLess(native.index("Verify exact Sonivox cache"),native.index("actions/cache/save@v4"))
+        self.assertNotIn("restore-keys:",native)
+        script=APK_WORKFLOW.parents[2]/"scripts/build_sonivox_arm64.sh"
+        result=subprocess.run(["bash","-n",str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("d07f6b355fbdfe79d60f0cb9192cbd8a317737e7",script.read_text(encoding="utf-8"))
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)

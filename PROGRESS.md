@@ -6523,3 +6523,54 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — точный кеш Sonivox и единый Android-манифест
+
+- Base 80557a9: Fermata №83 confirmed all 6 jobs successful, including new ordinary MNN v2 cache creation/verification and exact review inventory. APK №184 failed two obsolete source assertions before Gradle (MNN commands moved into shared script; alignment guard now applies to all APKs). Corrected assertions to verify actual recipe invocation, exact JNI export and strengthened unconditional ELF/ZIP gates; no weakened test or new progress credit for repair. Last successful APK №183.
+- №2: extracted exact existing Sonivox ARM64 SDK/NDK/compiler recipe and implemented exact v2 cache restore/save, with source revision, native inputs/archives/notices/linker receipts, actual library SHA, AArch64 ELF alignment and exact embedded bank evidence verified before reuse or save. Cheap real C++ PCM-signal test still runs on every path; manual full build forces fresh compilation. Existing ordinary MNN v2 path unchanged. Conversion review inventory and reviewed APK/AAB assembly consume same v2 Sonivox key with explicit fail on miss. Isolated text-only candidate workflow deliberately retains the existing v1 Sonivox cache for this transition to avoid concurrent cold-cache failure; do not delete v1, migrate that remaining consumer after v2 is confirmed. No extra artifact publication, no new approval or license. Cache hit savings not yet measured. №2 91.0 → 92.0 (+1.0 p.p. preliminary).
+- №3: implemented shared XML manifest configuration for main APK workflow, manual Android workflow and Codemagic. Idempotent generation of the same five existing permissions and two non-exported mediaPlayback services; preserves existing unrelated manifest components, refuses duplicates/conflicting declarations, unexpected exported service or intent-filter, writes atomically. No extra permissions, no auto-start receiver, no change to UI/audio features. Tests cover repeat configuration, preserving unrelated attributes, rejecting conflicting declarations without partial writes and all three build paths. №3 59.0 → 59.5 (+0.5 p.p. preliminary for shared actual platform packaging compatibility).
+- №4 97.2%, №14 99.9% unchanged: original independent 16-bin calibration and exact distribution clearance still missing; no redundant audits or fabricated values. generationReady=false, LIVE off, require_music_bundle=false; policy BLOCKED. Ten completed directions, model, license allowlist and SkyTNT unchanged. New CI pending, no full local test claim; manual device/PC acceptance separate. Overall 96.33% (+0.107142857 p.p. unrounded). Next: finish remaining Sonivox v2 consumer after cache verified, then continue independent Android/release functionality and exact production music path when prerequisites available.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.9% | 99.9% | 0 |
+| 4 | Fermata / MNN | 97.2% | 97.2% | 0 |
+| 2 | Android APK и сборка | 91.0% | 92.0% | +1.0 |
+| 3 | Android 12–17 | 59.0% | 59.5% | +0.5 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 96,33%** · завершено 10 из 14.  
+Прирост справа — за пакет точного кеша Sonivox и общей подготовки Android-манифеста (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 92,0% | 🟢 +1,0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 59,5% | 🟢 +0,5 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

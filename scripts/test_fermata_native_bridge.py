@@ -20,8 +20,11 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("LINK_DEPENDS",cmake)
         self.assertIn("soundworld-link.map",cmake)
         self.assertIn("--why-extract",cmake)
-        self.assertIn("llvm-nm\" -D --defined-only --format=posix",workflow)
-        self.assertIn("d407447ed56c4121a11ccbd266dc184ca1ead0c2",workflow)
+        recipe=src("scripts/build_ordinary_fermata_arm64.sh")
+        self.assertIn("bash scripts/build_ordinary_fermata_arm64.sh",workflow)
+        self.assertIn('llvm-nm" -D --defined-only --format=posix',recipe)
+        self.assertIn("d407447ed56c4121a11ccbd266dc184ca1ead0c2",recipe)
+        self.assertIn("= Java_kz_soundworld_ar_SoundWorldFermataPlugin_generateMnnIdsGuarded",recipe)
 
     def test_embedded_bank_build_excludes_unreviewed_external_dls(self):
         from scripts.collect_native_music_evidence import require_embedded_bank_only
@@ -140,7 +143,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("embedded.librarySha256!==synth.sha256",validator)
         self.assertIn('synthEntry.optString("sha256").equals(bank.optString("librarySha256"))',native)
         self.assertIn('roles.contains("synth-arm64") && embeddedBank',native)
-        self.assertIn("embedded_bank_evidence.py",src(".github/workflows/fermata-mnn.yml"))
+        self.assertIn("bash scripts/build_sonivox_arm64.sh",src(".github/workflows/fermata-mnn.yml"))
+        self.assertIn("embedded_bank_evidence.py",src("scripts/build_sonivox_arm64.sh"))
         self.assertIn("--bank-evidence",src(".github/workflows/android_build.yml"))
 
     def test_actual_route_revokes_old_environment(self):
@@ -163,8 +167,9 @@ class FermataNativeContract(unittest.TestCase):
         verify=src("scripts/verify_android_apk.py")
         self.assertIn("4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf",verify)
         self.assertIn("with z.open(name) as model:",verify)
-        self.assertIn("if manifest_name in z.namelist() and unaligned:",verify)
-        self.assertIn("Music APK ARM64 ZIP payload is not 16 KiB aligned",verify)
+        self.assertIn('if unaligned:\n            raise ValueError("APK contains incompatible ARM64 libraries:',verify)
+        self.assertIn('raise ValueError("APK ARM64 ZIP payload is not 16 KiB aligned:',verify)
+        self.assertNotIn("if manifest_name in z.namelist() and unaligned:",verify)
 
     def test_background_notifications_and_restart_are_session_scoped(self):
         service=src("native/android/SoundWorldPlaybackService.java")
