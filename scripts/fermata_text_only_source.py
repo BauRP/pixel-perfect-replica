@@ -11,9 +11,13 @@ from pathlib import Path
 REVISION = "d407447ed56c4121a11ccbd266dc184ca1ead0c2"
 HEADER = "source/backend/cpu/compute/CommonOptFunction.h"
 IMPLEMENTATION = "source/backend/cpu/compute/CommonOptFunction.cpp"
+EXPR_HEADER = "include/MNN/expr/NeuralNetWorkOp.hpp"
+EXPR_IMPLEMENTATION = "express/NeuralNetWorkOp.cpp"
 ORIGINALS = {
     HEADER: "1b5338b42048a05cf31207d4df4fa2a29c5e34fd",
     IMPLEMENTATION: "954f8f499038b9bbc47d6cb9fda5c0a6bb589822",
+    EXPR_HEADER: "8932f9e392afd8fdd5176ead0230ed80f56f4a6a",
+    EXPR_IMPLEMENTATION: "bbb018fd32243c33a1097a00d60fc3400adc4df6",
 }
 IMAGE_FIELDS = (
     "MNNRGBAToBGRA", "MNNNV21ToRGBA", "MNNNV21ToRGB", "MNNNV21ToBGRA",
@@ -48,6 +52,21 @@ def transform(path, original):
         text = replace_once(text, '#include "ImageProcessFunction.hpp"\n', "")
         for field in ASSIGNED:
             text = replace_once(text, f"    gCoreFunction->{field} = {field};\n", "")
+    elif path == EXPR_HEADER:
+        # Text-only callers do not expose the image construction API.
+        text = replace_once(text, "#include <MNN/ImageProcess.hpp>\n", "")
+        text = replace_once(text, "MNN_PUBLIC VARP _ImageProcess(VARP input, CV::ImageProcess::Config config, CV::Matrix matrix, int oh, int ow, int oc, int dtype, uint8_t padVal = 0);\n", "")
+    elif path == EXPR_IMPLEMENTATION:
+        # Remove only the original _ImageProcess factory, not any tensor,
+        # math, or transformer operator. The surrounding source stays intact.
+        start = text.find("VARP _ImageProcess(")
+        end = text.find("\nVARP _Where(", start)
+        if start < 0 or end < 0 or text.count("VARP _ImageProcess(") != 1:
+            raise ValueError("Unexpected pinned image factory layout")
+        original_factory = text[start:end]
+        if not original_factory.rstrip().endswith("}") or "OpType_ImageProcess" not in original_factory:
+            raise ValueError("Unexpected pinned image factory body")
+        text = text[:start] + text[end:]
     else:
         raise ValueError("Unexpected candidate source path")
     return text.encode("utf-8")

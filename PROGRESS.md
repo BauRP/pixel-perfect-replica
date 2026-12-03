@@ -5857,3 +5857,53 @@
 
 В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
 <!-- PROGRESS-GRAPH:END -->
+
+
+---
+
+# 2026-12-03 — исключение image API из MNN Express и сравнение настоящего вывода
+
+- During current cycle the previously running [APK №171](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47043188804) completed success. [ARM64 candidate №2](https://github.com/BauRP/pixel-perfect-replica/actions/runs/47043188799), job 144036400288, compiled and linked an actual ARM64 library (92,247,984 bytes, SHA256 315ba74b375602fc9416b83cf9e0f7676e22d80633b8c6cea21b5bebf00706a7), with 509 upstream compiler inputs and no named CV archive contributions or extractions. However the mandatory evidence gate failed because Matrix.h and Rect.h remained actual compiler inputs. Do not report candidate №2 as successful or BSD removed.
+- Traced another concrete pinned include path: include/MNN/expr/NeuralNetWorkOp.hpp (original blob 8932f9e392afd8fdd5176ead0230ed80f56f4a6a) imports ImageProcess.hpp for _ImageProcess factory declaration, whose implementation in express/NeuralNetWorkOp.cpp (original blob bbb018fd32243c33a1097a00d60fc3400adc4df6) constructs image-only operations and accesses Matrix. Extended the isolated source preparer to require and verify these exact two original blobs, remove only that declaration/include and the image factory body, and preserve neighboring tensor/transformer operators. Four exact changed files in disposable upstream checkout are now verified; normal upstream source and package admission unchanged. No image replacement or fake operation. Candidate evidence now reports the actual compiler translation units using any remaining known BSD input, so another failure is actionable instead of a repeated inventory. Host comparison is triggered by changes to the candidate source preparer and exclusion module, ensuring it uses the new candidate rather than treating an earlier comparison as proof.
+- Previous new host comparison and APK №172 were in progress when observed; new ARM64 and host builds pending. No additional local compile or full inference claim for this follow-up patch. #14 99.8%, #4 96.8%, overall 95.97%; no increase while actual exclusion and equivalent inference remain unconfirmed. Independent original 16-bin calibration and reviewed exact distribution still required. Keep license policy unchanged, generationReady=false, LIVE off, require_music_bundle=false, #2/#3 deferred under §13, ten completed directions and SkyTNT untouched. No inaccessible phone/emulator/PC work as programming backlog.
+
+| № | Направление | Было | Стало | Прирост, п.п. |
+|---:|---|---:|---:|---:|
+| 1 | Студия и интерфейс | 100% | 100% | 0 |
+| 5 | YAMNet | 100% | 100% | 0 |
+| 6 | Микрофоны и маршрутизация | 100% | 100% | 0 |
+| 7 | Шаги и активность | 100% | 100% | 0 |
+| 8 | Музыкальный режиссёр | 100% | 100% | 0 |
+| 9 | Непрерывное PCM / MIDI | 100% | 100% | 0 |
+| 10 | WAV, история и экспорт | 100% | 100% | 0 |
+| 11 | Звонки, Bluetooth и фон | 100% | 100% | 0 |
+| 12 | Стабильность | 100% | 100% | 0 |
+| 13 | Батарея, память и нагрев | 100% | 100% | 0 |
+| 14 | Приватность и лицензии | 99.8% | 99.8% | 0 |
+| 4 | Fermata / MNN | 96.8% | 96.8% | 0 |
+| 2 | Android APK и сборка | 89.5% | 89.5% | 0 |
+| 3 | Android 12–17 | 57.5% | 57.5% | 0 |
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 14 направлений: 95,97%** · завершено 10 из 14.  
+Прирост справа — за пакет исключения image API из MNN Express и сравнения настоящего вывода (2026-12-03).
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 0 |
+| 12 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 96,8% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 89,5% | 0 |
+| 14 | Android 12–17 | ⬜⬜⬜⬜⬜▪️▪️▪️▪️▪️ | 57,5% | 0 |
+
+В Markdown GitHub цвет названия произвольно не задаётся: зелёный индикатор и зелёная полоса обозначают подтверждённые 100%, светло-серая полоса — незавершённое направление. Для компактности полоса в Markdown состоит из 10 делений по 10 п.п. (округление вниз); точное значение всегда справа. В чате использовать непрерывную полосу точной длины толщиной около 4 px, немного более крупный читаемый шрифт (small) названий, номеров, процентов и прироста, компактные интервалы около 7 px без карточек на каждое направление. Зелёный цвет названия, числа и полосы завершённых направлений сохраняется. Номер слева — порядковое место в текущем отсортированном графике (1–14), а не постоянный технический ID.
+<!-- PROGRESS-GRAPH:END -->

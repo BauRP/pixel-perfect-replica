@@ -3,6 +3,7 @@ Never grants a license or writes an accepted music-bundle manifest.
 """
 import argparse
 import json
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -11,6 +12,28 @@ from scripts.collect_native_music_evidence import (
 )
 
 from scripts.fermata_text_only_source import REVISION, verify
+
+
+def remaining_header_users(source, build, flagged):
+    """Identify actual translation units, not speculative include paths."""
+    source, build = source.resolve(), build.resolve()
+    users = {path: [] for path in flagged}
+    wanted = {str((source / path).resolve()): path for path in flagged}
+    if not wanted:
+        return users
+    for dep in sorted(build.rglob("*.o.d")):
+        body = dep.read_text(encoding="utf-8").replace("\\\n", " ")
+        if ":" not in body:
+            raise ValueError("Invalid native dependency file")
+        entries = shlex.split(body.split(":", 1)[1], comments=False, posix=True)
+        # All NDK CMake dependency paths for upstream files are absolute.
+        found = {wanted[str(Path(entry).resolve())] for entry in entries
+                 if Path(entry).is_absolute() and str(Path(entry).resolve()) in wanted}
+        for path in sorted(found):
+            users[path].append(dep.relative_to(build).as_posix())
+    if any(not rows for rows in users.values()):
+        raise ValueError("Cannot identify actual users of known BSD inputs")
+    return users
 
 
 def report(source, build, library):
@@ -36,6 +59,7 @@ def report(source, build, library):
         "libraryBytes": library.stat().st_size,
         "compiledInputCount": len(inputs),
         "remainingBsdCompilerInputs": flagged,
+        "remainingBsdTranslationUnits": remaining_header_users(source, build, flagged),
         "cvContributingMembers": contributing,
         "cvExtractedMembers": extracted,
         "linkEvidence": linked["files"],

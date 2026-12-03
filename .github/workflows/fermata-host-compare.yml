@@ -6,6 +6,8 @@ on:
     paths:
       - 'scripts/fermata-mnn-host-compare/**'
       - 'scripts/fermata_host_compare.py'
+      - 'scripts/fermata_text_only_source.py'
+      - 'scripts/fermata-mnn-text-only/exclude-image.cmake'
       - '.github/workflows/fermata-host-compare.yml'
   workflow_dispatch:
 permissions:
