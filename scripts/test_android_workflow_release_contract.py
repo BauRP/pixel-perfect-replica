@@ -137,6 +137,20 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertNotIn("GITHUB_ENV",script.read_text(encoding="utf-8"))
         self.assertNotIn("GITHUB_PATH",script.read_text(encoding="utf-8"))
 
+    def test_android_cli_archive_cache_is_exact_and_verified_on_every_run(self):
+        for workflow in (WORKFLOW, APK_WORKFLOW):
+            source=workflow.read_text(encoding="utf-8")
+            cache=source.split("name: Restore exact Android CLI archive",1)[1].split("- name:",1)[0]
+            install=source.split("name: Install verified Android command-line tools",1)[1].split("- name:",1)[0]
+            with self.subTest(workflow=workflow.name):
+                self.assertIn("path: /tmp/android-cli.zip",cache)
+                self.assertIn("key: android-cli-linux-15859902-sha256-4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583",cache)
+                self.assertNotIn("restore-keys:",cache)
+                self.assertIn("if ! test -f /tmp/android-cli.zip || ! echo",install)
+                self.assertIn("rm -f /tmp/android-cli.zip",install)
+                self.assertLess(install.rindex("sha256sum -c -"),install.index("unzip -q"))
+                self.assertIn('"platforms;android-36" "build-tools;36.0.0" "platform-tools"',install)
+
     def test_fermata_cached_conversion_skips_only_unused_converter_install(self):
         workflow=APK_WORKFLOW.parent/"fermata-mnn.yml"
         source=workflow.read_text(encoding="utf-8")

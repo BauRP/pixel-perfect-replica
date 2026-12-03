@@ -167,6 +167,27 @@ it("a failed optional step start does not stop a confirmed microphone stream",as
   }finally{await live.close();}
   expect(stopMic).toHaveBeenCalledTimes(1);
 });
+it("revokes previously prepared sensor context on visibility loss without restarting baseline music",async()=>{
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:async()=>ok(),
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    const revision=live.inputs.revision();
+    emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+    expect(live.inputs.revision()).toBe(revision);
+    expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(live.inputs.revision()).toBe(revision+1);
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(live.inputs.revision()).toBe(revision+1);
+  }finally{await live.close();}
+});
 it("undoes only a recent confirmed atmosphere once and fences old unplayed music",async()=>{
   vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
   const clock=vi.spyOn(Date,"now").mockReturnValue(1000);

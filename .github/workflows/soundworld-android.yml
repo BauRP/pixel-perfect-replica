@@ -94,12 +94,23 @@ jobs:
         run: npm run build
       - name: Offline Android web build
         run: npm run build:android:web
+      - name: Restore exact Android CLI archive
+        uses: actions/cache@v4
+        with:
+          path: /tmp/android-cli.zip
+          key: android-cli-linux-15859902-sha256-4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+
       - name: Install verified Android command-line tools
         run: |
           set -euo pipefail
           mkdir -p "$HOME/android-sdk/cmdline-tools/latest"
-          curl --fail --location --retry 3 -o /tmp/android-cli.zip "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
-          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  /tmp/android-cli.zip" | sha256sum -c -
+          cli_sha=4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+          # Reuse only the exact immutable archive. Never trust a cache hit alone.
+          if ! test -f /tmp/android-cli.zip || ! echo "$cli_sha  /tmp/android-cli.zip" | sha256sum -c - >/dev/null; then
+            rm -f /tmp/android-cli.zip
+            curl --fail --location --retry 3 -o /tmp/android-cli.zip "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          fi
+          echo "$cli_sha  /tmp/android-cli.zip" | sha256sum -c -
           unzip -q /tmp/android-cli.zip -d /tmp/android-cli
           mv /tmp/android-cli/cmdline-tools/* "$HOME/android-sdk/cmdline-tools/latest/"
           echo "ANDROID_HOME=$HOME/android-sdk" >> "$GITHUB_ENV"

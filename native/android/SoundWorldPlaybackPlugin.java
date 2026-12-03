@@ -94,7 +94,9 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   }
 
   @PluginMethod public void pause(PluginCall call) {
+    if(destroyed){call.reject("Activity уничтожена");return;}
     lifecycleHandler.post(()->{
+    if(destroyed){call.reject("Activity уничтожена");return;}
     SoundWorldPlaybackService.revokeStartRequests();
     SoundWorldPlaybackService s=SoundWorldPlaybackService.current();
     if(s!=null)s.pauseAudio();
@@ -110,7 +112,9 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   }
 
   @PluginMethod public void stop(PluginCall call) {
+    if(destroyed){call.reject("Activity уничтожена");return;}
     lifecycleHandler.post(()->{
+    if(destroyed){call.reject("Activity уничтожена");return;}
     SoundWorldPlaybackService.revokeStartRequests();
     // Stopping a service must not attempt to START it (Android background-start limits).
     Intent intent = new Intent(getContext(), SoundWorldPlaybackService.class);

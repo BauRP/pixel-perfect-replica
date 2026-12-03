@@ -220,6 +220,13 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(start.index("existing.readyForPcm()"),start.index("Lifecycle.State.RESUMED"))
         self.assertLess(start.index("Lifecycle.State.RESUMED"),start.index("reserveStartRequest()"))
 
+    def test_destroyed_playback_plugin_cannot_revoke_recreated_activity(self):
+        source=MAIN.with_name("SoundWorldPlaybackPlugin.java").read_text()
+        for method in ("pause","stop"):
+            command=source.split("public void "+method+"(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
+            self.assertEqual(command.count("if(destroyed)"),2)
+            self.assertLess(command.rindex("if(destroyed)"),command.index("revokeStartRequests()"))
+
     def test_capacitor_onresume_override_is_public(self):
         src = MAIN.read_text(encoding="utf-8")
         self.assertRegex(src, r"@Override\s+public\s+void\s+onResume\s*\(\s*\)")

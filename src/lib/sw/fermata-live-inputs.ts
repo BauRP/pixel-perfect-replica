@@ -36,7 +36,13 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     try{cleanup.push(subscribe());return true;}catch{return false;}
   };
   let ambientAfter=0,stepsAfter=0;
-  const invalidateAmbient=()=>{ambientAfter=Date.now();planner.invalidateAmbient();lastBird=0;};
+  // Ordinary new observations affect the next request. A revoked source is
+  // different: any unplayed composition carrying its old context is stale.
+  let ambientEvidence=false,paceEvidence=false;
+  const invalidateAmbient=()=>{
+    if(ambientEvidence){revision++;ambientEvidence=false;}
+    ambientAfter=Date.now();planner.invalidateAmbient();lastBird=0;
+  };
   const visible=()=>typeof document==="undefined"||document.visibilityState!=="hidden";
   let lastRoute=getSettingsSnapshot().microphonePreference;
   let lastAuto=getSettingsSnapshot().autoAudioRouting;
@@ -44,6 +50,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let lastMusicKey=musicSettingsRevisionKey(getSettingsSnapshot());
   const revokeEvidence=()=>{
     captureEpoch++;
+    if(ambientEvidence||paceEvidence)revision++;
+    ambientEvidence=paceEvidence=false;
     ambientAfter=stepsAfter=Date.now();
     planner.reset();lastBird=0;
   };
@@ -51,7 +59,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     micEpoch=-1;
     // Invalidate before the native call, but do not discard the independent
     // step stream when only the microphone needs recovery.
-    planner.invalidateAmbient();lastBird=0;ambientAfter=Date.now();
+    invalidateAmbient();
     if(ownsMic){
       const result=await Promise.resolve().then(()=>adapters.environment.stopCapture()).catch(()=>null);
       if(result?.ok)ownsMic=false;
@@ -61,6 +69,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const stopSteps=async()=>{
     stepsEpoch=-1;
     stepsAfter=Date.now();
+    if(paceEvidence){revision++;paceEvidence=false;}
     planner.revokePaceEvidence(stepsAfter);
     if(ownsSteps){
       const result=await Promise.resolve().then(()=>adapters.activity.stopCapture?.()).catch(()=>null);
@@ -219,7 +228,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       const age=Date.now()-e.timestamp;
       if(settings.musicOnlyMode||!Number.isSafeInteger(e.timestamp)||e.timestamp<ambientAfter||age<0||age>12000||
          !known.has(e.label as Atmosphere))return;
-      planner.observeAmbient({atmosphere:e.label as Atmosphere,confidence:e.confidence,timestamp:e.timestamp},settings);
+      if(planner.observeAmbient({atmosphere:e.label as Atmosphere,confidence:e.confidence,timestamp:e.timestamp},settings))ambientEvidence=true;
       if(e.label==="nature"&&typeof e.rawLabel==="string"&&birdClass.test(e.rawLabel)&&
          Number.isFinite(e.confidence)&&e.confidence>=.65&&e.confidence<=1){
         if(lastBird>0&&e.timestamp-lastBird>=650&&e.timestamp-lastBird<=10000)
@@ -234,11 +243,11 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       if(age<0||age>4500)return;
       if(e.activity==="unknown"||
          ((e.activity==="rest"||e.activity==="transport")&&Number.isFinite(e.confidence)&&e.confidence>=.55&&e.confidence<=1)){
-        planner.invalidatePace(e.timestamp);
+        if(planner.invalidatePace(e.timestamp))paceEvidence=false;
         return;
       }
       if((e.activity==="walking"||e.activity==="running")&&typeof e.bpm==="number")
-        planner.observePace({bpm:e.bpm,confidence:e.confidence,timestamp:e.timestamp});
+        if(planner.observePace({bpm:e.bpm,confidence:e.confidence,timestamp:e.timestamp}))paceEvidence=true;
     }));
   }catch(error){void close().catch(()=>undefined);throw error;}
   return {inputs:{currentSettings:getSettingsSnapshot,

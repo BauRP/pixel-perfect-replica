@@ -76,6 +76,9 @@ export async function sensorStatus(): Promise<SensorsStatus | null> {
   try { return await withNativeDeadline(()=>native.status(),4000); } catch { return null; }
 }
 let diagnosticEpoch = 0;
+// Live microphone and motion commands have independent revocation fences.
+// Full diagnostics still invalidate both because their cleanup owns both.
+let liveMicCommand=0,liveStepCommand=0;
 let activityEpoch=0;
 let ambientEpoch=0;
 // A stop request invalidates pending start immediately, then runs AFTER any
@@ -94,6 +97,7 @@ const stopNativeDiagnostics = async () => {
 export function startSensorDiagnostics(includeSteps: boolean): Promise<Result> {
   if (!androidSensorsAvailable()) return Promise.resolve(unavailable("Только в Android APK"));
   if (!sensorsAllowed(getSettingsSnapshot())) return Promise.resolve(unavailable(SENSOR_MODE_BLOCKED));
+  ++liveMicCommand;++liveStepCommand;
   const epoch = ++diagnosticEpoch;
   return diagnosticOperations.enqueue(async ():Promise<Result> => {
     const cancelled = () => epoch !== diagnosticEpoch;
@@ -159,6 +163,7 @@ export function startSensorDiagnostics(includeSteps: boolean): Promise<Result> {
 export function startStepOnlyDiagnostics(): Promise<Result> {
   if (!androidSensorsAvailable()) return Promise.resolve(unavailable("Шагомер доступен только в Android APK"));
   if (!sensorsAllowed(getSettingsSnapshot())) return Promise.resolve(unavailable(SENSOR_MODE_BLOCKED));
+  ++liveMicCommand;++liveStepCommand;
   const epoch = ++diagnosticEpoch;
   return diagnosticOperations.enqueue(async ():Promise<Result> => {
     const cancelled = () => epoch !== diagnosticEpoch;
@@ -198,7 +203,7 @@ export function startStepOnlyDiagnostics(): Promise<Result> {
 // never skip the next STOP after the previous request has settled.
 let diagnosticsStopInFlight: Promise<void> | null = null;
 export function stopSensorDiagnostics(): Promise<void> {
-  ++diagnosticEpoch; // revoke pending START immediately, even for coalesced STOP
+  ++diagnosticEpoch;++liveMicCommand;++liveStepCommand; // revoke pending START immediately, even for coalesced STOP
   if (!androidSensorsAvailable()) return Promise.resolve();
   if (diagnosticsStopInFlight) return diagnosticsStopInFlight;
   // Immediate STOP plus serialized final STOP protect against a delayed start
@@ -292,9 +297,10 @@ export function installNativeSensorAdapters(): void {
         // The music adapter and the Diagnostics screen control the same native
         // AudioRecord. Use one serial lifecycle so STOP always wins over a
         // delayed start (permission prompt, route change or model loading).
-        const epoch=++diagnosticEpoch;
+        ++diagnosticEpoch;
+        const epoch=++liveMicCommand;
         return diagnosticOperations.enqueue(async ():Promise<Result> => {
-          const cancelled=()=>epoch!==diagnosticEpoch ||
+          const cancelled=()=>epoch!==liveMicCommand ||
             !sensorsAllowed(getSettingsSnapshot());
           if(cancelled())return unavailable("Запуск анализа отменён");
           try {
@@ -314,15 +320,20 @@ export function installNativeSensorAdapters(): void {
               ? {ok:true as const,value:undefined}
               : unavailable("Модель YAMNet недоступна");
           }catch(e){
-            await stopNativeDiagnostics();
+            // Live microphone failure must not release an independent step stream.
+            ambientEpoch++;
+            await withNativeDeadline(()=>native.stopAnalysis(),5000).catch(()=>undefined);
             return safeError(e);
           }finally{
-            if(cancelled())await stopNativeDiagnostics();
+            if(cancelled()){
+              ambientEpoch++;
+              await withNativeDeadline(()=>native.stopAnalysis(),5000).catch(()=>undefined);
+            }
           }
         });
       },
       stopCapture: () => {
-        ++diagnosticEpoch;
+        ++diagnosticEpoch;++liveMicCommand;ambientEpoch++;
         // Do not wait for an old permission callback before telling Android
         // to release the microphone. The ordered stop below closes late starts.
         void Promise.resolve().then(()=>native.stopAnalysis()).catch(()=>undefined);
@@ -370,9 +381,10 @@ export function installNativeSensorAdapters(): void {
     activity: {
       startCapture:()=>{
         if(!sensorsAllowed(getSettingsSnapshot()))return Promise.resolve(unavailable(SENSOR_MODE_BLOCKED));
-        const epoch=++diagnosticEpoch;
+        ++diagnosticEpoch;
+        const epoch=++liveStepCommand;
         return diagnosticOperations.enqueue(async():Promise<Result>=>{
-          const cancelled=()=>epoch!==diagnosticEpoch||!sensorsAllowed(getSettingsSnapshot());
+          const cancelled=()=>epoch!==liveStepCommand||!sensorsAllowed(getSettingsSnapshot());
           if(cancelled())return unavailable("Шагомер остановлен");
           try{
             const status=await withNativeDeadline(()=>native.status(),5000);
@@ -394,7 +406,7 @@ export function installNativeSensorAdapters(): void {
         });
       },
       stopCapture:()=>{
-        ++diagnosticEpoch;activityEpoch++;
+        ++diagnosticEpoch;++liveStepCommand;activityEpoch++;
         return diagnosticOperations.enqueue(async():Promise<Result>=>{
           try{
             const result=await withNativeDeadline(()=>native.stopSteps(),5000);

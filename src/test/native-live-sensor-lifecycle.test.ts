@@ -1,0 +1,67 @@
+import {describe,it,expect,vi,afterEach} from "vitest";
+const native=vi.hoisted(()=>({
+  status:vi.fn(async()=>({microphoneGranted:true,activityGranted:true,stepsSupported:true,yamnetIncluded:true})),
+  setInputPreference:vi.fn(async()=>({selected:"auto"})),
+  startAnalysis:vi.fn(async()=>({started:true})),
+  startSteps:vi.fn(async()=>({started:true})),
+  stopAnalysis:vi.fn(async()=>({stopped:true})),
+  stopMicrophoneProbe:vi.fn(async()=>({stopped:true})),
+  stopSteps:vi.fn(async()=>({stopped:true})),
+}));
+vi.mock("@capacitor/core",()=>({Capacitor:{getPlatform:()=>"android"},registerPlugin:()=>native}));
+import {getAdapters,registerAdapters} from "../lib/sw/engine";
+import {installNativeSensorAdapters,stopSensorDiagnostics} from "../lib/sw/native-sensors";
+import {DEFAULT_SETTINGS,getSettingsSnapshot,updateSettings} from "../lib/sw/settings";
+
+const previous=getAdapters(),saved=getSettingsSnapshot();
+afterEach(async()=>{
+  await stopSensorDiagnostics();
+  registerAdapters(previous);
+  updateSettings(()=>saved);
+  vi.clearAllMocks();
+});
+function adapters(){
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  installNativeSensorAdapters();
+  return getAdapters();
+}
+describe("independent Android live sensor commands",()=>{
+  it("does not cancel microphone admission when steps are requested",async()=>{
+    const a=adapters();
+    const mic=a.environment.startCapture();
+    const steps=a.activity.startCapture!();
+    expect(await mic).toMatchObject({ok:true});
+    expect(await steps).toMatchObject({ok:true});
+    expect(native.startAnalysis).toHaveBeenCalledTimes(1);
+    expect(native.startSteps).toHaveBeenCalledTimes(1);
+  });
+  it("does not cancel pending steps when only microphone is stopped",async()=>{
+    const a=adapters();
+    const steps=a.activity.startCapture!();
+    const micStop=a.environment.stopCapture();
+    expect(await steps).toMatchObject({ok:true});
+    expect(await micStop).toMatchObject({ok:true});
+    expect(native.stopSteps).not.toHaveBeenCalled();
+  });
+  it("full privacy stop still cancels both pending starts",async()=>{
+    const a=adapters();
+    const mic=a.environment.startCapture();
+    const steps=a.activity.startCapture!();
+    const stop=stopSensorDiagnostics();
+    expect(await mic).toMatchObject({ok:false});
+    expect(await steps).toMatchObject({ok:false});
+    await stop;
+    expect(native.startAnalysis).not.toHaveBeenCalled();
+    expect(native.startSteps).not.toHaveBeenCalled();
+    expect(native.stopMicrophoneProbe).toHaveBeenCalled();
+    expect(native.stopSteps).toHaveBeenCalled();
+  });
+  it("failed microphone startup never stops an independent step stream",async()=>{
+    const a=adapters();
+    expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+    native.startAnalysis.mockRejectedValueOnce(Error("native mic failure"));
+    expect(await a.environment.startCapture()).toMatchObject({ok:false});
+    expect(native.stopAnalysis).toHaveBeenCalled();
+    expect(native.stopSteps).not.toHaveBeenCalled();
+  });
+});
