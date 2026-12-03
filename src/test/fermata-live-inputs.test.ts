@@ -188,6 +188,39 @@ it("revokes previously prepared sensor context on visibility loss without restar
     expect(live.inputs.revision()).toBe(revision+1);
   }finally{await live.close();}
 });
+it("revokes old step-conditioned music once on confirmed rest and accepts fresh walking evidence",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  const clock=vi.spyOn(Date,"now").mockReturnValue(1000);
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false,activityMode:"auto"}));
+  type Motion=Parameters<Parameters<typeof previous.activity.observeWalkingRunningTransportRest>[0]>[0];
+  let emit:(event:Motion)=>void=()=>{};
+  registerAdapters({activity:{...previous.activity,startCapture:async()=>ok(),stopCapture:async()=>ok(),
+    observeWalkingRunningTransportRest:cb=>{emit=cb;return ()=>{};}}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    const revision=live.inputs.revision();
+    emit({activity:"walking",confidence:.99,bpm:120,timestamp:1000});
+    expect(live.inputs.currentPlan().stepPulseBpm).toBe(120);
+    expect(live.inputs.revision()).toBe(revision);
+    clock.mockReturnValue(2000);
+    emit({activity:"rest",confidence:.9,timestamp:2000});
+    expect(live.inputs.currentPlan().stepPulseBpm).toBeNull();
+    expect(live.inputs.revision()).toBe(revision+1);
+    clock.mockReturnValue(3000);
+    emit({activity:"rest",confidence:.9,timestamp:3000});
+    emit({activity:"walking",confidence:.99,bpm:120,timestamp:1500});
+    expect(live.inputs.revision()).toBe(revision+1);
+    expect(live.inputs.currentPlan().stepPulseBpm).toBeNull();
+    emit({activity:"walking",confidence:.99,bpm:108,timestamp:3000});
+    // Equal timestamps are not new evidence.
+    expect(live.inputs.currentPlan().stepPulseBpm).toBeNull();
+    clock.mockReturnValue(4000);
+    emit({activity:"walking",confidence:.99,bpm:108,timestamp:4000});
+    expect(live.inputs.currentPlan().stepPulseBpm).toBe(108);
+    expect(live.inputs.revision()).toBe(revision+1);
+  }finally{await live.close();}
+});
 it("undoes only a recent confirmed atmosphere once and fences old unplayed music",async()=>{
   vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
   const clock=vi.spyOn(Date,"now").mockReturnValue(1000);

@@ -247,7 +247,12 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       if(age<0||age>4500)return;
       if(e.activity==="unknown"||
          ((e.activity==="rest"||e.activity==="transport")&&Number.isFinite(e.confidence)&&e.confidence>=.55&&e.confidence<=1)){
-        if(planner.invalidatePace(e.timestamp))paceEvidence=false;
+        // A genuine discontinuity revokes a pending step-conditioned score,
+        // not already accepted PCM. Ordinary cadence updates remain non-disruptive.
+        if(planner.invalidatePace(e.timestamp)&&paceEvidence){
+          paceEvidence=false;
+          revision++;
+        }
         return;
       }
       if((e.activity==="walking"||e.activity==="running")&&typeof e.bpm==="number")

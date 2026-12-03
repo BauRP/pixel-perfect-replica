@@ -42,11 +42,13 @@ cleanup_incomplete_release() {
     gh release delete "$tag" --yes >/dev/null 2>&1 || true
   fi
 }
-trap cleanup_incomplete_release EXIT
 
+# A failed create (including an existing tag) does not establish ownership.
+# Never delete an existing release just because this invocation failed.
 gh release create "$tag" "$apk" "$checksum" \
   --target "$GITHUB_SHA" --title "$title" --notes "$notes" \
   --prerelease --latest=false
+trap cleanup_incomplete_release EXIT
 
 verify_assets() {
   gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" | \

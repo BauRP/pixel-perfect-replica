@@ -18,6 +18,7 @@ interface PCMPlugin {
   retainPause(args:{sessionId:number}):Promise<{sessionId:number;held:boolean}>;
   resumeRetained(args:{sessionId:number}):Promise<{sessionId:number;held:boolean}>;
   stop(): Promise<{requested:boolean}>;
+  retryRelease(args:{sessionId:number}):Promise<{sessionId:number;requested:boolean}>;
   status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;writerActive?:boolean;retainedPause?:boolean;drained?:boolean}>;
 }
 const native = registerPlugin<PCMPlugin>("SoundWorldPlayback");
@@ -305,6 +306,30 @@ export async function confirmNativeAudioReleased():Promise<Result<void>>{
     await new Promise<void>(resolve=>setTimeout(resolve,100));
   }while(Date.now()<deadline);
   return {ok:false,code:"TIMEOUT",message:"Android не подтвердил освобождение аудиовыхода"};
+}
+
+/** A subsequent explicit Play can recover an identified abandoned service.
+ * Revalidate inside Android too: a stale status must not stop a newer owner.
+ * No unknown session is ever adopted or globally stopped by this recovery. */
+export async function recoverNativeAudioRelease(expectedSession:number|null,signal?:AbortSignal):Promise<Result<void>>{
+  const generation=requestGeneration;
+  const current=()=>!signal?.aborted&&generation===requestGeneration&&activeSessionId===null;
+  if(!current())return unavailable("Аудиосеанс изменился");
+  if(expectedSession!==null&&Number.isSafeInteger(expectedSession)&&expectedSession>0){
+    const status=await currentAudioSinkStatus();
+    if(!current())return unavailable("Аудиосеанс изменился");
+    if(status?.serviceActive===true&&status.sessionId===expectedSession){
+      await audioLifecycle.enqueue(async()=>{
+        if(!current())return;
+        // Receipt is not release proof; even a late/rejected reply is followed
+        // by the same strict service/writer barrier.
+        await boundedNativeCall(()=>native.retryRelease({sessionId:expectedSession})).catch(()=>undefined);
+      });
+    }
+  }
+  if(!current())return unavailable("Аудиосеанс изменился");
+  const released=await confirmNativeAudioReleased();
+  return current()?released:unavailable("Аудиосеанс изменился");
 }
 
 /** Wait for genuine frames already queued to finish playing, without

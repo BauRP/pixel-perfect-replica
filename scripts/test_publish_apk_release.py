@@ -20,6 +20,9 @@ if args[:2] == ["release", "create"]:
     if mode == "quota":
         print("HTTP 403: Resource not accessible by integration", file=sys.stderr)
         sys.exit(1)
+    if mode == "existing":
+        print("HTTP 422: Release already exists", file=sys.stderr)
+        sys.exit(1)
     Path("created").touch()
 elif args[:2] == ["release", "edit"]:
     if mode == "edit":
@@ -101,7 +104,14 @@ class ApkReleasePublishingTests(unittest.TestCase):
         result, calls, summary, outputs = self.run_publisher(failure="quota")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("HTTP 403", result.stderr)
-        self.assertEqual([c[:2] for c in calls], [["release", "create"], ["release", "delete"]])
+        self.assertEqual([c[:2] for c in calls], [["release", "create"]])
+        self.assertEqual((summary, outputs), ("", ""))
+
+    def test_failed_create_does_not_delete_existing_release(self):
+        result, calls, summary, outputs = self.run_publisher(failure="existing")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Release already exists", result.stderr)
+        self.assertEqual([c[:2] for c in calls], [["release", "create"]])
         self.assertEqual((summary, outputs), ("", ""))
 
     def test_incomplete_asset_never_publishes(self):

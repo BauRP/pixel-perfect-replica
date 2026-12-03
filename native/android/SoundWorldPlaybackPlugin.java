@@ -140,6 +140,20 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     });
   }
 
+  @PluginMethod public void retryRelease(PluginCall call){
+    if(destroyed){call.reject("Activity уничтожена");return;}
+    Integer expected=call.getInt("sessionId");
+    if(expected==null||expected<=0){call.reject("Аудиосессия не подтверждена");return;}
+    lifecycleHandler.post(()->{
+      if(destroyed){call.reject("Activity уничтожена");return;}
+      SoundWorldPlaybackService service=SoundWorldPlaybackService.current();
+      JSObject result=new JSObject();
+      result.put("sessionId",expected);
+      result.put("requested",service!=null&&service.retryAbandonedRelease(expected));
+      call.resolve(result);
+    });
+  }
+
   @PluginMethod public void retainPause(PluginCall call){retainedCommand(call,true);}
   @PluginMethod public void resumeRetained(PluginCall call){retainedCommand(call,false);}
   private void retainedCommand(PluginCall call,boolean hold){

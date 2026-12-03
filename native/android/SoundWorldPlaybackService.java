@@ -65,6 +65,8 @@ public final class SoundWorldPlaybackService extends Service {
   private final AtomicLong acceptedFrames = new AtomicLong();
   private final AtomicLong writtenFrames = new AtomicLong();
   private final AtomicLong playedFrames = new AtomicLong();
+  // Protected by the service monitor; only the current session may sample it.
+  private SoundWorldPlaybackHead playbackHead=new SoundWorldPlaybackHead();
   private final ArrayBlockingQueue<byte[]> chunks = new ArrayBlockingQueue<>(16);
   private final AtomicBoolean running = new AtomicBoolean(false);
   private final AtomicBoolean writerActive = new AtomicBoolean(false);
@@ -285,6 +287,7 @@ public final class SoundWorldPlaybackService extends Service {
       acceptedFrames.set(0);
       writtenFrames.set(0);
       playedFrames.set(0);
+      playbackHead=new SoundWorldPlaybackHead();
       retainedPause=false;retainedPauseAt=0;retainedPauseRevision=0;
       hadPrivateOutput.set(false);
       paused.set(false);
@@ -378,6 +381,14 @@ public final class SoundWorldPlaybackService extends Service {
       stopInterruptedSession(expectedSession);
   }
 
+  /** Retry cleanup only for the abandoned session, never revoke a new START. */
+  public synchronized boolean retryAbandonedRelease(int expectedSession){
+    if(active!=this||!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession))return false;
+    pauseAudio();
+    stopSelf();
+    return true;
+  }
+
   private synchronized void stopInterruptedSession(int expectedSession) {
     // Delayed callbacks from an old focus request or AudioTrack must never
     // stop a subsequently started session.
@@ -446,7 +457,11 @@ public final class SoundWorldPlaybackService extends Service {
         catch(RuntimeException unavailable){stopInterruptedSession(expectedSession);}
       };
       observedTrack.addOnRoutingChangedListener(routingListener,idleHandler);
-      SoundWorldPlaybackHead head=new SoundWorldPlaybackHead();
+      final SoundWorldPlaybackHead head;
+      synchronized(this){
+        if(pcmSessionId!=expectedSession||audioTrack!=routeTrack||!running.get())return;
+        head=playbackHead;
+      }
       while (running.get() && !paused.get()) {
         synchronized(this){
           if(!awaitRetainedResume(expectedSession,routeTrack))break;
@@ -632,6 +647,10 @@ public final class SoundWorldPlaybackService extends Service {
       track.pause();
       if(track.getPlayState()!=AudioTrack.PLAYSTATE_PAUSED)throw new IllegalStateException("AudioTrack pause not confirmed");
       retainedPauseAt=SystemClock.elapsedRealtime();
+      // Count the frames that actually played before pause confirmation. The
+      // writer shares this head, so Resume cannot mistake them for new sound.
+      playbackHead.observe(writtenFrames.get(),track.getPlaybackHeadPosition(),retainedPauseAt);
+      playedFrames.set(playbackHead.playedFrames());
       retainedPauseRevision++;
       retainedPause=true;
       final long expectedPause=retainedPauseRevision;

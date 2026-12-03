@@ -44,10 +44,15 @@ vi.mock("@capacitor/core",()=>({
     retainPause:async({sessionId}:{sessionId:number})=>{driver.held=true;driver.events.push("hold");return {sessionId,held:true};},
     resumeRetained:async({sessionId}:{sessionId:number})=>{driver.held=false;driver.events.push("resume");return {sessionId,held:false};},
     stop:async()=>{driver.held=false;driver.events.push("stop");return {requested:true};},
+    retryRelease:async({sessionId}:{sessionId:number})=>{
+      driver.events.push(`retry:${sessionId}`);
+      driver.releaseStatus={serviceActive:false,writerActive:false,sessionId:0,readyForPcm:false,audible:false};
+      return {sessionId,requested:true};
+    },
     pause:async()=>{driver.events.push("pause");return {audible:false};},
   }),
 }));
-import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm,observeNativeAudioStop,confirmNativeAudioReleased,setNativeRetainedPause,authorizedNativeAudioSessionId} from "../lib/sw/native-pcm";
+import {requestNativeAudioSink,stopNativeAudioSink,pauseNativeAudioSink,appendRealPcm,observeNativeAudioStop,confirmNativeAudioReleased,setNativeRetainedPause,authorizedNativeAudioSessionId,recoverNativeAudioRelease} from "../lib/sw/native-pcm";
 
 // The real bridge serializes lifecycle calls across multiple microtasks.
 // Wait until the native mock actually receives START, not a fixed one-tick guess.
@@ -88,6 +93,28 @@ describe("Android real PCM lifecycle ordering",()=>{
       const blocked=confirmNativeAudioReleased();
       await vi.advanceTimersByTimeAsync(4200);
       expect(await blocked).toMatchObject({ok:false,code:"TIMEOUT"});
+    }finally{driver.releaseStatus=null;vi.useRealTimers();}
+  });
+  it("recovers only the recorded abandoned session and never issues global STOP",async()=>{
+    await stopNativeAudioSink();
+    driver.events.length=0;
+    try{
+      driver.releaseStatus={serviceActive:true,writerActive:true,sessionId:91,readyForPcm:true,audible:false};
+      expect(await recoverNativeAudioRelease(91)).toMatchObject({ok:true});
+      expect(driver.events).toEqual(["retry:91"]);
+    }finally{driver.releaseStatus=null;}
+  });
+  it("does not stop an unfamiliar session or retry release after cancellation",async()=>{
+    await stopNativeAudioSink();driver.events.length=0;
+    vi.useFakeTimers();
+    try{
+      driver.releaseStatus={serviceActive:true,writerActive:true,sessionId:92,readyForPcm:true,audible:true};
+      const pending=recoverNativeAudioRelease(91);
+      await vi.advanceTimersByTimeAsync(4500);
+      expect(await pending).toMatchObject({ok:false,code:"TIMEOUT"});
+      const abort=new AbortController();abort.abort();
+      expect(await recoverNativeAudioRelease(92,abort.signal)).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(driver.events).toEqual([]);
     }finally{driver.releaseStatus=null;vi.useRealTimers();}
   });
   it("revokes the producer on its own native stop event, not stale or repeated events",async()=>{

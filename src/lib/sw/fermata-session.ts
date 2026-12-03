@@ -18,7 +18,7 @@ import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermat
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
-import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, confirmNativeAudioReleased, authorizedNativeAudioSessionId, setNativeRetainedPause } from "./native-pcm";
+import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, confirmNativeAudioReleased, authorizedNativeAudioSessionId, setNativeRetainedPause, recoverNativeAudioRelease } from "./native-pcm";
 
 /** Integration point for the actual original-format codec.
  * Only called from an explicitly authorized Play after package and decoder
@@ -41,6 +41,7 @@ let active=false;
 let liveWrapperActive=false;
 // A new owner cannot reuse a service whose release was not confirmed.
 let awaitingNativeRelease=false;
+let abandonedSessionId:number|null=null;
 // Failed capture cleanup must not disappear with the old wrapper.
 let pendingLiveClose:(()=>Promise<void>)|undefined;
 export async function runNativeFermataSession(
@@ -107,9 +108,9 @@ export async function runNativeFermataSession(
       options.canPrefetch?.()!==false};
   try{
     if(awaitingNativeRelease){
-      const released=await confirmNativeAudioReleased();
+      const released=await recoverNativeAudioRelease(abandonedSessionId,sessionAbort.signal);
       if(!released.ok)return {ok:false,code:"ERROR",message:released.message,completedScores:0,totalFrames:0};
-      awaitingNativeRelease=false;
+      awaitingNativeRelease=false;abandonedSessionId=null;
     }
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const packageState=await inspectFermataPackage();
@@ -297,9 +298,10 @@ export async function runNativeFermataSession(
       if(removeStopObserver)await removeStopObserver().catch(()=>undefined);
       if(openingAttempted){
         awaitingNativeRelease=true;
+        abandonedSessionId=nativeSessionId;
         const stopped=await session.stop();
         const released=await confirmNativeAudioReleased();
-        if(released.ok)awaitingNativeRelease=false;
+        if(released.ok){awaitingNativeRelease=false;abandonedSessionId=null;}
         if(!stopped.ok)throw Error(stopped.message);
         if(!released.ok)throw Error(released.message);
       }
