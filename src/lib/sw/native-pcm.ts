@@ -18,7 +18,7 @@ interface PCMPlugin {
   retainPause(args:{sessionId:number}):Promise<{sessionId:number;held:boolean}>;
   resumeRetained(args:{sessionId:number}):Promise<{sessionId:number;held:boolean}>;
   stop(): Promise<{requested:boolean}>;
-  retryRelease(args:{sessionId:number}):Promise<{sessionId:number;requested:boolean}>;
+  retryRelease(args:{sessionId:number;startRequestId:number}):Promise<{sessionId:number;startRequestId:number;requested:boolean}>;
   status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;writerActive?:boolean;retainedPause?:boolean;systemPauseRequested?:boolean;drained?:boolean}>;
 }
 const native = registerPlugin<PCMPlugin>("SoundWorldPlayback");
@@ -29,6 +29,7 @@ let activeStartRequestId:number|null=null;
 let requestGeneration = 0;
 let retainedHold=false,retainedTransition=false;
 export function authorizedNativeAudioSessionId():number|null{return activeSessionId;}
+export function authorizedNativeAudioStartRequestId():number|null{return activeStartRequestId;}
 // Retain cancellation for the entire authorized audio session, not just
 // the asynchronous START acknowledgement.
 let releaseAudioAbort:(()=>void)|null=null;
@@ -360,19 +361,20 @@ export async function confirmNativeAudioReleased(stillCurrent:()=>boolean=()=>tr
 /** A subsequent explicit Play can recover an identified abandoned service.
  * Revalidate inside Android too: a stale status must not stop a newer owner.
  * No unknown session is ever adopted or globally stopped by this recovery. */
-export async function recoverNativeAudioRelease(expectedSession:number|null,signal?:AbortSignal):Promise<Result<void>>{
+export async function recoverNativeAudioRelease(expectedSession:number|null,expectedStart:number|null,signal?:AbortSignal):Promise<Result<void>>{
   const generation=requestGeneration;
   const current=()=>!signal?.aborted&&generation===requestGeneration&&activeSessionId===null;
   if(!current())return unavailable("Аудиосеанс изменился");
-  if(expectedSession!==null&&Number.isSafeInteger(expectedSession)&&expectedSession>0){
+  if(expectedSession!==null&&Number.isSafeInteger(expectedSession)&&expectedSession>0&&
+     expectedStart!==null&&Number.isSafeInteger(expectedStart)&&expectedStart>0){
     const status=await currentAudioSinkStatus();
     if(!current())return unavailable("Аудиосеанс изменился");
-    if(status?.serviceActive===true&&status.sessionId===expectedSession){
+    if(status?.serviceActive===true&&status.sessionId===expectedSession&&status.startRequestId===expectedStart){
       await audioLifecycle.enqueue(async()=>{
         if(!current())return;
         // Receipt is not release proof; even a late/rejected reply is followed
         // by the same strict service/writer barrier.
-        await boundedNativeCall(()=>native.retryRelease({sessionId:expectedSession})).catch(()=>undefined);
+        await boundedNativeCall(()=>native.retryRelease({sessionId:expectedSession,startRequestId:expectedStart})).catch(()=>undefined);
       });
     }
   }

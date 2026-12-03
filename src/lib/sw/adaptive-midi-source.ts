@@ -136,6 +136,10 @@ export class AdaptiveMidiSource implements RealScoreSource {
       directorEffects:Object.freeze([...request.directorEffects]) as unknown as string[],
     });
     const compositionDeadline=createFermataCompositionDeadline(this.maxWaitMs);
+    const assertRevision=()=>{
+      if(this.inputs.revision()!==revision)
+        throw new MusicPreferencesChangedError("Настройки изменились: старый запрос отклонён");
+    };
     const controller=new AbortController();
     let timedOut=false;
     let settingsChanged=false;
@@ -156,6 +160,10 @@ export class AdaptiveMidiSource implements RealScoreSource {
         cancel("Музыкальная модель не ответила за установленное время");
       },this.maxWaitMs);
       revisionTimer=setInterval(()=>{
+        if(signal?.aborted){abort();return;}
+        if(performance.now()>=compositionDeadline){
+          timedOut=true;cancel("Музыкальная модель не ответила за установленное время");return;
+        }
         if(this.inputs.revision()!==revision){
           settingsChanged=true;
           cancel("Настройки изменились во время генерации: старый результат отклонён",true);
@@ -170,6 +178,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
           const work=Promise.resolve().then(()=>{
             if(controller.signal.aborted)return null;
             remainingFermataGenerationMs(compositionDeadline);
+            assertRevision();
             return this.generator.generate(frozen,controller.signal,conditioning.value,compositionDeadline);
           }).finally(()=>{this.nativeInFlight=false;});
           // Track actual generator settlement independently of the aborted
@@ -183,9 +192,9 @@ export class AdaptiveMidiSource implements RealScoreSource {
       ]);
       if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
       if(timedOut)throw new Error("Музыкальная модель не ответила за установленное время");
+      remainingFermataGenerationMs(compositionDeadline);
       if(settingsChanged || this.inputs.revision()!==revision)
         throw new MusicPreferencesChangedError("Настройки изменились во время генерации: старый результат отклонён");
-      remainingFermataGenerationMs(compositionDeadline);
       if(value===null)return null;
       const allowedPrograms=new Set(conditioning.value.programs);
       const accepted:DecodedMidiScore[]=[];
@@ -219,6 +228,10 @@ export class AdaptiveMidiSource implements RealScoreSource {
       // Advance conditioning once per actual model composition, not per cut.
       this.sequenceIndex=(this.sequenceIndex+1)%1_000_000;
       return accepted[0]!;
+    }catch(error){
+      if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+      if(error instanceof MusicPreferencesChangedError)remainingFermataGenerationMs(compositionDeadline);
+      throw error;
     }finally {
       if(timeout!==undefined)clearTimeout(timeout);
       if(revisionTimer!==undefined)clearInterval(revisionTimer);

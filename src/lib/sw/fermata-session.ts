@@ -18,7 +18,7 @@ import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermat
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
-import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, validPlaybackObservation, confirmNativeAudioReleased, authorizedNativeAudioSessionId, setNativeRetainedPause, recoverNativeAudioRelease, matchesAuthorizedNativeAudioStatus } from "./native-pcm";
+import { requestNativeAudioSink, drainNativeAudioSink, currentAudioSinkStatus, observeNativeAudioStop, confirmedPlaybackFrames, validPlaybackObservation, confirmNativeAudioReleased, authorizedNativeAudioSessionId, setNativeRetainedPause, recoverNativeAudioRelease, matchesAuthorizedNativeAudioStatus, authorizedNativeAudioStartRequestId } from "./native-pcm";
 
 /** Integration point for the actual original-format codec.
  * Only called from an explicitly authorized Play after package and decoder
@@ -42,6 +42,7 @@ let liveWrapperActive=false;
 // A new owner cannot reuse a service whose release was not confirmed.
 let awaitingNativeRelease=false;
 let abandonedSessionId:number|null=null;
+let abandonedStartRequestId:number|null=null;
 // Failed capture cleanup must not disappear with the old wrapper.
 let pendingLiveClose:(()=>Promise<void>)|undefined;
 export async function runNativeFermataSession(
@@ -69,6 +70,7 @@ export async function runNativeFermataSession(
   let monitor:ReturnType<typeof setInterval>|undefined;
   let checking=false,missed=0,lastConfirmedFrames=0;
   let nativeSessionId:number|null=null;
+  let nativeStartRequestId:number|null=null;
   let interrupted=false;
   let removeStopObserver:(()=>Promise<void>)|undefined;
   const sessionAbort=new AbortController();
@@ -109,9 +111,9 @@ export async function runNativeFermataSession(
       options.canPrefetch?.()!==false};
   try{
     if(awaitingNativeRelease){
-      const released=await recoverNativeAudioRelease(abandonedSessionId,sessionAbort.signal);
+      const released=await recoverNativeAudioRelease(abandonedSessionId,abandonedStartRequestId,sessionAbort.signal);
       if(!released.ok)return {ok:false,code:"ERROR",message:released.message,completedScores:0,totalFrames:0};
-      awaitingNativeRelease=false;abandonedSessionId=null;
+      awaitingNativeRelease=false;abandonedSessionId=null;abandonedStartRequestId=null;
     }
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const packageState=await inspectFermataPackage();
@@ -231,7 +233,8 @@ export async function runNativeFermataSession(
           // Save the authorized ID before asynchronous observer registration.
           // Stop during registration must not lose the recovery identity.
           nativeSessionId=authorizedNativeAudioSessionId();
-          if(nativeSessionId===null){interrupt();return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};}
+          nativeStartRequestId=authorizedNativeAudioStartRequestId();
+          if(nativeSessionId===null||nativeStartRequestId===null){interrupt();return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};}
           // Native event delivery complements polling when a WebView timer
           // is delayed. Polling still detects lost callbacks and stale service.
           try{removeStopObserver=await observeNativeAudioStop(interrupt);}
@@ -353,9 +356,10 @@ export async function runNativeFermataSession(
       if(openingAttempted){
         awaitingNativeRelease=true;
         abandonedSessionId=nativeSessionId;
+        abandonedStartRequestId=nativeStartRequestId;
         const stopped=await session.stop();
         const released=await confirmNativeAudioReleased();
-        if(released.ok){awaitingNativeRelease=false;abandonedSessionId=null;}
+        if(released.ok){awaitingNativeRelease=false;abandonedSessionId=null;abandonedStartRequestId=null;}
         if(!stopped.ok)throw Error(stopped.message);
         if(!released.ok)throw Error(released.message);
       }

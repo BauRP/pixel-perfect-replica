@@ -9,7 +9,7 @@ const driver=vi.hoisted(()=>({
   holdPackets: false,
   hangStart: false,
   hangStatus: false,
-  releaseStatus: null as null|{serviceActive:boolean;writerActive:boolean;sessionId:number;readyForPcm:boolean;audible:boolean},
+  releaseStatus: null as null|{serviceActive:boolean;writerActive:boolean;sessionId:number;readyForPcm:boolean;audible:boolean;startRequestId?:number},
   rejectPacket: false,
   backpressure: false,
   startRequestId: 0,
@@ -45,10 +45,11 @@ vi.mock("@capacitor/core",()=>({
     retainPause:async({sessionId}:{sessionId:number})=>{driver.held=true;driver.events.push("hold");return {sessionId,held:true};},
     resumeRetained:async({sessionId}:{sessionId:number})=>{driver.held=false;driver.events.push("resume");return {sessionId,held:false};},
     stop:async()=>{driver.held=false;driver.events.push("stop");return {requested:true};},
-    retryRelease:async({sessionId}:{sessionId:number})=>{
+    retryRelease:async({sessionId,startRequestId}:{sessionId:number;startRequestId:number})=>{
       driver.events.push(`retry:${sessionId}`);
+      if(driver.releaseStatus?.startRequestId!==startRequestId)return {sessionId,startRequestId,requested:false};
       driver.releaseStatus={serviceActive:false,writerActive:false,sessionId:0,readyForPcm:false,audible:false};
-      return {sessionId,requested:true};
+      return {sessionId,startRequestId,requested:true};
     },
     pause:async()=>{driver.events.push("pause");return {audible:false};},
   }),
@@ -147,21 +148,36 @@ describe("Android real PCM lifecycle ordering",()=>{
     await stopNativeAudioSink();
     driver.events.length=0;
     try{
-      driver.releaseStatus={serviceActive:true,writerActive:true,sessionId:91,readyForPcm:true,audible:false};
-      expect(await recoverNativeAudioRelease(91)).toMatchObject({ok:true});
+      driver.releaseStatus={serviceActive:true,writerActive:true,sessionId:91,startRequestId:77,readyForPcm:true,audible:false};
+      expect(await recoverNativeAudioRelease(91,77)).toMatchObject({ok:true});
       expect(driver.events).toEqual(["retry:91"]);
     }finally{driver.releaseStatus=null;}
+  });
+  it("never retries release of a different START even when the numeric session matches",async()=>{
+    await stopNativeAudioSink();driver.events.length=0;
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
+    try{
+      driver.releaseStatus={serviceActive:true,writerActive:true,sessionId:91,startRequestId:78,readyForPcm:true,audible:false};
+      const pending=recoverNativeAudioRelease(91,77);
+      await vi.advanceTimersByTimeAsync(4500);
+      expect(await pending).toMatchObject({ok:false,code:"TIMEOUT"});
+      expect(driver.events).toEqual([]);
+      const unidentified=recoverNativeAudioRelease(91,null);
+      await vi.advanceTimersByTimeAsync(4500);
+      expect(await unidentified).toMatchObject({ok:false,code:"TIMEOUT"});
+      expect(driver.events).toEqual([]);
+    }finally{driver.releaseStatus=null;vi.useRealTimers();}
   });
   it("does not stop an unfamiliar session or retry release after cancellation",async()=>{
     await stopNativeAudioSink();driver.events.length=0;
     vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
     try{
       driver.releaseStatus={serviceActive:true,writerActive:true,sessionId:92,readyForPcm:true,audible:true};
-      const pending=recoverNativeAudioRelease(91);
+      const pending=recoverNativeAudioRelease(91,77);
       await vi.advanceTimersByTimeAsync(4500);
       expect(await pending).toMatchObject({ok:false,code:"TIMEOUT"});
       const abort=new AbortController();abort.abort();
-      expect(await recoverNativeAudioRelease(92,abort.signal)).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(await recoverNativeAudioRelease(92,77,abort.signal)).toMatchObject({ok:false,code:"UNAVAILABLE"});
       expect(driver.events).toEqual([]);
     }finally{driver.releaseStatus=null;vi.useRealTimers();}
   });

@@ -403,8 +403,9 @@ public final class SoundWorldPlaybackService extends Service {
   }
 
   /** Retry cleanup only for the abandoned session, never revoke a new START. */
-  public synchronized boolean retryAbandonedRelease(int expectedSession){
-    if(active!=this||!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession))return false;
+  public synchronized boolean retryAbandonedRelease(int expectedSession,int expectedStart){
+    if(active!=this||expectedStart<=0||activeStartRequest!=expectedStart||
+       !SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession))return false;
     pauseAudio();
     stopSelf();
     return true;

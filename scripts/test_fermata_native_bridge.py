@@ -539,11 +539,14 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(!released.ok)throw Error(released.message)",cleanup)
         self.assertLess(cleanup.index("awaitingNativeRelease=true"),cleanup.index("await session.stop()"))
         self.assertIn("if(awaitingNativeRelease){",session)
-        self.assertIn("recoverNativeAudioRelease(abandonedSessionId,sessionAbort.signal)",session)
+        self.assertIn("recoverNativeAudioRelease(abandonedSessionId,abandonedStartRequestId,sessionAbort.signal)",session)
         self.assertIn("abandonedSessionId=nativeSessionId",cleanup)
-        self.assertIn("service.retryAbandonedRelease(expected)",plugin)
+        self.assertIn("service.retryAbandonedRelease(expected,expectedStart)",plugin)
         recovery=service.split("public synchronized boolean retryAbandonedRelease",1)[1].split("private synchronized void stopInterruptedSession",1)[0]
         self.assertIn("matchesSession(pcmSessionId,expectedSession)",recovery)
+        self.assertIn("activeStartRequest!=expectedStart",recovery)
+        self.assertIn("status.startRequestId===expectedStart",adapter)
+        self.assertIn("abandonedStartRequestId=nativeStartRequestId",cleanup)
         self.assertNotIn("revokeStartRequests()",recovery)
         self.assertIn("status.writerActive===false",adapter)
         release=adapter.split("export async function confirmNativeAudioReleased(",1)[1].split("export async function drainNativeAudioSink",1)[0]

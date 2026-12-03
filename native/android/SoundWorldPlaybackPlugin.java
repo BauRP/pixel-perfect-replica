@@ -143,13 +143,15 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   @PluginMethod public void retryRelease(PluginCall call){
     if(destroyed){call.reject("Activity уничтожена");return;}
     Integer expected=call.getInt("sessionId");
-    if(expected==null||expected<=0){call.reject("Аудиосессия не подтверждена");return;}
+    Integer expectedStart=call.getInt("startRequestId");
+    if(expected==null||expected<=0||expectedStart==null||expectedStart<=0){call.reject("Аудиосессия не подтверждена");return;}
     lifecycleHandler.post(()->{
       if(destroyed){call.reject("Activity уничтожена");return;}
       SoundWorldPlaybackService service=SoundWorldPlaybackService.current();
       JSObject result=new JSObject();
       result.put("sessionId",expected);
-      result.put("requested",service!=null&&service.retryAbandonedRelease(expected));
+      result.put("startRequestId",expectedStart);
+      result.put("requested",service!=null&&service.retryAbandonedRelease(expected,expectedStart));
       call.resolve(result);
     });
   }

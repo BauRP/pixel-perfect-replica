@@ -58,6 +58,25 @@ describe("local, instrument-only adaptive model handoff",()=>{
     expect(source.discardStale({})).toBe(false);
     expect(source.isCurrent({})).toBe(false);
   });
+  it("does not dispatch inference if preferences change before the native microtask",async()=>{
+    const s=setup(),generate=vi.fn(async()=>score());
+    const source=new AdaptiveMidiSource({generate},s.inputs);
+    const pending=source.next();
+    s.change();
+    await expect(pending).rejects.toThrow("Настройки изменились");
+    expect(generate).not.toHaveBeenCalled();
+    expect(await source.next()).toEqual(score());
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+  it("does not reinterpret an expired native receipt as a retryable preference revocation",async()=>{
+    const s=setup();let now=1000;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const source=new AdaptiveMidiSource({generate:async(_r,_s,_h,deadline)=>{
+      now=deadline+1;s.change();return score();
+    }},s.inputs,1000);
+    try{await expect(source.next()).rejects.toThrow("Истекло время");}
+    finally{clock.mockRestore();}
+  });
   it("rejects a late score from previous preferences",async()=>{
     const s=setup();let release:(v:unknown)=>void=()=>undefined;
     const source=new AdaptiveMidiSource({generate:()=>new Promise(resolve=>{release=resolve;})},s.inputs);
