@@ -354,3 +354,47 @@ it("does not dispatch a movement sensor after revocation while its start is queu
     expect(steps).not.toHaveBeenCalled();expect(stopMic).toHaveBeenCalledTimes(1);
   }finally{ready?.(ok());await live.close();}
 });
+
+it("keeps the current microphone owner when an obsolete route rejection arrives",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  let rejectOld!:(error:Error)=>void;
+  const stop=vi.fn(async()=>ok());
+  const start=vi.fn(async()=>ok());
+  const route=vi.fn()
+    .mockImplementationOnce(()=>new Promise<Result>((_,reject)=>{rejectOld=reject;}))
+    .mockImplementation(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:start,stopCapture:stop,
+    observeEnvironment:cb=>{emit=cb;return ()=>{};}},router:{...previous.router,chooseBestSupportedRoute:route}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    for(let i=0;i<60&&!rejectOld;i++)await Promise.resolve();
+    expect(route).toHaveBeenCalledTimes(1);
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    rejectOld(Error("obsolete route"));
+    for(let i=0;i<80;i++)await Promise.resolve();
+    expect(route).toHaveBeenCalledTimes(2);
+    expect(stop).not.toHaveBeenCalled();expect(start).toHaveBeenCalledTimes(1);
+    emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+    expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+  }finally{rejectOld?.(Error("cleanup"));await live.close();}
+});
+it("stops capture when the current route itself fails",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const stop=vi.fn(async()=>ok());
+  const route=vi.fn(async()=>{throw Error("current route failed");});
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:stop},
+    router:{...previous.router,chooseBestSupportedRoute:route}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    for(let i=0;i<80;i++)await Promise.resolve();
+    expect(route).toHaveBeenCalledTimes(1);expect(stop).toHaveBeenCalledTimes(1);
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+  }finally{await live.close();}
+});

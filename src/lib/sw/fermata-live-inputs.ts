@@ -211,16 +211,17 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
           // Ignore observations while switching, including queued old-route callbacks.
           void lifecycle.enqueue(async()=>{
             if(route!==routeRevision)return;
+            const epoch=captureEpoch;
+            const current=()=>epoch===captureEpoch&&route===routeRevision&&requested&&!closed&&visible()&&ownsMic&&micEpoch===epoch&&!getSettingsSnapshot().musicOnlyMode;
             try{
-              if(requested&&!closed&&visible()&&ownsMic&&micEpoch===captureEpoch&&!getSettingsSnapshot().musicOnlyMode){
-                const epoch=captureEpoch;
+              if(current()){
                 const selected=await adapters.router.chooseBestSupportedRoute();
-                // A privacy/visibility change or newer route revokes this receipt.
-                // The ordered next reconciliation owns cleanup and the latest route.
-                if(epoch!==captureEpoch||route!==routeRevision||!requested||closed)return;
+                // Both positive and negative late receipts are obsolete after
+                // privacy/visibility changes or a newer route preference.
+                if(!current())return;
                 if(!selected.ok){await stopMic();}
               }
-            }catch{await stopMic();}
+            }catch{if(current())await stopMic();}
             finally{if(route===routeRevision){invalidateAmbient();routePending=false;}}
           }).catch(()=>undefined);
         }

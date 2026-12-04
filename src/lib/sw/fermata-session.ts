@@ -3,7 +3,7 @@ import {revokedPcm} from "./pcm-admission";
 import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
 import type { ClipMeta,Result } from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
-import {startOptionalSensorCapture} from "./optional-sensor-start";
+import {startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
 import {getNativePerformanceSnapshot} from "./native-sensors";
 import {allowsFermataPrefetch,type PrefetchHealth} from "./fermata-prefetch-policy";
 import type { FermataHeader } from "./fermata-conditioning";
@@ -224,6 +224,7 @@ export async function runNativeFermataSession(
       submit:async(bytes,admit)=>{
         if(cancelled())
           return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
+        if(admit&&!admit())return revokedPcm();
         if(!opened){
           // The JS owner may have been recreated while an Android service or
           // writer still exists. Never attach fresh PCM to an unknown owner.
@@ -231,6 +232,9 @@ export async function runNativeFermataSession(
           const vacant=await confirmNativeAudioReleased(()=>!cancelled());
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           if(!vacant.ok)return {ok:false,code:"UNAVAILABLE",message:vacant.message};
+          // A settings change during the vacancy probe cannot start Android
+          // output for a score whose first packet is no longer admissible.
+          if(admit&&!admit())return revokedPcm();
           openingAttempted=true;
           const ready=await requestNativeAudioSink(sessionAbort.signal);
           if(!ready.ok)return ready;
@@ -245,10 +249,9 @@ export async function runNativeFermataSession(
           // is delayed. Polling still detects lost callbacks and stale service.
           try{removeStopObserver=await observeNativeAudioStop(interrupt);}
           catch{/* Keep the existing status polling fallback. */}
-          if(cancelled()){
-            if(removeStopObserver)await removeStopObserver().catch(()=>undefined);
-            return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
-          }
+          // The outer finally owns listener removal exactly once, including
+          // Stop during asynchronous registration.
+          if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           const first=await currentAudioSinkStatus();
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           if(!first?.readyForPcm||!matchesAuthorizedNativeAudioStatus(first)||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0||
@@ -390,8 +393,13 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
     // Expose commands only from the first validated model request; never
     // register or activate a diagnostic decoder as the production engine.
     if(pendingLiveClose){
-      try{await pendingLiveClose();pendingLiveClose=undefined;}
-      catch(error){return {ok:false,code:"ERROR",message:error instanceof Error?error.message:"Датчики предыдущего сеанса ещё заняты",completedScores:0,totalFrames:0};}
+      const previousClose=pendingLiveClose;
+      try{
+        if(!await waitForPreviousSensorCleanup(previousClose,options.signal,options.isCancelled))
+          return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен",completedScores:0,totalFrames:0};
+        // Never erase pending ownership for a cancelled or timed-out wait.
+        if(pendingLiveClose===previousClose)pendingLiveClose=undefined;
+      }catch(error){return {ok:false,code:"ERROR",message:error instanceof Error?error.message:"Датчики предыдущего сеанса ещё заняты",completedScores:0,totalFrames:0};}
     }
     if(options.signal?.aborted||options.isCancelled?.())
       return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен",completedScores:0,totalFrames:0};
