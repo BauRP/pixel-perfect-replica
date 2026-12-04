@@ -217,7 +217,8 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         start=source.split("public void start(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
         self.assertEqual(start.count("if(destroyed)"),2)
         self.assertLess(start.rindex("if(destroyed)"),start.index("ContextCompat.startForegroundService"))
-        self.assertLess(start.index("existing.readyForPcm()"),start.index("Lifecycle.State.RESUMED"))
+        self.assertNotIn("existing.readyForPcm()",start)
+        self.assertIn("if(request<=0)",start)
         self.assertLess(start.index("Lifecycle.State.RESUMED"),start.index("reserveStartRequest()"))
 
     def test_retained_pause_preserves_track_and_packet_cursor(self):

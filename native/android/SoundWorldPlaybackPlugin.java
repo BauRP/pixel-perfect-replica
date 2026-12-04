@@ -37,30 +37,54 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     super.handleOnDestroy();
   }
 
+  // Main-looper-only reservation belonging to this exact WebView command.
+  private String startupToken=null;
+  private int startupRequest=0;
   @PluginMethod public void start(PluginCall call) {
     if(destroyed){call.reject("Activity уничтожена");return;}
+    final String token=call.getString("clientRequestId");
+    if(token==null||!token.matches("[a-f0-9]{32}")){call.reject("Нет идентификатора запуска");return;}
     lifecycleHandler.post(()->{
       if(destroyed){call.reject("Activity уничтожена");return;}
+      int request=0;
       try {
-        SoundWorldPlaybackService existing=SoundWorldPlaybackService.current();
-        int request;
-        if(existing!=null&&existing.readyForPcm()){
-          request=existing.startRequestId();
-        }else{
-          // Android 12+ restricts foreground-service launches from a background Activity.
-          // Existing admitted playback can continue; a new service requires visible Play.
-          if(getActivity()==null||getActivity().isFinishing()||getActivity().isDestroyed()||
-             !getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
-            call.reject("Откройте приложение, чтобы начать музыку");return;
-          }
-          request=SoundWorldPlaybackService.reserveStartRequest();
-          Intent intent = new Intent(getContext(), SoundWorldPlaybackService.class)
-            .setAction(SoundWorldPlaybackService.ACTION_START)
-            .putExtra(SoundWorldPlaybackService.EXTRA_START_REQUEST,request);
-          ContextCompat.startForegroundService(getContext(), intent);
+        // Existing playback is not a fresh startup, even when its PCM queue is empty.
+        if(getActivity()==null||getActivity().isFinishing()||getActivity().isDestroyed()||
+           !getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+          call.reject("Откройте приложение, чтобы начать музыку");return;
         }
-        JSObject r = new JSObject();r.put("preparing", true);r.put("startRequestId",request);call.resolve(r);
-      } catch (Exception ex) { call.reject("Не удалось открыть музыкальную службу: " + ex.getMessage()); }
+        request=SoundWorldPlaybackService.reserveStartRequest();
+        if(request<=0){call.reject("Предыдущая аудиослужба ещё занята");return;}
+        startupToken=token;startupRequest=request;
+        Intent intent = new Intent(getContext(), SoundWorldPlaybackService.class)
+          .setAction(SoundWorldPlaybackService.ACTION_START)
+          .putExtra(SoundWorldPlaybackService.EXTRA_START_REQUEST,request);
+        ContextCompat.startForegroundService(getContext(), intent);
+        JSObject r = new JSObject();r.put("preparing", true);r.put("startRequestId",request);
+        r.put("clientRequestId",token);call.resolve(r);
+      } catch (Exception ex) {
+        if(request>0)SoundWorldPlaybackService.revokeStartupRequest(request);
+        call.reject("Не удалось открыть музыкальную службу: " + ex.getMessage());
+      }
+    });
+  }
+  @PluginMethod public void cancelStart(PluginCall call){
+    if(destroyed){call.reject("Activity уничтожена");return;}
+    final String token=call.getString("clientRequestId");
+    lifecycleHandler.post(()->{
+      if(destroyed){call.reject("Activity уничтожена");return;}
+      boolean requested=false;
+      if(token!=null&&token.equals(startupToken)&&startupRequest>0){
+        int request=startupRequest;
+        startupToken=null;startupRequest=0;
+        requested=SoundWorldPlaybackService.revokeStartupRequest(request);
+        if(requested){
+          SoundWorldPlaybackService service=SoundWorldPlaybackService.current();
+          if(service!=null&&service.startRequestId()==request)
+            service.retryAbandonedRelease(service.sessionId(),request);
+        }
+      }
+      JSObject result=new JSObject();result.put("requested",requested);call.resolve(result);
     });
   }
 

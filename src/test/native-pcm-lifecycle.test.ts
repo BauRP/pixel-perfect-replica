@@ -8,6 +8,10 @@ const driver=vi.hoisted(()=>({
   packetValues: [] as string[],
   holdPackets: false,
   hangStart: false,
+  rejectStart:false,
+  wrongStartToken:false,
+  startTokens:[] as string[],
+  cancelledStartTokens:[] as string[],
   hangStatus: false,
   releaseStatus: null as null|{serviceActive:boolean;writerActive:boolean;sessionId:number;readyForPcm:boolean;audible:boolean;startRequestId?:number},
   rejectPacket: false,
@@ -27,12 +31,16 @@ vi.mock("@capacitor/core",()=>({
       driver.stopListener=listener;
       return {remove:async()=>{if(driver.stopListener===listener)driver.stopListener=null;}};
     },
-    start:()=>new Promise<{preparing:boolean;startRequestId:number}>(resolve=>{
-      driver.events.push("start");
+    start:({clientRequestId}:{clientRequestId:string})=>new Promise<{preparing:boolean;startRequestId:number;clientRequestId:string}>((resolve,reject)=>{
+      driver.events.push("start");driver.startTokens.push(clientRequestId);
+      if(driver.rejectStart){reject(Error("foreign service"));return;}
       const request=++driver.startRequestId;
-      driver.releaseStart=()=>resolve({preparing:true,startRequestId:request});
+      driver.releaseStart=()=>resolve({preparing:true,startRequestId:request,clientRequestId:driver.wrongStartToken?"0".repeat(32):clientRequestId});
       if(driver.hangStart)driver.releaseStart=null;
     }),
+    cancelStart:async({clientRequestId}:{clientRequestId:string})=>{
+      driver.cancelledStartTokens.push(clientRequestId);return {requested:true};
+    },
     status:()=>driver.statusOverride?driver.statusOverride():driver.hangStatus?new Promise<never>(()=>{}):
       Promise.resolve(driver.releaseStatus??{readyForPcm:true,serviceActive:true,audible:false,retainedPause:driver.held,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:"",queuedChunks:0,acceptedFrames:0,writtenFrames:0,playedFrames:0,systemPauseRequested:false}),
     appendPcm:({base64,startRequestId}:{base64:string;startRequestId:number})=>{
@@ -342,7 +350,8 @@ describe("Android real PCM lifecycle ordering",()=>{
       driver.releaseStart?.();
       await vi.advanceTimersByTimeAsync(5000);
       expect((await starting).ok).toBe(false);
-      expect(driver.events).toContain("stop");
+      expect(driver.events).not.toContain("stop");
+      expect(driver.cancelledStartTokens.at(-1)).toBe(driver.startTokens.at(-1));
       expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
     }finally{driver.statusRequestOverride=null;await stopNativeAudioSink();vi.useRealTimers();}
   });
@@ -409,18 +418,17 @@ describe("Android real PCM lifecycle ordering",()=>{
     expect(driver.events).toEqual(["start","stop","start"]);
     await stopNativeAudioSink();
   });
-  it("does not let an old AbortSignal stop a newer audio request",async()=>{
+  it("refuses a second START without losing the current owner's cancellation",async()=>{
     driver.events.length=0;
     const controller=new AbortController();
     const first=requestNativeAudioSink(controller.signal);
     await waitForNativeStart(1);driver.releaseStart?.();
     expect((await first).ok).toBe(true);
-    const next=requestNativeAudioSink();
-    await waitForNativeStart(2);
+    expect(await requestNativeAudioSink()).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(true);
+    expect(driver.events).toEqual(["start"]);
     controller.abort();
-    driver.releaseStart?.();
-    expect((await next).ok).toBe(true);
-    expect(driver.events).toEqual(["start","start"]);
+    expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
     await stopNativeAudioSink();
   });
   it("a late START cannot resurrect audio after STOP",async()=>{
@@ -479,4 +487,37 @@ it("rejects a retained command receipt with the wrong START despite matching sta
     expect((await setNativeRetainedPause(true)).ok).toBe(false);
     expect(authorizedNativeAudioSessionId()).toBeNull();
   }finally{driver.holdReceiptStart=null;await stopNativeAudioSink();}
+});
+
+it("does not globally stop an unfamiliar native service when START is refused",async()=>{
+  await stopNativeAudioSink();driver.events.length=0;driver.rejectStart=true;
+  try{
+    expect(await requestNativeAudioSink()).toMatchObject({ok:false,code:"ERROR"});
+    expect(driver.events).toEqual(["start"]);
+    expect(driver.cancelledStartTokens.at(-1)).toBe(driver.startTokens.at(-1));
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+  }finally{driver.rejectStart=false;await stopNativeAudioSink();}
+});
+it("rejects a START receipt belonging to a different client token",async()=>{
+  await stopNativeAudioSink();driver.events.length=0;driver.wrongStartToken=true;
+  try{
+    const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+    expect(await start).toMatchObject({ok:false,code:"ERROR"});
+    expect(driver.events).toEqual(["start"]);
+    expect(driver.cancelledStartTokens.at(-1)).toBe(driver.startTokens.at(-1));
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+  }finally{driver.wrongStartToken=false;await stopNativeAudioSink();}
+});
+it("cancels only the dispatched token on Stop during an unconfirmed START",async()=>{
+  await stopNativeAudioSink();driver.events.length=0;
+  const owner=new AbortController();
+  try{
+    const start=requestNativeAudioSink(owner.signal);await waitForNativeStart(1);
+    const token=driver.startTokens.at(-1);
+    owner.abort();driver.releaseStart?.();
+    expect(await start).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(driver.events).toEqual(["start"]);
+    expect(driver.cancelledStartTokens.at(-1)).toBe(token);
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+  }finally{await stopNativeAudioSink();}
 });

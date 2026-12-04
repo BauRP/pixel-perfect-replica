@@ -12,7 +12,8 @@ import { SerialNativeOperations } from "./serial-native-operations";
 
 interface PCMPlugin {
   addListener(event:"sessionStopped",listener:(event:{sessionId:number;startRequestId:number})=>void):Promise<PluginListenerHandle>;
-  start(): Promise<{preparing:boolean;startRequestId:number}>;
+  start(args:{clientRequestId:string}): Promise<{preparing:boolean;startRequestId:number;clientRequestId:string}>;
+  cancelStart(args:{clientRequestId:string}):Promise<{requested:boolean}>;
   appendPcm(args:{base64:string;sessionId:number;startRequestId:number}): Promise<{queued:boolean;backpressure?:boolean}>;
   pause(): Promise<{audible:boolean}>;
   retainPause(args:{sessionId:number;startRequestId:number}):Promise<{sessionId:number;startRequestId:number;held:boolean}>;
@@ -123,13 +124,20 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
   if(Capacitor.getPlatform()!=="android") return Promise.resolve(unavailable("Аудиослужба доступна только на Android"));
   if(signal?.aborted)return Promise.resolve(unavailable("Музыкальная сессия уже остановлена"));
   if(retainedHold||retainedTransition)return Promise.resolve(unavailable("Сначала завершите сохранённую паузу"));
+  if(activeSessionId!==null)return Promise.resolve(unavailable("Предыдущий аудиосеанс ещё активен"));
+  const clientRequestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
   clearAudioAbort();
   const generation = ++requestGeneration;
   activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
-  // Revoke this exact startup, even if its caller times out while awaiting
-  // Android. Never stop a newer generation from a stale AbortSignal.
+  // Unconfirmed startup owns only its token, not an arbitrary service.
+  let dispatched=false,confirmed=false;
+  const current=()=>generation===requestGeneration&&!signal?.aborted;
+  const cancelStartup=async()=>{
+    if(dispatched)await boundedNativeCall(()=>native.cancelStart({clientRequestId})).catch(()=>undefined);
+  };
   const abortStart=()=>{
-    if(generation===requestGeneration)void stopNativeAudioSink().catch(()=>undefined);
+    if(generation===requestGeneration&&confirmed)void stopNativeAudioSink().catch(()=>undefined);
+    // The ordered, bounded START work below handles its own token cleanup.
   };
   const release=()=>signal?.removeEventListener("abort",abortStart);
   if(signal){
@@ -137,18 +145,18 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
     signal.addEventListener("abort",abortStart,{once:true});
   }
   const work=audioLifecycle.enqueue(async ():Promise<Result<"preparing">> => {
-    if(generation!==requestGeneration)
+    if(!current())
       return unavailable("Музыкальная сессия уже остановлена");
     try {
     const receipt=await boundedNativeCall(()=>{
-      if(generation!==requestGeneration||signal?.aborted)throw Error("Музыкальная сессия уже остановлена");
-      return native.start();
+      if(!current())throw Error("Музыкальная сессия уже остановлена");
+      dispatched=true;
+      return native.start({clientRequestId});
     });
-    if(receipt?.preparing!==true||!Number.isSafeInteger(receipt.startRequestId)||receipt.startRequestId<=0)
+    if(!current())return unavailable("Музыкальная сессия уже остановлена");
+    if(receipt?.preparing!==true||receipt.clientRequestId!==clientRequestId||!Number.isSafeInteger(receipt.startRequestId)||receipt.startRequestId<=0)
       throw new Error("Android не подтвердил команду запуска");
     const startRequestId=receipt.startRequestId;
-    if(generation!==requestGeneration)
-      return unavailable("Музыкальная сессия уже остановлена");
     // ContextCompat.startForegroundService only REQUESTS startup; Android
     // invokes onStartCommand later. Do not send music to an unready service.
     const statusDeadline=performance.now()+4500;
@@ -156,28 +164,26 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
       const remaining=statusDeadline-performance.now();
       if(remaining<=0)break;
       const status=await currentAudioSinkStatus(Math.min(1200,remaining));
-      if(generation!==requestGeneration)
+      if(!current())
         return unavailable("Музыкальная сессия уже остановлена");
       if(performance.now()>=statusDeadline)break;
       if(status&&confirmedNativeAudioStart(status,startRequestId)) {
         activeSessionId=status.sessionId;
         activeStartRequestId=startRequestId;
+        confirmed=true;
         return {ok:true,value:"preparing"};
       }
-      if(status?.startRequestId===startRequestId&&status.lastAudioError) {
-        if(generation===requestGeneration) await boundedNativeCall(()=>native.stop()).catch(()=>{});
+      if(status?.startRequestId===startRequestId&&status.lastAudioError)
         return {ok:false,code:"ERROR",message:status.lastAudioError};
-      }
       await new Promise<void>(resolve=>setTimeout(resolve,100));
     }
-    // Do not keep an unused foreground service alive if Android never
-    // confirms that it is able to accept generated PCM.
-    if(generation===requestGeneration) await boundedNativeCall(()=>native.stop()).catch(()=>{});
     return {ok:false,code:"TIMEOUT",message:"Android не подготовил аудиослужбу за 4,5 секунды"};
     } catch(e){
-      if(generation!==requestGeneration||signal?.aborted)return unavailable("Музыкальная сессия уже остановлена");
-      if(generation===requestGeneration) await boundedNativeCall(()=>native.stop()).catch(()=>{});
+      if(!current())return unavailable("Музыкальная сессия уже остановлена");
       return {ok:false,code:e instanceof NativeCallTimeout?"TIMEOUT":"ERROR",message:String(e)};
+    }finally{
+      // A lost/negative receipt never authorizes a global STOP.
+      if(!confirmed)await cancelStartup();
     }
   });
   if(signal?.aborted)abortStart();

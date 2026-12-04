@@ -235,15 +235,15 @@ export async function runNativeFermataSession(
           // A settings change during the vacancy probe cannot start Android
           // output for a score whose first packet is no longer admissible.
           if(admit&&!admit())return revokedPcm();
-          openingAttempted=true;
           const ready=await requestNativeAudioSink(sessionAbort.signal);
-          if(!ready.ok)return ready;
-          if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
+          if(!ready.ok)return ready; // startup bridge owns its token cleanup
+          openingAttempted=true;
           opened=true;
           // Save the authorized ID before asynchronous observer registration.
           // Stop during registration must not lose the recovery identity.
           nativeSessionId=authorizedNativeAudioSessionId();
           nativeStartRequestId=authorizedNativeAudioStartRequestId();
+          if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           if(nativeSessionId===null||nativeStartRequestId===null){interrupt();return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};}
           // Native event delivery complements polling when a WebView timer
           // is delayed. Polling still detects lost callbacks and stale service.

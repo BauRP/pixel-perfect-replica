@@ -48,8 +48,26 @@ public final class SoundWorldPlaybackService extends Service {
   public static final String EXTRA_START_REQUEST = "soundworld.start_request";
   private static final AtomicInteger START_REQUEST = new AtomicInteger();
   private volatile int activeStartRequest = 0;
-  public static int reserveStartRequest(){return START_REQUEST.incrementAndGet();}
-  public static void revokeStartRequests(){START_REQUEST.incrementAndGet();}
+  // A reservation covers the gap before Android calls onCreate/onStartCommand.
+  // A fresh Play must never adopt or invalidate an existing service or writer.
+  private static int pendingStartRequest=0;
+  public static synchronized int reserveStartRequest(){
+    if(active!=null||hasOutputOwner()||pendingStartRequest!=0)return 0;
+    pendingStartRequest=START_REQUEST.incrementAndGet();
+    return pendingStartRequest;
+  }
+  private static synchronized void consumeStartReservation(int request){
+    if(pendingStartRequest==request)pendingStartRequest=0;
+  }
+  public static synchronized void revokeStartRequests(){
+    pendingStartRequest=0;
+    START_REQUEST.incrementAndGet();
+  }
+  public static synchronized boolean revokeStartupRequest(int request){
+    if(request<=0||!START_REQUEST.compareAndSet(request,request+1))return false;
+    if(pendingStartRequest==request)pendingStartRequest=0;
+    return true;
+  }
   public int startRequestId(){return activeStartRequest;}
   private static boolean currentStartRequest(int request){
     return request>0&&request==START_REQUEST.get();
@@ -265,6 +283,7 @@ public final class SoundWorldPlaybackService extends Service {
     }
     if (!ACTION_START.equals(action)) { pauseAudio(); stopSelf(startId); return START_NOT_STICKY; }
     final int requestedStart=intent.getIntExtra(EXTRA_START_REQUEST,0);
+    consumeStartReservation(requestedStart);
     if(!currentStartRequest(requestedStart)){
       if(!foregroundReady.get()){
         // A revoked startForegroundService request still needs to satisfy
