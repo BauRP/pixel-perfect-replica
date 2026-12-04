@@ -62,13 +62,14 @@ export class RetainedPlaybackGate {
     }
     if(this.signal.aborted||signal?.aborted)throw Error("Музыкальный поток остановлен");
   }
-  async enter():Promise<()=>void>{
+  async enter(signal?:AbortSignal):Promise<()=>void>{
     for(;;){
-      await this.waitOpen();
-      // A pause may have begun between promise settlement and this continuation.
+      await this.waitOpen(signal);
+      // A pause or caller-specific Stop can win after promise settlement.
+      if(this.signal.aborted||signal?.aborted)throw Error("Музыкальный поток остановлен");
       if(this.phase!=="open")continue;
       if(!this.accepting)throw Error("Музыкальный поток завершён");
-      if(this.busy){await this.change();continue;}
+      if(this.busy){await this.change(signal);continue;}
       this.busy=true;
       let released=false;
       return ()=>{if(!released){released=true;this.busy=false;this.notify();}};

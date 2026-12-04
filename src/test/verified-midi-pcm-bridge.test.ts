@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import {renderVerifiedMidiToPcm,renderContinuousVerifiedMidiToPcm} from "../lib/sw/verified-midi-pcm-bridge";
 import {revokedPcm} from "../lib/sw/pcm-admission";
+import {RetainedPlaybackGate} from "../lib/sw/retained-playback-gate";
 const valid=()=>({durationUs:60_000_000,notes:[
   {track:0,channel:0,program:0,pitch:64,velocity:95,startUs:0,endUs:60_000_000},
 ]});
@@ -250,4 +251,23 @@ it("does not release an unacquired synthesizer when Stop wins the begin dispatch
   expect(result).toMatchObject({ok:false,code:"UNAVAILABLE"});
   expect(beginScore).not.toHaveBeenCalled();expect(endScore).not.toHaveBeenCalled();
   expect(render).not.toHaveBeenCalled();expect(submit).not.toHaveBeenCalled();
+});
+
+it("releases an acquired synth when renderer Stop wins a held packet wait",async()=>{
+  vi.useFakeTimers();const owner=new AbortController();let stopped=false;
+  const gate=new RetainedPlaybackGate(owner.signal,async()=>({ok:true,value:undefined}),async()=>{},()=>{},()=>owner.abort());
+  const beginScore=vi.fn(async()=>{}),endScore=vi.fn(async()=>{});
+  const render=vi.fn(async(x:{frameCount:number})=>new Uint8Array(x.frameCount*4));
+  let pause:ReturnType<typeof gate.pause>|undefined;
+  try{
+    const pending=renderVerifiedMidiToPcm(valid(),{ready:async()=>true,beginScore,endScore,render},{submit:async bytes=>({ok:true,value:bytes.length})},{
+      playbackGate:gate,isCancelled:()=>stopped,onProgress:()=>{pause=gate.pause();},
+    });
+    await vi.advanceTimersByTimeAsync(0);expect(pause).toBeDefined();
+    expect(await pause).toMatchObject({ok:true});expect(render).toHaveBeenCalledTimes(1);
+    stopped=true;await vi.advanceTimersByTimeAsync(100);
+    expect(await pending).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(endScore).toHaveBeenCalledTimes(1);expect(gate.stableState?.phase).toBe("held");
+    expect(await gate.resume()).toMatchObject({ok:true});expect(render).toHaveBeenCalledTimes(1);
+  }finally{gate.close();vi.useRealTimers();}
 });

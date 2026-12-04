@@ -316,6 +316,17 @@ jobs:
           print("Android splash and Activity cutout mode:", ", ".join(changed))
           PY
 
+      # Reuse dependency artifacts only from a successful exact-key build.
+      # No restore prefix, task-output cache, credentials or offline bypass.
+      - name: Restore exact Gradle dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/modules-2.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-java21-${{ hashFiles('bun.lock', 'bun.lockb', 'package.json', 'android/**/*.gradle', 'android/**/*.gradle.kts', 'android/**/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', '.github/workflows/android_build.yml') }}
+
       - name: Build debug APK with selected offline assets
         id: build_debug_apk
         working-directory: android
@@ -339,7 +350,12 @@ jobs:
               exit 1
             fi
             echo "::warning::Transient Gradle repository failure; retrying ($attempt/3)"
-            sleep $((attempt * 8))
+            # HTTP 429 needs a longer cooldown than ordinary transient errors.
+            if grep -Eiq 'status code 429|HTTP 429|Too Many Requests' /tmp/sw-gradle-build.log; then
+              sleep $((attempt * 60))
+            else
+              sleep $((attempt * 8))
+            fi
           done
 
       - name: Verify offline model and supported Android floor in built APK

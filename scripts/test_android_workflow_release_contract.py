@@ -255,6 +255,20 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
               capture_output=True,text=True,check=True)
             self.assertEqual(result.stdout,expected)
 
+    def test_gradle_cache_is_exact_and_rate_limits_get_bounded_cooldown(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        cache=source.split("name: Restore exact Gradle dependency cache",1)[1].split("- name:",1)[0]
+        self.assertIn("~/.gradle/caches/modules-2",cache)
+        self.assertNotIn("restore-keys:",cache)
+        for item in ("bun.lock","package.json","android/**/*.gradle","android/gradle/wrapper/gradle-wrapper.properties","android_build.yml"):
+            self.assertIn(item,cache)
+        build=source.split("name: Build debug APK with selected offline assets",1)[1].split("- name:",1)[0]
+        self.assertIn("for attempt in 1 2 3",build)
+        self.assertIn("status code 429",build)
+        self.assertIn("sleep $((attempt * 60))",build)
+        self.assertNotIn("--offline",build)
+        self.assertIn("Gradle failed for a non-download reason",build)
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)

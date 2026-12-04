@@ -68,6 +68,21 @@ async function awaitMidiExternal<T>(
   }
 }
 
+/** Cancel a lease wait without closing somebody else's retained gate. A
+ * sequence timeout or legacy Stop can revoke this renderer independently. */
+async function acquirePlaybackLease(gate:SequenceOptions["playbackGate"],isCancelled?:()=>boolean):Promise<(()=>void)|undefined>{
+  if(isCancelled?.())throw Error("Рендер музыки остановлен");
+  if(!gate)return undefined;
+  if(!isCancelled)return gate.enter();
+  const abort=new AbortController();
+  const poll=setInterval(()=>{if(isCancelled())abort.abort();},100);
+  try{
+    const release=await gate.enter(abort.signal);
+    if(isCancelled()){release();throw Error("Рендер музыки остановлен");}
+    return release;
+  }finally{clearInterval(poll);}
+}
+
 /** A caller may stop at any chunk boundary; no hidden background work. */
 export async function renderVerifiedMidiToPcm(
   score:unknown,
@@ -80,10 +95,9 @@ export async function renderVerifiedMidiToPcm(
   let beginAttempted=false;
   const render=async():Promise<RenderOutcome>=>{
   try {
-    if(options?.playbackGate)await options.playbackGate.waitOpen();
     // Admission of a new native score is also a producer operation. A pause
     // must not race native preparation (which can take much longer than a packet).
-    const releasePreparation=options?.playbackGate?await options.playbackGate.enter():undefined;
+    const releasePreparation=await acquirePlaybackLease(options?.playbackGate,options?.isCancelled);
     let total:number;
     try{
     if(!(await awaitMidiExternal(()=>renderer.ready(),options?.isCancelled)))
@@ -114,7 +128,7 @@ export async function renderVerifiedMidiToPcm(
     while(position<total) {
       // Retain the lease through rendering, native receipt and WAV persistence.
       // The next packet is not prepared until a confirmed resume.
-      const release=options?.playbackGate?await options.playbackGate.enter():undefined;
+      const release=await acquirePlaybackLease(options?.playbackGate,options?.isCancelled);
       try{
       if(options?.isCancelled?.())
         return {ok:false,code:"UNAVAILABLE",message:"Рендер музыки остановлен"};

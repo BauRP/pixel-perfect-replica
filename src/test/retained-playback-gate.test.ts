@@ -215,3 +215,26 @@ it("keeps genuine playback open when optional sensor restart throws synchronousl
     const release=await gate.enter();release();
   }finally{gate.close();}
 });
+
+it("cancels an independent held lease without reopening or closing the owner",async()=>{
+  const {gate,native}=setup();const caller=new AbortController();
+  try{
+    expect(await gate.pause()).toMatchObject({ok:true});
+    const pending=expect(gate.enter(caller.signal)).rejects.toThrow("остановлен");
+    caller.abort();await pending;
+    expect(gate.stableState?.phase).toBe("held");expect(native.mock.calls).toEqual([[true]]);
+    expect(await gate.resume()).toMatchObject({ok:true});
+    const release=await gate.enter();release();
+  }finally{gate.close();}
+});
+it("cancels an independent busy lease without stealing the active packet",async()=>{
+  const {gate}=setup();const caller=new AbortController();
+  try{
+    const active=await gate.enter();
+    const pending=expect(gate.enter(caller.signal)).rejects.toThrow("остановлен");
+    await Promise.resolve();caller.abort();await pending;
+    const waiting=vi.fn();const next=gate.enter().then(release=>{waiting();release();});
+    await Promise.resolve();expect(waiting).not.toHaveBeenCalled();
+    active();await next;expect(waiting).toHaveBeenCalledTimes(1);
+  }finally{gate.close();}
+});
