@@ -14,14 +14,16 @@ const driver=vi.hoisted(()=>({
   backpressure: false,
   startRequestId: 0,
   statusRequestOverride: null as number|null,
-  stopListener: null as null|((event:{sessionId:number})=>void),
+  stopListener: null as null|((event:{sessionId:number;startRequestId:number})=>void),
   held:false,
+  holdReceiptStart:null as number|null,
+  packetStarts:[] as number[],
   statusOverride:null as null|(()=>Promise<{serviceActive:boolean;writerActive:boolean;sessionId:number;readyForPcm:boolean;audible:boolean;drained?:boolean;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;retainedPause?:boolean;systemPauseRequested?:boolean;lastAudioError?:string}>),
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
   registerPlugin:()=>({
-    addListener:async(_event:string,listener:(event:{sessionId:number})=>void)=>{
+    addListener:async(_event:string,listener:(event:{sessionId:number;startRequestId:number})=>void)=>{
       driver.stopListener=listener;
       return {remove:async()=>{if(driver.stopListener===listener)driver.stopListener=null;}};
     },
@@ -33,8 +35,8 @@ vi.mock("@capacitor/core",()=>({
     }),
     status:()=>driver.statusOverride?driver.statusOverride():driver.hangStatus?new Promise<never>(()=>{}):
       Promise.resolve(driver.releaseStatus??{readyForPcm:true,serviceActive:true,audible:false,retainedPause:driver.held,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:"",queuedChunks:0,acceptedFrames:0,writtenFrames:0,playedFrames:0,systemPauseRequested:false}),
-    appendPcm:({base64}:{base64:string})=>{
-      driver.packetValues.push(base64);
+    appendPcm:({base64,startRequestId}:{base64:string;startRequestId:number})=>{
+      driver.packetValues.push(base64);driver.packetStarts.push(startRequestId);
       if(driver.rejectPacket)return Promise.reject(new Error("native write rejected"));
       if(driver.backpressure)return Promise.resolve({queued:false,backpressure:true});
       if(!driver.holdPackets)return Promise.resolve({queued:true});
@@ -42,8 +44,8 @@ vi.mock("@capacitor/core",()=>({
         driver.receipts.push(()=>resolve({queued:true}));
       });
     },
-    retainPause:async({sessionId}:{sessionId:number})=>{driver.held=true;driver.events.push("hold");return {sessionId,held:true};},
-    resumeRetained:async({sessionId}:{sessionId:number})=>{driver.held=false;driver.events.push("resume");return {sessionId,held:false};},
+    retainPause:async({sessionId,startRequestId}:{sessionId:number;startRequestId:number})=>{driver.held=true;driver.events.push("hold");return {sessionId,startRequestId:driver.holdReceiptStart??startRequestId,held:true};},
+    resumeRetained:async({sessionId,startRequestId}:{sessionId:number;startRequestId:number})=>{driver.held=false;driver.events.push("resume");return {sessionId,startRequestId:driver.holdReceiptStart??startRequestId,held:false};},
     stop:async()=>{driver.held=false;driver.events.push("stop");return {requested:true};},
     retryRelease:async({sessionId,startRequestId}:{sessionId:number;startRequestId:number})=>{
       driver.events.push(`retry:${sessionId}`);
@@ -188,11 +190,11 @@ describe("Android real PCM lifecycle ordering",()=>{
     const stopped=vi.fn();
     const remove=await observeNativeAudioStop(stopped);
     try{
-      driver.stopListener?.({sessionId:90});
+      driver.stopListener?.({sessionId:90,startRequestId:driver.startRequestId});
       expect(stopped).not.toHaveBeenCalled();
       expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(true);
-      driver.stopListener?.({sessionId:91});
-      driver.stopListener?.({sessionId:91});
+      driver.stopListener?.({sessionId:91,startRequestId:driver.startRequestId});
+      driver.stopListener?.({sessionId:91,startRequestId:driver.startRequestId});
       expect(stopped).toHaveBeenCalledTimes(1);
       expect(stopped).toHaveBeenCalledWith(91);
       expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
@@ -451,4 +453,30 @@ describe("Android real PCM lifecycle ordering",()=>{
     await stopNativeAudioSink();
     expect(driver.events.at(-1)).toBe("stop");
   });
+});
+
+it("ignores delayed native termination from a different START with the same session ID",async()=>{
+  driver.events.length=0;
+  const first=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();expect((await first).ok).toBe(true);
+  const oldStart=driver.startRequestId;await stopNativeAudioSink();
+  const second=requestNativeAudioSink();await waitForNativeStart(2);driver.releaseStart?.();expect((await second).ok).toBe(true);
+  const stopped=vi.fn(),remove=await observeNativeAudioStop(stopped);
+  try{
+    driver.stopListener?.({sessionId:91,startRequestId:oldStart});
+    expect(stopped).not.toHaveBeenCalled();
+    expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(true);
+    expect(driver.packetStarts.at(-1)).toBe(driver.startRequestId);
+    driver.stopListener?.({sessionId:91,startRequestId:driver.startRequestId});
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
+  }finally{await remove();await stopNativeAudioSink();}
+});
+it("rejects a retained command receipt with the wrong START despite matching status",async()=>{
+  driver.events.length=0;driver.held=false;
+  const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();expect((await start).ok).toBe(true);
+  try{
+    driver.holdReceiptStart=driver.startRequestId+1;
+    expect((await setNativeRetainedPause(true)).ok).toBe(false);
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+  }finally{driver.holdReceiptStart=null;await stopNativeAudioSink();}
 });

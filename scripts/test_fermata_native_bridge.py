@@ -441,7 +441,20 @@ class FermataNativeContract(unittest.TestCase):
         session=src("src/lib/sw/fermata-session.ts")
         model=src("native/android/SoundWorldFermataPlugin.java")
         self.assertIn("int stoppedSession=pcmSessionId;",service)
-        self.assertIn("announceStopped(stoppedSession)",service)
+        self.assertIn("announceStopped(stoppedSession,stoppedStart)",service)
+        self.assertIn("int stoppedStart=activeStartRequest;",service)
+        self.assertIn('event.put("startRequestId",startRequestId)',plugin)
+        self.assertIn("event?.startRequestId!==start",adapter)
+        pcm=service.split("public synchronized EnqueueResult offerPcm",1)[1].split("if(expireSystemPause",1)[0]
+        self.assertIn("activeStartRequest!=requestedStart",pcm)
+        for method in ("retainAudioPause","resumeRetainedAudio"):
+            body=service.split("public synchronized boolean "+method,1)[1].split("return false;",1)[0]
+            self.assertIn("activeStartRequest!=expectedStart",body)
+        self.assertIn("service.offerPcm(pcm, requestedSessionId,requestedStart)",plugin)
+        self.assertIn("service.retainAudioPause(requested,requestedStart)",plugin)
+        self.assertIn("service.resumeRetainedAudio(requested,requestedStart)",plugin)
+        self.assertIn("native.appendPcm({base64:encoded,sessionId,startRequestId})",adapter)
+        self.assertIn("receipt.startRequestId!==startRequestId",adapter)
         self.assertIn('notifyListeners("sessionStopped",event)',plugin)
         self.assertIn("removeStopObserver(stopObserver)",plugin)
         self.assertIn("generation!==requestGeneration",adapter)

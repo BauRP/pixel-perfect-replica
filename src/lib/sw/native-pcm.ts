@@ -11,12 +11,12 @@ import { pcmToBase64 } from "./pcm-base64";
 import { SerialNativeOperations } from "./serial-native-operations";
 
 interface PCMPlugin {
-  addListener(event:"sessionStopped",listener:(event:{sessionId:number})=>void):Promise<PluginListenerHandle>;
+  addListener(event:"sessionStopped",listener:(event:{sessionId:number;startRequestId:number})=>void):Promise<PluginListenerHandle>;
   start(): Promise<{preparing:boolean;startRequestId:number}>;
-  appendPcm(args:{base64:string;sessionId:number}): Promise<{queued:boolean;backpressure?:boolean}>;
+  appendPcm(args:{base64:string;sessionId:number;startRequestId:number}): Promise<{queued:boolean;backpressure?:boolean}>;
   pause(): Promise<{audible:boolean}>;
-  retainPause(args:{sessionId:number}):Promise<{sessionId:number;held:boolean}>;
-  resumeRetained(args:{sessionId:number}):Promise<{sessionId:number;held:boolean}>;
+  retainPause(args:{sessionId:number;startRequestId:number}):Promise<{sessionId:number;startRequestId:number;held:boolean}>;
+  resumeRetained(args:{sessionId:number;startRequestId:number}):Promise<{sessionId:number;startRequestId:number;held:boolean}>;
   stop(): Promise<{requested:boolean}>;
   retryRelease(args:{sessionId:number;startRequestId:number}):Promise<{sessionId:number;startRequestId:number;requested:boolean}>;
   status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;writerActive?:boolean;retainedPause?:boolean;systemPauseRequested?:boolean;drained?:boolean}>;
@@ -71,14 +71,15 @@ export function matchingPcmSession(active:number|null,requested:number):boolean 
 const unavailable = (msg:string):{ok:false;code:"UNAVAILABLE";message:string} => ({ok:false,code:"UNAVAILABLE",message:msg});
 /** Subscribe only to the currently authorized native session. */
 export async function observeNativeAudioStop(onStop:(id:number)=>void):Promise<()=>Promise<void>>{
-  const id=activeSessionId;
-  if(id===null||Capacitor.getPlatform()!=="android")throw new Error("Нет аудиосеанса");
+  const id=activeSessionId,start=activeStartRequestId;
+  if(id===null||start===null||Capacitor.getPlatform()!=="android")throw new Error("Нет аудиосеанса");
   let closed=false;
   let delivered=false;
   const generation=requestGeneration;
   const pending=native.addListener("sessionStopped",event=>{
     if(closed||delivered||generation!==requestGeneration||
-       !matchingPcmSession(id,event?.sessionId)||activeSessionId!==id)return;
+       !matchingPcmSession(id,event?.sessionId)||activeSessionId!==id||
+       event?.startRequestId!==start||activeStartRequestId!==start)return;
     delivered=true;
     activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
     clearAudioAbort();
@@ -223,9 +224,9 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
   if(Capacitor.getPlatform()!=="android") return unavailable("Аудиовывод Android недоступен");
   if(!validatePcmChunk(pcm))return {ok:false,code:"ERROR",message:"Неверный размер или формат PCM"};
   // Capture session and payload BEFORE waiting; a reusable model buffer may be overwritten.
-  const sessionId=activeSessionId,generation=requestGeneration;
-  const current=()=>generation===requestGeneration&&matchingPcmSession(activeSessionId,sessionId??0);
-  if(sessionId===null)return unavailable("Нет подтверждённой музыкальной аудиосессии");
+  const sessionId=activeSessionId,startRequestId=activeStartRequestId,generation=requestGeneration;
+  const current=()=>generation===requestGeneration&&matchingPcmSession(activeSessionId,sessionId??0)&&activeStartRequestId===startRequestId;
+  if(sessionId===null||startRequestId===null)return unavailable("Нет подтверждённой музыкальной аудиосессии");
   if(retainedHold||retainedTransition)return unavailable("PCM приостановлен");
   if(pendingPcmWrites>=MAX_PENDING_PCM_WRITES)
     return unavailable("Очередь настоящего PCM заполнена");
@@ -249,7 +250,7 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
             if(current())void stopNativeAudioSink().catch(()=>undefined);
             return {ok:false,code:"TIMEOUT",message:"Исчерпан срок передачи PCM"};
           }
-          const acknowledgment=await boundedPcmReceipt(()=>native.appendPcm({base64:encoded,sessionId}),Math.min(PCM_ACK_TIMEOUT_MS,remaining));
+          const acknowledgment=await boundedPcmReceipt(()=>native.appendPcm({base64:encoded,sessionId,startRequestId}),Math.min(PCM_ACK_TIMEOUT_MS,remaining));
           if(!current())
             return unavailable("Музыкальная сессия остановлена до подтверждения PCM");
           if(acknowledgment===null||performance.now()>=packetDeadline){
@@ -281,22 +282,22 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
 /** Future producer must quiesce before using the retained pause; never
  * reinterpret this receipt as LIVE or use the terminal pause as resume. */
 export function setNativeRetainedPause(held:boolean):Promise<Result<void>>{
-  const id=activeSessionId,generation=requestGeneration;
-  if(Capacitor.getPlatform()!=="android"||id===null||retainedTransition||pendingPcmWrites!==0||retainedHold===held)
+  const id=activeSessionId,startRequestId=activeStartRequestId,generation=requestGeneration;
+  if(Capacitor.getPlatform()!=="android"||id===null||startRequestId===null||retainedTransition||pendingPcmWrites!==0||retainedHold===held)
     return Promise.resolve(unavailable("Музыкальный поток не готов к сохранённой паузе"));
   retainedTransition=true;
-  const current=()=>generation===requestGeneration&&matchingPcmSession(activeSessionId,id);
+  const current=()=>generation===requestGeneration&&matchingPcmSession(activeSessionId,id)&&activeStartRequestId===startRequestId;
   return audioLifecycle.enqueue(async():Promise<Result<void>>=>{
     try{
       if(!current())return unavailable("Музыкальная сессия сменилась");
       const receipt=await boundedNativeCall(()=>{
         if(!current())throw Error("Музыкальная сессия сменилась");
-        return held?native.retainPause({sessionId:id}):native.resumeRetained({sessionId:id});
+        return held?native.retainPause({sessionId:id,startRequestId}):native.resumeRetained({sessionId:id,startRequestId});
       });
       if(!current())return unavailable("Музыкальная сессия сменилась");
       const status=await currentAudioSinkStatus();
       if(!current())return unavailable("Музыкальная сессия сменилась");
-      if(receipt?.sessionId!==id||receipt.held!==held||!status||!matchesAuthorizedNativeAudioStatus(status)||status.sessionId!==id||
+      if(receipt?.sessionId!==id||receipt.startRequestId!==startRequestId||receipt.held!==held||!status||!matchesAuthorizedNativeAudioStatus(status)||status.sessionId!==id||
          status.serviceActive!==true||status.readyForPcm!==true||status.retainedPause!==held||status.lastAudioError||
          (held&&status.audible!==false))throw Error("Android не подтвердил сохранённую паузу");
       retainedHold=held;

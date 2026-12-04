@@ -121,10 +121,11 @@ public final class SoundWorldPlaybackService extends Service {
   // Report actual native termination with the old session ID, never the
   // next session. Deliver outside the service's synchronization lock.
   interface StopObserver { void stopped(int sessionId); }
-  private static final java.util.concurrent.CopyOnWriteArraySet<StopObserver> STOP_OBSERVERS=
+  interface SessionStopObserver { void stopped(int sessionId,int startRequestId); }
+  private static final java.util.concurrent.CopyOnWriteArraySet<SessionStopObserver> STOP_OBSERVERS=
     new java.util.concurrent.CopyOnWriteArraySet<>();
-  static void addStopObserver(StopObserver observer){STOP_OBSERVERS.add(observer);}
-  static void removeStopObserver(StopObserver observer){STOP_OBSERVERS.remove(observer);}
+  static void addStopObserver(SessionStopObserver observer){STOP_OBSERVERS.add(observer);}
+  static void removeStopObserver(SessionStopObserver observer){STOP_OBSERVERS.remove(observer);}
   // Native cancellation must not wait for the main looper or a vendor
   // AudioTrack pause/flush. These observers may ONLY set cancellation flags
   // and queue work, never call UI, wait for workers or acquire service locks.
@@ -138,11 +139,11 @@ public final class SoundWorldPlaybackService extends Service {
       try{observer.stopped(stoppedSession);}catch(RuntimeException ignored){}
     }
   }
-  private void announceStopped(int stoppedSession){
-    if(stoppedSession<=0)return;
+  private void announceStopped(int stoppedSession,int stoppedStart){
+    if(stoppedSession<=0||stoppedStart<=0)return;
     idleHandler.post(()->{
-      for(StopObserver observer:STOP_OBSERVERS){
-        try{observer.stopped(stoppedSession);}catch(RuntimeException ignored){}
+      for(SessionStopObserver observer:STOP_OBSERVERS){
+        try{observer.stopped(stoppedSession,stoppedStart);}catch(RuntimeException ignored){}
       }
     });
   }
@@ -325,8 +326,9 @@ public final class SoundWorldPlaybackService extends Service {
   /** A full queue is temporary backpressure, NOT evidence that the
    *  real generator, audio session or WAV data is broken. Rejection occurs
    *  without enqueuing, so a bounded producer retry cannot duplicate audio. */
-  public synchronized EnqueueResult offerPcm(byte[] pcm, int requestedSessionId) {
-    if (!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId, requestedSessionId) ||
+  public synchronized EnqueueResult offerPcm(byte[] pcm, int requestedSessionId,int requestedStart) {
+    if (requestedStart<=0||activeStartRequest!=requestedStart||
+        !SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId, requestedSessionId) ||
         !readyForPcm() || pcm == null || pcm.length == 0 ||
         pcm.length % 4 != 0 || pcm.length > 192000)
       return EnqueueResult.UNAVAILABLE;
@@ -704,9 +706,10 @@ public final class SoundWorldPlaybackService extends Service {
     if(retainedExpiry!=null){idleHandler.removeCallbacks(retainedExpiry);retainedExpiry=null;}
   }
 
-  public synchronized boolean retainAudioPause(int expectedSession){
+  public synchronized boolean retainAudioPause(int expectedSession,int expectedStart){
     AudioTrack track=audioTrack;
-    if(!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession)||
+    if(expectedStart<=0||activeStartRequest!=expectedStart||
+       !SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession)||
        !readyForPcm()||!running.get()||track==null||playedFrames.get()<=0)return false;
     if(expireSystemPause(expectedSession))return false;
     if(retainedPause){
@@ -765,9 +768,10 @@ public final class SoundWorldPlaybackService extends Service {
     return device!=null&&isPrivateOutput(device);
   }
 
-  public synchronized boolean resumeRetainedAudio(int expectedSession){
+  public synchronized boolean resumeRetainedAudio(int expectedSession,int expectedStart){
     AudioTrack track=audioTrack;
-    if(!SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession)||
+    if(expectedStart<=0||activeStartRequest!=expectedStart||
+       !SoundWorldPcmLifecyclePolicy.matchesSession(pcmSessionId,expectedSession)||
        !readyForPcm()||!running.get()||track==null||!retainedPause)return false;
     try{
       if(SystemClock.elapsedRealtime()-retainedPauseAt>=RETAINED_PAUSE_TIMEOUT_MS||
@@ -823,6 +827,7 @@ public final class SoundWorldPlaybackService extends Service {
   public synchronized void pauseAudio() {
     // Invalidate all producer requests before releasing foreground audio.
     int stoppedSession=pcmSessionId;
+    int stoppedStart=activeStartRequest;
     pcmSessionId = 0;
     revokeNativeMusic(stoppedSession);
     releaseSessionUnplug();
@@ -846,7 +851,7 @@ public final class SoundWorldPlaybackService extends Service {
     }
     publishState(false);
     actualPlayback = false;
-    announceStopped(stoppedSession);
+    announceStopped(stoppedSession,stoppedStart);
     // Never resume automatically after focus loss or an unplug event.
   }
 

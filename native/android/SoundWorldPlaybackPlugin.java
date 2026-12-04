@@ -19,10 +19,11 @@ public class SoundWorldPlaybackPlugin extends Plugin {
 
   private volatile boolean observingStops=false;
   private volatile boolean destroyed=false;
-  private final SoundWorldPlaybackService.StopObserver stopObserver=sessionId->{
+  private final SoundWorldPlaybackService.SessionStopObserver stopObserver=(sessionId,startRequestId)->{
     if(!observingStops)return;
     JSObject event=new JSObject();
     event.put("sessionId",sessionId);
+    event.put("startRequestId",startRequestId);
     notifyListeners("sessionStopped",event);
   };
   @Override public void load(){
@@ -67,7 +68,8 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     if(destroyed){call.reject("Activity уничтожена");return;}
     String data = call.getString("base64");
     Integer requestedSessionId = call.getInt("sessionId");
-    if (requestedSessionId == null || requestedSessionId <= 0) {
+    Integer requestedStart=call.getInt("startRequestId");
+    if (requestedSessionId == null || requestedSessionId <= 0 || requestedStart==null||requestedStart<=0) {
       call.reject("Аудиосессия не подтверждена");
       return;
     }
@@ -79,7 +81,7 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     try {
       pcm = Base64.decode(data, Base64.DEFAULT);
       SoundWorldPlaybackService.EnqueueResult result =
-        service.offerPcm(pcm, requestedSessionId);
+        service.offerPcm(pcm, requestedSessionId,requestedStart);
       transferred=result==SoundWorldPlaybackService.EnqueueResult.ACCEPTED;
       if (result == SoundWorldPlaybackService.EnqueueResult.UNAVAILABLE) {
         call.reject("Аудиослужба остановлена или PCM недопустим");
@@ -161,18 +163,19 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   private void retainedCommand(PluginCall call,boolean hold){
     if(destroyed){call.reject("Activity уничтожена");return;}
     Integer requested=call.getInt("sessionId");
-    if(requested==null||requested<=0){call.reject("Аудиосессия не подтверждена");return;}
+    Integer requestedStart=call.getInt("startRequestId");
+    if(requested==null||requested<=0||requestedStart==null||requestedStart<=0){call.reject("Аудиосессия не подтверждена");return;}
     lifecycleHandler.post(()->{
       if(destroyed){call.reject("Activity уничтожена");return;}
       SoundWorldPlaybackService service=SoundWorldPlaybackService.current();
-      if(service==null||service.sessionId()!=requested){call.reject("Аудиосессия сменилась");return;}
+      if(service==null||service.sessionId()!=requested||service.startRequestId()!=requestedStart){call.reject("Аудиосессия сменилась");return;}
       if(!hold&&(getActivity()==null||getActivity().isFinishing()||getActivity().isDestroyed()||
           !getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))){
         call.reject("Откройте приложение, чтобы продолжить музыку");return;
       }
-      boolean accepted=hold?service.retainAudioPause(requested):service.resumeRetainedAudio(requested);
+      boolean accepted=hold?service.retainAudioPause(requested,requestedStart):service.resumeRetainedAudio(requested,requestedStart);
       if(!accepted){call.reject("Android не подтвердил сохранённый сеанс");return;}
-      JSObject result=new JSObject();result.put("sessionId",requested);result.put("held",hold);
+      JSObject result=new JSObject();result.put("sessionId",requested);result.put("startRequestId",requestedStart);result.put("held",hold);
       call.resolve(result);
     });
   }

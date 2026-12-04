@@ -3,7 +3,7 @@
 <!-- CURRENT-WORK:BEGIN -->
 ## Актуальная архитектура и рабочий приоритет — 03.12.2026
 
-Программный HEAD: текущий main-коммит §171 (родитель 081b07f974cd6c4ceafd2247a2022e84551724e9); последняя архитектурная точка §171, §§140–170 — предыдущие пакеты. Старые сведения ниже — история.
+Программный HEAD: текущий main-коммит §172 (родитель eda74a96d6da90ed4f9270ee5848d74237318327); последняя архитектурная точка §172, §§140–171 — предыдущие пакеты. Старые сведения ниже — история.
 
 Существующий путь: явный Play → MusicEngine (новая фабрика fermata-session-engine.ts пока не зарегистрирована) → внешний независимый допуск + inspectFermataPackage/calibration → fermata-session.ts → базовый запрос MusicControlPlanner/buildMusicRequest/conditioning без ожидания датчиков → AdaptiveMidiSource → MNN → собственный REMI+ / MIDI → Sonivox → verified-midi-pcm-bridge → GeneratedPcmSession → native-pcm/Android AudioTrack + существующее WAV-хранилище. Необязательные сенсоры через fermata-live-inputs.ts уточняют следующую композицию, не блокируют первый запрос. continuous-midi-scores ограничивает очередь/отмену/предзагрузку, fermata-prefetch-policy ограничивает дополнительную нагрузку по реальным ресурсам.
 
@@ -49,6 +49,8 @@
 §170: отмена конкретного MIDI renderer теперь отзывает ожидание retained packet lease независимо от владельца gate (Stop, timeout/legacy predicate), не освобождая чужой пакет и не возобновляя аудио. После отмены уже приобретённый synth проходит существующий endScore cleanup; неполучивший lease не вызывает native renderer. Добавлены 3 поведенческие регрессии. APK №229 (47218533687) failure на внешнем Maven Central HTTP 429 при Gradle download; tsc и 528/528 Vitest прошли для §169. Добавлен точный Gradle dependency cache без restore prefixes и ограниченный cooldown 60/120s для 429, сохранены проверка APK и запрет ложного success; новый source contract. Новый CI не подтверждён, полная локальная сборка недоступна. №3 81,4→81,6 (+0,2 п.п.), №15 90,8→91,1 (+0,3 п.п.) предварительно; №2 без прироста до подтверждения доставки, остальные без изменений. Независимые допуски №4/14 неизменны.
 
 §171: новый Play прекращает ожидание старого sensor cleanup по AbortSignal/legacy Stop или общему 8s monotonic deadline, сохраняя исходного владельца и его close для следующего восстановления. Устаревший отказ Android route больше не останавливает действующий микрофон при новой настройке/epoch; актуальный отказ сохраняет безопасный Stop. First-packet admission повторяется после vacancy probe до Android START; listener removal принадлежит единственному finally. Добавлены 6 поведенческих регрессий и уточнены source contracts. APK №230 (47325703389) success, Fermata №120 (47325703382) success для §170; новый CI не подтверждён, полная локальная сборка недоступна. №3 81,6→82,0 (+0,4 п.п.), №15 91,1→91,6 (+0,5 п.п.); остальные без изменений (№2 остаётся 99,6%, production зависит от допусков). Независимые допуски №4/14 неизменны.
+
+§172: PCM dispatch, retained Hold/Resume и отложенное native sessionStopped теперь несут пару sessionId/startRequestId от TS через Capacitor до Android. Синхронизированные service methods проверяют обе идентичности до изменения PCM/AudioTrack, receipt Hold/Resume подтверждает тот же START, позднее событие старой службы не отзывает новый owner. Native synchronous model cancellation сохраняет исходный контракт. Добавлены 2 поведенческие регрессии и source contracts. APK №231 (47328191800) success и Fermata №121 (47328191468) success для §171. Новый CI не подтверждён; полная локальная сборка недоступна. №3 82,0→82,5 (+0,5 п.п.), №15 91,6→92,0 (+0,4 п.п.), остальные без изменений. Независимые допуски №4/14 неизменны.
 <!-- CURRENT-WORK:END -->
 
 > **Действующая точка на 2026-12-01 — §62 в конце документа.** Пользователь утвердил собственный совместимый декодер Fermata на основе найденной реконструкции RSE. Сохранены оригинальный формат, Fermata/MNN, управление жанрами и защитные условия. Сведения о прежних блокерах, APK и CI ниже являются историческими; не считать ожидание автора обязательным условием реализации.
@@ -2125,4 +2127,13 @@ APK №198 (47075272416) остановилась на test_startup_cancellation
 - Previous sensor close recovery is bounded and independently cancellable; only a matching confirmed receipt clears the old owner. Late completion never opens a new microphone.
 - Route success and failure share the same capture epoch, visibility, settings and ownership fence. Current route failure still stops capture.
 - A revoked first packet cannot acquire the Android audio service after vacancy preflight. Listener removal remains in the owning session finally.
+- Следующая точка: №15 длительный адаптивный поток и допущенный Play; №3 lifecycle/resource/route/recovery; №2 production package после независимых №4/14. Ручная приёмка отдельно.
+
+
+## 172. End-to-end Android START identity (04.12.2026)
+
+§172: PCM dispatch, retained Hold/Resume и отложенное native sessionStopped теперь несут пару sessionId/startRequestId от TS через Capacitor до Android. Синхронизированные service methods проверяют обе идентичности до изменения PCM/AudioTrack, receipt Hold/Resume подтверждает тот же START, позднее событие старой службы не отзывает новый owner. Native synchronous model cancellation сохраняет исходный контракт. Добавлены 2 поведенческие регрессии и source contracts. APK №231 (47328191800) success и Fermata №121 (47328191468) success для §171. Новый CI не подтверждён; полная локальная сборка недоступна. №3 82,0→82,5 (+0,5 п.п.), №15 91,6→92,0 (+0,4 п.п.), остальные без изменений. Независимые допуски №4/14 неизменны.
+
+- PCM and retained commands require sessionId and startRequestId in the synchronized service, not only at the JavaScript receipt. Retained command receipts and queued stop notifications carry the original START.
+- The delayed WebView stop observer has a separate two-identity contract; synchronous native model cancellation remains unchanged.
 - Следующая точка: №15 длительный адаптивный поток и допущенный Play; №3 lifecycle/resource/route/recovery; №2 production package после независимых №4/14. Ручная приёмка отдельно.
