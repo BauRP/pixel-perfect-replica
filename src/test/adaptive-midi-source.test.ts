@@ -208,6 +208,24 @@ describe("local, instrument-only adaptive model handoff",()=>{
     expect(await source.next()).not.toBeNull();
     expect(generate).toHaveBeenCalledTimes(1);
   });
+  it("rechecks settings at the actual native boundary even before the revision poll",async()=>{
+    const s=setup();
+    let ready!:()=>void;
+    const encoded=new Promise<void>(resolve=>{ready=resolve;});
+    const actual=vi.fn(async()=>score());
+    const source=new AdaptiveMidiSource({generate:async(_request,_signal,_header,_deadline,beforeInference)=>{
+      await encoded;
+      beforeInference?.();
+      return actual();
+    }},s.inputs);
+    const pending=source.next();
+    for(let i=0;i<8;i++)await Promise.resolve();
+    s.change();ready();
+    await expect(pending).rejects.toThrow("Настройки изменились");
+    expect(actual).not.toHaveBeenCalled();
+    expect(await source.next()).not.toBeNull();
+    expect(actual).toHaveBeenCalledTimes(1);
+  });
   it("does not consume an already prepared batch part when dispatch is deferred",async()=>{
     const s=setup(),generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),score()]}));
     const source=new AdaptiveMidiSource({generate},s.inputs);

@@ -164,7 +164,7 @@ let nativeGenerationBusy=false;
 export async function generateNativeFermataTokens(header:Readonly<FermataHeader>,
     maxTokens=2048,diversity:"familiar"|"moderate"|"experimental"="moderate",
     signal?:AbortSignal,maxPerformance=false,previous:readonly string[]=[],audioSessionId=0,
-    reusePreparedModel=false,compositionDeadline?:number):Promise<readonly string[]> {
+    reusePreparedModel=false,compositionDeadline?:number,beforeInference?:()=>void):Promise<readonly string[]> {
   const prefix=prepareFermataPrefix(header,previous,maxTokens);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   if(nativeGenerationBusy)throw new Error("Музыкальная модель ещё занята");
@@ -191,7 +191,6 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   // operation only if the first attempt left room in the score deadline.
   // Never fabricate a BAR, trim the output or retry native failures.
   for(let attempt=0;attempt<2;attempt++){
-  const timeoutMs=remainingFermataGenerationMs(samplingDeadline);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   let cancellation:Promise<void>|undefined;
   const operationId=newOperationId();
@@ -200,6 +199,11 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   let value:unknown;
   try{
     if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+    // Encoding is asynchronous; a queued Hold or resource revocation may
+    // have won while the original vocabulary was being read.
+    beforeInference?.();
+    if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+    const timeoutMs=remainingFermataGenerationMs(samplingDeadline);
     value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance,operationId,audioSessionId,timeoutMs});
   }finally{
     signal?.removeEventListener("abort",cancel);

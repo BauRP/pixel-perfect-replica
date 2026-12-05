@@ -33,7 +33,8 @@ function scoreBatch(value:unknown):readonly unknown[]{
 export interface LicensedLocalMidiGenerator {
   /** The original REMI+ header strings, not guessed tokenizer IDs. */
   generate(request:Readonly<MusicRequest>,signal:AbortSignal,
-    conditioning:Readonly<FermataHeader>,compositionDeadline:number):Promise<unknown|null>;
+    conditioning:Readonly<FermataHeader>,compositionDeadline:number,
+    assertNativeDispatch?:()=>void):Promise<unknown|null>;
 }
 export interface LiveMusicRequestInputs {
   currentSettings():Settings;
@@ -189,7 +190,16 @@ export class AdaptiveMidiSource implements RealScoreSource {
             if(controller.signal.aborted)return null;
             remainingFermataGenerationMs(compositionDeadline);
             assertRevision();
-            return this.generator.generate(frozen,controller.signal,conditioning.value,compositionDeadline);
+            const assertNativeDispatch=()=>{
+              if(controller.signal.aborted||signal?.aborted)throw Error("Музыкальная генерация остановлена");
+              remainingFermataGenerationMs(compositionDeadline);
+              assertRevision();
+              assertDispatch?.();
+              if(controller.signal.aborted||signal?.aborted)throw Error("Музыкальная генерация остановлена");
+              remainingFermataGenerationMs(compositionDeadline);
+              assertRevision();
+            };
+            return this.generator.generate(frozen,controller.signal,conditioning.value,compositionDeadline,assertNativeDispatch);
           }).finally(()=>{this.nativeInFlight=false;});
           // Track actual generator settlement independently of the aborted
           // JS wait. Do not reject the settlement receipt on native failure.

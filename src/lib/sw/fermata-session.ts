@@ -173,17 +173,28 @@ export async function runNativeFermataSession(
     let captureScheduled=false;
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const source=new AdaptiveMidiSource({
-      generate:async(request,signal,header,compositionDeadline)=>{
+      generate:async(request,signal,header,compositionDeadline,assertNativeDispatch)=>{
         if(signal.aborted||cancelled())throw new Error("Генерация остановлена");
-        // AdaptiveMidiSource has already frozen preferences and conditioning.
-        // Capture belongs to the session, not to an individual model request.
-        if(!captureScheduled){
-          captureScheduled=true;
-          startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen);
-        }
+        // Admission must survive the asynchronous original tokenizer call.
+        // The first actual inference claims this composition; already admitted
+        // continuations keep the same original deadline and cancellation.
+        let dispatched=false;
+        const beforeInference=()=>{
+          if(signal.aborted||cancelled())throw new Error("Генерация остановлена");
+          if(!dispatched){
+            assertNativeDispatch?.();
+            dispatched=true;
+            // The base request is already frozen, and optional capture starts
+            // only after its real native inference is admitted.
+            if(!captureScheduled){
+              captureScheduled=true;
+              startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen);
+            }
+          }
+        };
         const generate=(previous:readonly string[],budget:number,abort:AbortSignal)=>
           generateNativeFermataTokens(header,budget,request.diversity,abort,
-            inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline);
+            inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline,beforeInference);
         const decodeBudget:FermataDecodeBudget={signal,deadline:compositionDeadline};
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
