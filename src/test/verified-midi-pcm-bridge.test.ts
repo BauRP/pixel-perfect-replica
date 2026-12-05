@@ -271,3 +271,18 @@ it("releases an acquired synth when renderer Stop wins a held packet wait",async
     expect(await gate.resume()).toMatchObject({ok:true});expect(render).toHaveBeenCalledTimes(1);
   }finally{gate.close();vi.useRealTimers();}
 });
+
+
+it("stops the real sink when a preference boundary throws after one completed score",async()=>{
+  const first=valid(),second=valid();
+  let requests=0;
+  const stop=vi.fn(async()=>({ok:true as const,value:undefined}));
+  const result=await renderContinuousVerifiedMidiToPcm({
+    next:async()=>++requests===1?first:second,
+    isCurrent:score=>{if(score===second)throw Error("preference source unavailable");return true;},
+  },{
+    ready:async()=>true,render:async input=>new Uint8Array(input.frameCount*4),
+  },{submit:async bytes=>({ok:true,value:bytes.length}),stop},{maxScores:2,prefetchLeadFrames:0});
+  expect(result).toMatchObject({ok:false,code:"ERROR",completedScores:1,totalFrames:2_880_000});
+  expect(stop).toHaveBeenCalledTimes(1);
+});

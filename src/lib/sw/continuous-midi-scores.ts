@@ -96,7 +96,11 @@ async function fetchScoreOnce(source:RealScoreSource,options?:SequenceOptions,pr
   const gate=options?.playbackGate;
   if(cancelled(options)||prefetchAbort?.aborted)return {kind:"cancelled"};
   if(gate&&!gate.isOpen){
-    if(!await waitForOpenGate(options,prefetchAbort))return {kind:"cancelled"};
+    // A speculative request has no owner yet. Drop it at once instead of
+    // holding an obsolete speculative slot until Resume; the mandatory
+    // boundary request will wait for the gate independently.
+    if(prefetchAbort)return {kind:"deferred",message:"Предварительная генерация отложена"};
+    if(!await waitForOpenGate(options))return {kind:"cancelled"};
     return fetchScoreOnce(source,options,prefetchAbort,retry);
   }
   // Resource permission belongs to actual speculative dispatch, not the
@@ -245,9 +249,10 @@ export async function streamRealMidiScores(
      !Number.isSafeInteger(renderWait)||renderWait<1000||renderWait>300_000)
     return {ok:false,code:"ERROR",message:"Неверные ограничения музыкального потока",completedScores:0,totalFrames:0};
   let totalFrames=0,completedScores=0;
-  let next=await fetchScore(source,options);
   const fail=(code:"ERROR"|"UNAVAILABLE",message:string):SequenceOutcome=>
     ({ok:false,code,message,completedScores,totalFrames});
+  try{
+  let next=await fetchScore(source,options);
   let replaced=false;
   const waitForBoundary=()=>waitForOpenGate(options);
   while(completedScores<maxScores){
@@ -361,4 +366,11 @@ export async function streamRealMidiScores(
     if(next.kind==="deferred")next=await fetchScore(source,options);
   }
   return {ok:true,completedScores,totalFrames};
+  }catch(error){
+    // Preference/admission callbacks can throw outside the renderer's
+    // guarded promise. Return a typed terminal outcome with the exact
+    // completed prefix so the continuous PCM owner always stops its sink.
+    return fail(options?.signal?.aborted?"UNAVAILABLE":"ERROR",
+      error instanceof Error?error.message:"Ошибка музыкального потока");
+  }
 }

@@ -97,14 +97,16 @@ export async function runNativeFermataSession(
   // Resource measurements are asynchronous and never delay audio admission.
   // Unknown/stale health disables speculative work, not an explicit boundary request.
   let health:PrefetchHealth|null=null,measuredAt=-Infinity,lastHealthRequest=-Infinity;
+  let healthPhase:number|undefined,requestedHealthPhase:number|undefined;
   let healthPending=false;
   const refreshHealth=()=>{
-    const now=performance.now();
-    if(healthPending||cancelled()||now-lastHealthRequest<10_000)return;
-    healthPending=true;lastHealthRequest=now;
+    const now=performance.now(),phase=playbackGate.stableState;
+    if(healthPending||cancelled()||phase?.phase!=="open"||
+       (requestedHealthPhase===phase.version&&now-lastHealthRequest<10_000))return;
+    healthPending=true;lastHealthRequest=now;requestedHealthPhase=phase.version;
     void getNativePerformanceSnapshot().then(snapshot=>{
-      if(cancelled())return;
-      health=snapshot;
+      if(cancelled()||playbackGate.stableState?.version!==phase.version)return;
+      health=snapshot;healthPhase=phase.version;
       measuredAt=now;
     }).catch(()=>{health=null;}).finally(()=>{healthPending=false;});
   };
@@ -112,7 +114,8 @@ export async function runNativeFermataSession(
     onSuspendCapture??(async()=>{}),
     ()=>startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen),interrupt);
   const sessionOptions:SequenceOptions={...options,signal:sessionAbort.signal,isCancelled:cancelled,playbackGate,
-    canPrefetch:()=>allowsFermataPrefetch(health,measuredAt,performance.now(),inputs.currentSettings().batteryMode)&&
+    canPrefetch:()=>playbackGate.isOpen&&healthPhase===playbackGate.stableState?.version&&
+      allowsFermataPrefetch(health,measuredAt,performance.now(),inputs.currentSettings().batteryMode)&&
       options.canPrefetch?.()!==false};
   try{
     if(awaitingNativeRelease){

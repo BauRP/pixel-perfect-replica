@@ -521,3 +521,17 @@ it("treats a final native speculative dispatch deferral as a normal boundary req
   expect(result).toMatchObject({ok:true,completedScores:2});
   expect(calls).toBe(3);
 });
+
+
+it("preserves completed score totals when the next boundary preference check throws",async()=>{
+  let calls=0;
+  const source={next:async()=>({id:++calls}),isCurrent:(score:unknown)=>{
+    if((score as {id:number}).id===2)throw Error("preference source unavailable");
+    return true;
+  }};
+  const result=await streamRealMidiScores(source,async(_score,progress)=>{
+    progress({renderedFrames:1,totalFrames:1});
+    return {ok:true,frames:1};
+  },{maxScores:2,prefetchLeadFrames:0});
+  expect(result).toEqual({ok:false,code:"ERROR",message:"preference source unavailable",completedScores:1,totalFrames:1});
+});

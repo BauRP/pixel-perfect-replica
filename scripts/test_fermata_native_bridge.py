@@ -180,7 +180,17 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(routeChanged||newInputDeviceId<0)continue;",native)
         adapter=src("src/lib/sw/native-sensors.ts")
         self.assertIn("routeFence.advanceGeneration(event.routeGeneration)",adapter)
-        self.assertIn("finally{unsubscribeRoute();}",adapter)
+        self.assertIn("return combineSensorObservers(unsubscribeSound,unsubscribeRoute);",adapter)
+        self.assertIn("return combineSensorObservers(data,route);",adapter)
+        self.assertIn("for(const unsubscribe of subscriptions){try{unsubscribe();}catch",adapter)
+        self.assertIn("subscriptions.map(subscription=>subscription.ready??true)",adapter)
+
+    def test_speculative_health_receipts_are_scoped_to_open_phase(self):
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertIn('phase?.phase!=="open"',session)
+        self.assertIn("requestedHealthPhase===phase.version",session)
+        self.assertIn("playbackGate.stableState?.version!==phase.version",session)
+        self.assertIn("healthPhase===playbackGate.stableState?.version",session)
 
     def test_packaged_yamnet_and_all_music_apk_arm64_libraries_are_verified(self):
         verify=src("scripts/verify_android_apk.py")
