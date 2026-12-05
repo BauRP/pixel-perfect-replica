@@ -297,3 +297,44 @@ it("does not deliver an older hardware position after a reentrant newer observat
   expect(later.mock.calls).toEqual([[{positionSec:2,segmentSec:120}]]);
   const stopping=engine.stopLiveSession();finish(stopped);expect(await stopping).toMatchObject({ok:true});
 });
+
+
+it("retains genuine audible evidence arriving before the typed Resume receipt",async()=>{
+  let finish!:(v:SequenceOutcome)=>void;
+  let audible!:(v:boolean)=>void;
+  let resumeReceipt!:(v:Result)=>void;
+  const pause=vi.fn(async():Promise<Result>=>({ok:true,value:undefined}));
+  const resume=vi.fn(()=>new Promise<Result>(resolve=>{resumeReceipt=resolve;}));
+  const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+    async(_s,_g,_f,_d,_options,_controls,onAudible,_frames,onRetained)=>{
+      audible=onAudible!;onRetained?.({pause,resume});
+      return new Promise(resolve=>{finish=resolve;});
+    };
+  const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+  const states:SessionState[]=[];engine.observeEngineState(s=>states.push(s));
+  expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+  audible(true);expect(await engine.pauseSession()).toMatchObject({ok:true});
+  const resuming=engine.resumeSession();audible(true);
+  expect(states.at(-1)).toBe("RECOVERING");
+  resumeReceipt({ok:true,value:undefined});
+  expect(await resuming).toMatchObject({ok:true});
+  expect(states.at(-1)).toBe("LIVE");
+  const stopping=engine.stopLiveSession();finish(stopped);expect(await stopping).toMatchObject({ok:true});
+});
+it("keeps the previous confirmed playback state if final drain declines a pause",async()=>{
+  let finish!:(v:SequenceOutcome)=>void;
+  let audible!:(v:boolean)=>void;
+  const pause=vi.fn(async():Promise<Result>=>({ok:false,code:"UNAVAILABLE",message:"final drain"}));
+  const resume=vi.fn(async():Promise<Result>=>({ok:true,value:undefined}));
+  const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+    async(_s,_g,_f,_d,_options,_controls,onAudible,_frames,onRetained)=>{
+      audible=onAudible!;onRetained?.({pause,resume});
+      return new Promise(resolve=>{finish=resolve;});
+    };
+  const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+  const states:SessionState[]=[];engine.observeEngineState(s=>states.push(s));
+  expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+  audible(true);expect(await engine.pauseSession()).toMatchObject({ok:false,code:"UNAVAILABLE"});
+  expect(states.at(-1)).toBe("LIVE");
+  const stopping=engine.stopLiveSession();finish(stopped);expect(await stopping).toMatchObject({ok:true});
+});

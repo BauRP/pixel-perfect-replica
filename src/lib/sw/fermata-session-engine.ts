@@ -16,6 +16,7 @@ type Owner={
   controls?:FermataLiveControls;
   retained?:RetainedPlaybackControls;
   holdState?:"pausing"|"held"|"resuming";
+  resumeAudible?:boolean;
   playedFrames?:number;
   everAudible?:boolean;
   done:Promise<Result>;
@@ -37,6 +38,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   const inspect=deps.inspect??inspectFermataPackage;
   let owner:Owner|null=null;
   let state:SessionState="UNAVAILABLE";
+  let stateVersion=0;
   const listeners=new Set<(state:SessionState)=>void>();
   type Playback=Parameters<Parameters<MusicEngine["observePlaybackState"]>[0]>[0];
   const playbackListeners=new Set<(p:Playback)=>void>();
@@ -54,9 +56,10 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   const publish=(next:SessionState)=>{
     if(state===next)return;
     state=next;
+    const version=++stateVersion;
     for(const cb of [...listeners]){
       // A listener may synchronously Stop or start another transition.
-      if(state!==next)break;
+      if(stateVersion!==version)break;
       if(!listeners.has(cb))continue;
       try{cb(next);}catch{/* observer isolation */}
     }
@@ -143,7 +146,10 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       const result=await run(settings,genres,deps.favorites,admission.value,{signal:abort.signal},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
         audible=>{
-          if(owner!==current||abort.signal.aborted||current.holdState)return;
+          if(owner!==current||abort.signal.aborted)return;
+          // The matching native gate can open before the typed Resume receipt.
+          if(current.holdState==="resuming"){current.resumeAudible=audible;return;}
+          if(current.holdState)return;
           if(audible)current.everAudible=true;
           publish(audible?"LIVE":"PREPARING");
         },
@@ -175,6 +181,8 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     const canHold=state==="LIVE"||(state==="PREPARING"&&(current.everAudible||system));
     if(hold?(!canHold||current.holdState!==undefined):current.holdState!=="held")
       return unavailable("Музыкальный поток не готов к команде");
+    const previousState=state;
+    delete current.resumeAudible;
     current.holdState=hold?"pausing":"resuming";
     publish("RECOVERING");
     if(current.abort.signal.aborted)return unavailable("Музыкальный сеанс остановлен");
@@ -184,11 +192,16 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     if(owner!==current||current.abort.signal.aborted)return unavailable("Музыкальный сеанс остановлен");
     if(!result.ok){
       // A final drain may decline a pause without changing native ownership.
-      if(hold&&result.code==="UNAVAILABLE"){delete current.holdState;publish("PREPARING");return result;}
+      if(hold&&result.code==="UNAVAILABLE"){delete current.holdState;publish(previousState);return result;}
       await stop("IDLE");return result;
     }
     if(hold){current.holdState="held";publish("PAUSED");}
-    else{delete current.holdState;publish("PREPARING");}
+    else{
+      const audible=current.resumeAudible===true;
+      delete current.resumeAudible;delete current.holdState;
+      if(audible)current.everAudible=true;
+      publish(audible?"LIVE":"PREPARING");
+    }
     return result;
   };
   return {

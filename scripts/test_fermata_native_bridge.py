@@ -272,6 +272,13 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(session.index("onPlayedFrames?.(frames)"),session.index("const result=await onSystemPause()"))
         self.assertLess(session.index("if(playbackGate.stableState?.version!==observedPhase.version)return;"),session.index("const result=await onSystemPause()"))
         self.assertIn("onStop(){stopInterruptedSession(expectedSession);}",service)
+        # Missing replies from a revoked phase cannot stop a fresh hold/resume.
+        self.assertIn("if(missedPhaseVersion!==observedPhase?.version)",session)
+        self.assertIn("playbackGate.stableState?.version===observedPhase.version&&++missed>=2",session)
+        self.assertIn("if(!status){recordMiss();return;}",session)
+        self.assertIn(".catch(recordMiss).finally",session)
+        self.assertIn("if(!cancelled()&&playbackGate.stableState?.version===observedPhase.version)",session)
+        self.assertIn("if(stateVersion!==version)break;",engine)
         # The revoked-START branch has a separate neutral foreground
         # notification. The real media notification still requires MediaSession.
         self.assertLess(service.index("createMediaSession(pcmSessionId)"),

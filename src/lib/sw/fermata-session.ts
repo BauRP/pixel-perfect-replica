@@ -73,6 +73,7 @@ export async function runNativeFermataSession(
   let openingAttempted=false;
   let monitor:ReturnType<typeof setInterval>|undefined;
   let checking=false,missed=0,lastConfirmedFrames=0;
+  let missedPhaseVersion:number|undefined;
   let nativeSessionId:number|null=null;
   let nativeStartRequestId:number|null=null;
   let interrupted=false;
@@ -295,10 +296,17 @@ export async function runNativeFermataSession(
             // A command can change it before the reply, so do not interpret
             // a transition-era snapshot as evidence of a failed hold.
             const observedPhase=playbackGate.stableState;
+            // A late read must not consume the recovery budget of a new phase.
+            if(missedPhaseVersion!==observedPhase?.version){
+              missed=0;missedPhaseVersion=observedPhase?.version;
+            }
+            const recordMiss=()=>{
+              if(!cancelled()&&observedPhase!==null&&
+                 playbackGate.stableState?.version===observedPhase.version&&++missed>=2)interrupt();
+            };
             void currentAudioSinkStatus().then(async status=>{
               if(cancelled())return;
-              if(!status){if(++missed>=2)interrupt();return;}
-              missed=0;
+              if(!status){recordMiss();return;}
               if(!matchesAuthorizedNativeAudioStatus(status)||!status.serviceActive||!status.readyForPcm||status.lastAudioError||
                  !Number.isSafeInteger(status.sessionId)||status.sessionId<=0||
                  (nativeSessionId!==null&&nativeSessionId!==status.sessionId))interrupt();
@@ -306,6 +314,7 @@ export async function runNativeFermataSession(
                 const latestPhase=playbackGate.stableState;
                 // A response spanning a phase change cannot publish LIVE or position.
                 if(observedPhase===null||latestPhase?.version!==observedPhase.version)return;
+                missed=0;
                 if(status.retainedPause!==(observedPhase.phase==="held")){
                   interrupt();return;
                 }
@@ -341,10 +350,11 @@ export async function runNativeFermataSession(
                 // Only the matching Android session can publish playback evidence.
                 if(!cancelled()){
                   try{onAudible?.(status.audible===true&&status.retainedPause!==true&&playbackGate.isOpen);}catch{/* observer isolation */}
-                  if(!cancelled())try{onPlayedFrames?.(played);}catch{/* observer isolation */}
+                  if(!cancelled()&&playbackGate.stableState?.version===observedPhase.version)
+                    try{onPlayedFrames?.(played);}catch{/* observer isolation */}
                 }
               }
-            }).catch(()=>{if(!cancelled()&&++missed>=2)interrupt();}).finally(()=>{checking=false;});
+            }).catch(recordMiss).finally(()=>{checking=false;});
           },1000);
         }
         if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
