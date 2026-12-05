@@ -561,7 +561,7 @@ public final class SoundWorldPlaybackService extends Service {
       }
       while (running.get() && !paused.get()) {
         synchronized(this){
-          if(!awaitRetainedResume(expectedSession,routeTrack))break;
+          if(!awaitRetainedResume(expectedSession,routeTrack,outputWake))break;
           if(observedPauseRevision!=retainedPauseRevision){
             observedPauseRevision=retainedPauseRevision;
             lastRealPcmAt=SystemClock.elapsedRealtime();
@@ -588,7 +588,7 @@ public final class SoundWorldPlaybackService extends Service {
         lastRealPcmAt = SystemClock.elapsedRealtime();
         // Same lock as pauseAudio: late writer must not call play AFTER stop.
         synchronized (this) {
-          if(!awaitRetainedResume(expectedSession,routeTrack))break;
+          if(!awaitRetainedResume(expectedSession,routeTrack,outputWake))break;
           if(observedPauseRevision!=retainedPauseRevision){
             observedPauseRevision=retainedPauseRevision;
             lastRealPcmAt=SystemClock.elapsedRealtime();
@@ -615,7 +615,7 @@ public final class SoundWorldPlaybackService extends Service {
           // nonblocking write and a bounded wait preserve exact packet order
           // while allowing Pause/Stop to revoke output between writes.
           synchronized(this){
-            if(!awaitRetainedResume(expectedSession,routeTrack))break;
+            if(!awaitRetainedResume(expectedSession,routeTrack,outputWake))break;
             if(observedPauseRevision!=retainedPauseRevision){
               observedPauseRevision=retainedPauseRevision;
               lastHardwareProgress=SystemClock.elapsedRealtime();
@@ -853,15 +853,26 @@ public final class SoundWorldPlaybackService extends Service {
 
   // Called under the same monitor as STOP and nonblocking writes. wait()
   // releases the monitor, retaining the local packet cursor without spinning.
-  private synchronized boolean awaitRetainedResume(int expectedSession,AudioTrack track)throws InterruptedException{
+  private synchronized boolean awaitRetainedResume(int expectedSession,AudioTrack track,
+      PowerManager.WakeLock outputWake)throws InterruptedException{
     if(expireSystemPause(expectedSession))return false;
+    boolean slept=false;
     while(retainedPause&&pcmSessionId==expectedSession&&audioTrack==track&&running.get()){
+      // A retained pause keeps the hardware cursor, not the CPU awake.
+      // Only the same writer owns this non-reference-counted wake lock.
+      if(outputWake!=null&&outputWake.isHeld())outputWake.release();
+      slept=true;
       long left=RETAINED_PAUSE_TIMEOUT_MS-(SystemClock.elapsedRealtime()-retainedPauseAt);
       if(left<=0){pauseAudio();stopSelf();return false;}
       wait(Math.min(left,250L));
     }
-    return pcmSessionId==expectedSession&&audioTrack==track&&currentStartRequest(activeStartRequest)&&
+    boolean allowed=pcmSessionId==expectedSession&&audioTrack==track&&currentStartRequest(activeStartRequest)&&
       SoundWorldPcmLifecyclePolicy.mayPrepareOutput(foregroundReady.get(),paused.get(),running.get());
+    // An explicit, matching Resume restores the bounded lease, including
+    // a composition gap before the next PCM arrives. STOP never reacquires.
+    if(allowed&&slept&&outputWake!=null&&!outputWake.isHeld())
+      outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS);
+    return allowed;
   }
 
   public synchronized void pauseAudio() {

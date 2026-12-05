@@ -163,3 +163,33 @@ describe("Fermata original conditioning tokens without fake notes",()=>{
     if(v.ok)expect(v.value.genre).toBe("popular");
   });
 });
+
+
+it("honors the ranked favorite history in familiar mode instead of catalog order",()=>{
+  const request={...mk({...DEFAULT_SETTINGS,chosenGenreIds:["g01-s01","g02-s01","g06-s01"]}),
+    emphasizedGenres:["g06-s01","g02-s01"],diversity:"familiar" as const};
+  const result=buildFermataConditioning(request,0);
+  expect(result.ok&&result.value.genre).toBe("jazz");
+});
+it("gives favorites extra turns in moderate mode but not experimental mode",()=>{
+  const request={...mk({...DEFAULT_SETTINGS,chosenGenreIds:["g01-s01","g02-s01","g06-s01"]}),
+    emphasizedGenres:["g06-s01"]};
+  const at=(diversity:"moderate"|"experimental",count:number)=>Array.from({length:count},(_,i)=>{
+    const result=buildFermataConditioning({...request,diversity},i);
+    if(!result.ok)throw Error(result.reason);
+    return result.value.genre;
+  });
+  expect(at("moderate",8)).toEqual(["jazz","popular","electronic","jazz","jazz","popular","electronic","jazz"]);
+  expect(at("experimental",6)).toEqual(["jazz","popular","electronic","jazz","popular","electronic"]);
+});
+it("never lets favorite weighting promote a soft dislike or a hard exclusion",()=>{
+  const request={...mk({...DEFAULT_SETTINGS,chosenGenreIds:["g01-s01","g02-s01","g06-s01"],
+    dislikes:{"g06":"notPreferred" as const,"g02":"excluded" as const}}),
+    emphasizedGenres:["g06-s01","g02-s01"],diversity:"moderate" as const};
+  const genres=Array.from({length:8},(_,i)=>{
+    const result=buildFermataConditioning(request,i);
+    if(!result.ok)throw Error(result.reason);
+    return result.value.genre;
+  });
+  expect(genres).toEqual(["popular","popular","popular","jazz","popular","popular","popular","jazz"]);
+});

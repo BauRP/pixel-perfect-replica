@@ -174,7 +174,12 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   // Rotate distinct model-supported genre families, not every UI subgenre
   // with the same coarse token. Familiar keeps favorite/history priority.
   const weakGenres=permitted.filter(id=>!notWeak.includes(id));
-  const rank=(pool:readonly string[])=>[...pool.filter(id=>emph.has(id)),...pool.filter(id=>!emph.has(id))];
+  // Preserve the actual history ranking, not the catalog ordering of
+  // favorited genres. No favorite may override exclusions or soft dislikes.
+  const rank=(pool:readonly string[])=>[
+    ...request.emphasizedGenres.filter((id,index,all)=>pool.includes(id)&&all.indexOf(id)===index),
+    ...pool.filter(id=>!emph.has(id)),
+  ];
   const defaultsFor=(id:string):readonly string[]=>{
     if(id.startsWith("g12-")&&id!=="g12-s04"&&id!=="g12-s03"&&id!=="g12-s06")return ["i3-01","i3-03","i4-07"];
     if(id==="g13-s04")return ["i8-05"]; // Japanese koto
@@ -242,7 +247,14 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const rotationIndex=weakSlot?Math.floor(sequenceIndex/4):
     rotating&&preferredPlayable.length>0&&weakPlayable.length>0?
       sequenceIndex-Math.floor(sequenceIndex/4):sequenceIndex;
-  const preferred=rotating?distinct[rotationIndex%Math.max(1,distinct.length)]:playable[0];
+  // Moderate diversity gives each distinct favored arrangement one
+  // extra slot per full rotation, while experimental visits every
+  // eligible arrangement once. No selected non-favorite is starved.
+  // Weak genres still consume only the pre-existing one-in-four slots.
+  const favored=distinct.filter(id=>emph.has(id));
+  const rotation=request.diversity==="moderate"&&!weakSlot&&favored.length>0&&favored.length<distinct.length
+    ?[...distinct,...favored]:distinct;
+  const preferred=rotating?rotation[rotationIndex%Math.max(1,rotation.length)]:playable[0];
   if(!preferred)return {ok:false,reason:"Нет разрешённого жанра Fermata"};
   const genre=COARSE_GENRE[preferred.slice(0,3)];
   if(!genre)return {ok:false,reason:"Жанр не поддерживается оригинальной моделью"};

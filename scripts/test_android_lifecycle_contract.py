@@ -379,6 +379,13 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(hold.index("track.pause()"),hold.rindex("if(expireSystemPause(expectedSession))return false;"))
         self.assertLess(hold.rindex("if(expireSystemPause(expectedSession))return false;"),hold.index("retainedPause=true;"))
         self.assertEqual(src.count("!outputWake.isHeld()||lastRealPcmAt-wakeRenewedAt>=60_000L"),2)
+        self.assertEqual(src.count("awaitRetainedResume(expectedSession,routeTrack,outputWake)"),3)
+        wait=src.split("private synchronized boolean awaitRetainedResume",1)[1].split("public synchronized void pauseAudio()",1)[0]
+        self.assertLess(wait.index("while(retainedPause"),wait.index("outputWake.release()"))
+        self.assertLess(wait.index("outputWake.release()"),wait.index("wait(Math.min(left,250L))"))
+        self.assertIn("if(allowed&&slept&&outputWake!=null&&!outputWake.isHeld())",wait)
+        self.assertIn("currentStartRequest(activeStartRequest)",wait)
+        self.assertLess(wait.index("boolean allowed="),wait.index("outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS)"))
         self.assertIn("idleHandler.postDelayed(systemPauseExpiry,SYSTEM_PAUSE_TIMEOUT_MS)",src)
         self.assertIn("SYSTEM_PAUSE_TIMEOUT_MS=4_000L",src)
         self.assertIn("retainedPause=true;\n      clearSystemPauseRequest();",src)
