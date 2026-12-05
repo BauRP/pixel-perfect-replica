@@ -12,6 +12,7 @@ import struct
 import xml.etree.ElementTree as ET
 from scripts.configure_android_manifest import configure, A, ANDROID, PACKAGE, PERMISSIONS, SERVICES
 from scripts.verify_compiled_android_manifest import verify_manifest
+from scripts.configure_android_release_version import configure as configure_release_version, validate_version
 
 
 MAIN = Path(__file__).resolve().parent.parent / "native/android/MainActivity.java"
@@ -61,6 +62,36 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         callback=source.split("public synchronized void onSensorChanged(SensorEvent event)",1)[1].split("int type=",1)[0]
         self.assertIn("!granted(Manifest.permission.ACTIVITY_RECOGNITION)",callback)
         self.assertIn("stopStepsInternal();return;",callback)
+
+    def test_reviewed_release_version_is_explicit_and_configuration_is_atomic(self):
+        self.assertEqual(validate_version("123","1.2.3-beta.1"),(123,"1.2.3-beta.1"))
+        self.assertEqual(validate_version("2100000000","2.0"),(2100000000,"2.0"))
+        for code,name in (("","1.0"),("0","1.0"),("01","1.0"),("2100000001","1.0"),("1",""),("1",'1.0";evil()'),("1","$HOME")):
+            with self.subTest(code=code,name=name),self.assertRaises(ValueError):
+                validate_version(code,name)
+        with tempfile.TemporaryDirectory() as directory:
+            gradle=Path(directory)/"build.gradle"
+            original='android {\n    defaultConfig {\n        applicationId "kz.soundworld.ar"\n        versionCode 1\n        versionName "1.0"\n    }\n}\n'
+            gradle.write_text(original)
+            configure_release_version(gradle,"123","1.2.3")
+            expected=original.replace("versionCode 1","versionCode 123").replace('"1.0"','"1.2.3"')
+            self.assertEqual(gradle.read_text(),expected)
+            configure_release_version(gradle,"123","1.2.3")
+            self.assertEqual(gradle.read_text(),expected)
+            for changed in (original.replace('versionName "1.0"','versionName externalValue'),original+'versionCode 2\n'):
+                gradle.write_text(changed)
+                with self.assertRaises(ValueError):
+                    configure_release_version(gradle,"124","1.2.4")
+                self.assertEqual(gradle.read_text(),changed)
+
+    def test_reviewed_aab_version_configuration_precedes_build_without_touching_diagnostics(self):
+        workflow=(MAIN.parents[2]/".github/workflows/android_build.yml").read_text()
+        self.assertLess(workflow.index("name: Select independently cleared MNN variant"),workflow.index("name: Setup Bun"))
+        self.assertLess(workflow.index("name: Validate explicit reviewed release version"),workflow.index("name: Setup Bun"))
+        apply=workflow.split("name: Apply explicit version to generated Android host",1)[1].split("      - name:",1)[0]
+        self.assertIn("inputs.require_music_bundle && inputs.build_release_format",apply)
+        self.assertIn("--gradle android/app/build.gradle",apply)
+        self.assertIn('version_args=(--version-code "$RELEASE_VERSION_CODE" --version-name "$RELEASE_VERSION_NAME")',workflow)
 
     def test_generated_manifest_is_idempotent_and_preserves_private_services(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -141,7 +172,8 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         def fixture(exported=0,service_type=2,restricted=False,filter_present=False,
                     min_sdk=31,target_sdk=36,max_sdk=None,duplicate_sdk=False,app_enabled=None,service_enabled=None,
                     app_process=None,service_process=None,isolated=None,external=None,
-                    activity_process=None,activity_enabled=None,activity_exported=0xffffffff,activity_count=1):
+                    activity_process=None,activity_enabled=None,activity_exported=0xffffffff,activity_count=1,
+                    version_code=None,version_name=None,version_major=None):
             strings=[]
             chunks=[]
             def idx(s):
@@ -157,7 +189,11 @@ class AndroidLifecycleContractTests(unittest.TestCase):
                 chunks.append(struct.pack("<HHIII",0x102,16,16+len(ext)+len(attrs),1,0xffffffff)+ext+attrs)
             def end(name):
                 chunks.append(struct.pack("<HHIIIII",0x103,16,24,1,0xffffffff,idx(None),idx(name)))
-            start("manifest",[(None,"package",3,PACKAGE)])
+            root_attrs=[(None,"package",3,PACKAGE)]
+            if version_code is not None:root_attrs.append((ANDROID,"versionCode",0x10,version_code))
+            if version_name is not None:root_attrs.append((ANDROID,"versionName",3,version_name))
+            if version_major is not None:root_attrs.append((ANDROID,"versionCodeMajor",0x10,version_major))
+            start("manifest",root_attrs)
             sdk_attrs=[(ANDROID,"minSdkVersion",0x10,min_sdk),(ANDROID,"targetSdkVersion",0x10,target_sdk)]
             if max_sdk is not None:sdk_attrs.append((ANDROID,"maxSdkVersion",0x10,max_sdk))
             start("uses-sdk",sdk_attrs);end("uses-sdk")
@@ -197,6 +233,12 @@ class AndroidLifecycleContractTests(unittest.TestCase):
             body=pool+b"".join(chunks)
             return struct.pack("<HHI",3,8,len(body)+8)+body
         self.assertTrue(verify_manifest(fixture()))
+        self.assertTrue(verify_manifest(fixture(version_code=123,version_name="1.2.3"),(123,"1.2.3")))
+        for kwargs,reason in (({},"version code"),({"version_code":124,"version_name":"1.2.3"},"version code"),
+                              ({"version_code":123,"version_name":"1.2.4"},"version name"),
+                              ({"version_code":123,"version_name":"1.2.3","version_major":1},"major version code")):
+            with self.subTest(kwargs=kwargs),self.assertRaisesRegex(ValueError,reason):
+                verify_manifest(fixture(**kwargs),(123,"1.2.3"))
         self.assertTrue(verify_manifest(fixture(app_enabled=0xffffffff)))
         self.assertTrue(verify_manifest(fixture(service_enabled=1)))
         self.assertTrue(verify_manifest(fixture(service_enabled=0xffffffff)))

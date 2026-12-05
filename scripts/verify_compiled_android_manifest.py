@@ -9,6 +9,7 @@ import struct
 import zipfile
 from pathlib import Path
 from scripts.configure_android_manifest import ANDROID, PACKAGE, PERMISSIONS, SERVICES
+from scripts.configure_android_release_version import validate_version
 
 NONE=0xffffffff
 STRING=3
@@ -103,12 +104,18 @@ def parse_elements(data):
     require(not stack and strings is not None,"Incomplete binary XML")
     return nodes
 
-def verify_manifest(data):
+def verify_manifest(data,expected_version=None):
     nodes=parse_elements(data)
     roots=[i for i,n in enumerate(nodes) if n["parent"] is None]
     require(len(roots)==1 and nodes[roots[0]]["name"]=="manifest" and nodes[roots[0]]["namespace"] is None,"Expected single compiled manifest")
     root=roots[0]
     require(nodes[root]["attrs"].get((None,"package"))==(STRING,PACKAGE),"Unexpected compiled package")
+    if expected_version is not None:
+        code,name=expected_version
+        attrs=nodes[root]["attrs"]
+        require(attrs.get((ANDROID,"versionCode"))==(INTEGER,code),"Incorrect compiled Android version code")
+        require(attrs.get((ANDROID,"versionName"))==(STRING,name),"Incorrect compiled Android version name")
+        require(attrs.get((ANDROID,"versionCodeMajor")) in (None,(INTEGER,0)),"Unexpected compiled Android major version code")
     def children(parent,name):
         return [(i,n) for i,n in enumerate(nodes) if n["parent"]==parent and n["name"]==name and n["namespace"] is None]
     apps=children(root,"application")
@@ -162,14 +169,20 @@ def verify_manifest(data):
         require(not children(index,"intent-filter"),"Unexpected playback service intent filter: "+service)
     return True
 
-def verify_apk(path):
+def verify_apk(path,expected_version=None):
     with zipfile.ZipFile(path) as apk:
         entries=[i for i in apk.infolist() if i.filename=="AndroidManifest.xml"]
         require(len(entries)==1 and 0<entries[0].file_size<=4*1024*1024,"Invalid APK manifest entry")
-        verify_manifest(apk.read(entries[0]))
+        verify_manifest(apk.read(entries[0]),expected_version)
     print("Verified actual compiled private media services and required Android permissions")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("apk",type=Path)
-    verify_apk(p.parse_args().apk)
+    p.add_argument("--version-code")
+    p.add_argument("--version-name")
+    args=p.parse_args()
+    expected=None
+    if args.version_code is not None or args.version_name is not None:
+        expected=validate_version(args.version_code,args.version_name)
+    verify_apk(args.apk,expected)

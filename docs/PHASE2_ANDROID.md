@@ -21,3 +21,23 @@ SoundWorld AR uses the preserved Lovable/TanStack React interface with an offlin
 - Music player remains honest when Magenta is unavailable. No live AI song, no artificial microphone detections and no fake favorite entries.
 - Runtime Java is integrated through Capacitor plugins, with expensive AudioRecord/YAMNet and disk work outside UI thread.
 - Avoid changes to Lovable-managed project files or main branch.
+
+
+## Reviewed release-format versioning
+
+The existing reviewed-music AAB path remains disabled until the independent
+license and original velocity/decoder gates pass. For a future manually
+requested reviewed AAB, set both `release_version_code` and
+`release_version_name` in Android APK workflow dispatch. Choose an unused
+positive version code greater than the previously uploaded release's code
+from Play Console; the repository cannot determine that value. Version names
+support up to 64 ASCII letters, numbers, dots, underscores, plus and hyphens,
+starting with a letter or number. The generated app module receives both
+values before Gradle; the compiled matching APK must contain those exact values.
+Diagnostic builds keep the existing default metadata. The reviewed AAB uses
+the same configured Gradle project; its inventory is checked as before, but
+this is not an independent binary AAB version inspection or a signed release.
+The reviewed AAB stays unsigned and unpublished; use the existing local
+`scripts/sign_reviewed_music_aab.py` only after actual original decoder
+integration and independent release clearance, with an existing upload key.
+No Play Console upload is performed.
