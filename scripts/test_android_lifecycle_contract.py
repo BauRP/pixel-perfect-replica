@@ -54,6 +54,18 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(stop.index("activeCaptureEpoch < processedEpoch"),stop.index("lastStopEpoch>processedEpoch"))
         self.assertLess(stop.index("lastStopEpoch>processedEpoch"),stop.index("callbacks=new ArrayList<>(pendingStopCalls)"))
 
+    def test_failed_classifier_and_zero_reads_release_only_current_capture(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        read=source.split("private void readMic(",1)[1].split("private boolean currentInferenceRoute(",1)[0]
+        self.assertIn("while (currentCapture(rec, epoch) && healthy.get())",read)
+        self.assertIn("zeroNow-zeroReadSince>=5000",read)
+        self.assertIn("if (recorder == rec) stopProbeInternal();",read)
+        self.assertIn("if (currentCapture(rec,epoch)) sendError",read)
+        stopped=source.split("private void stopProbeInternal()",1)[1].split("private void enqueueCaptureStop(",1)[0]
+        self.assertIn('event.put("captureStopped",true)',stopped)
+        self.assertIn('event.put("captureEpoch",stoppedCaptureEpoch)',stopped)
+        self.assertLess(stopped.index("long stoppedCaptureEpoch=activeCaptureEpoch"),stopped.index("activeCaptureEpoch = -1"))
+
     def test_step_permission_revocation_releases_native_listener(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
         start=source.split("public synchronized void startSteps(PluginCall call)",1)[1].split("@PluginMethod",1)[0]

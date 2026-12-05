@@ -27,11 +27,11 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let closed=false,revision=0,lastBird=0,lastBirdObservation=0;
   const lifecycle=new SerialNativeOperations();
   let requested=false,ownsMic=false,ownsSteps=false;
-  let captureEpoch=0,micEpoch=-1,stepsEpoch=-1;
+  let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0;
   let closing:Promise<void>|undefined;
   let routeRevision=0,routePending=false;
   type Observation=boolean|Promise<boolean>;
-  let routeObserved:Observation=false,micObserved:Observation=false,stepsObserved:Observation=false;
+  let routeObserved:Observation=false,micObserved:Observation=false,stepsObserved:Observation=false,micEndObserved:Observation=true;
   // Registration is asynchronous on Android. A real receipt, not simply an
   // unsubscribe function, is required before an optional sensor can start.
   const subscribeOptional=(subscribe:()=>Unsubscribe):Observation=>{
@@ -108,13 +108,15 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     if(!allowed())return;
     const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
     const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
-    if(allowed()&&routeReady&&micReady&&!ownsMic){
+    const micEndReady=typeof micEndObserved==="boolean"?micEndObserved:await micEndObserved;
+    if(allowed()&&routeReady&&micReady&&micEndReady&&!ownsMic){
+      const fault=micFaultVersion;
       ambientAfter=Date.now();
       const result=await Promise.resolve().then(()=>allowed()?adapters.environment.startCapture():unavailable("Запуск микрофона отозван")).catch(()=>null);
       // An error/timeout may still have opened native capture. Retain cleanup
       // ownership without admitting evidence until STOP is confirmed.
       ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
-      if(result?.ok===true&&allowed())micEpoch=epoch;
+      if(result?.ok===true&&allowed()&&fault===micFaultVersion)micEpoch=epoch;
       else if(ownsMic)await stopMic();
     }
     const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
@@ -244,6 +246,22 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       lastRoute=settings.microphonePreference;lastAuto=settings.autoAudioRouting;
       lastMusicOnly=settings.musicOnlyMode;
     }));
+    if(adapters.environment.observeCaptureEnded){
+      micEndObserved=subscribeOptional(()=>adapters.environment.observeCaptureEnded!(()=>{
+        if(closed||!requested)return;
+        micFaultVersion++;
+        // Reject evidence immediately, even if the native release is delayed.
+        const owned=ownsMic&&micEpoch===captureEpoch;
+        const epoch=captureEpoch,fault=micFaultVersion;
+        micEpoch=-1;invalidateAmbient();
+        if(owned)void lifecycle.enqueue(async()=>{
+          if(epoch===captureEpoch&&fault===micFaultVersion&&ownsMic&&micEpoch===-1)
+            await stopMic();
+        }).catch(()=>undefined);
+        // No automatic restart loop after an unavailable microphone.
+        // Existing explicit route/privacy/visibility actions can reconcile.
+      }));
+    }
     routeObserved=subscribeOptional(()=>adapters.router.observeInputOutputChanges(()=>{
       if(!closed)invalidateAmbient();
     }));

@@ -49,6 +49,8 @@ export interface EnvironmentAnalyzer {
   startCapture(): Promise<Result>;
   stopCapture(): Promise<Result>;
   observeEnvironment(cb: (e: EnvironmentEvent) => void): Unsubscribe;
+  /** Matching native microphone ended unexpectedly; not a motion stop. */
+  observeCaptureEnded?(cb:()=>void):Unsubscribe;
 }
 
 export interface AudioDeviceRouter {

@@ -2,12 +2,17 @@ import {describe,it,expect,vi,afterEach} from "vitest";
 const native=vi.hoisted(()=>({
   status:vi.fn(async()=>({microphoneGranted:true,activityGranted:true,stepsSupported:true,yamnetIncluded:true})),
   setInputPreference:vi.fn(async()=>({selected:"auto"})),
-  startAnalysis:vi.fn(async()=>({started:true})),
+  startAnalysis:vi.fn(async()=>({started:true,captureEpoch:1})),
+  routeListener:null as null|((event:{captureStopped:boolean;captureEpoch:number})=>void),
   startSteps:vi.fn(async()=>({started:true})),
   stopAnalysis:vi.fn(async()=>({stopped:true})),
   stopMicrophoneProbe:vi.fn(async()=>({stopped:true})),
   stopSteps:vi.fn(async()=>({stopped:true})),
   beforeDispatch:vi.fn<(timeoutMs:number)=>void>(),
+  addListener:vi.fn(async(_event:string,listener:(event:{captureStopped:boolean;captureEpoch:number})=>void)=>{
+    native.routeListener=listener;
+    return {remove:async()=>{if(native.routeListener===listener)native.routeListener=null;}};
+  }),
 }));
 vi.mock("@capacitor/core",()=>({Capacitor:{getPlatform:()=>"android"},registerPlugin:()=>native}));
 vi.mock("../lib/sw/native-call-deadline",async(importOriginal)=>{
@@ -22,6 +27,8 @@ import {DEFAULT_SETTINGS,getSettingsSnapshot,updateSettings} from "../lib/sw/set
 const previous=getAdapters(),saved=getSettingsSnapshot();
 afterEach(async()=>{
   native.beforeDispatch.mockReset();
+  native.startAnalysis.mockReset().mockResolvedValue({started:true,captureEpoch:1});
+  native.routeListener=null;
   await stopSensorDiagnostics();
   registerAdapters(previous);
   updateSettings(()=>saved);
@@ -93,4 +100,37 @@ it("does not dispatch step registration when privacy changes inside the schedule
   expect(await a.activity.startCapture!()).toMatchObject({ok:false});
   expect(native.startSteps).not.toHaveBeenCalled();
   expect(native.stopAnalysis).not.toHaveBeenCalled();
+});
+
+
+it("ignores a delayed microphone-end event from an older native capture",async()=>{
+  const a=adapters();
+  const ended=vi.fn();
+  const dispose=a.environment.observeCaptureEnded!(ended);
+  try{
+    expect(await dispose.ready).toBe(true);
+    native.startAnalysis.mockResolvedValue({started:true,captureEpoch:100});
+    expect(await a.environment.startCapture()).toMatchObject({ok:true});
+    native.routeListener?.({captureStopped:true,captureEpoch:99});
+    expect(ended).not.toHaveBeenCalled();
+    native.routeListener?.({captureStopped:true,captureEpoch:100});
+    native.routeListener?.({captureStopped:true,captureEpoch:100});
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(native.stopSteps).not.toHaveBeenCalled();
+  }finally{dispose();await a.environment.stopCapture();}
+});
+it("rejects a capture that ended before its native start receipt arrived",async()=>{
+  const a=adapters();
+  const ended=vi.fn(),dispose=a.environment.observeCaptureEnded!(ended);
+  try{
+    expect(await dispose.ready).toBe(true);
+    native.startAnalysis.mockImplementationOnce(async()=>{
+      native.routeListener?.({captureStopped:true,captureEpoch:101});
+      return {started:true,captureEpoch:101};
+    });
+    expect(await a.environment.startCapture()).toMatchObject({ok:false,code:"ERROR"});
+    expect(ended).not.toHaveBeenCalled();
+    expect(native.stopAnalysis).toHaveBeenCalled();
+    expect(native.stopSteps).not.toHaveBeenCalled();
+  }finally{dispose();}
 });

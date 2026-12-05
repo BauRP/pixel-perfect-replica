@@ -14,7 +14,7 @@ import { SoundRouteFence } from "./sound-route-fence";
 import { SerialNativeOperations } from "./serial-native-operations";
 import { withNativeDeadline } from "./native-call-deadline";
 
-type NativeResult = { started?: boolean; stopped?: boolean; granted?: boolean; active?: boolean; name?: string; kind?: string; input?: string; output?: string };
+type NativeResult = { captureEpoch?:number; started?: boolean; stopped?: boolean; granted?: boolean; active?: boolean; name?: string; kind?: string; input?: string; output?: string };
 export interface SensorsStatus {
   yamnetIncluded: boolean;
   microphoneGranted: boolean;
@@ -81,6 +81,10 @@ let diagnosticEpoch = 0;
 let liveMicCommand=0,liveStepCommand=0;
 let activityEpoch=0;
 let ambientEpoch=0;
+let activeLiveCaptureEpoch:number|null=null,lastEndedCaptureEpoch=-1;
+function validCaptureEpoch(value:unknown):value is number{
+  return typeof value==="number"&&Number.isSafeInteger(value)&&value>0;
+}
 // A stop request invalidates pending start immediately, then runs AFTER any
 // in-flight native start. Without serialization a delayed startAnalysis() can
 // reopen Android AudioRecord AFTER the user's privacy opt-out.
@@ -95,6 +99,7 @@ function withSensorAdmission<T>(cancelled:()=>boolean,work:()=>Promise<T>,timeou
   },timeoutMs);
 }
 const stopNativeDiagnostics = async () => {
+  activeLiveCaptureEpoch=null;
   ambientEpoch++;activityEpoch++;
   // One rejected/never-resolved Capacitor callback must not poison the
   // lifecycle queue. Timed-out STOP is unknown, not proof of microphone off.
@@ -317,6 +322,7 @@ export function installNativeSensorAdapters(): void {
         // delayed start (permission prompt, route change or model loading).
         ++diagnosticEpoch;
         const epoch=++liveMicCommand;
+        activeLiveCaptureEpoch=null;
         return diagnosticOperations.enqueue(async ():Promise<Result> => {
           const cancelled=()=>epoch!==liveMicCommand ||
             !sensorsAllowed(getSettingsSnapshot());
@@ -333,12 +339,15 @@ export function installNativeSensorAdapters(): void {
             if(cancelled())return unavailable("Запуск анализа отменён");
             const result=await withSensorAdmission(cancelled,()=>native.startAnalysis(),12_000);
             if(cancelled())return unavailable("Запуск анализа отменён");
-            if(result.started)ambientEpoch++;
-            return result.started
-              ? {ok:true as const,value:undefined}
-              : unavailable("Модель YAMNet недоступна");
+            if(!result.started)return unavailable("Модель YAMNet недоступна");
+            if(!validCaptureEpoch(result.captureEpoch)||result.captureEpoch<=lastEndedCaptureEpoch)
+              throw Error("Android не подтвердил действующий сеанс микрофона");
+            activeLiveCaptureEpoch=result.captureEpoch;
+            ambientEpoch++;
+            return {ok:true as const,value:undefined};
           }catch(e){
             // Live microphone failure must not release an independent step stream.
+            activeLiveCaptureEpoch=null;
             ambientEpoch++;
             await withNativeDeadline(()=>native.stopAnalysis(),5000).catch(()=>undefined);
             return safeError(e);
@@ -352,6 +361,7 @@ export function installNativeSensorAdapters(): void {
       },
       stopCapture: () => {
         ++diagnosticEpoch;++liveMicCommand;ambientEpoch++;
+        activeLiveCaptureEpoch=null;
         // Do not wait for an old permission callback before telling Android
         // to release the microphone. The ordered stop below closes late starts.
         void Promise.resolve().then(()=>native.stopAnalysis()).catch(()=>undefined);
@@ -363,6 +373,14 @@ export function installNativeSensorAdapters(): void {
           finally{ambientEpoch++;}
         });
       },
+      observeCaptureEnded: cb=>subscribe<{captureStopped?:boolean;captureEpoch?:number}>("audioRouteChanged",event=>{
+        if(event?.captureStopped!==true||!validCaptureEpoch(event.captureEpoch))return;
+        lastEndedCaptureEpoch=Math.max(lastEndedCaptureEpoch,event.captureEpoch);
+        if(activeLiveCaptureEpoch!==event.captureEpoch)return;
+        activeLiveCaptureEpoch=null;
+        ambientEpoch++;
+        cb();
+      }),
       observeEnvironment: cb => {
         const stability=new AmbientStabilizer();
         const routeFence=new SoundRouteFence();

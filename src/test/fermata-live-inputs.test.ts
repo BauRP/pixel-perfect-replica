@@ -451,3 +451,39 @@ it("does not open a microphone without a confirmed route observer",async()=>{
   try{await live.startCapture();expect(mic).not.toHaveBeenCalled();}
   finally{await live.close();}
 });
+
+
+it("continues independent movement and base music after matching microphone termination",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  let now=1000;
+  vi.spyOn(Date,"now").mockImplementation(()=>now);
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false,activityMode:"auto"}));
+  let emit:(e:EnvironmentEvent)=>void=()=>{},ended:()=>void=()=>{};
+  type Motion=Parameters<Parameters<typeof previous.activity.observeWalkingRunningTransportRest>[0]>[0];
+  let step:(event:Motion)=>void=()=>{};
+  const stopMic=vi.fn(async()=>ok()),stopSteps=vi.fn(async()=>ok());
+  const mic=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:mic,stopCapture:stopMic,
+      observeEnvironment:cb=>{emit=cb;return ()=>{};},
+      observeCaptureEnded:cb=>{ended=cb;return ()=>{};}},
+    activity:{...previous.activity,startCapture:async()=>ok(),stopCapture:stopSteps,
+      observeWalkingRunningTransportRest:cb=>{step=cb;return ()=>{};}},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    emit({label:"rain",confidence:.99,timestamp:now,source:"phoneMic"});
+    step({activity:"walking",confidence:.99,bpm:120,timestamp:now});
+    expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"rain",stepPulseBpm:120});
+    const old=live.inputs.revision();
+    now=2000;ended();
+    emit({label:"rain",confidence:.99,timestamp:now,source:"phoneMic"});
+    expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"unknown",stepPulseBpm:120});
+    expect(live.inputs.revision()).toBe(old+1);
+    for(let i=0;i<12;i++)await Promise.resolve();
+    expect(stopMic).toHaveBeenCalledTimes(1);
+    expect(stopSteps).not.toHaveBeenCalled();
+    expect(mic).toHaveBeenCalledTimes(1);
+  }finally{await live.close();}
+});

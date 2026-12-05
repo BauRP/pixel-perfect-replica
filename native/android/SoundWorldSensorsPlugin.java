@@ -420,7 +420,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
           if (analysisActive != classify) {
             call.reject("Сначала остановите предыдущую проверку микрофона"); return;
           }
-          JSObject r = new JSObject(); r.put("started", true); call.resolve(r); return;
+          JSObject r = new JSObject(); r.put("started", true); r.put("captureEpoch",activeCaptureEpoch); call.resolve(r); return;
         }
       }
       // Prefer native YAMNet 16kHz microphone input. If a handset rejects
@@ -545,7 +545,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         captureThread = new Thread(() -> readMic(active, epoch, activeSampleRate, sessionBusy, sessionHealthy), "SoundWorld-Microphone-Probe");
         captureThread.setDaemon(true);
         captureThread.start();
-        JSObject r = new JSObject(); r.put("started", true); call.resolve(r);
+        JSObject r = new JSObject(); r.put("started", true); r.put("captureEpoch",epoch); call.resolve(r);
       } catch (Exception ex) {
         // A failed capture start must release EVERY resource opened so far,
         // including both policy and inference workers, and never leave a
@@ -585,21 +585,27 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     int priorInputType = -1;
     int priorInputDeviceId = -1;
     long windowGeneration=-1;
+    long zeroReadSince=-1;
     try {
-      while (currentCapture(rec, epoch)) {
+      while (currentCapture(rec, epoch) && healthy.get()) {
         if(!granted(Manifest.permission.RECORD_AUDIO))break;
         long generationBefore=micRouteGeneration.get();
         AudioDeviceInfo inputBefore=rec.getRoutedDevice();
         int n = rec.read(samples, 0, samples.length);
-        if (!currentCapture(rec, epoch)||!granted(Manifest.permission.RECORD_AUDIO)) break;
+        if (!currentCapture(rec, epoch)||!granted(Manifest.permission.RECORD_AUDIO)||!healthy.get()) break;
         if (n <= 0) {
-          if (n < 0) sendError("Ошибка чтения микрофона: " + n);
-          if (n < 0) break;
-          // Some vendor AudioRecord implementations return zero repeatedly
-          // while switching audio routes. A tight retry loop saturates CPU.
+          if (n < 0) {sendError("Ошибка чтения микрофона: " + n);break;}
+          // Allow a short route transition, but stop a stalled zero-read
+          // stream rather than recording nothing and consuming battery.
+          long zeroNow=SystemClock.elapsedRealtime();
+          if(zeroReadSince<0)zeroReadSince=zeroNow;
+          if(zeroNow-zeroReadSince>=5000){
+            sendError("Микрофон перестал передавать звуковые данные");break;
+          }
           SystemClock.sleep(10);
           continue;
         }
+        zeroReadSince=-1;
         // Do not combine samples from two distinct microphones into one
         // YAMNet window. A headset hotplug can happen during AudioRecord.read.
         AudioDeviceInfo inputNow = rec.getRoutedDevice();
@@ -705,7 +711,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         notifyListeners("micLevel", data);
       }
     } catch (Exception ex) {
-      if (capturing.get()) sendError("Сбой микрофона: " + ex.getMessage());
+      if (currentCapture(rec,epoch)) sendError("Сбой микрофона: " + ex.getMessage());
     } finally {
       java.util.Arrays.fill(samples, (short)0);
       java.util.Arrays.fill(soundWindow, 0f);
@@ -777,7 +783,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     } catch (Exception ex) {
       if (currentCapture(rec, epoch) && healthy.getAndSet(false))
         sendError("Ошибка YAMNet: " + ex.getMessage());
-      // Keep microphone probe alive; classification errors do not block the UI.
+      // The capture loop observes healthy=false and releases this recorder.
+      // A failed classifier must not retain an unused microphone.
     }
   }
 
@@ -789,6 +796,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private void stopProbeInternal() {
     synchronized (captureLock) {
       capturing.set(false);
+      long stoppedCaptureEpoch=activeCaptureEpoch;
       activeCaptureEpoch = -1;
       long stoppedGeneration=micRouteGeneration.incrementAndGet();
       AudioRecord rec = recorder; recorder = null;
@@ -796,6 +804,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         JSObject event=new JSObject();
         event.put("changed",true);
         event.put("routeGeneration",stoppedGeneration);
+        event.put("captureStopped",true);
+        event.put("captureEpoch",stoppedCaptureEpoch);
         notifyListeners("audioRouteChanged",event);
       }
       AudioClassifier cls = analyzer; analyzer = null;
