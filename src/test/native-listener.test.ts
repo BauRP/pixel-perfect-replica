@@ -44,3 +44,21 @@ describe("native listeners survive bridge teardown", () => {
     expect(() => unsubscribe()).not.toThrow();
   });
 });
+
+
+it("confirms real registration, failure and disposal before a late receipt",async()=>{
+  const remove=vi.fn(async()=>{});
+  const registered=manageNativeListener(()=>Promise.resolve({remove}));
+  expect(await registered.ready).toBe(true);
+  registered();
+  expect(remove).toHaveBeenCalledTimes(1);
+  const failed=manageNativeListener(()=>Promise.reject(Error("bridge gone")));
+  expect(await failed.ready).toBe(false);
+  let resolve!:(handle:{remove:()=>Promise<void>})=>void;
+  const lateRemove=vi.fn(async()=>{});
+  const late=manageNativeListener(()=>new Promise(r=>{resolve=r;}));
+  late();
+  expect(await late.ready).toBe(false);
+  resolve({remove:lateRemove});await Promise.resolve();
+  expect(lateRemove).toHaveBeenCalledTimes(1);
+});

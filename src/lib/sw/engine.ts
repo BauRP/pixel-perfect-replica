@@ -20,7 +20,9 @@ export const NOT_CONNECTED = "Музыкальный движок пока не 
 const unavailable = <T = void>(message = NOT_CONNECTED): Promise<Result<T>> =>
   Promise.resolve({ ok: false, code: "UNAVAILABLE", message });
 
-export type Unsubscribe = () => void;
+/** Native observers can expose a real asynchronous registration receipt.
+ * Synchronous/local observers retain the existing unsubscribe contract. */
+export type Unsubscribe = (() => void) & {readonly ready?:Promise<boolean>};
 
 export interface MusicEngine {
   checkAvailability(): Promise<Result<{ model: string }>>;

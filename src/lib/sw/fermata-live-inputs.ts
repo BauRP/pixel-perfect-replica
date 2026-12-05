@@ -1,6 +1,7 @@
 import {getAdapters,type ClipMeta,type Unsubscribe,type MusicEngine,type Result} from "./engine";
 import {getSettingsSnapshot,subscribeSettings,type Settings} from "./settings";
 import {SerialNativeOperations} from "./serial-native-operations";
+import {withNativeDeadline} from "./native-call-deadline";
 import {MusicControlPlanner} from "./music-control";
 import {musicSettingsRevisionKey} from "./music-preferences";
 import type {Atmosphere} from "./environment-smoothing";
@@ -29,11 +30,22 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1;
   let closing:Promise<void>|undefined;
   let routeRevision=0,routePending=false;
-  let micObserved=false,stepsObserved=false;
-  // Optional observers may be unavailable even though the music path is ready.
-  // Never open a capture whose observation could not be installed.
-  const subscribeOptional=(subscribe:()=>Unsubscribe):boolean=>{
-    try{cleanup.push(subscribe());return true;}catch{return false;}
+  type Observation=boolean|Promise<boolean>;
+  let routeObserved:Observation=false,micObserved:Observation=false,stepsObserved:Observation=false;
+  // Registration is asynchronous on Android. A real receipt, not simply an
+  // unsubscribe function, is required before an optional sensor can start.
+  const subscribeOptional=(subscribe:()=>Unsubscribe):Observation=>{
+    try{
+      const unsubscribe=subscribe();
+      cleanup.push(unsubscribe);
+      const receipt=unsubscribe.ready;
+      if(!receipt)return true;
+      return withNativeDeadline(()=>receipt,2000).then(registered=>registered===true,()=>false)
+        .then(registered=>{
+          if(!registered){try{unsubscribe();}catch{/* optional observer */}}
+          return registered;
+        });
+    }catch{return false;}
   };
   let ambientAfter=0,stepsAfter=0;
   // Ordinary new observations affect the next request. A revoked source is
@@ -94,7 +106,9 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     if(ownsMic&&micEpoch!==epoch)await stopMic();
     if(ownsSteps&&stepsEpoch!==epoch)await stopSteps();
     if(!allowed())return;
-    if(micObserved&&!ownsMic){
+    const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
+    const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
+    if(allowed()&&routeReady&&micReady&&!ownsMic){
       ambientAfter=Date.now();
       const result=await Promise.resolve().then(()=>allowed()?adapters.environment.startCapture():unavailable("Запуск микрофона отозван")).catch(()=>null);
       // An error/timeout may still have opened native capture. Retain cleanup
@@ -103,7 +117,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       if(result?.ok===true&&allowed())micEpoch=epoch;
       else if(ownsMic)await stopMic();
     }
-    if(allowed()&&stepsObserved&&!ownsSteps&&adapters.activity.startCapture){
+    const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
+    if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture){
       stepsAfter=Date.now();
       const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
       ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
@@ -229,10 +244,10 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       lastRoute=settings.microphonePreference;lastAuto=settings.autoAudioRouting;
       lastMusicOnly=settings.musicOnlyMode;
     }));
-    const routeObserved=subscribeOptional(()=>adapters.router.observeInputOutputChanges(()=>{
+    routeObserved=subscribeOptional(()=>adapters.router.observeInputOutputChanges(()=>{
       if(!closed)invalidateAmbient();
     }));
-    micObserved=routeObserved&&subscribeOptional(()=>adapters.environment.observeEnvironment(e=>{
+    micObserved=routeObserved===false?false:subscribeOptional(()=>adapters.environment.observeEnvironment(e=>{
       if(closed||!requested||!visible()||routePending||!ownsMic||micEpoch!==captureEpoch)return;
       const settings=getSettingsSnapshot();
       const age=Date.now()-e.timestamp;

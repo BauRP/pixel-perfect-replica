@@ -229,7 +229,16 @@ function subscribe<T>(event: "yamnet"|"step"|"analysisError"|"micLevel"|"audioRo
   if (!androidSensorsAvailable()) return () => {};
   let closed = false;
   const unsubscribe = manageNativeListener(() => native.addListener(event, data=>{if(!closed) cb(data as T);}));
-  return () => {closed=true;unsubscribe();};
+  return Object.assign(()=>{closed=true;unsubscribe();},{ready:unsubscribe.ready});
+}
+/** All registrations needed for this evidence stream must be confirmed. */
+function combineSensorObservers(...subscriptions:Unsubscribe[]):Unsubscribe{
+  const dispose=()=>{
+    for(const unsubscribe of subscriptions){try{unsubscribe();}catch{/* release the others */}}
+  };
+  const ready=Promise.all(subscriptions.map(subscription=>subscription.ready??true))
+    .then(results=>results.every(result=>result===true),()=>false);
+  return Object.assign(dispose,{ready});
 }
 /** Guard diagnostic and live consumers against already queued native events.
  * All current Android builds stamp a physical-route generation. */
@@ -254,7 +263,7 @@ function observeMicEvidence<T extends {timestamp:number;routeGeneration?:number}
     floor=Math.max(floor,value.routeGeneration!);
     cb(value);
   });
-  return ()=>{try{data();}finally{route();}};
+  return combineSensorObservers(data,route);
 }
 export function observeRawSound(cb:(sound:RawSound)=>void):Unsubscribe {
   return observeMicEvidence<RawSound>("yamnet",12000,value=>{
@@ -384,7 +393,7 @@ export function installNativeSensorAdapters(): void {
         const mapped:EnvironmentEvent={label:stable.atmosphere,rawLabel:e.label,confidence:stable.confidence,timestamp:stable.timestamp,source:e.source};
         cb(mapped);
         });
-        return ()=>{try{unsubscribeSound();}finally{unsubscribeRoute();}};
+        return combineSensorObservers(unsubscribeSound,unsubscribeRoute);
       },
     },
     activity: {

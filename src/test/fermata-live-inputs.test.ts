@@ -398,3 +398,56 @@ it("stops capture when the current route itself fails",async()=>{
     expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
   }finally{await live.close();}
 });
+
+
+it("keeps base music and independent movement available when native microphone observation fails",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const mic=vi.fn(async()=>ok()),steps=vi.fn(async()=>ok());
+  const dispose=vi.fn();
+  registerAdapters({
+    environment:{...previous.environment,startCapture:mic,
+      observeEnvironment:()=>Object.assign(dispose,{ready:Promise.resolve(false)})},
+    activity:{...previous.activity,startCapture:steps,stopCapture:async()=>ok()},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    expect(mic).not.toHaveBeenCalled();
+    expect(steps).toHaveBeenCalledTimes(1);
+    expect(dispose).toHaveBeenCalled();
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+  }finally{await live.close();}
+});
+it("never opens sensors when Play is revoked before observer registration completes",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let confirm!:(ready:boolean)=>void;
+  const ready=new Promise<boolean>(resolve=>{confirm=resolve;});
+  const mic=vi.fn(async()=>ok()),steps=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:mic,
+      observeEnvironment:()=>Object.assign(()=>{}, {ready})},
+    activity:{...previous.activity,startCapture:steps,stopCapture:async()=>ok()},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    const opening=live.startCapture();
+    await Promise.resolve();
+    const closing=live.close();confirm(true);
+    await opening;await closing;
+    expect(mic).not.toHaveBeenCalled();expect(steps).not.toHaveBeenCalled();
+  }finally{confirm(false);await live.close();}
+});
+it("does not open a microphone without a confirmed route observer",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const mic=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:mic,stopCapture:async()=>ok()},
+    router:{...previous.router,observeInputOutputChanges:()=>Object.assign(()=>{}, {ready:Promise.resolve(false)})},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{await live.startCapture();expect(mic).not.toHaveBeenCalled();}
+  finally{await live.close();}
+});

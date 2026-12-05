@@ -15,7 +15,7 @@ vi.mock("../lib/sw/native-call-deadline",async(importOriginal)=>{
   return {...real,withNativeDeadline:<T>(work:()=>Promise<T>,timeoutMs:number)=>
     real.withNativeDeadline(()=>{native.beforeDispatch(timeoutMs);return work();},timeoutMs)};
 });
-import {getAdapters,registerAdapters} from "../lib/sw/engine";
+import {getAdapters,registerAdapters,type Result} from "../lib/sw/engine";
 import {installNativeSensorAdapters,stopSensorDiagnostics} from "../lib/sw/native-sensors";
 import {DEFAULT_SETTINGS,getSettingsSnapshot,updateSettings} from "../lib/sw/settings";
 
