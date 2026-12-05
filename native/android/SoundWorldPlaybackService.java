@@ -51,22 +51,43 @@ public final class SoundWorldPlaybackService extends Service {
   // A reservation covers the gap before Android calls onCreate/onStartCommand.
   // A fresh Play must never adopt or invalidate an existing service or writer.
   private static int pendingStartRequest=0;
+  private static long pendingStartDeadline=0;
+  private static final long START_RESERVATION_TIMEOUT_MS=15_000L;
+  private static void clearStartReservation(){
+    pendingStartRequest=0;pendingStartDeadline=0;
+  }
+  // Called under the class monitor. An abandoned intent cannot reserve the
+  // process forever, or become valid again when Android finally delivers it.
+  private static void expireStartReservation(){
+    if(pendingStartRequest!=0&&SystemClock.elapsedRealtime()>=pendingStartDeadline){
+      START_REQUEST.compareAndSet(pendingStartRequest,pendingStartRequest+1);
+      clearStartReservation();
+    }
+  }
   public static synchronized int reserveStartRequest(){
+    expireStartReservation();
     if(active!=null||hasOutputOwner()||pendingStartRequest!=0)return 0;
     pendingStartRequest=START_REQUEST.incrementAndGet();
+    pendingStartDeadline=SystemClock.elapsedRealtime()+START_RESERVATION_TIMEOUT_MS;
     return pendingStartRequest;
   }
   private static synchronized void consumeStartReservation(int request){
-    if(pendingStartRequest==request)pendingStartRequest=0;
+    expireStartReservation();
+    if(pendingStartRequest==request)clearStartReservation();
   }
   public static synchronized void revokeStartRequests(){
-    pendingStartRequest=0;
+    clearStartReservation();
     START_REQUEST.incrementAndGet();
   }
   public static synchronized boolean revokeStartupRequest(int request){
     if(request<=0||!START_REQUEST.compareAndSet(request,request+1))return false;
-    if(pendingStartRequest==request)pendingStartRequest=0;
+    if(pendingStartRequest==request)clearStartReservation();
     return true;
+  }
+  // Activity destruction can revoke only its still-undelivered reservation.
+  // An already admitted background music service remains independent.
+  public static synchronized void revokePendingStartupRequest(int request){
+    if(request>0&&pendingStartRequest==request)revokeStartupRequest(request);
   }
   public int startRequestId(){return activeStartRequest;}
   private static boolean currentStartRequest(int request){

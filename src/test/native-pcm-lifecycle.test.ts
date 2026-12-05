@@ -521,3 +521,26 @@ it("cancels only the dispatched token on Stop during an unconfirmed START",async
     expect(authorizedNativeAudioSessionId()).toBeNull();
   }finally{await stopNativeAudioSink();}
 });
+
+it("rejects a duplicate Play while the original native START is pending",async()=>{
+  await stopNativeAudioSink();driver.events.length=0;
+  const owner=new AbortController();
+  try{
+    const first=requestNativeAudioSink(owner.signal);await waitForNativeStart(1);
+    expect(await requestNativeAudioSink()).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(driver.events).toEqual(["start"]);
+    driver.releaseStart?.();expect(await first).toMatchObject({ok:true});
+    expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(true);
+    owner.abort();expect(authorizedNativeAudioSessionId()).toBeNull();
+  }finally{driver.releaseStart?.();await stopNativeAudioSink();}
+});
+it("releases the pending Play guard after a failed startup so an explicit retry can run",async()=>{
+  await stopNativeAudioSink();driver.events.length=0;driver.rejectStart=true;
+  try{
+    expect(await requestNativeAudioSink()).toMatchObject({ok:false,code:"ERROR"});
+    driver.rejectStart=false;
+    const next=requestNativeAudioSink();await waitForNativeStart(2);driver.releaseStart?.();
+    expect(await next).toMatchObject({ok:true});
+    expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(true);
+  }finally{driver.rejectStart=false;driver.releaseStart?.();await stopNativeAudioSink();}
+});

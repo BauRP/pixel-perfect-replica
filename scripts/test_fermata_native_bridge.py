@@ -555,6 +555,14 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("token.equals(startupToken)",plugin)
         self.assertIn("START_REQUEST.compareAndSet(request,request+1)",service)
         self.assertIn("active!=null||hasOutputOwner()||pendingStartRequest!=0",service)
+        reserve=service.split("public static synchronized int reserveStartRequest()",1)[1].split("public static synchronized void revokeStartRequests()",1)[0]
+        self.assertEqual(reserve.count("expireStartReservation();"),2)
+        self.assertIn("SystemClock.elapsedRealtime()+START_RESERVATION_TIMEOUT_MS",reserve)
+        self.assertIn("START_REQUEST.compareAndSet(pendingStartRequest,pendingStartRequest+1)",service)
+        self.assertIn("revokePendingStartupRequest(startupRequest)",plugin)
+        pending=service.split("public static synchronized void revokePendingStartupRequest",1)[1].split("public int startRequestId()",1)[0]
+        self.assertIn("pendingStartRequest==request",pending)
+        self.assertIn("pendingStartupGeneration===generation",adapter)
         self.assertNotIn("existing.readyForPcm()",plugin)
         self.assertLess(session.index("if(!ready.ok)return ready;"),session.index("openingAttempted=true;"))
         self.assertIn('signal?.removeEventListener("abort",abortStart)',adapter)

@@ -28,6 +28,7 @@ const native = registerPlugin<PCMPlugin>("SoundWorldPlayback");
 let activeSessionId:number|null = null;
 let activeStartRequestId:number|null=null;
 let requestGeneration = 0;
+let pendingStartupGeneration:number|null=null;
 let retainedHold=false,retainedTransition=false;
 export function authorizedNativeAudioSessionId():number|null{return activeSessionId;}
 export function authorizedNativeAudioStartRequestId():number|null{return activeStartRequestId;}
@@ -124,10 +125,12 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
   if(Capacitor.getPlatform()!=="android") return Promise.resolve(unavailable("Аудиослужба доступна только на Android"));
   if(signal?.aborted)return Promise.resolve(unavailable("Музыкальная сессия уже остановлена"));
   if(retainedHold||retainedTransition)return Promise.resolve(unavailable("Сначала завершите сохранённую паузу"));
-  if(activeSessionId!==null)return Promise.resolve(unavailable("Предыдущий аудиосеанс ещё активен"));
+  if(activeSessionId!==null||pendingStartupGeneration!==null)
+    return Promise.resolve(unavailable("Предыдущий аудиосеанс ещё активен или запускается"));
   const clientRequestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
   clearAudioAbort();
   const generation = ++requestGeneration;
+  pendingStartupGeneration=generation;
   activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
   // Unconfirmed startup owns only its token, not an arbitrary service.
   let dispatched=false,confirmed=false;
@@ -195,7 +198,9 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
   return work.then(result=>{
     if(!result.ok||generation!==requestGeneration)releaseIfCurrent();
     return result;
-  },error=>{releaseIfCurrent();throw error;});
+  },error=>{releaseIfCurrent();throw error;}).finally(()=>{
+    if(pendingStartupGeneration===generation)pendingStartupGeneration=null;
+  });
 }
 /** Never count a bridge resolution without affirmative Android queue receipt. */
 export function positivePcmAcknowledgment(result:{queued?:boolean}|null|undefined):boolean {
@@ -321,6 +326,7 @@ export function pauseNativeAudioSink():Promise<void>{
   activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
   clearAudioAbort();
   requestGeneration++;
+  pendingStartupGeneration=null;
   if(Capacitor.getPlatform()!=="android")return Promise.resolve();
   return audioLifecycle.enqueue(async()=>{await boundedNativeCall(()=>native.pause());});
 }
@@ -332,6 +338,7 @@ export function stopNativeAudioSink():Promise<void>{
   activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
   clearAudioAbort();
   requestGeneration++;
+  pendingStartupGeneration=null;
   if(Capacitor.getPlatform()!=="android")return Promise.resolve();
   return audioLifecycle.enqueue(async()=>{
     const response=await boundedNativeCall(()=>native.stop());

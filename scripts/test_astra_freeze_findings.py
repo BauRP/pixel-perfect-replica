@@ -93,7 +93,14 @@ class AstraFreezeFindings(unittest.TestCase):
         self.assertIn("if(!drained.ok)",session)
         self.assertIn("if(this.stopRequested)",session)
         self.assertIn("awaitMidiExternal(",midi)
-        self.assertIn("await boundedNativeCall(()=>native.stop()).catch(",pcm)
+        # Startup failure must cancel its own reservation, not stop an unknown service.
+        start=pcm.split("export function requestNativeAudioSink",1)[1].split("export function positivePcmAcknowledgment",1)[0]
+        self.assertIn("await boundedNativeCall(()=>native.cancelStart({clientRequestId}))",start)
+        self.assertIn("if(!confirmed)await cancelStartup()",start)
+        self.assertNotIn("native.stop()",start)
+        stop=pcm.split("export function stopNativeAudioSink()",1)[1].split("export function confirmedPlaybackFrames",1)[0]
+        self.assertIn("await boundedNativeCall(()=>native.stop())",stop)
+        self.assertIn("if(!confirmedAudioStop(response))",stop)
 
 if __name__=="__main__":
     unittest.main()

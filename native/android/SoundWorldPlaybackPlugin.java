@@ -33,6 +33,8 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   @Override protected void handleOnDestroy(){
     destroyed=true;
     observingStops=false;
+    SoundWorldPlaybackService.revokePendingStartupRequest(startupRequest);
+    startupToken=null;startupRequest=0;
     SoundWorldPlaybackService.removeStopObserver(stopObserver);
     super.handleOnDestroy();
   }
