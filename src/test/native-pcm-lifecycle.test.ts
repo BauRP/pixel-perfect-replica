@@ -544,3 +544,43 @@ it("releases the pending Play guard after a failed startup so an explicit retry 
     expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(true);
   }finally{driver.rejectStart=false;driver.releaseStart?.();await stopNativeAudioSink();}
 });
+
+
+it("does not send a PCM packet when its admission callback synchronously stops the session",async()=>{
+  driver.events.length=0;driver.packetValues.length=0;
+  const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+  expect((await start).ok).toBe(true);
+  let stopping:Promise<void>|undefined;
+  try{
+    const result=await appendRealPcm(new Uint8Array(4),()=>{
+      stopping=stopNativeAudioSink();return true;
+    });
+    expect(result).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(driver.packetValues).toHaveLength(0);
+    await stopping;
+  }finally{await stopNativeAudioSink();}
+});
+it("includes time spent waiting behind older PCM packets in the original deadline",async()=>{
+  driver.events.length=0;driver.packetValues.length=0;driver.receipts.length=0;driver.holdPackets=true;
+  let now=0;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  try{
+    const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await start).ok).toBe(true);
+    const packets=Array.from({length:5},()=>appendRealPcm(new Uint8Array(4)));
+    for(let index=0;index<3;index++){
+      for(let tick=0;tick<40&&!driver.receipts.length;tick++)await Promise.resolve();
+      expect(driver.receipts).toHaveLength(1);
+      now=(index+1)*2500;
+      driver.receipts.shift()?.();
+      expect(await packets[index]).toMatchObject({ok:true});
+    }
+    for(let tick=0;tick<40&&!driver.receipts.length;tick++)await Promise.resolve();
+    expect(driver.receipts).toHaveLength(1);
+    now=9001;driver.receipts.shift()?.();
+    expect(await packets[3]).toMatchObject({ok:false,code:"TIMEOUT"});
+    expect(await packets[4]).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(driver.packetValues).toHaveLength(4);
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+  }finally{clock.mockRestore();driver.holdPackets=false;driver.receipts.length=0;await stopNativeAudioSink();}
+});

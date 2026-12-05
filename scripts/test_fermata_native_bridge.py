@@ -477,6 +477,11 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("service.retainAudioPause(requested,requestedStart)",plugin)
         self.assertIn("service.resumeRetainedAudio(requested,requestedStart)",plugin)
         self.assertIn("native.appendPcm({base64:encoded,sessionId,startRequestId})",adapter)
+        append=adapter.split("export async function appendRealPcm(",1)[1].split("export function setNativeRetainedPause(",1)[0]
+        self.assertLess(append.index("const packetDeadline=performance.now()+9000"),append.index("pcmWriteQueue.enqueue"))
+        self.assertLess(append.index("if(admit&&!admit())return revokedPcm();"),append.index('if(!current())return unavailable("Музыкальная сессия остановлена до передачи PCM")'))
+        self.assertLess(append.index('if(!current())return unavailable("Музыкальная сессия остановлена до передачи PCM")'),append.index("native.appendPcm("))
+        self.assertIn('return result.ok&&!current()?unavailable("Музыкальная сессия уже остановлена"):result;',adapter)
         self.assertIn("receipt.startRequestId!==startRequestId",adapter)
         self.assertIn('notifyListeners("sessionStopped",event)',plugin)
         self.assertIn("removeStopObserver(stopObserver)",plugin)

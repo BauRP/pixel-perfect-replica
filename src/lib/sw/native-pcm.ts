@@ -171,6 +171,7 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
         return unavailable("Музыкальная сессия уже остановлена");
       if(performance.now()>=statusDeadline)break;
       if(status&&confirmedNativeAudioStart(status,startRequestId)) {
+        if(!current())return unavailable("Музыкальная сессия уже остановлена");
         activeSessionId=status.sessionId;
         activeStartRequestId=startRequestId;
         confirmed=true;
@@ -196,8 +197,10 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
     else release();
   };
   return work.then(result=>{
-    if(!result.ok||generation!==requestGeneration)releaseIfCurrent();
-    return result;
+    if(!result.ok||!current())releaseIfCurrent();
+    // Stop may win between the native startup receipt and the public Play
+    // acknowledgement. Never return PREPARING for a revoked owner.
+    return result.ok&&!current()?unavailable("Музыкальная сессия уже остановлена"):result;
   },error=>{releaseIfCurrent();throw error;}).finally(()=>{
     if(pendingStartupGeneration===generation)pendingStartupGeneration=null;
   });
@@ -241,21 +244,25 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
   if(retainedHold||retainedTransition)return unavailable("PCM приостановлен");
   if(pendingPcmWrites>=MAX_PENDING_PCM_WRITES)
     return unavailable("Очередь настоящего PCM заполнена");
+  // Include queue residence in the original packet budget. A slow older
+  // packet must not grant every queued successor another nine seconds.
+  const packetDeadline=performance.now()+9000;
   const encoded=pcmToBase64(pcm);
   pendingPcmWrites++;
   try {
     return await pcmWriteQueue.enqueue(async():Promise<Result<"queued">>=>{
       try {
         // A negative, explicit backpressure is the ONLY retryable outcome.
-        // A packet must finish within the enclosing WAV/producer budget.
-        // Backpressure retries share this single monotonic deadline.
-        const packetDeadline=performance.now()+9000;
+        // Queue residence and backpressure retries share the original deadline.
         for(let attempt=0;attempt<25;attempt++){
           if(!current())
             return unavailable("Музыкальная сессия сменилась во время передачи PCM");
           // Revalidate immediately before the actual native dispatch. A
           // previous negative backpressure receipt did not accept any bytes.
           if(admit&&!admit())return revokedPcm();
+          // The admission callback is external and may synchronously Stop.
+          // Recheck ownership after it returns, before touching Android.
+          if(!current())return unavailable("Музыкальная сессия остановлена до передачи PCM");
           const remaining=packetDeadline-performance.now();
           if(remaining<=0){
             if(current())void stopNativeAudioSink().catch(()=>undefined);
