@@ -85,6 +85,15 @@ let ambientEpoch=0;
 // in-flight native start. Without serialization a delayed startAnalysis() can
 // reopen Android AudioRecord AFTER the user's privacy opt-out.
 const diagnosticOperations = new SerialNativeOperations();
+// withNativeDeadline dispatches work in a microtask. Recheck the command
+// and privacy gate inside that microtask, not just at its scheduling site.
+function withSensorAdmission<T>(cancelled:()=>boolean,work:()=>Promise<T>,timeoutMs:number):Promise<T>{
+  return withNativeDeadline(()=>{
+    if(cancelled()||!sensorsAllowed(getSettingsSnapshot()))
+      throw Error("Запуск датчика отозван");
+    return work();
+  },timeoutMs);
+}
 const stopNativeDiagnostics = async () => {
   ambientEpoch++;activityEpoch++;
   // One rejected/never-resolved Capacitor callback must not poison the
@@ -104,7 +113,7 @@ export function startSensorDiagnostics(includeSteps: boolean): Promise<Result> {
     if (cancelled() || !sensorsAllowed(getSettingsSnapshot()))
       return unavailable("Запуск анализа отменён");
     try {
-    const permission = await withNativeDeadline(()=>native.requestMicrophone(),60_000);
+    const permission = await withSensorAdmission(cancelled,()=>native.requestMicrophone(),60_000);
     if(cancelled()) return unavailable("Проверка микрофона отменена");
     if (!sensorsAllowed(getSettingsSnapshot())) return unavailable(SENSOR_MODE_BLOCKED);
     if (!permission.granted) return {ok:false,code:"PERMISSION_DENIED",message:"Микрофон не разрешён"};
@@ -115,25 +124,25 @@ export function startSensorDiagnostics(includeSteps: boolean): Promise<Result> {
     // Activity while showing a permission dialog, which stops diagnostic capture.
     if (includeSteps && availability.stepsSupported) {
       try {
-        const activity = await withNativeDeadline(()=>native.requestActivity(),60_000);
+        const activity = await withSensorAdmission(cancelled,()=>native.requestActivity(),60_000);
         if(cancelled()) return unavailable("Проверка микрофона отменена");
         if (activity.granted) {
-          const steps=await withNativeDeadline(()=>native.startSteps(),8000);
+          const steps=await withSensorAdmission(cancelled,()=>native.startSteps(),8000);
           if(steps.started)activityEpoch++;
         }
       } catch { /* microphone still works without the motion sensor */ }
     }
     if(cancelled()) return unavailable("Проверка микрофона отменена");
     if (!sensorsAllowed(getSettingsSnapshot())) return unavailable(SENSOR_MODE_BLOCKED);
-    await withNativeDeadline(()=>native.setInputPreference({preference:effectiveMicrophonePreference(getSettingsSnapshot())}),6000);
+    await withSensorAdmission(cancelled,()=>native.setInputPreference({preference:effectiveMicrophonePreference(getSettingsSnapshot())}),6000);
     if(cancelled()) return unavailable("Проверка микрофона отменена");
     if (!sensorsAllowed(getSettingsSnapshot())) {
       await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>{});
       return unavailable(SENSOR_MODE_BLOCKED);
     }
     const r = availability.yamnetIncluded
-      ? await withNativeDeadline(()=>native.startAnalysis(),12_000)
-      : await withNativeDeadline(()=>native.startMicrophoneProbe(),12_000);
+      ? await withSensorAdmission(cancelled,()=>native.startAnalysis(),12_000)
+      : await withSensorAdmission(cancelled,()=>native.startMicrophoneProbe(),12_000);
     if(cancelled()) return unavailable("Проверка микрофона отменена");
     if (!sensorsAllowed(getSettingsSnapshot())) {
       await stopNativeDiagnostics();
@@ -174,12 +183,12 @@ export function startStepOnlyDiagnostics(): Promise<Result> {
     if (cancelled()) return unavailable("Запуск шагомера отменён");
     if (!sensorsAllowed(getSettingsSnapshot())) return unavailable(SENSOR_MODE_BLOCKED);
     if (!status.stepsSupported) return unavailable("На устройстве отсутствует датчик шагов");
-    const permission = await withNativeDeadline(()=>native.requestActivity(),60_000);
+    const permission = await withSensorAdmission(cancelled,()=>native.requestActivity(),60_000);
     if (cancelled()) return unavailable("Запуск шагомера отменён");
     if (!sensorsAllowed(getSettingsSnapshot())) return unavailable(SENSOR_MODE_BLOCKED);
     if (!permission.granted)
       return {ok:false,code:"PERMISSION_DENIED",message:"Разрешите физическую активность для шагомера"};
-    const result = await withNativeDeadline(()=>native.startSteps(),8000);
+    const result = await withSensorAdmission(cancelled,()=>native.startSteps(),8000);
     if(result.started)activityEpoch++;
     if (cancelled() || !sensorsAllowed(getSettingsSnapshot())) {
       await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>{});
@@ -309,11 +318,11 @@ export function installNativeSensorAdapters(): void {
             if(!status.microphoneGranted)
               return {ok:false,code:"PERMISSION_DENIED" as const,
                 message:"Разрешите микрофон при запуске музыки"};
-            await withNativeDeadline(()=>native.setInputPreference({
+            await withSensorAdmission(cancelled,()=>native.setInputPreference({
               preference:effectiveMicrophonePreference(getSettingsSnapshot()),
             }),6000);
             if(cancelled())return unavailable("Запуск анализа отменён");
-            const result=await withNativeDeadline(()=>native.startAnalysis(),12_000);
+            const result=await withSensorAdmission(cancelled,()=>native.startAnalysis(),12_000);
             if(cancelled())return unavailable("Запуск анализа отменён");
             if(result.started)ambientEpoch++;
             return result.started
@@ -391,7 +400,7 @@ export function installNativeSensorAdapters(): void {
             if(cancelled())return unavailable("Шагомер остановлен");
             if(!status.stepsSupported)return unavailable("Датчик шагов отсутствует");
             if(!status.activityGranted)return {ok:false,code:"PERMISSION_DENIED",message:"Физическая активность не разрешена"};
-            const result=await withNativeDeadline(()=>native.startSteps(),8000);
+            const result=await withSensorAdmission(cancelled,()=>native.startSteps(),8000);
             if(cancelled()){
               await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>undefined);
               return unavailable("Шагомер остановлен");
@@ -463,8 +472,9 @@ export function installNativeSensorAdapters(): void {
         try {
           if(!sensorsAllowed(getSettingsSnapshot()))return unavailable(SENSOR_MODE_BLOCKED);
           const preference=effectiveMicrophonePreference(getSettingsSnapshot());
-          const selected=await withNativeDeadline(()=>native.setInputPreference({preference}),6000);
-          const actual=await withNativeDeadline(()=>native.actualMicrophone(),4000);
+          const revoked=()=>effectiveMicrophonePreference(getSettingsSnapshot())!==preference;
+          const selected=await withSensorAdmission(revoked,()=>native.setInputPreference({preference}),6000);
+          const actual=await withSensorAdmission(revoked,()=>native.actualMicrophone(),4000);
           if(!sensorsAllowed(getSettingsSnapshot())||
              effectiveMicrophonePreference(getSettingsSnapshot())!==preference||
              selected.selected!==preference||!actual.active||actual.routeConfirmed!==true||

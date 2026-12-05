@@ -369,21 +369,26 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   public void startAnalysis(PluginCall call) {
     if (!captureLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
     if (!hasYamnetAsset()) { call.reject("Модель YAMNet отсутствует в APK"); return; }
-    long epoch=captureEpoch.incrementAndGet();
-    queueCaptureStart(call, true, epoch);
+    queueCaptureStart(call, true);
   }
 
   @PluginMethod
   public void startMicrophoneProbe(PluginCall call) {
     if (!captureLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
-    long epoch=captureEpoch.incrementAndGet();
-    queueCaptureStart(call, false, epoch);
+    queueCaptureStart(call, false);
   }
 
-  private void queueCaptureStart(PluginCall call, boolean classify, long epoch) {
-    if (!captureStartQueued.compareAndSet(false, true)) {
-      call.reject("Предыдущий запуск микрофона ещё выполняется");
-      return;
+  private void queueCaptureStart(PluginCall call, boolean classify) {
+    final long epoch;
+    // Allocate an epoch only for an accepted START. A duplicate must not
+    // revoke the earlier owner; STOP and START share one short ordering lock.
+    synchronized (captureStopQueueLock) {
+      if (!captureLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
+      if (!captureStartQueued.compareAndSet(false, true)) {
+        call.reject("Предыдущий запуск микрофона ещё выполняется");
+        return;
+      }
+      epoch=captureEpoch.incrementAndGet();
     }
     try {
       captureCommands.execute(() -> {
@@ -851,21 +856,28 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     }
     try {
       captureCommands.execute(() -> {
-        Exception problem=null;
-        try {
-          synchronized (captureLock) {
-            if (activeCaptureEpoch < lastStopEpoch) stopProbeInternal();
+        for (;;) {
+          final long processedEpoch=lastStopEpoch;
+          Exception problem=null;
+          try {
+            synchronized (captureLock) {
+              if (activeCaptureEpoch < processedEpoch) stopProbeInternal();
+            }
+          } catch (Exception ex) { problem=ex; }
+          final ArrayList<PluginCall> callbacks;
+          synchronized (captureStopQueueLock) {
+            // A newer STOP may have arrived after the worker checked the
+            // old epoch. Do not acknowledge it until its own cutoff is met.
+            if (problem==null && lastStopEpoch>processedEpoch) continue;
+            callbacks=new ArrayList<>(pendingStopCalls);
+            pendingStopCalls.clear();
+            captureStopScheduled=false;
           }
-        } catch (Exception ex) { problem=ex; }
-        final ArrayList<PluginCall> callbacks;
-        synchronized (captureStopQueueLock) {
-          callbacks=new ArrayList<>(pendingStopCalls);
-          pendingStopCalls.clear();
-          captureStopScheduled=false;
-        }
-        for (PluginCall request : callbacks) {
-          if (problem != null) request.reject("Ошибка остановки микрофона");
-          else { JSObject result=new JSObject();result.put("stopped", true);request.resolve(result); }
+          for (PluginCall request : callbacks) {
+            if (problem != null) request.reject("Ошибка остановки микрофона");
+            else { JSObject result=new JSObject();result.put("stopped", true);request.resolve(result); }
+          }
+          return;
         }
       });
     } catch (RejectedExecutionException e) {
@@ -879,9 +891,16 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     }
   }
 
+  private void revokeCaptureEpoch() {
+    // Publish the new cutoff atomically with reservation. Two concurrent
+    // STOP calls cannot overwrite a newer cutoff with an older epoch.
+    synchronized (captureStopQueueLock) {
+      lastStopEpoch=captureEpoch.incrementAndGet();
+    }
+  }
+
   private void stopAsync(PluginCall call) {
-    long requestedEpoch=captureEpoch.incrementAndGet();
-    lastStopEpoch=requestedEpoch;
+    revokeCaptureEpoch();
     enqueueCaptureStop(call);
   }
 
@@ -1051,8 +1070,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
   private void stopForLifecycle(String threadName) {
-    long epoch = captureEpoch.incrementAndGet();
-    lastStopEpoch = epoch;
+    revokeCaptureEpoch();
     enqueueCaptureStop(null);
   }
 

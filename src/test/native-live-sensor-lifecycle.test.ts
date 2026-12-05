@@ -7,14 +7,21 @@ const native=vi.hoisted(()=>({
   stopAnalysis:vi.fn(async()=>({stopped:true})),
   stopMicrophoneProbe:vi.fn(async()=>({stopped:true})),
   stopSteps:vi.fn(async()=>({stopped:true})),
+  beforeDispatch:vi.fn<(timeoutMs:number)=>void>(),
 }));
 vi.mock("@capacitor/core",()=>({Capacitor:{getPlatform:()=>"android"},registerPlugin:()=>native}));
+vi.mock("../lib/sw/native-call-deadline",async(importOriginal)=>{
+  const real=await importOriginal<typeof import("../lib/sw/native-call-deadline")>();
+  return {...real,withNativeDeadline:<T>(work:()=>Promise<T>,timeoutMs:number)=>
+    real.withNativeDeadline(()=>{native.beforeDispatch(timeoutMs);return work();},timeoutMs)};
+});
 import {getAdapters,registerAdapters} from "../lib/sw/engine";
 import {installNativeSensorAdapters,stopSensorDiagnostics} from "../lib/sw/native-sensors";
 import {DEFAULT_SETTINGS,getSettingsSnapshot,updateSettings} from "../lib/sw/settings";
 
 const previous=getAdapters(),saved=getSettingsSnapshot();
 afterEach(async()=>{
+  native.beforeDispatch.mockReset();
   await stopSensorDiagnostics();
   registerAdapters(previous);
   updateSettings(()=>saved);
@@ -64,4 +71,26 @@ describe("independent Android live sensor commands",()=>{
     expect(native.stopAnalysis).toHaveBeenCalled();
     expect(native.stopSteps).not.toHaveBeenCalled();
   });
+});
+
+
+it("does not dispatch YAMNet after Stop wins inside the scheduled native call",async()=>{
+  const a=adapters();
+  let stop:Promise<Result>|undefined;
+  native.beforeDispatch.mockImplementation(ms=>{
+    if(ms===12_000){native.beforeDispatch.mockReset();stop=a.environment.stopCapture();}
+  });
+  expect(await a.environment.startCapture()).toMatchObject({ok:false});
+  expect(native.startAnalysis).not.toHaveBeenCalled();
+  expect(await stop).toMatchObject({ok:true});
+  expect(native.stopSteps).not.toHaveBeenCalled();
+});
+it("does not dispatch step registration when privacy changes inside the scheduled native call",async()=>{
+  const a=adapters();
+  native.beforeDispatch.mockImplementation(ms=>{
+    if(ms===8000){native.beforeDispatch.mockReset();updateSettings(s=>({...s,musicOnlyMode:true}));}
+  });
+  expect(await a.activity.startCapture!()).toMatchObject({ok:false});
+  expect(native.startSteps).not.toHaveBeenCalled();
+  expect(native.stopAnalysis).not.toHaveBeenCalled();
 });

@@ -41,6 +41,18 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         destroy=source.split("protected void handleOnDestroy()",1)[1]
         self.assertLess(destroy.index("captureLifecycleAllowed=false"),destroy.index("captureCommands.shutdown()"))
 
+    def test_duplicate_mic_start_and_coalesced_stop_keep_exact_epoch_order(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        reserve=source.split("private void queueCaptureStart(",1)[1].split("private void openCapture(",1)[0]
+        self.assertLess(reserve.index("captureStartQueued.compareAndSet(false, true)"),reserve.index("captureEpoch.incrementAndGet()"))
+        self.assertLess(reserve.index("synchronized (captureStopQueueLock)"),reserve.index("captureEpoch.incrementAndGet()"))
+        revoke=source.split("private void revokeCaptureEpoch()",1)[1].split("private void stopAsync(",1)[0]
+        self.assertIn("synchronized (captureStopQueueLock)",revoke)
+        self.assertIn("lastStopEpoch=captureEpoch.incrementAndGet()",revoke)
+        stop=source.split("private void enqueueCaptureStop(",1)[1].split("private void revokeCaptureEpoch()",1)[0]
+        self.assertLess(stop.index("activeCaptureEpoch < processedEpoch"),stop.index("lastStopEpoch>processedEpoch"))
+        self.assertLess(stop.index("lastStopEpoch>processedEpoch"),stop.index("callbacks=new ArrayList<>(pendingStopCalls)"))
+
     def test_step_permission_revocation_releases_native_listener(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
         start=source.split("public synchronized void startSteps(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
