@@ -238,3 +238,26 @@ it("cancels an independent busy lease without stealing the active packet",async(
     active();await next;expect(waiting).toHaveBeenCalledTimes(1);
   }finally{gate.close();}
 });
+
+it("ends an uncertain retained pause after bounded sensor cleanup instead of waiting two minutes",async()=>{
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+  const abort=new AbortController();
+  let complete!:()=>void;
+  const suspend=vi.fn(()=>new Promise<void>(resolve=>{complete=resolve;}));
+  const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
+  const resume=vi.fn(),fatal=vi.fn(()=>abort.abort());
+  const gate=new RetainedPlaybackGate(abort.signal,native,suspend,resume,fatal);
+  try{
+    const pending=gate.pause();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(suspend).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await pending).toMatchObject({ok:false,code:"ERROR"});
+    expect(fatal).toHaveBeenCalledTimes(1);
+    expect(gate.stableState).toBeNull();
+    complete();await Promise.resolve();
+    expect(await gate.resume()).toMatchObject({ok:false});
+    expect(native.mock.calls).toEqual([[true]]);
+    expect(resume).not.toHaveBeenCalled();
+  }finally{gate.close();vi.useRealTimers();}
+});

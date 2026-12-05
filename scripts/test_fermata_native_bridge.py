@@ -363,6 +363,12 @@ class FermataNativeContract(unittest.TestCase):
         self.assertEqual(session.count("if(removeStopObserver)await removeStopObserver()"),1)
         recovery=session.split("if(pendingLiveClose){",1)[1].split("live=createLiveFermataInputs",1)[0]
         self.assertLess(recovery.index("waitForPreviousSensorCleanup(previousClose,options.signal,options.isCancelled)"),recovery.index("pendingLiveClose=undefined"))
+        terminal=session.split("const closing=live.close;",1)[1]
+        self.assertLess(terminal.index("pendingLiveClose=closing"),terminal.index("await waitForPreviousSensorCleanup(closing)"))
+        self.assertLess(terminal.index("await waitForPreviousSensorCleanup(closing)"),terminal.index("if(pendingLiveClose===closing)pendingLiveClose=undefined"))
+        gate=src("src/lib/sw/retained-playback-gate.ts")
+        self.assertIn("waitForPreviousSensorCleanup(this.suspendCapture,this.closure.signal)",gate)
+        self.assertLess(session.index("session=createNativeGeneratedPcmSession(settings,genres)"),session.index("active=true;"))
 
         self.assertIn("stop:()=>openingAttempted?session.stop():Promise.resolve({ok:true,value:undefined})",session)
 

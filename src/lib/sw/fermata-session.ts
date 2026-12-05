@@ -63,8 +63,12 @@ export async function runNativeFermataSession(
   let calibration:readonly number[];
   try{calibration=freezeFermataVelocityCalibration(decoder.velocityCalibration);}
   catch{return {ok:false,code:"UNAVAILABLE",message:"Не подтверждена полная шкала громкости Fermata",completedScores:0,totalFrames:0};}
+  // Construction is synchronous and performs no native work. A failed
+  // adapter initialization must never permanently claim the session owner.
+  let session:ReturnType<typeof createNativeGeneratedPcmSession>;
+  try{session=createNativeGeneratedPcmSession(settings,genres);}
+  catch(error){return {ok:false,code:"ERROR",message:error instanceof Error?error.message:"Ошибка аудиомодуля",completedScores:0,totalFrames:0};}
   active=true;
-  const session=createNativeGeneratedPcmSession(settings,genres);
   let opened=false;
   let openingAttempted=false;
   let monitor:ReturnType<typeof setInterval>|undefined;
@@ -408,9 +412,12 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
   }finally{
     try{
       if(live){
-        pendingLiveClose=live.close;
-        await pendingLiveClose();
-        pendingLiveClose=undefined;
+        const closing=live.close;
+        pendingLiveClose=closing;
+        // Terminal cleanup is bounded too. Keep the exact old owner on
+        // timeout/rejection; a new Play cannot capture until it confirms.
+        await waitForPreviousSensorCleanup(closing);
+        if(pendingLiveClose===closing)pendingLiveClose=undefined;
       }
     }finally{liveWrapperActive=false;}
   }

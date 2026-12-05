@@ -293,21 +293,26 @@ export class GeneratedPcmSession {
  * Creating this object does not open a microphone, play tones or create files.
  */
 export function createNativeGeneratedPcmSession(settings:Settings,genres:string[]) {
-  const outputPromise=import("./native-pcm");
-  const libraryPromise=import("./native-music-library");
+  // Load the native adapters only at the first real operation. An import
+  // failure then belongs to that operation, not an orphan rejected promise
+  // while the model is still preparing or Play has already been cancelled.
+  let outputPromise:Promise<typeof import("./native-pcm")>|undefined;
+  let libraryPromise:Promise<typeof import("./native-music-library")>|undefined;
+  const output=()=>outputPromise??=import("./native-pcm");
+  const library=()=>libraryPromise??=import("./native-music-library");
   const sink:AudioSink={
     append:async(bytes,admit)=>{
-      const x=await outputPromise;
+      const x=await output();
       return x.appendRealPcm(bytes,admit);
     },
-    stop:async()=> (await outputPromise).stopNativeAudioSink(),
+    stop:async()=> (await output()).stopNativeAudioSink(),
   };
   const store:ClipStore={
-    begin:async(s,g)=> (await libraryPromise).beginGenuineClip(s,g),
-    append:async(id,bytes)=> (await libraryPromise).appendGenuineClipPcm(id,bytes),
-    finish:async(id)=> (await libraryPromise).finishGenuineClip(id),
-    abort:async(id)=> (await libraryPromise).abortGenuineClip(id),
-    discardFinished:async(id)=> (await libraryPromise).discardGenuineFinishedClip(id),
+    begin:async(s,g)=> (await library()).beginGenuineClip(s,g),
+    append:async(id,bytes)=> (await library()).appendGenuineClipPcm(id,bytes),
+    finish:async(id)=> (await library()).finishGenuineClip(id),
+    abort:async(id)=> (await library()).abortGenuineClip(id),
+    discardFinished:async(id)=> (await library()).discardGenuineFinishedClip(id),
   };
   return new GeneratedPcmSession(sink,store,settings,genres);
 }

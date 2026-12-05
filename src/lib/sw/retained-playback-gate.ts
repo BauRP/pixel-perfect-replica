@@ -1,4 +1,5 @@
 import type {Result} from "./engine";
+import {waitForPreviousSensorCleanup} from "./optional-sensor-start";
 
 export type RetainedPlaybackControls=Readonly<{pause():Promise<Result>;resume():Promise<Result>}>;
 const ok=():Result=>({ok:true,value:undefined});
@@ -149,7 +150,10 @@ export class RetainedPlaybackGate {
       // The Android writer enforces the same upper bound independently.
       this.holdTimer=setTimeout(()=>{this.close();this.fatal();},120000);
       // Revoke sensor evidence before publishing PAUSED; no hidden capture.
-      await this.duringTransition(()=>this.suspendCapture());
+      // Use the same bounded release barrier as terminal sensor cleanup.
+      // Never publish a held session if the microphone/steps are uncertain.
+      const released=await this.duringTransition(()=>waitForPreviousSensorCleanup(this.suspendCapture,this.closure.signal));
+      if(!released)return unavailable("Музыкальный поток остановлен");
       if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
       if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
       this.setPhase("held");
