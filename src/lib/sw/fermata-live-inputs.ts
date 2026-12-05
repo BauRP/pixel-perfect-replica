@@ -37,13 +37,21 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const subscribeOptional=(subscribe:()=>Unsubscribe):Observation=>{
     try{
       const unsubscribe=subscribe();
-      cleanup.push(unsubscribe);
+      // Registration failure and terminal close share one subscription owner.
+      // A late readiness receipt must neither resurrect nor dispose it twice.
+      let disposed=false;
+      const dispose=()=>{
+        if(disposed)return;
+        disposed=true;
+        try{unsubscribe();}catch(error){disposed=false;throw error;}
+      };
+      cleanup.push(dispose);
       const receipt=unsubscribe.ready;
       if(!receipt)return true;
       return withNativeDeadline(()=>receipt,2000).then(registered=>registered===true,()=>false)
         .then(registered=>{
-          if(!registered){try{unsubscribe();}catch{/* optional observer */}}
-          return registered;
+          if(!registered||closed){try{dispose();}catch{/* optional observer */}}
+          return registered&&!closed;
         });
     }catch{return false;}
   };
@@ -103,8 +111,15 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       return;
     }
     // A failed STOP retains ownership but never authorizes old evidence.
-    if(ownsMic&&micEpoch!==epoch)await stopMic();
-    if(ownsSteps&&stepsEpoch!==epoch)await stopSteps();
+    const staleMic=ownsMic&&micEpoch!==epoch;
+    const staleSteps=ownsSteps&&stepsEpoch!==epoch;
+    // A delayed microphone release must not postpone the independent
+    // movement release after a rapid privacy change. Both still settle
+    // before any new acquisition in this serialized lifecycle.
+    if(staleMic||staleSteps)await Promise.all([
+      staleMic?stopMic():Promise.resolve(),
+      staleSteps?stopSteps():Promise.resolve(),
+    ]);
     if(!allowed())return;
     const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
     const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
@@ -254,10 +269,12 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         micFaultVersion++;
         // Reject evidence immediately, even if the native release is delayed.
         const owned=ownsMic&&micEpoch===captureEpoch;
-        const epoch=captureEpoch,fault=micFaultVersion;
+        const epoch=captureEpoch;
         micEpoch=-1;invalidateAmbient();
         if(owned)void lifecycle.enqueue(async()=>{
-          if(epoch===captureEpoch&&fault===micFaultVersion&&ownsMic&&micEpoch===-1)
+          // The first matching end owns this release. Duplicate end events
+          // may fence a pending START but cannot revoke queued cleanup.
+          if(epoch===captureEpoch&&ownsMic&&micEpoch===-1)
             await stopMic();
         }).catch(()=>undefined);
         // No automatic restart loop after an unavailable microphone.

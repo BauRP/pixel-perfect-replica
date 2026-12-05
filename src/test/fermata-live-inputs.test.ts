@@ -415,9 +415,10 @@ it("keeps base music and independent movement available when native microphone o
     await live.startCapture();
     expect(mic).not.toHaveBeenCalled();
     expect(steps).toHaveBeenCalledTimes(1);
-    expect(dispose).toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalledTimes(1);
     expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
   }finally{await live.close();}
+  expect(dispose).toHaveBeenCalledTimes(1);
 });
 it("never opens sensors when Play is revoked before observer registration completes",async()=>{
   vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
@@ -477,7 +478,7 @@ it("continues independent movement and base music after matching microphone term
     step({activity:"walking",confidence:.99,bpm:120,timestamp:now});
     expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"rain",stepPulseBpm:120});
     const old=live.inputs.revision();
-    now=2000;ended();
+    now=2000;ended();ended(); // duplicate notification must not revoke the first cleanup
     emit({label:"rain",confidence:.99,timestamp:now,source:"phoneMic"});
     expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"unknown",stepPulseBpm:120});
     expect(live.inputs.revision()).toBe(old+1);
@@ -500,4 +501,57 @@ it("does not acquire a motion adapter without a matching release command",async(
     expect(start).not.toHaveBeenCalled();
     expect(live.inputs.currentPlan().stepPulseBpm).toBeNull();
   }finally{await live.close();}
+});
+
+it("releases a late failed observer only once when Play is already closed",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let confirm!:(ready:boolean)=>void;
+  const ready=new Promise<boolean>(resolve=>{confirm=resolve;});
+  const dispose=vi.fn();
+  const mic=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:mic,
+    observeEnvironment:()=>Object.assign(dispose,{ready})}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    const opening=live.startCapture();
+    await Promise.resolve();
+    const closing=live.close();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    confirm(false);
+    await opening;await closing;
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(mic).not.toHaveBeenCalled();
+  }finally{confirm(false);await live.close();}
+});
+
+it("releases independent motion without waiting for a stale microphone after a rapid privacy toggle",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const micStop=vi.fn(async()=>{await gate;return ok();});
+  const stepsStop=vi.fn(async()=>ok());
+  const micStart=vi.fn(async()=>ok()),stepsStart=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:micStart,stopCapture:micStop},
+    activity:{...previous.activity,startCapture:stepsStart,stopCapture:stepsStop},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    expect(micStart).toHaveBeenCalledTimes(1);
+    expect(stepsStart).toHaveBeenCalledTimes(1);
+    updateSettings(s=>({...s,musicOnlyMode:true}));
+    updateSettings(s=>({...s,musicOnlyMode:false}));
+    for(let i=0;i<30&&!stepsStop.mock.calls.length;i++)await Promise.resolve();
+    expect(micStop).toHaveBeenCalledTimes(1);
+    expect(stepsStop).toHaveBeenCalledTimes(1);
+    expect(micStart).toHaveBeenCalledTimes(1);
+    expect(stepsStart).toHaveBeenCalledTimes(1);
+    release();
+    await live.startCapture();
+    expect(micStart).toHaveBeenCalledTimes(2);
+    expect(stepsStart).toHaveBeenCalledTimes(2);
+  }finally{release();await live.close();}
 });
