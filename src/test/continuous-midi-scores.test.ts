@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {MusicPreferencesChangedError,streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
+import {MusicDispatchDeferredError,MusicPreferencesChangedError,streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
 import {revokedPcm} from "../lib/sw/pcm-admission";
 import {RetainedPlaybackGate} from "../lib/sw/retained-playback-gate";
 describe("bounded MIDI composition sequence",()=>{
@@ -482,4 +482,42 @@ it("treats a failed speculative resource check as deferral rather than a model e
   }});
   expect(result).toEqual({ok:true,completedScores:1,totalFrames:1});
   expect(requests).toBe(2);
+});
+
+it("does not spend a preference retry on deferred actual native dispatch",async()=>{
+  const abort=new AbortController();
+  const gate=new RetainedPlaybackGate(abort.signal,async()=>({ok:true,value:undefined}),async()=>{},()=>{},()=>abort.abort());
+  let attempts=0,nativeCalls=0;
+  let held!:()=>void;
+  const holding=new Promise<void>(resolve=>{held=resolve;});
+  const render=vi.fn(async()=>({ok:true as const,frames:1}));
+  const source={next:async()=>{throw new MusicPreferencesChangedError("changed");},
+    retryAfterSettingsChange:async(_signal:AbortSignal,assertDispatch?:()=>void)=>{
+      if(++attempts===1){expect(await gate.pause()).toMatchObject({ok:true});held();}
+      assertDispatch?.();nativeCalls++;return {id:2};
+    }};
+  const task=streamRealMidiScores(source,render,{signal:abort.signal,playbackGate:gate,maxScores:1});
+  try{
+    await holding;
+    expect(nativeCalls).toBe(0);
+    expect(await gate.resume()).toMatchObject({ok:true});
+    expect(await task).toMatchObject({ok:true,completedScores:1});
+    expect(nativeCalls).toBe(1);expect(render).toHaveBeenCalledTimes(1);
+  }finally{abort.abort();gate.close();}
+});
+it("treats a final native speculative dispatch deferral as a normal boundary request",async()=>{
+  let calls=0,permitted=true;
+  const source={next:async(_signal?:AbortSignal,assertDispatch?:()=>void)=>{
+    const call=++calls;
+    if(call===2)permitted=false;
+    assertDispatch?.();
+    return {id:call};
+  }};
+  const result=await streamRealMidiScores(source,async(_score,progress)=>{
+    progress({renderedFrames:1,totalFrames:1});
+    await Promise.resolve();
+    return {ok:true,frames:1};
+  },{maxScores:2,canPrefetch:()=>permitted});
+  expect(result).toMatchObject({ok:true,completedScores:2});
+  expect(calls).toBe(3);
 });

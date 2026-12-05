@@ -9,14 +9,17 @@ import {isPcmRevoked,revokedPcm} from "./pcm-admission";
 /** Only an explicit preference revocation is recoverable, never an
  * arbitrary model error or a timeout that might leave native work running. */
 export class MusicPreferencesChangedError extends Error {}
+/** No actual inference was dispatched. Preserve the boundary's replacement
+ * allowance, and wait for explicit Resume outside the model deadline. */
+export class MusicDispatchDeferredError extends Error {}
 
 export interface RealScoreSource {
-  next(signal?:AbortSignal):Promise<unknown|null>; // null = deliberate end
+  next(signal?:AbortSignal,assertDispatch?:()=>void):Promise<unknown|null>; // null = deliberate end
   /** Optional preference fence for already prepared but unplayed scores. */
   isCurrent?(score:unknown):boolean;
   /** Permit one fresh request after discarding an explicitly stale score. */
   discardStale?(score:unknown):boolean;
-  retryAfterSettingsChange?(signal:AbortSignal):Promise<unknown|null>;
+  retryAfterSettingsChange?(signal:AbortSignal,assertDispatch?:()=>void):Promise<unknown|null>;
 }
 export type SequenceProgress=Readonly<{
   completedScores:number;
@@ -78,6 +81,15 @@ async function waitForOpenGate(options?:SequenceOptions,extra?:AbortSignal):Prom
 /** Every local model call is bounded even if the native inference engine
  * never resolves or ignores AbortSignal. Never substitute fake notes. */
 async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefetchAbort?:AbortSignal,retry=false):Promise<Fetched>{
+  for(;;){
+    const result=await fetchScoreOnce(source,options,prefetchAbort,retry);
+    if(result.kind!=="deferred"||prefetchAbort||!options?.playbackGate)return result;
+    // A mandatory request deferred before actual dispatch spends no model
+    // retry allowance. Resume explicitly, then use the latest settings.
+    if(!await waitForOpenGate(options))return {kind:"cancelled"};
+  }
+}
+async function fetchScoreOnce(source:RealScoreSource,options?:SequenceOptions,prefetchAbort?:AbortSignal,retry=false):Promise<Fetched>{
   // A Pause can begin after scheduling prefetch but before its dispatch.
   // Wait before allocating the native deadline, not after starting inference.
   await Promise.resolve();
@@ -85,7 +97,7 @@ async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefet
   if(cancelled(options)||prefetchAbort?.aborted)return {kind:"cancelled"};
   if(gate&&!gate.isOpen){
     if(!await waitForOpenGate(options,prefetchAbort))return {kind:"cancelled"};
-    return fetchScore(source,options,prefetchAbort,retry);
+    return fetchScoreOnce(source,options,prefetchAbort,retry);
   }
   // Resource permission belongs to actual speculative dispatch, not the
   // previous progress callback. A skipped speculation is NOT a failed score.
@@ -128,16 +140,26 @@ async function fetchScore(source:RealScoreSource,options?:SequenceOptions,prefet
     };
     timeout=setTimeout(expire,deadlineMs);
     if(options?.isCancelled)polling=setInterval(()=>{if(cancelled(options))onAbort();},100);
+    // The source can wait for the revoked native operation to settle and
+    // queue its own microtasks. Recheck permission at that actual dispatch,
+    // not just when scheduling the source. Once admitted, its result may
+    // settle during a hold, but cannot enter PCM before explicit resume.
+    const assertDispatch=()=>{
+      if(!receiptAllowed())throw Error("Музыкальный поток остановлен или просрочен");
+      const permitted=prefetchAbort?prefetchAllowed(options):gate?.isOpen!==false;
+      if(!receiptAllowed())throw Error("Музыкальный поток остановлен или просрочен");
+      if(!permitted||gate?.isOpen===false)
+        throw new MusicDispatchDeferredError("Генерация отложена до доступной границы");
+    };
     void (async()=>{
       if(!receiptAllowed())return null;
-      // Dispatch in this turn, immediately after the open-gate check.
-      // One already admitted fetch may settle during a hold; its native
-      // deadline stays bounded and no result can enter PCM before resume.
-      if(retry&&source.retryAfterSettingsChange)return source.retryAfterSettingsChange(controller.signal);
-      return source.next(controller.signal);
+      if(retry&&source.retryAfterSettingsChange)return source.retryAfterSettingsChange(controller.signal,assertDispatch);
+      return source.next(controller.signal,assertDispatch);
     })().then(
       value=>{if(receiptAllowed())finish({kind:"score",value});},
-      error=>{if(receiptAllowed())finish(error instanceof MusicPreferencesChangedError
+      error=>{if(receiptAllowed())finish(error instanceof MusicDispatchDeferredError
+        ?{kind:"deferred",message:error.message}
+        :error instanceof MusicPreferencesChangedError
         ?{kind:"preferences-changed",message:error.message}
         :{kind:"failure",message:error instanceof Error?error.message:"Ошибка получения MIDI"});},
     );

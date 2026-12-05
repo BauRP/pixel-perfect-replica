@@ -76,7 +76,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
 
   /** Only the sequence's bounded preference recovery calls this. A JS
    * cancellation alone does not prove MNN has released its native owner. */
-  async retryAfterSettingsChange(signal:AbortSignal):Promise<unknown|null>{
+  async retryAfterSettingsChange(signal:AbortSignal,assertDispatch?:()=>void):Promise<unknown|null>{
     if(signal.aborted)throw Error("Музыкальная генерация остановлена");
     const settling=this.nativeSettlement;
     if(settling){
@@ -91,15 +91,19 @@ export class AdaptiveMidiSource implements RealScoreSource {
       }finally{detach();}
     }
     if(signal.aborted)throw Error("Музыкальная генерация остановлена");
-    return this.next(signal);
+    assertDispatch?.();
+    return this.next(signal,assertDispatch);
   }
 
-  async next(signal?:AbortSignal):Promise<unknown|null>{
+  async next(signal?:AbortSignal,assertDispatch?:()=>void):Promise<unknown|null>{
     if(this.nativeInFlight)
       throw new Error("Предыдущая генерация ещё завершает работу");
     const revision=this.inputs.revision();
     if(!Number.isSafeInteger(revision)||revision<0)
       throw new Error("Неверная версия настроек музыкального генератора");
+    if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+    // Never dequeue an unplayed batch part while its dispatch is deferred.
+    assertDispatch?.();
     if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
     if(this.pending.length){
       if(this.pendingRevision!==revision){
@@ -176,6 +180,12 @@ export class AdaptiveMidiSource implements RealScoreSource {
             throw new Error("Предыдущая генерация ещё завершает работу");
           this.nativeInFlight=true;
           const work=Promise.resolve().then(()=>{
+            if(controller.signal.aborted)return null;
+            remainingFermataGenerationMs(compositionDeadline);
+            assertRevision();
+            // No MNN call after a hold/resource change in the actual
+            // generator microtask. A deferral is not a native failure.
+            assertDispatch?.();
             if(controller.signal.aborted)return null;
             remainingFermataGenerationMs(compositionDeadline);
             assertRevision();

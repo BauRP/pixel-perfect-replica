@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import {AdaptiveMidiSource} from "../lib/sw/adaptive-midi-source";
-import {streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
+import {MusicDispatchDeferredError,streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
+import {RetainedPlaybackGate} from "../lib/sw/retained-playback-gate";
 import {consumePreparedFermataMidi,prepareFermataMidiForRender} from "../lib/sw/fermata-prepared-midi";
 import * as midiEvents from "../lib/sw/decoded-midi-events";
 import type {MusicRequest} from "../lib/sw/music-preferences";
@@ -169,6 +170,51 @@ describe("local, instrument-only adaptive model handoff",()=>{
       expect(generate).toHaveBeenCalledTimes(2);
       expect(played).toHaveBeenCalledTimes(1);
     }finally{vi.useRealTimers();}
+  });
+  it("does not start replacement MNN work when revoked native work settles during a hold",async()=>{
+    vi.useFakeTimers();
+    const abort=new AbortController();
+    const gate=new RetainedPlaybackGate(abort.signal,async()=>({ok:true,value:undefined}),async()=>{},()=>{},()=>abort.abort());
+    try{
+      const s=setup();
+      let release!:(v:unknown)=>void;
+      let calls=0;
+      const generate=vi.fn(async()=>++calls===1?new Promise<unknown>(resolve=>{release=resolve;}):score());
+      const source=new AdaptiveMidiSource({generate},s.inputs,5000);
+      const play=vi.fn(async()=>({ok:true as const,frames:1}));
+      const task=streamRealMidiScores(source,play,{signal:abort.signal,playbackGate:gate,maxScores:1,maxScoreWaitMs:5000});
+      await vi.advanceTimersByTimeAsync(20);
+      s.change();await vi.advanceTimersByTimeAsync(280);
+      expect(await gate.pause()).toMatchObject({ok:true});
+      release(score());await vi.advanceTimersByTimeAsync(6000);
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(play).not.toHaveBeenCalled();
+      expect(await gate.resume()).toMatchObject({ok:true});
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await task).toMatchObject({ok:true,completedScores:1});
+      expect(generate).toHaveBeenCalledTimes(2);
+    }finally{abort.abort();gate.close();vi.useRealTimers();}
+  });
+  it("rechecks actual MNN dispatch and leaves a deferred score available for a fresh request",async()=>{
+    const s=setup(),generate=vi.fn(async()=>score());
+    const source=new AdaptiveMidiSource({generate},s.inputs);
+    let permitted=true;
+    const pending=source.next(undefined,()=>{
+      if(!permitted)throw new MusicDispatchDeferredError("deferred");
+    });
+    permitted=false;
+    await expect(pending).rejects.toThrow(MusicDispatchDeferredError);
+    expect(generate).not.toHaveBeenCalled();
+    expect(await source.next()).not.toBeNull();
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+  it("does not consume an already prepared batch part when dispatch is deferred",async()=>{
+    const s=setup(),generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),score()]}));
+    const source=new AdaptiveMidiSource({generate},s.inputs);
+    expect(await source.next()).not.toBeNull();
+    await expect(source.next(undefined,()=>{throw new MusicDispatchDeferredError("deferred");})).rejects.toThrow(MusicDispatchDeferredError);
+    expect(await source.next()).not.toBeNull();
+    expect(generate).toHaveBeenCalledTimes(1);
   });
   it("stops while waiting for revoked native ownership without starting a second call",async()=>{
     vi.useFakeTimers();
