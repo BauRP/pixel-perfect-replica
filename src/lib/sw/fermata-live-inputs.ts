@@ -120,7 +120,9 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       else if(ownsMic)await stopMic();
     }
     const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
-    if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture){
+    // An optional motion source must have a matching release operation.
+    // An incomplete adapter cannot be allowed to acquire native hardware.
+    if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
       stepsAfter=Date.now();
       const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
       ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";

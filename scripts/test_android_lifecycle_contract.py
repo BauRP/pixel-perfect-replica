@@ -54,6 +54,17 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(stop.index("activeCaptureEpoch < processedEpoch"),stop.index("lastStopEpoch>processedEpoch"))
         self.assertLess(stop.index("lastStopEpoch>processedEpoch"),stop.index("callbacks=new ArrayList<>(pendingStopCalls)"))
 
+    def test_cancelled_live_sensor_start_requires_confirmed_release(self):
+        source=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
+        helper=source.split("async function cancelledSensorStart(",1)[1].split("const stopNativeDiagnostics",1)[0]
+        self.assertIn("receipt?.stopped===true",helper)
+        self.assertIn('code:"ERROR"',helper)
+        self.assertIn('return cancelledSensorStart(()=>native.stopAnalysis()',source)
+        self.assertIn('return cancelledSensorStart(()=>native.stopSteps()',source)
+        self.assertIn('if(cancelled())return dispatched?await cleanupCancelled()',source)
+        live=(MAIN.parents[2]/"src/lib/sw/fermata-live-inputs.ts").read_text()
+        self.assertIn("adapters.activity.startCapture&&adapters.activity.stopCapture",live)
+
     def test_failed_classifier_and_zero_reads_release_only_current_capture(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
         read=source.split("private void readMic(",1)[1].split("private boolean currentInferenceRoute(",1)[0]

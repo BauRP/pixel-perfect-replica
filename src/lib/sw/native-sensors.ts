@@ -98,6 +98,16 @@ function withSensorAdmission<T>(cancelled:()=>boolean,work:()=>Promise<T>,timeou
     return work();
   },timeoutMs);
 }
+/** A revoked command may have acquired native hardware before its reply.
+ * Only a positive STOP receipt removes that uncertainty. The live owner
+ * treats ERROR as outstanding cleanup, not an absent optional sensor. */
+async function cancelledSensorStart(stop:()=>Promise<NativeResult>,message:string):Promise<Result>{
+  try{
+    const receipt=await withNativeDeadline(stop,5000);
+    if(receipt?.stopped===true)return unavailable(message);
+  }catch{/* retain cleanup ownership */}
+  return {ok:false,code:"ERROR",message:"Android не подтвердил освобождение датчика после отмены запуска"};
+}
 const stopNativeDiagnostics = async () => {
   activeLiveCaptureEpoch=null;
   ambientEpoch++;activityEpoch++;
@@ -327,6 +337,12 @@ export function installNativeSensorAdapters(): void {
           const cancelled=()=>epoch!==liveMicCommand ||
             !sensorsAllowed(getSettingsSnapshot());
           if(cancelled())return unavailable("Запуск анализа отменён");
+          let dispatched=false;
+          const cleanupCancelled=()=>{
+            activeLiveCaptureEpoch=null;
+            ambientEpoch++;
+            return cancelledSensorStart(()=>native.stopAnalysis(),"Запуск анализа отменён");
+          };
           try {
             const status=await withNativeDeadline(()=>native.status(),5000);
             if(cancelled())return unavailable("Запуск анализа отменён");
@@ -337,8 +353,11 @@ export function installNativeSensorAdapters(): void {
               preference:effectiveMicrophonePreference(getSettingsSnapshot()),
             }),6000);
             if(cancelled())return unavailable("Запуск анализа отменён");
-            const result=await withSensorAdmission(cancelled,()=>native.startAnalysis(),12_000);
-            if(cancelled())return unavailable("Запуск анализа отменён");
+            const result=await withSensorAdmission(cancelled,()=>{
+              dispatched=true;
+              return native.startAnalysis();
+            },12_000);
+            if(cancelled())return await cleanupCancelled();
             if(!result.started)return unavailable("Модель YAMNet недоступна");
             if(!validCaptureEpoch(result.captureEpoch)||result.captureEpoch<=lastEndedCaptureEpoch)
               throw Error("Android не подтвердил действующий сеанс микрофона");
@@ -346,16 +365,13 @@ export function installNativeSensorAdapters(): void {
             ambientEpoch++;
             return {ok:true as const,value:undefined};
           }catch(e){
-            // Live microphone failure must not release an independent step stream.
+            // Do not release an independent step stream, or issue a redundant
+            // hardware STOP when the permission/dispatch gate prevented START.
+            if(cancelled())return dispatched?await cleanupCancelled():unavailable("Запуск анализа отменён");
             activeLiveCaptureEpoch=null;
             ambientEpoch++;
-            await withNativeDeadline(()=>native.stopAnalysis(),5000).catch(()=>undefined);
+            if(dispatched)await withNativeDeadline(()=>native.stopAnalysis(),5000).catch(()=>undefined);
             return safeError(e);
-          }finally{
-            if(cancelled()){
-              ambientEpoch++;
-              await withNativeDeadline(()=>native.stopAnalysis(),5000).catch(()=>undefined);
-            }
           }
         });
       },
@@ -422,21 +438,27 @@ export function installNativeSensorAdapters(): void {
         return diagnosticOperations.enqueue(async():Promise<Result>=>{
           const cancelled=()=>epoch!==liveStepCommand||!sensorsAllowed(getSettingsSnapshot());
           if(cancelled())return unavailable("Шагомер остановлен");
+          let dispatched=false;
+          const cleanupCancelled=()=>{
+            activityEpoch++;
+            return cancelledSensorStart(()=>native.stopSteps(),"Шагомер остановлен");
+          };
           try{
             const status=await withNativeDeadline(()=>native.status(),5000);
             if(cancelled())return unavailable("Шагомер остановлен");
             if(!status.stepsSupported)return unavailable("Датчик шагов отсутствует");
             if(!status.activityGranted)return {ok:false,code:"PERMISSION_DENIED",message:"Физическая активность не разрешена"};
-            const result=await withSensorAdmission(cancelled,()=>native.startSteps(),8000);
-            if(cancelled()){
-              await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>undefined);
-              return unavailable("Шагомер остановлен");
-            }
+            const result=await withSensorAdmission(cancelled,()=>{
+              dispatched=true;
+              return native.startSteps();
+            },8000);
+            if(cancelled())return await cleanupCancelled();
             if(!result.started)return unavailable("Датчик шагов не запущен");
             activityEpoch++;
             return {ok:true,value:undefined};
           }catch(e){
-            await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>undefined);
+            if(cancelled())return dispatched?await cleanupCancelled():unavailable("Шагомер остановлен");
+            if(dispatched)await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>undefined);
             return safeError(e);
           }
         });
@@ -511,7 +533,20 @@ export function installNativeSensorAdapters(): void {
         }
         catch(e){return safeError(e);}
       },
-      observeInputOutputChanges:cb=>observeActualRouteChanges(cb),
+      observeInputOutputChanges:cb=>{
+        // Live capture termination has its own epoch-matched observer.
+        // A delayed STOP from an older recorder is not a new route change.
+        let floor=-1;
+        return subscribe<{captureStopped?:boolean;routeGeneration?:number}>("audioRouteChanged",event=>{
+          if(!event||event.captureStopped===true)return;
+          const generation=event.routeGeneration;
+          if(typeof generation==="number"&&Number.isSafeInteger(generation)&&generation>=0){
+            if(generation<=floor)return;
+            floor=generation;
+          }
+          cb();
+        });
+      },
     }
   };
   registerAdapters(adapters);

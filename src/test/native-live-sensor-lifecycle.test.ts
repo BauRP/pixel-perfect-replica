@@ -27,7 +27,10 @@ import {DEFAULT_SETTINGS,getSettingsSnapshot,updateSettings} from "../lib/sw/set
 const previous=getAdapters(),saved=getSettingsSnapshot();
 afterEach(async()=>{
   native.beforeDispatch.mockReset();
-  native.startAnalysis.mockReset().mockResolvedValue({started:true,captureEpoch:1});
+  native.startAnalysis.mockReset().mockResolvedValue({started:true,captureEpoch:1000});
+  native.startSteps.mockReset().mockResolvedValue({started:true});
+  native.stopAnalysis.mockReset().mockResolvedValue({stopped:true});
+  native.stopSteps.mockReset().mockResolvedValue({stopped:true});
   native.routeListener=null;
   await stopSensorDiagnostics();
   registerAdapters(previous);
@@ -109,12 +112,12 @@ it("ignores a delayed microphone-end event from an older native capture",async()
   const dispose=a.environment.observeCaptureEnded!(ended);
   try{
     expect(await dispose.ready).toBe(true);
-    native.startAnalysis.mockResolvedValue({started:true,captureEpoch:100});
+    native.startAnalysis.mockResolvedValue({started:true,captureEpoch:1100});
     expect(await a.environment.startCapture()).toMatchObject({ok:true});
-    native.routeListener?.({captureStopped:true,captureEpoch:99});
+    native.routeListener?.({captureStopped:true,captureEpoch:1099});
     expect(ended).not.toHaveBeenCalled();
-    native.routeListener?.({captureStopped:true,captureEpoch:100});
-    native.routeListener?.({captureStopped:true,captureEpoch:100});
+    native.routeListener?.({captureStopped:true,captureEpoch:1100});
+    native.routeListener?.({captureStopped:true,captureEpoch:1100});
     expect(ended).toHaveBeenCalledTimes(1);
     expect(native.stopSteps).not.toHaveBeenCalled();
   }finally{dispose();await a.environment.stopCapture();}
@@ -125,12 +128,53 @@ it("rejects a capture that ended before its native start receipt arrived",async(
   try{
     expect(await dispose.ready).toBe(true);
     native.startAnalysis.mockImplementationOnce(async()=>{
-      native.routeListener?.({captureStopped:true,captureEpoch:101});
-      return {started:true,captureEpoch:101};
+      native.routeListener?.({captureStopped:true,captureEpoch:1101});
+      return {started:true,captureEpoch:1101};
     });
     expect(await a.environment.startCapture()).toMatchObject({ok:false,code:"ERROR"});
     expect(ended).not.toHaveBeenCalled();
     expect(native.stopAnalysis).toHaveBeenCalled();
     expect(native.stopSteps).not.toHaveBeenCalled();
+  }finally{dispose();}
+});
+
+
+it("retains microphone cleanup responsibility when a cancelled native start cannot confirm release",async()=>{
+  const a=adapters();
+  native.startAnalysis.mockImplementationOnce(async()=>{
+    updateSettings(s=>({...s,musicOnlyMode:true}));
+    return {started:true,captureEpoch:1200};
+  });
+  native.stopAnalysis.mockResolvedValueOnce({stopped:false});
+  expect(await a.environment.startCapture()).toMatchObject({ok:false,code:"ERROR"});
+  expect(native.stopAnalysis).toHaveBeenCalledTimes(1);
+  expect(native.stopSteps).not.toHaveBeenCalled();
+  expect(await a.environment.stopCapture()).toMatchObject({ok:true});
+});
+it("retains motion cleanup responsibility on an unconfirmed cancelled step start",async()=>{
+  const a=adapters();
+  native.startSteps.mockImplementationOnce(async()=>{
+    updateSettings(s=>({...s,musicOnlyMode:true}));
+    return {started:true};
+  });
+  native.stopSteps.mockRejectedValueOnce(Error("no release receipt"));
+  expect(await a.activity.startCapture!()).toMatchObject({ok:false,code:"ERROR"});
+  expect(native.stopSteps).toHaveBeenCalledTimes(1);
+  expect(native.stopAnalysis).not.toHaveBeenCalled();
+  expect(await a.activity.stopCapture!()).toMatchObject({ok:true});
+});
+it("does not mistake a delayed capture termination or duplicate route event for a new route",async()=>{
+  const a=adapters(),changed=vi.fn();
+  const dispose=a.router.observeInputOutputChanges(changed);
+  try{
+    expect(await dispose.ready).toBe(true);
+    const emit=(value:unknown)=>native.routeListener?.(value as {captureStopped:boolean;captureEpoch:number});
+    emit({captureStopped:false,routeGeneration:12});
+    emit({captureStopped:true,captureEpoch:1100,routeGeneration:11});
+    emit({captureStopped:false,routeGeneration:12});
+    emit({captureStopped:false,routeGeneration:10});
+    expect(changed).toHaveBeenCalledTimes(1);
+    emit({captureStopped:false,routeGeneration:13});
+    expect(changed).toHaveBeenCalledTimes(2);
   }finally{dispose();}
 });

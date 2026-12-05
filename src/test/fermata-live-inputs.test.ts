@@ -487,3 +487,17 @@ it("continues independent movement and base music after matching microphone term
     expect(mic).toHaveBeenCalledTimes(1);
   }finally{await live.close();}
 });
+
+
+it("does not acquire a motion adapter without a matching release command",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const start=vi.fn(async()=>ok());
+  registerAdapters({activity:{startCapture:start,observeWalkingRunningTransportRest:()=>()=>{}}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    expect(start).not.toHaveBeenCalled();
+    expect(live.inputs.currentPlan().stepPulseBpm).toBeNull();
+  }finally{await live.close();}
+});

@@ -594,7 +594,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         int n = rec.read(samples, 0, samples.length);
         if (!currentCapture(rec, epoch)||!granted(Manifest.permission.RECORD_AUDIO)||!healthy.get()) break;
         if (n <= 0) {
-          if (n < 0) {sendError("Ошибка чтения микрофона: " + n);break;}
+          if (n < 0) sendError("Ошибка чтения микрофона: " + n);
+          if (n < 0) break;
           // Allow a short route transition, but stop a stalled zero-read
           // stream rather than recording nothing and consuming battery.
           long zeroNow=SystemClock.elapsedRealtime();
