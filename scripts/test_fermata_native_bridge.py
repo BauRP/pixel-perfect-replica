@@ -741,6 +741,11 @@ class FermataNativeContract(unittest.TestCase):
         native=src("native/android/SoundWorldFermataPlugin.java")
         self.assertIn("if(!reusePreparedModel)await prepareNativeFermataModel(signal,audioSessionId)",adapter)
         self.assertIn("previous,nativeSessionId??0,true,compositionDeadline,beforeInference)",session)
+        dispatch=session.split("const generate=(previous:readonly string[],budget:number,abort:AbortSignal)=>{",1)[1].split("const decodeBudget",1)[0]
+        self.assertLess(dispatch.index("if(previous.length===0)"),dispatch.index("assertNativeDispatch?.();"))
+        self.assertIn("signal.aborted||abort.aborted||cancelled()",dispatch)
+        self.assertNotIn("if(!dispatched)",dispatch)
+        self.assertLess(dispatch.index("assertNativeDispatch?.();"),dispatch.index("startOptionalSensorCapture("))
         generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
         self.assertLess(generation.index("if(dir==null||!preparedFilesUnchanged())"),generation.index("output=generateMnnIdsGuarded("))
 

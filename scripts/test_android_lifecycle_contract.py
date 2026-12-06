@@ -298,6 +298,16 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("if(request<=0)",start)
         self.assertLess(start.index("Lifecycle.State.RESUMED"),start.index("reserveStartRequest()"))
 
+    def test_destroyed_playback_plugin_rechecks_owner_after_decoding(self):
+        source=MAIN.with_name("SoundWorldPlaybackPlugin.java").read_text()
+        append=source.split("public void appendPcm(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
+        self.assertLess(append.index("Base64.decode"),append.index("if(destroyed||SoundWorldPlaybackService.current()!=service)"))
+        self.assertLess(append.index("if(destroyed||SoundWorldPlaybackService.current()!=service)"),append.index("service.offerPcm("))
+        self.assertIn("if(!transferred&&pcm!=null)java.util.Arrays.fill",append)
+        status=source.split("public void status(PluginCall call)",1)[1]
+        self.assertLess(status.index("if(destroyed)"),status.index("SoundWorldPlaybackService.current()"))
+        self.assertIn("if(destroyed||!observingStops)return;",source)
+
     def test_retained_pause_preserves_track_and_packet_cursor(self):
         source=MAIN.with_name("SoundWorldPlaybackService.java").read_text()
         hold=source.split("public synchronized boolean retainAudioPause",1)[1].split("private boolean retainedRouteSafe",1)[0]

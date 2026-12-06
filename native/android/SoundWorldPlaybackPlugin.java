@@ -20,7 +20,7 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   private volatile boolean observingStops=false;
   private volatile boolean destroyed=false;
   private final SoundWorldPlaybackService.SessionStopObserver stopObserver=(sessionId,startRequestId)->{
-    if(!observingStops)return;
+    if(destroyed||!observingStops)return;
     JSObject event=new JSObject();
     event.put("sessionId",sessionId);
     event.put("startRequestId",startRequestId);
@@ -106,6 +106,11 @@ public class SoundWorldPlaybackPlugin extends Plugin {
     boolean transferred=false;
     try {
       pcm = Base64.decode(data, Base64.DEFAULT);
+      // Decoding may outlive this WebView. Never deliver its decoded buffer
+      // to a recreated Activity's service; finally wipes untransferred bytes.
+      if(destroyed||SoundWorldPlaybackService.current()!=service){
+        call.reject("Аудиосессия сменилась");return;
+      }
       SoundWorldPlaybackService.EnqueueResult result =
         service.offerPcm(pcm, requestedSessionId,requestedStart);
       transferred=result==SoundWorldPlaybackService.EnqueueResult.ACCEPTED;
@@ -207,6 +212,7 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   }
 
   @PluginMethod public void status(PluginCall call) {
+    if(destroyed){call.reject("Activity уничтожена");return;}
     SoundWorldPlaybackService s=SoundWorldPlaybackService.current();
     if(s!=null){call.resolve(s.statusSnapshot());return;}
     JSObject r=new JSObject();

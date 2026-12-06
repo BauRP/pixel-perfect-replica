@@ -179,26 +179,27 @@ export async function runNativeFermataSession(
     const source=new AdaptiveMidiSource({
       generate:async(request,signal,header,compositionDeadline,assertNativeDispatch)=>{
         if(signal.aborted||cancelled())throw new Error("Генерация остановлена");
-        // Admission must survive the asynchronous original tokenizer call.
-        // The first actual inference claims this composition; already admitted
-        // continuations keep the same original deadline and cancellation.
-        let dispatched=false;
-        const beforeInference=()=>{
-          if(signal.aborted||cancelled())throw new Error("Генерация остановлена");
-          if(!dispatched){
-            assertNativeDispatch?.();
-            dispatched=true;
-            // The base request is already frozen, and optional capture starts
-            // only after its real native inference is admitted.
-            if(!captureScheduled){
-              captureScheduled=true;
-              startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen);
+        // Each independent empty-prefix sample needs fresh admission at
+        // actual native dispatch, including the internal malformed-start
+        // retry and a fresh candidate after a short or exhausted context.
+        // Only a genuine nonempty continuation belongs to the admitted work.
+        const generate=(previous:readonly string[],budget:number,abort:AbortSignal)=>{
+          const beforeInference=()=>{
+            if(signal.aborted||abort.aborted||cancelled())throw new Error("Генерация остановлена");
+            if(previous.length===0){
+              assertNativeDispatch?.();
+              if(signal.aborted||abort.aborted||cancelled())throw new Error("Генерация остановлена");
+              // The base request is already frozen. Capture starts only once,
+              // after a real native inference is admitted.
+              if(!captureScheduled){
+                captureScheduled=true;
+                startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen);
+              }
             }
-          }
-        };
-        const generate=(previous:readonly string[],budget:number,abort:AbortSignal)=>
-          generateNativeFermataTokens(header,budget,request.diversity,abort,
+          };
+          return generateNativeFermataTokens(header,budget,request.diversity,abort,
             inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline,beforeInference);
+        };
         const decodeBudget:FermataDecodeBudget={signal,deadline:compositionDeadline};
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
