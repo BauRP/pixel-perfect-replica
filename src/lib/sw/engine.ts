@@ -56,7 +56,7 @@ export interface EnvironmentAnalyzer {
 export interface AudioDeviceRouter {
   currentActualMicrophone(): Promise<Result<{ name: string; kind: string }>>;
   observeInputOutputChanges(cb: () => void): Unsubscribe;
-  chooseBestSupportedRoute(): Promise<Result>;
+  chooseBestSupportedRoute(signal?:AbortSignal): Promise<Result>;
   verifyActualRoute(): Promise<Result<{ input: string; output: string }>>;
 }
 

@@ -520,12 +520,14 @@ export function installNativeSensorAdapters(): void {
         try {const r=await withNativeDeadline(()=>native.actualMicrophone(),4000);return r.active&&r.routeConfirmed===true?{ok:true,value:{input:r.name,output:r.output}}:unavailable("Фактический вход Android пока не подтверждён");}
         catch(e){return safeError(e);}
       },
-      chooseBestSupportedRoute:async()=>{
+      chooseBestSupportedRoute:async(signal)=>{
+        let detach=()=>{};
         try {
+          if(signal?.aborted)return unavailable("Переключение микрофона отменено");
           if(!sensorsAllowed(getSettingsSnapshot()))return unavailable(SENSOR_MODE_BLOCKED);
           const preference=effectiveMicrophonePreference(getSettingsSnapshot());
           const command=++routeSelectionCommand,micCommand=liveMicCommand;
-          const revoked=()=>command!==routeSelectionCommand||micCommand!==liveMicCommand||
+          const revoked=()=>signal?.aborted===true||command!==routeSelectionCommand||micCommand!==liveMicCommand||
             !sensorsAllowed(getSettingsSnapshot())||effectiveMicrophonePreference(getSettingsSnapshot())!==preference;
           const selected=await withSensorAdmission(revoked,()=>native.setInputPreference({preference}),6000);
           const notConfirmed=()=>unavailable("Предпочтение сохранено, фактический маршрут ещё не подтверждён");
@@ -534,19 +536,32 @@ export function installNativeSensorAdapters(): void {
           // Verify the actual active recorder within ONE four-second budget,
           // without restarting the microphone or accepting an old route.
           const deadline=performance.now()+4000;
+          // Only the observation is read-only. Keep the preceding mutable
+          // preference command ordered, but release a cancelled read wait
+          // immediately without granting evidence from its late result.
+          const cancelledRead=new Promise<null>(resolve=>{
+            const abort=()=>resolve(null);
+            signal?.addEventListener("abort",abort,{once:true});
+            detach=()=>signal?.removeEventListener("abort",abort);
+            if(signal?.aborted)abort();
+          });
           for(;;){
             const left=Math.floor(deadline-performance.now());
             if(revoked()||left<1)return notConfirmed();
-            const actual=await withSensorAdmission(revoked,()=>native.actualMicrophone(),left);
-            if(revoked()||performance.now()>=deadline||!actual.active)return notConfirmed();
+            const actual=await Promise.race([withSensorAdmission(revoked,()=>native.actualMicrophone(),left),cancelledRead]);
+            if(!actual||revoked()||performance.now()>=deadline||!actual.active)return notConfirmed();
             if(actual.routeConfirmed===true&&(preference==="auto"||actual.inputCategory===preference))
               return {ok:true,value:undefined};
             const delay=Math.floor(Math.min(150,deadline-performance.now()));
             if(delay<1)return notConfirmed();
-            await new Promise<void>(resolve=>setTimeout(resolve,delay));
+            let timer:ReturnType<typeof setTimeout>|undefined;
+            try{
+              await Promise.race([new Promise<void>(resolve=>{timer=setTimeout(resolve,delay);}),cancelledRead]);
+            }finally{if(timer!==undefined)clearTimeout(timer);}
           }
         }
         catch(e){return safeError(e);}
+        finally{detach();}
       },
       observeInputOutputChanges:cb=>{
         // Live capture termination has its own epoch-matched observer.

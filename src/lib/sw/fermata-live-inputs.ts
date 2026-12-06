@@ -30,6 +30,12 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0;
   let closing:Promise<void>|undefined;
   let routeRevision=0,routePending=false;
+  let routeAbort:AbortController|undefined;
+  const revokeRouteSelection=()=>{
+    routeRevision++;
+    routeAbort?.abort();routeAbort=undefined;
+    routePending=false;
+  };
   type Observation=boolean|Promise<boolean>;
   let routeObserved:Observation=false,micObserved:Observation=false,stepsObserved:Observation=false,micEndObserved:Observation=true;
   // Registration is asynchronous on Android. A real receipt, not simply an
@@ -69,6 +75,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let lastMusicOnly=getSettingsSnapshot().musicOnlyMode;
   let lastMusicKey=musicSettingsRevisionKey(getSettingsSnapshot());
   const revokeEvidence=()=>{
+    revokeRouteSelection();
     captureEpoch++;
     if(ambientEvidence||paceEvidence)revision++;
     ambientEvidence=paceEvidence=false;
@@ -240,23 +247,26 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         // verify the latest preference after the ordered capture settles.
         if(visible()&&!settings.musicOnlyMode&&routeChanged){
           invalidateAmbient();
-          const route=++routeRevision;
+          revokeRouteSelection();
+          const route=routeRevision;
+          const controller=new AbortController();
+          routeAbort=controller;
           routePending=true;
           // Ignore observations while switching, including queued old-route callbacks.
           void lifecycle.enqueue(async()=>{
-            if(route!==routeRevision)return;
+            if(route!==routeRevision||controller.signal.aborted)return;
             const epoch=captureEpoch;
-            const current=()=>epoch===captureEpoch&&route===routeRevision&&requested&&!closed&&visible()&&ownsMic&&micEpoch===epoch&&!getSettingsSnapshot().musicOnlyMode;
+            const current=()=>!controller.signal.aborted&&epoch===captureEpoch&&route===routeRevision&&requested&&!closed&&visible()&&ownsMic&&micEpoch===epoch&&!getSettingsSnapshot().musicOnlyMode;
             try{
               if(current()){
-                const selected=await adapters.router.chooseBestSupportedRoute();
+                const selected=await adapters.router.chooseBestSupportedRoute(controller.signal);
                 // Both positive and negative late receipts are obsolete after
                 // privacy/visibility changes or a newer route preference.
                 if(!current())return;
                 if(!selected.ok){await stopMic();}
               }
             }catch{if(current())await stopMic();}
-            finally{if(route===routeRevision){invalidateAmbient();routePending=false;}}
+            finally{if(route===routeRevision){invalidateAmbient();routePending=false;routeAbort=undefined;}}
           }).catch(()=>undefined);
         }
       }
@@ -267,6 +277,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       micEndObserved=subscribeOptional(()=>adapters.environment.observeCaptureEnded!(()=>{
         if(closed||!requested)return;
         micFaultVersion++;
+        revokeRouteSelection();
         // Reject evidence immediately, even if the native release is delayed.
         const owned=ownsMic&&micEpoch===captureEpoch;
         const epoch=captureEpoch;

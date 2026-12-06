@@ -249,3 +249,38 @@ it("bounds repeated mismatching physical route samples to four seconds",async()=
     expect(native.actualMicrophone.mock.calls.length).toBeLessThanOrEqual(28);
   }finally{vi.useRealTimers();}
 });
+
+
+it("cancels a pending read-only route observation without waiting for the vendor receipt",async()=>{
+  const a=adapters(),controller=new AbortController();
+  let finish!:()=>void;
+  native.actualMicrophone.mockImplementationOnce(()=>new Promise(resolve=>{
+    finish=()=>resolve({active:true,routeConfirmed:true,inputCategory:"phone",name:"mic",kind:"builtin",output:"unknown"});
+  }));
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+  try{
+    const choosing=a.router.chooseBestSupportedRoute(controller.signal);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(native.actualMicrophone).toHaveBeenCalledTimes(1);
+    controller.abort();
+    expect(await choosing).toMatchObject({ok:false});
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(native.actualMicrophone).toHaveBeenCalledTimes(1);
+  }finally{controller.abort();finish?.();vi.useRealTimers();}
+});
+
+it("cancels route polling delay without scheduling another native read",async()=>{
+  const a=adapters(),controller=new AbortController();
+  updateSettings(s=>({...s,microphonePreference:"headset",autoAudioRouting:true}));
+  native.setInputPreference.mockResolvedValueOnce({selected:"headset"});
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+  try{
+    const choosing=a.router.chooseBestSupportedRoute(controller.signal);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(native.actualMicrophone).toHaveBeenCalledTimes(1);
+    controller.abort();
+    expect(await choosing).toMatchObject({ok:false});
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{controller.abort();vi.useRealTimers();}
+});

@@ -555,3 +555,61 @@ it("releases independent motion without waiting for a stale microphone after a r
     expect(stepsStart).toHaveBeenCalledTimes(2);
   }finally{release();await live.close();}
 });
+
+
+it("revokes the active route observation on Pause before waiting for sensor release",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let observed:AbortSignal|undefined;
+  let finish!:(value:Result)=>void;
+  const route=vi.fn((signal?:AbortSignal)=>new Promise<Result>(resolve=>{
+    observed=signal;finish=resolve;
+    signal?.addEventListener("abort",()=>resolve({ok:false,code:"UNAVAILABLE",message:"cancelled"}),{once:true});
+  }));
+  const stop=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:stop},
+    router:{...previous.router,chooseBestSupportedRoute:route}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    for(let i=0;i<80&&!observed;i++)await Promise.resolve();
+    expect(observed?.aborted).toBe(false);
+    const paused=live.suspendCapture();
+    expect(observed?.aborted).toBe(true);
+    await paused;
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+  }finally{finish?.(ok());await live.close();}
+});
+
+it("revokes the superseded route request immediately and confirms only the latest one",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const signals:AbortSignal[]=[];
+  let finish!:(value:Result)=>void;
+  const route=vi.fn((signal?:AbortSignal)=>{
+    if(signal)signals.push(signal);
+    if(signals.length>1)return Promise.resolve(ok());
+    return new Promise<Result>(resolve=>{
+      finish=resolve;
+      signal?.addEventListener("abort",()=>resolve({ok:false,code:"UNAVAILABLE",message:"obsolete"}),{once:true});
+    });
+  });
+  const stop=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:stop},
+    router:{...previous.router,chooseBestSupportedRoute:route}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    for(let i=0;i<80&&!signals.length;i++)await Promise.resolve();
+    expect(signals).toHaveLength(1);
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    expect(signals[0]?.aborted).toBe(true);
+    for(let i=0;i<100&&signals.length<2;i++)await Promise.resolve();
+    expect(signals).toHaveLength(2);
+    expect(signals[1]?.aborted).toBe(false);
+    expect(stop).not.toHaveBeenCalled();
+  }finally{finish?.(ok());await live.close();}
+});
