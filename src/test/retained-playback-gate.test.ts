@@ -124,9 +124,13 @@ it("does not report a successful hold after delayed sensor cleanup",async()=>{
   let now=0;
   const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
   const fatal=vi.fn(()=>abort.abort());
-  const gate=new RetainedPlaybackGate(abort.signal,native,async()=>{now=120000;},()=>{},fatal,()=>now);
+  let finishSensors!:()=>void;
+  const gate=new RetainedPlaybackGate(abort.signal,native,()=>new Promise<void>(resolve=>{finishSensors=resolve;}),()=>{},fatal,()=>now);
   try{
-    expect(await gate.pause()).toMatchObject({ok:false,code:"ERROR"});
+    const pausing=gate.pause();
+    for(let i=0;i<20;i++)await Promise.resolve();
+    now=120000;finishSensors();
+    expect(await pausing).toMatchObject({ok:false,code:"ERROR"});
     expect(fatal).toHaveBeenCalledTimes(1);
     expect(gate.stableState).toBeNull();
   }finally{gate.close();}
@@ -140,12 +144,13 @@ it("revokes a hanging native hold command on terminal close without a second fat
   const suspend=vi.fn(async()=>{}),resume=vi.fn(),fatal=vi.fn();
   const gate=new RetainedPlaybackGate(abort.signal,native,suspend,resume,fatal);
   const pending=gate.pause();
-  await Promise.resolve();
+  for(let i=0;i<10;i++)await Promise.resolve();
   expect(native).toHaveBeenCalledTimes(1);
+  expect(suspend).toHaveBeenCalledTimes(1);
   gate.close();
   expect(await pending).toMatchObject({ok:false,code:"UNAVAILABLE"});
   complete(ok());await Promise.resolve();
-  expect(suspend).not.toHaveBeenCalled();expect(resume).not.toHaveBeenCalled();
+  expect(suspend).toHaveBeenCalledTimes(1);expect(resume).not.toHaveBeenCalled();
   expect(fatal).not.toHaveBeenCalled();
 });
 it("revokes a pending sensor suspension when Stop closes the retained gate",async()=>{
@@ -260,4 +265,40 @@ it("ends an uncertain retained pause after bounded sensor cleanup instead of wai
     expect(native.mock.calls).toEqual([[true]]);
     expect(resume).not.toHaveBeenCalled();
   }finally{gate.close();vi.useRealTimers();}
+});
+
+
+it("releases sensors immediately while PCM/WAV owns the packet and commits only after both receipts",async()=>{
+  const abort=new AbortController();
+  let finish!:()=>void;
+  const suspend=vi.fn(()=>new Promise<void>(resolve=>{finish=resolve;}));
+  const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
+  const resume=vi.fn(),fatal=vi.fn();
+  const gate=new RetainedPlaybackGate(abort.signal,native,suspend,resume,fatal);
+  try{
+    const release=await gate.enter();
+    const pausing=gate.pause();
+    for(let i=0;i<10;i++)await Promise.resolve();
+    expect(suspend).toHaveBeenCalledTimes(1);expect(native).not.toHaveBeenCalled();
+    release();
+    for(let i=0;i<10;i++)await Promise.resolve();
+    expect(native.mock.calls).toEqual([[true]]);
+    expect(gate.stableState).toBeNull();
+    finish();expect(await pausing).toMatchObject({ok:true});
+    expect(gate.stableState?.phase).toBe("held");
+    expect(await gate.resume()).toMatchObject({ok:true});
+    expect(resume).toHaveBeenCalledTimes(1);expect(fatal).not.toHaveBeenCalled();
+  }finally{finish?.();gate.close();}
+});
+it("terminates rather than holding a sensor when its early release fails",async()=>{
+  const abort=new AbortController();
+  const native=vi.fn(async(_held:boolean):Promise<Result>=>ok());
+  const fatal=vi.fn(()=>abort.abort());
+  const gate=new RetainedPlaybackGate(abort.signal,native,async()=>{throw Error("sensor release failed");},()=>{},fatal);
+  try{
+    const release=await gate.enter();
+    expect(await gate.pause()).toMatchObject({ok:false,code:"ERROR"});
+    expect(native).not.toHaveBeenCalled();expect(fatal).toHaveBeenCalledTimes(1);
+    release();expect(gate.stableState).toBeNull();
+  }finally{gate.close();}
 });

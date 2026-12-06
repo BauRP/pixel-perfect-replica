@@ -415,6 +415,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(terminal.index("await waitForPreviousSensorCleanup(closing)"),terminal.index("if(pendingLiveClose===closing)pendingLiveClose=undefined"))
         gate=src("src/lib/sw/retained-playback-gate.ts")
         self.assertIn("waitForPreviousSensorCleanup(this.suspendCapture,this.closure.signal)",gate)
+        self.assertLess(gate.index("const releaseSensors="),gate.index("const holdAudio=async"))
+        self.assertIn("Promise.all([releaseSensors,holdAudio()])",gate)
         self.assertLess(session.index("session=createNativeGeneratedPcmSession(settings,genres)"),session.index("active=true;"))
 
         self.assertIn("stop:()=>openingAttempted?session.stop():Promise.resolve({ok:true,value:undefined})",session)
@@ -614,6 +616,14 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("native.cancelStart({clientRequestId})",adapter)
         self.assertIn("receipt.clientRequestId!==clientRequestId",adapter)
         self.assertIn("if(!confirmed)await cancelStartup()",adapter)
+        self.assertIn("else if(generation===requestGeneration&&startAcknowledged)void cancelStartup()",adapter)
+        self.assertIn("cancellation??=boundedNativeCall(()=>native.cancelStart",adapter)
+        writer=service.split("private void writeAudio()",1)[1].split("private synchronized void refreshPlaybackHead(",1)[0]
+        self.assertIn("final int expectedStart=activeStartRequest",writer)
+        for dispatch in ("outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS)","audioManager.requestAudioFocus(focusRequest)","audioTrack = new AudioTrack.Builder()","observedTrack.addOnRoutingChangedListener"):
+            before=writer.split(dispatch,1)[0]
+            self.assertIn("currentWriterPreparation(expectedSession,expectedStart)",before)
+        self.assertIn("currentStartRequest(expectedStart)",service.split("private boolean currentWriterPreparation(",1)[1].split("private void writeAudio()",1)[0])
         self.assertIn("token.equals(startupToken)",plugin)
         self.assertIn("START_REQUEST.compareAndSet(request,request+1)",service)
         self.assertIn("active!=null||hasOutputOwner()||pendingStartRequest!=0",service)

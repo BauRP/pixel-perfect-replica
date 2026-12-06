@@ -130,31 +130,33 @@ export class RetainedPlaybackGate {
     this.setPhase("pausing");
     try{
       const deadline=this.now()+15000;
-      while(this.busy){
-        const remaining=deadline-this.now();
-        if(remaining<=0)throw Error("PCM не освободил границу пакета");
-        await this.change(undefined,remaining);
-        if(this.signal.aborted)throw Error("Музыкальный поток остановлен");
-      }
-      // close() may wake a busy lease without aborting the caller's signal.
-      if(!this.canCommitPause())
-        return unavailable("Музыкальный поток остановлен");
-      if(this.now()>=deadline)throw Error("PCM не освободил границу пакета");
-      const result=await this.duringTransition(()=>{
+      // Privacy revocation must not wait for PCM/WAV or a vendor Hold.
+      // Both operations have separate existing deadlines and one owner.
+      const releaseSensors=this.duringTransition(()=>waitForPreviousSensorCleanup(this.suspendCapture,this.closure.signal));
+      const holdAudio=async():Promise<Result>=>{
+        while(this.busy){
+          const remaining=deadline-this.now();
+          if(remaining<=0)throw Error("PCM не освободил границу пакета");
+          await this.change(undefined,remaining);
+          if(this.signal.aborted)throw Error("Музыкальный поток остановлен");
+        }
+        if(!this.canCommitPause())return unavailable("Музыкальный поток остановлен");
         if(this.now()>=deadline)throw Error("PCM не освободил границу пакета");
-        return this.nativeHold(true);
-      });
-      if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
-      if(!result.ok)throw Error(result.message);
-      this.heldAt=this.now();
-      // The Android writer enforces the same upper bound independently.
-      this.holdTimer=setTimeout(()=>{this.close();this.fatal();},120000);
-      // Revoke sensor evidence before publishing PAUSED; no hidden capture.
-      // Use the same bounded release barrier as terminal sensor cleanup.
-      // Never publish a held session if the microphone/steps are uncertain.
-      const released=await this.duringTransition(()=>waitForPreviousSensorCleanup(this.suspendCapture,this.closure.signal));
-      if(!released)return unavailable("Музыкальный поток остановлен");
-      if(this.signal.aborted||!this.accepting)return unavailable("Музыкальный поток остановлен");
+        const result=await this.duringTransition(()=>{
+          if(this.now()>=deadline)throw Error("PCM не освободил границу пакета");
+          return this.nativeHold(true);
+        });
+        if(!this.canCommitPause())return unavailable("Музыкальный поток остановлен");
+        if(!result.ok)throw Error(result.message);
+        this.heldAt=this.now();
+        // The Android writer enforces the same upper bound independently.
+        this.holdTimer=setTimeout(()=>{this.close();this.fatal();},120000);
+        return result;
+      };
+      // Attach both rejection handlers immediately. A failed sensor release
+      // aborts the audio transition; a failed Hold revokes the sensor wait.
+      const [released,result]=await Promise.all([releaseSensors,holdAudio()]);
+      if(!released||!result.ok||!this.canCommitPause())return unavailable("Музыкальный поток остановлен");
       if(this.holdExpired())throw Error("Срок сохранённой паузы истёк");
       this.setPhase("held");
       return ok();

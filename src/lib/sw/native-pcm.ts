@@ -132,14 +132,20 @@ export function requestNativeAudioSink(signal?:AbortSignal,admit?:()=>boolean):P
   pendingStartupGeneration=generation;
   activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
   // Unconfirmed startup owns only its token, not an arbitrary service.
-  let dispatched=false,confirmed=false,admissionRevoked=false;
+  let dispatched=false,confirmed=false,admissionRevoked=false,startAcknowledged=false;
   const current=()=>generation===requestGeneration&&!signal?.aborted;
+  let cancellation:Promise<void>|undefined;
   const cancelStartup=async()=>{
-    if(dispatched)await boundedNativeCall(()=>native.cancelStart({clientRequestId})).catch(()=>undefined);
+    if(dispatched){
+      cancellation??=boundedNativeCall(()=>native.cancelStart({clientRequestId})).then(()=>undefined,()=>undefined);
+      await cancellation;
+    }
   };
   const abortStart=()=>{
     if(generation===requestGeneration&&confirmed)void stopNativeAudioSink().catch(()=>undefined);
-    // The ordered, bounded START work below handles its own token cleanup.
+    else if(generation===requestGeneration&&startAcknowledged)void cancelStartup();
+    // Once Android acknowledges START, token cancellation can run immediately
+    // during a delayed read-only status. Before that, ordered cleanup owns it.
   };
   const release=()=>signal?.removeEventListener("abort",abortStart);
   if(signal){
@@ -166,6 +172,7 @@ export function requestNativeAudioSink(signal?:AbortSignal,admit?:()=>boolean):P
     if(!current())return unavailable("Музыкальная сессия уже остановлена");
     if(receipt?.preparing!==true||receipt.clientRequestId!==clientRequestId||!Number.isSafeInteger(receipt.startRequestId)||receipt.startRequestId<=0)
       throw new Error("Android не подтвердил команду запуска");
+    startAcknowledged=true;
     const startRequestId=receipt.startRequestId;
     // ContextCompat.startForegroundService only REQUESTS startup; Android
     // invokes onStartCommand later. Do not send music to an unready service.

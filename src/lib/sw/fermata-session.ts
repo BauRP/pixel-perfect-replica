@@ -347,8 +347,13 @@ export async function runNativeFermataSession(
                   if(playbackGate.stableState?.version!==observedPhase.version)return;
                   try{
                     const result=await onSystemPause();
-                    if(!result.ok&&!cancelled())interrupt();
-                  }catch{interrupt();}
+                    // An explicit transition can win while the system
+                    // callback settles. Only the same unhandled open phase
+                    // is eligible for fallback; native expiry remains independent.
+                    if(!result.ok&&!cancelled()&&playbackGate.stableState?.version===observedPhase.version)interrupt();
+                  }catch{
+                    if(!cancelled()&&playbackGate.stableState?.version===observedPhase.version)interrupt();
+                  }
                   return;
                 }
                 // Only the matching Android session can publish playback evidence.

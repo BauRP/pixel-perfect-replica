@@ -494,16 +494,24 @@ public final class SoundWorldPlaybackService extends Service {
     stopSelf();
   }
 
+  /** Fence slow vendor preparation against both native identities.
+   * Read-only checks never acquire the service monitor during driver I/O. */
+  private boolean currentWriterPreparation(int expectedSession,int expectedStart){
+    return expectedSession>0&&pcmSessionId==expectedSession&&activeStartRequest==expectedStart&&
+      currentStartRequest(expectedStart)&&
+      SoundWorldPcmLifecyclePolicy.mayPrepareOutput(foregroundReady.get(),paused.get(),running.get());
+  }
+
   private void writeAudio() {
     AudioTrack observedTrack=null;
     AudioRouting.OnRoutingChangedListener routingListener=null;
     PowerManager.WakeLock outputWake=null;
     long wakeRenewedAt=0;
     final int expectedSession=pcmSessionId;
+    final int expectedStart=activeStartRequest;
     try {
       // Stop may have happened between spawning the writer and this callback.
-      if (!SoundWorldPcmLifecyclePolicy.mayPrepareOutput(
-          foregroundReady.get(), paused.get(), running.get())) return;
+      if (!currentWriterPreparation(expectedSession,expectedStart)) return;
       if (audioManager == null) { lastAudioError = "Аудиосистема Android недоступна"; return; }
       long lastRealPcmAt = SystemClock.elapsedRealtime();
       // Only a writer with genuine queued PCM may keep the CPU awake while
@@ -512,9 +520,11 @@ public final class SoundWorldPlaybackService extends Service {
       if(power!=null){
         outputWake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"SoundWorld:GeneratedPCM");
         outputWake.setReferenceCounted(false);
+        if(!currentWriterPreparation(expectedSession,expectedStart))return;
         outputWake.acquire(OUTPUT_WAKE_TIMEOUT_MS);
         wakeRenewedAt=SystemClock.elapsedRealtime();
       }
+      if(!currentWriterPreparation(expectedSession,expectedStart))return;
       focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
           .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -526,13 +536,14 @@ public final class SoundWorldPlaybackService extends Service {
             stopInterruptedSession(expectedSession);
           }
         },idleHandler).build();
+      if(!currentWriterPreparation(expectedSession,expectedStart))return;
       if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
         lastAudioError = "Android не предоставил аудиофокус";return;
       }
-      if (!SoundWorldPcmLifecyclePolicy.mayPrepareOutput(
-          foregroundReady.get(), paused.get(), running.get())) return;
+      if(!currentWriterPreparation(expectedSession,expectedStart))return;
       int min = AudioTrack.getMinBufferSize(48000, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
       if (min <= 0) { lastAudioError = "Устройство не поддерживает PCM 48 кГц"; return; }
+      if(!currentWriterPreparation(expectedSession,expectedStart))return;
       audioTrack = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -542,21 +553,21 @@ public final class SoundWorldPlaybackService extends Service {
       if (audioTrack.getState() != AudioTrack.STATE_INITIALIZED) {
         lastAudioError = "AudioTrack не инициализирован";return;
       }
-      if (!SoundWorldPcmLifecyclePolicy.mayPrepareOutput(
-          foregroundReady.get(), paused.get(), running.get())) return;
+      if(!currentWriterPreparation(expectedSession,expectedStart))return;
       observedTrack=audioTrack;
       final AudioTrack routeTrack=observedTrack;
       long observedPauseRevision=retainedPauseRevision;
       checkPrivateOutputRoute(routeTrack,hadPrivateOutput,expectedSession);
       routingListener=router->{
-        if(router!=routeTrack||audioTrack!=routeTrack||pcmSessionId!=expectedSession)return;
+        if(router!=routeTrack||audioTrack!=routeTrack||!currentWriterPreparation(expectedSession,expectedStart))return;
         try{checkPrivateOutputRoute(routeTrack,hadPrivateOutput,expectedSession);}
         catch(RuntimeException unavailable){stopInterruptedSession(expectedSession);}
       };
+      if(!currentWriterPreparation(expectedSession,expectedStart))return;
       observedTrack.addOnRoutingChangedListener(routingListener,idleHandler);
       final SoundWorldPlaybackHead head;
       synchronized(this){
-        if(pcmSessionId!=expectedSession||audioTrack!=routeTrack||!running.get())return;
+        if(audioTrack!=routeTrack||!currentWriterPreparation(expectedSession,expectedStart))return;
         head=playbackHead;
       }
       while (running.get() && !paused.get()) {

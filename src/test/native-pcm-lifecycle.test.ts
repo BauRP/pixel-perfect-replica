@@ -418,6 +418,28 @@ describe("Android real PCM lifecycle ordering",()=>{
     expect(driver.events).toContain("stop");
     expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
   });
+  it("cancels the acknowledged startup token while the first status read is pending",async()=>{
+    driver.events.length=0;
+    const before=driver.cancelledStartTokens.length;
+    const controller=new AbortController();
+    let complete!:()=>void;
+    driver.statusOverride=()=>new Promise(resolve=>{
+      complete=()=>resolve({serviceActive:true,writerActive:false,sessionId:91,readyForPcm:true,audible:false});
+    });
+    try{
+      const starting=requestNativeAudioSink(controller.signal);
+      await waitForNativeStart(1);driver.releaseStart?.();
+      for(let i=0;i<30&&!complete;i++)await Promise.resolve();
+      expect(complete).toBeTypeOf("function");
+      controller.abort();
+      for(let i=0;i<10;i++)await Promise.resolve();
+      expect(driver.cancelledStartTokens.slice(before)).toEqual([driver.startTokens.at(-1)]);
+      expect(driver.events).not.toContain("stop");
+      complete();expect(await starting).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(driver.cancelledStartTokens.length).toBe(before+1);
+      expect(authorizedNativeAudioSessionId()).toBeNull();
+    }finally{complete?.();driver.statusOverride=null;await stopNativeAudioSink();}
+  });
   it("revokes PCM immediately when the signal aborts after successful START",async()=>{
     driver.events.length=0;
     const controller=new AbortController();
