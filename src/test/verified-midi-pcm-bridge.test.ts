@@ -286,3 +286,27 @@ it("stops the real sink when a preference boundary throws after one completed sc
   expect(result).toMatchObject({ok:false,code:"ERROR",completedScores:1,totalFrames:2_880_000});
   expect(stop).toHaveBeenCalledTimes(1);
 });
+
+it("fences a queued later PCM packet at the sequence deadline without revoking earlier accepted PCM",async()=>{
+  let now=0,attempted=0,accepted=0;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  const stop=vi.fn(async()=>({ok:true as const,value:undefined}));
+  try{
+    const result=await renderContinuousVerifiedMidiToPcm({next:async()=>valid()},{
+      ready:async()=>true,
+      render:async input=>new Uint8Array(input.frameCount*4),
+    },{
+      submit:async(bytes,admit)=>{
+        attempted++;
+        if(attempted===2)now=1001;
+        if(admit&&!admit())return revokedPcm();
+        accepted++;
+        return {ok:true,value:bytes.byteLength};
+      },stop,
+    },{maxScores:1,maxRenderWaitMs:1000,prefetchLeadFrames:0});
+    expect(result).toMatchObject({ok:false,code:"ERROR",completedScores:0,totalFrames:0});
+    expect(attempted).toBe(2);
+    expect(accepted).toBe(1);
+    expect(stop).toHaveBeenCalledTimes(1);
+  }finally{clock.mockRestore();}
+});

@@ -24,7 +24,8 @@ export interface VerifiedMidiRenderer {
   }):Promise<Uint8Array>;
 }
 export interface RealPcmConsumer {
-  /** First-packet admission must be rechecked after any asynchronous sink setup. */
+  /** Recheck packet cancellation after asynchronous sink setup/queueing;
+   * preference revocation applies only to the first packet of a score. */
   submit(bytes:Uint8Array,admit?:()=>boolean):Promise<Result<number>>;
   /** Emergency stop for errors/cancelled generation; not after normal playback. */
   stop?():Promise<Result<void>>;
@@ -157,9 +158,13 @@ export async function renderVerifiedMidiToPcm(
         return {ok:false,code:"ERROR",message:"Синтезатор вернул неполный PCM"};
       if(options?.isCancelled?.())
         return {ok:false,code:"UNAVAILABLE",message:"Рендер музыки остановлен"};
-      const admit=position===0?()=>options?.isCurrent?.()!==false&&!options?.isCancelled?.():undefined;
+      // Every new packet carries its render cancellation fence through the
+      // asynchronous native queue. Only the first also checks preferences.
+      // Capture the boundary, not the mutable cursor, for a late callback.
+      const firstPacket=position===0;
+      const admit=()=>!options?.isCancelled?.()&&(!firstPacket||options?.isCurrent?.()!==false);
       const accepted=await awaitMidiExternal(()=>{
-        if(admit&&!admit())return Promise.resolve(revokedPcm());
+        if(!admit())return Promise.resolve(revokedPcm());
         return consumer.submit(pcm,admit);
       },options?.isCancelled);
       if(!accepted.ok){
@@ -202,9 +207,9 @@ export async function renderContinuousVerifiedMidiToPcm(
   options?:SequenceOptions,
 ):Promise<SequenceOutcome> {
   let finished=false;
-  const result=await streamRealMidiScores(source,(score,onProgress)=>
+  const result=await streamRealMidiScores(source,(score,onProgress,isRenderCancelled)=>
     renderVerifiedMidiToPcm(score,renderer,consumer,{
-      isCancelled:()=>finished||options?.signal?.aborted===true||options?.isCancelled?.()===true,
+      isCancelled:()=>finished||isRenderCancelled()||options?.signal?.aborted===true||options?.isCancelled?.()===true,
       onProgress,
       isCurrent:()=>source.isCurrent?.(score)!==false,
       ...(options?.playbackGate?{playbackGate:options.playbackGate}:{}),

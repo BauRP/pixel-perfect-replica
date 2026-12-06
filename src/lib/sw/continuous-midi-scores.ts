@@ -236,7 +236,7 @@ async function awaitRenderWithCancel(
 /** renderOne must validate the score and render only genuine licensed PCM. */
 export async function streamRealMidiScores(
   source:RealScoreSource,
-  renderOne:(score:unknown,onProgress:(p:RenderProgress)=>void)=>Promise<RenderOutcome>,
+  renderOne:(score:unknown,onProgress:(p:RenderProgress)=>void,isRenderCancelled:()=>boolean)=>Promise<RenderOutcome>,
   options?:SequenceOptions,
 ):Promise<SequenceOutcome> {
   const maxScores=options?.maxScores??10_000;
@@ -322,7 +322,9 @@ export async function streamRealMidiScores(
           prefetchAbort=new AbortController();
           prefetched=fetchScore(source,options,prefetchAbort.signal);
         }
-        });
+        // The renderer's own native dispatches must see this exact render
+        // deadline and revocation, not wait for the outer sequence to settle.
+        },()=>!progressOpen||!receiptAllowed());
       }, options, cancelUnusedPrefetch);
     }catch(e){
       cancelUnusedPrefetch();

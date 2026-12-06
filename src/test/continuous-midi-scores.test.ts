@@ -535,3 +535,35 @@ it("preserves completed score totals when the next boundary preference check thr
   },{maxScores:2,prefetchLeadFrames:0});
   expect(result).toEqual({ok:false,code:"ERROR",message:"preference source unavailable",completedScores:1,totalFrames:1});
 });
+
+it("exposes the monotonic render deadline to native dispatch before outer settlement",async()=>{
+  let now=0;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  try{
+    const actualDispatch=vi.fn();
+    const task=streamRealMidiScores({next:async()=>({real:true})},
+      async(_score,_progress,isRenderCancelled)=>{
+        expect(isRenderCancelled()).toBe(false);
+        now=1001;
+        if(!isRenderCancelled())actualDispatch();
+        return {ok:false,code:"UNAVAILABLE",message:"revoked"};
+      },{maxRenderWaitMs:1000,maxScores:1});
+    expect(await task).toMatchObject({ok:false,code:"ERROR",completedScores:0,totalFrames:0});
+    expect(actualDispatch).not.toHaveBeenCalled();
+  }finally{clock.mockRestore();}
+});
+
+it("revokes only the old renderer receipt when the next composition starts",async()=>{
+  let index=0;
+  let previousCancelled:(()=>boolean)|undefined;
+  const outcome=await streamRealMidiScores({next:async()=>({index:++index})},
+    async(_score,progress,isRenderCancelled)=>{
+      expect(isRenderCancelled()).toBe(false);
+      if(previousCancelled)expect(previousCancelled()).toBe(true);
+      previousCancelled=isRenderCancelled;
+      progress({renderedFrames:1,totalFrames:1});
+      return {ok:true,frames:1};
+    },{maxScores:2,prefetchLeadFrames:0});
+  expect(outcome).toMatchObject({ok:true,completedScores:2,totalFrames:2});
+  expect(previousCancelled?.()).toBe(true);
+});
