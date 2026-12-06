@@ -106,6 +106,15 @@ export class AdaptiveMidiSource implements RealScoreSource {
     // Never dequeue an unplayed batch part while its dispatch is deferred.
     assertDispatch?.();
     if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+    // The dispatch callback is external and may change preferences
+    // synchronously. Do not hand out a stale queued part on that boundary.
+    const currentRevision=this.inputs.revision();
+    if(currentRevision!==revision){
+      if(this.pendingRevision!==null&&this.pendingRevision!==currentRevision){
+        this.pending=[];this.pendingRevision=null;
+      }
+      throw new MusicPreferencesChangedError("Настройки изменились: старый запрос отклонён");
+    }
     if(this.pending.length){
       if(this.pendingRevision!==revision){
         // Explicit user changes revoke all not-yet-delivered old parts.
@@ -119,6 +128,9 @@ export class AdaptiveMidiSource implements RealScoreSource {
     }
     const request=buildMusicRequest(this.inputs.currentSettings(),
       this.inputs.currentPlan(),this.inputs.currentFavorites());
+    if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
+    if(this.inputs.revision()!==revision)
+      throw new MusicPreferencesChangedError("Настройки изменились: старый запрос отклонён");
     // Parent groups are only UI categories. At least one REAL selectable
     // subgenre must survive hard exclusions; never override user blocks.
     if(!request.genreCandidates.some(id=>/^g\d{2}-s\d{2}$/.test(id)))
@@ -220,8 +232,17 @@ export class AdaptiveMidiSource implements RealScoreSource {
       const accepted:DecodedMidiScore[]=[];
       // Validate the complete batch atomically; never play the first part
       // of a batch that contains a malformed or excluded later part.
+      // Large MIDI serialization is synchronous: a timer cannot interrupt
+      // it. Check the exact shared deadline at every expensive boundary.
+      const assertBatchActive=()=>{
+        remainingFermataGenerationMs(compositionDeadline);
+        if(signal?.aborted||controller.signal.aborted)throw Error("Музыкальная генерация остановлена");
+        assertRevision();
+      };
       for(const part of scoreBatch(value)){
+        assertBatchActive();
         const checked=prepareFermataMidiForRender(part);
+        assertBatchActive();
         if(!checked.ok)throw new Error("Генератор вернул неправильную партитуру: "+checked.reason);
         for(const note of checked.value.notes){
           if(note.channel===9 ? !conditioning.value.drums : !allowedPrograms.has(note.program))
@@ -234,8 +255,10 @@ export class AdaptiveMidiSource implements RealScoreSource {
       }
       // Explicit favorites are required across the entire current plan,
       // not in each individual cut. Automatic arrangements remain preferences.
+      assertBatchActive();
       if(frozen.preferredInstruments.length>0){
         const missing=missingFermataPlanParts(conditioning.value,accepted.flatMap(p=>p.notes));
+        assertBatchActive();
         if(missing.length)throw Error("Fermata пропустила выбранные инструменты: "+missing.join(", "));
       }
       // A delayed timer or synchronous MIDI work must not admit an expired batch.

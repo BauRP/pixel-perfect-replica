@@ -261,8 +261,10 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
       all.findIndex(other=>GM_BY_ID[other]===GM_BY_ID[part])===i);
     const offset=distinctParts.length>6?(sequenceIndex*6)%distinctParts.length:0;
     const rotated=[...distinctParts.slice(offset),...distinctParts.slice(0,offset)];
-    const preferredParts=permittedInstruments.filter(part=>
-      !weakInstruments.has(part)&&!weakPrograms.has(GM_BY_ID[part]));
+    const preferredParts=permittedInstruments.filter(part=>{
+      const program=GM_BY_ID[part];
+      return program!==undefined&&!weakInstruments.has(part)&&!weakPrograms.has(program);
+    });
     const softParts=permittedInstruments.filter(part=>!preferredParts.includes(part));
     const prioritized=explicit?rotated.slice(0,6):
       preferredParts.length===0||sequenceIndex%4===3?[...preferredParts,...softParts]:preferredParts;

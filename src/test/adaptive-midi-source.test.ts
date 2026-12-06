@@ -234,6 +234,41 @@ describe("local, instrument-only adaptive model handoff",()=>{
     expect(await source.next()).not.toBeNull();
     expect(generate).toHaveBeenCalledTimes(1);
   });
+  it("does not hand out a stale batch part when dispatch changes preferences synchronously",async()=>{
+    const s=setup(),second=score();second.notes[0]!.pitch=67;
+    const generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),second]}));
+    const source=new AdaptiveMidiSource({generate},s.inputs);
+    await source.next();
+    await expect(source.next(undefined,()=>s.change())).rejects.toThrow("Настройки изменились");
+    expect(await source.next()).toEqual(score());
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+  it("does not serialize the rest of an expired multi-part composition",async()=>{
+    const s=setup();let now=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const realEncode=midiEvents.encodeDecodedMidiFile;
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile").mockImplementationOnce(value=>{
+      const result=realEncode(value);now=1001;return result;
+    });
+    try{
+      const generate=vi.fn(async()=>({kind:"fermata-score-batch",scores:[score(),score(),score()]}));
+      const source=new AdaptiveMidiSource({generate},s.inputs,1000);
+      await expect(source.next()).rejects.toThrow("Истекло время");
+      expect(encode).toHaveBeenCalledTimes(1);
+      expect(generate).toHaveBeenCalledTimes(1);
+    }finally{encode.mockRestore();clock.mockRestore();}
+  });
+  it("stops serializing a batch immediately when its preferences are revoked",async()=>{
+    const s=setup(),realEncode=midiEvents.encodeDecodedMidiFile;
+    const encode=vi.spyOn(midiEvents,"encodeDecodedMidiFile").mockImplementationOnce(value=>{
+      const result=realEncode(value);s.change();return result;
+    });
+    try{
+      const source=new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:[score(),score()]})},s.inputs);
+      await expect(source.next()).rejects.toThrow("Настройки изменились");
+      expect(encode).toHaveBeenCalledTimes(1);
+    }finally{encode.mockRestore();}
+  });
   it("stops while waiting for revoked native ownership without starting a second call",async()=>{
     vi.useFakeTimers();
     try{
