@@ -286,6 +286,11 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(missedPhaseVersion!==observedPhase?.version)",session)
         self.assertIn("playbackGate.stableState?.version===observedPhase.version&&++missed>=2",session)
         self.assertIn("if(!status){recordMiss();return;}",session)
+        monitor=session.split("monitor=setInterval(()=>{",1)[1].split("},1000);",1)[0]
+        self.assertLess(monitor.index("if(observedPhase===null)return;"),monitor.index("currentAudioSinkStatus()"))
+        receipt=monitor.split("currentAudioSinkStatus().then(async status=>{",1)[1]
+        self.assertLess(receipt.index("if(playbackGate.stableState?.version!==observedPhase.version)return;"),receipt.index("if(!status)"))
+        self.assertLess(receipt.index("if(playbackGate.stableState?.version!==observedPhase.version)return;"),receipt.index("!matchesAuthorizedNativeAudioStatus(status)"))
         self.assertIn(".catch(recordMiss).finally",session)
         self.assertIn("if(!cancelled()&&playbackGate.stableState?.version===observedPhase.version)",session)
         self.assertIn("if(stateVersion!==version)break;",engine)

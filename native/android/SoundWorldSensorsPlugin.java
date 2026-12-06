@@ -75,7 +75,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private final AtomicBoolean snapshotInFlight = new AtomicBoolean(false);
   private final AtomicBoolean capturing = new AtomicBoolean(false);
   private final AtomicLong captureEpoch = new AtomicLong();
-  private volatile boolean captureLifecycleAllowed = true;
+  private volatile boolean captureLifecycleAllowed = false;
   private volatile long lastStopEpoch = 0;
   private volatile long activeCaptureEpoch = -1;
   // A new microphone session gets NEW inference flags, isolating old workers.
@@ -109,7 +109,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private long stepSessionStartNanos=0;
   private long lastStepEventNanos=0;
   private volatile boolean listeningSteps = false;
-  private volatile boolean stepsLifecycleAllowed = true;
+  private volatile boolean stepsLifecycleAllowed = false;
   private volatile boolean stepsDestroyed = false;
   private volatile String actualInput = "";
   private volatile String actualKind = "";
@@ -175,15 +175,16 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         try {
           synchronized (captureLock) {
             AudioRecord active = recorder;
-            if (stepsDestroyed || !captureLifecycleAllowed || active == null || !capturing.get() ||
+            final long epoch=activeCaptureEpoch;
+            if (stepsDestroyed || !captureLifecycleAllowed || active == null || !currentCapture(active,epoch) ||
                 !granted(Manifest.permission.RECORD_AUDIO)) return;
             try {
               // The route is only a requested preference. getRoutedDevice()
               // in the capture loop remains the authoritative actual route.
               AudioDeviceInfo preferred=preferredInputDevice();
               AudioDeviceInfo actual=active.getRoutedDevice();
-              if(stepsDestroyed||!captureLifecycleAllowed||recorder!=active||!capturing.get()||
-                 revision!=routeUpdateRevision.get())return;
+              if(stepsDestroyed||!captureLifecycleAllowed||recorder!=active||!currentCapture(active,epoch)||
+                 !granted(Manifest.permission.RECORD_AUDIO)||revision!=routeUpdateRevision.get())return;
               if(preferred==null||actual==null||preferred.getId()!=actual.getId()){
                 if(!active.setPreferredDevice(preferred))
                   sendError("Android отклонил предпочтительный маршрут микрофона");
@@ -275,6 +276,12 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @Override public void load() {
     super.load();
+    // A lazily created plugin must not assume that its host is already
+    // resumed; a normal creation will be admitted by handleOnResume.
+    boolean resumed=!stepsDestroyed&&getActivity()!=null&&!getActivity().isFinishing()&&
+      !getActivity().isDestroyed()&&getActivity().getLifecycle().getCurrentState()
+        .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED);
+    stepsLifecycleAllowed=resumed;captureLifecycleAllowed=resumed;
     routingManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
     if (routingManager != null) {
       audioDeviceObserver = new AudioDeviceCallback() {
@@ -1115,6 +1122,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   @Override protected void handleOnPause() {
     stepsLifecycleAllowed=false;
     captureLifecycleAllowed=false;
+    routeUpdateRevision.incrementAndGet();
     // Offload blocking recorder release to a worker. Background media service is separate.
     stopForLifecycle("SoundWorld-Lifecycle-Stop");
     stopStepsInternal();
@@ -1123,6 +1131,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @Override protected void handleOnDestroy() {
     stepsDestroyed=true;stepsLifecycleAllowed=false;captureLifecycleAllowed=false;
+    routeUpdateRevision.incrementAndGet();
     if (routingManager != null && audioDeviceObserver != null) {
       routingManager.unregisterAudioDeviceCallback(audioDeviceObserver);
       audioDeviceObserver = null;

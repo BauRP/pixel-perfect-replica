@@ -108,11 +108,19 @@ export async function runNativeFermataSession(
       if(cancelled()||playbackGate.stableState?.version!==phase.version)return;
       health=snapshot;healthPhase=phase.version;
       measuredAt=now;
-    }).catch(()=>{health=null;}).finally(()=>{healthPending=false;});
+    }).catch(()=>{
+      if(!cancelled()&&playbackGate.stableState?.version===phase.version)health=null;
+    }).finally(()=>{healthPending=false;});
   };
   const playbackGate=new RetainedPlaybackGate(sessionAbort.signal,setNativeRetainedPause,
     onSuspendCapture??(async()=>{}),
-    ()=>startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen),interrupt);
+    ()=>{
+      // Refresh the resource evidence for the resumed phase before the
+      // next speculative request. Neither sensor readiness nor health
+      // sampling is required for the mandatory composition.
+      refreshHealth();
+      startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen);
+    },interrupt);
   const sessionOptions:SequenceOptions={...options,signal:sessionAbort.signal,isCancelled:cancelled,playbackGate,
     canPrefetch:()=>playbackGate.isOpen&&healthPhase===playbackGate.stableState?.version&&
       allowsFermataPrefetch(health,measuredAt,performance.now(),inputs.currentSettings().batteryMode)&&
@@ -295,11 +303,11 @@ export async function runNativeFermataSession(
           monitor=setInterval(()=>{
             if(playbackGate.isOpen)refreshHealth();
             if(checking||cancelled())return;
-            checking=true;
-            // Sample the stable gate phase before the asynchronous native read.
-            // A command can change it before the reply, so do not interpret
-            // a transition-era snapshot as evidence of a failed hold.
+            // A transition owns its own native acknowledgment and deadline.
+            // Do not compete with it for a status observation.
             const observedPhase=playbackGate.stableState;
+            if(observedPhase===null)return;
+            checking=true;
             // A late read must not consume the recovery budget of a new phase.
             if(missedPhaseVersion!==observedPhase?.version){
               missed=0;missedPhaseVersion=observedPhase?.version;
@@ -310,14 +318,16 @@ export async function runNativeFermataSession(
             };
             void currentAudioSinkStatus().then(async status=>{
               if(cancelled())return;
+              // A response spanning a phase change is obsolete even if it
+              // contains an error, not merely when it reports a position.
+              // The exact native Stop observer and transition receipt remain
+              // authoritative; the next stable poll verifies the new phase.
+              if(playbackGate.stableState?.version!==observedPhase.version)return;
               if(!status){recordMiss();return;}
               if(!matchesAuthorizedNativeAudioStatus(status)||!status.serviceActive||!status.readyForPcm||status.lastAudioError||
                  !Number.isSafeInteger(status.sessionId)||status.sessionId<=0||
                  (nativeSessionId!==null&&nativeSessionId!==status.sessionId))interrupt();
               else {
-                const latestPhase=playbackGate.stableState;
-                // A response spanning a phase change cannot publish LIVE or position.
-                if(observedPhase===null||latestPhase?.version!==observedPhase.version)return;
                 missed=0;
                 if(status.retainedPause!==(observedPhase.phase==="held")){
                   interrupt();return;

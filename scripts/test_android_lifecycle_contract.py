@@ -304,7 +304,14 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(route.index("routeUpdatePending.compareAndSet(false,true)"),route.index("routeWorker.execute("))
         self.assertLess(route.index("revision!=routeUpdateRevision.get())return;"),route.index("active.setPreferredDevice("))
         self.assertIn("recorder!=active",route)
+        self.assertIn("!currentCapture(active,epoch)",route)
         self.assertIn("stepsDestroyed||!captureLifecycleAllowed",route)
+        self.assertIn("private volatile boolean captureLifecycleAllowed = false;",source)
+        self.assertIn("private volatile boolean stepsLifecycleAllowed = false;",source)
+        load=source.split("@Override public void load()",1)[1].split("private boolean hasYamnetAsset()",1)[0]
+        self.assertLess(load.index("Lifecycle.State.RESUMED"),load.index("stepsLifecycleAllowed=resumed;captureLifecycleAllowed=resumed;"))
+        pause=source.split("protected void handleOnPause()",1)[1].split("protected void handleOnDestroy()",1)[0]
+        self.assertLess(pause.index("routeUpdateRevision.incrementAndGet()"),pause.index("stopForLifecycle("))
         self.assertIn("routeUpdatePending.set(false);",route)
         self.assertIn("if(revision!=routeUpdateRevision.get())scheduleLatestInputRoute();",route)
 
