@@ -1,6 +1,6 @@
 import {getAdapters,type ClipMeta,type Unsubscribe,type MusicEngine,type Result} from "./engine";
 import {getSettingsSnapshot,subscribeSettings,type Settings} from "./settings";
-import {SerialNativeOperations} from "./serial-native-operations";
+import {NativeSensorOperations} from "./serial-native-operations";
 import {withNativeDeadline} from "./native-call-deadline";
 import {MusicControlPlanner} from "./music-control";
 import {musicSettingsRevisionKey} from "./music-preferences";
@@ -25,7 +25,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const planner=new MusicControlPlanner();
   const cleanup:Unsubscribe[]=[];
   let closed=false,revision=0,lastBird=0,lastBirdObservation=0;
-  const lifecycle=new SerialNativeOperations();
+  const lifecycle=new NativeSensorOperations();
   let requested=false,captureEnabled=false,ownsMic=false,ownsSteps=false;
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0;
   let closing:Promise<void>|undefined;
@@ -130,63 +130,45 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     ambientAfter=stepsAfter=Date.now();
     planner.reset();lastBird=lastBirdObservation=0;
   };
-  const reconcile=()=>{
-    // A queued request must not adopt an epoch created by a later Stop/Resume.
+  const reconcile=(microphoneOnly=false)=>{
+    // Reserve each lane synchronously: a later route change follows the
+    // microphone START, never the unrelated motion START. Full privacy
+    // barriers still reserve both lanes and wait for every old owner.
     const epoch=captureEpoch;
-    return lifecycle.enqueue(async()=>{
-      const allowed=()=>epoch===captureEpoch&&requested&&captureEnabled&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
-      if(!allowed()){
-        await stopOwned();
-        return;
-      }
-      // A failed STOP retains ownership but never authorizes old evidence.
-      const staleMic=pendingMicRelease!==undefined||(ownsMic&&micEpoch!==epoch);
-      const staleSteps=pendingStepsRelease!==undefined||(ownsSteps&&stepsEpoch!==epoch);
-      // A delayed microphone release must not postpone the independent
-      // movement release after a rapid privacy change. Both still settle
-      // before any new acquisition in this serialized lifecycle.
-      if(staleMic||staleSteps)await Promise.all([
-        staleMic?stopMic():Promise.resolve(),
-        staleSteps?stopSteps():Promise.resolve(),
-      ]);
+    const allowed=()=>epoch===captureEpoch&&requested&&captureEnabled&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
+    const startMic=async()=>{
+      if(!allowed()){await stopMic();return;}
+      if(pendingMicRelease!==undefined||(ownsMic&&micEpoch!==epoch))await stopMic();
       if(!allowed())return;
-      // Start the two independent evidence streams together. A slow or
-      // unregistered optional microphone cannot postpone walking cadence.
-      // The outer lifecycle still owns both settlements before a full stop
-      // or next epoch may finish; each branch rechecks revocation at dispatch.
-      const startMic=async()=>{
-        const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
-        const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
-        const micEndReady=typeof micEndObserved==="boolean"?micEndObserved:await micEndObserved;
-        if(allowed()&&routeReady&&micReady&&micEndReady&&!ownsMic){
-          const fault=micFaultVersion;
-          ambientAfter=Date.now();
-          const result=await Promise.resolve().then(()=>allowed()?adapters.environment.startCapture():unavailable("Запуск микрофона отозван")).catch(()=>null);
-          // An error/timeout may still have opened native capture. Retain cleanup
-          // ownership without admitting evidence until STOP is confirmed.
-          ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
-          if(result?.ok===true&&allowed()&&fault===micFaultVersion)micEpoch=epoch;
-          else if(ownsMic)await stopMic();
-        }
-      };
-      const startMotion=async()=>{
-        const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
-        // An optional motion source must have a matching release operation.
-        // An incomplete adapter cannot be allowed to acquire native hardware.
-        if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
-          stepsAfter=Date.now();
-          const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
-          ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
-          if(result?.ok===true&&allowed())stepsEpoch=epoch;
-          else if(ownsSteps)await stopSteps();
-        }
-      };
-      const attempts=await Promise.allSettled([startMic(),startMotion()]);
-      // Do not release the outer lifecycle early if one adapter throws.
-      for(const attempt of attempts)if(attempt.status==="rejected")throw attempt.reason;
-      if(!allowed()){
-        await stopOwned();
+      const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
+      const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
+      const micEndReady=typeof micEndObserved==="boolean"?micEndObserved:await micEndObserved;
+      if(allowed()&&routeReady&&micReady&&micEndReady&&!ownsMic){
+        const fault=micFaultVersion;
+        ambientAfter=Date.now();
+        const result=await Promise.resolve().then(()=>allowed()?adapters.environment.startCapture():unavailable("Запуск микрофона отозван")).catch(()=>null);
+        ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
+        if(result?.ok===true&&allowed()&&fault===micFaultVersion)micEpoch=epoch;
+        else if(ownsMic)await stopMic();
       }
+    };
+    const startMotion=async()=>{
+      if(!allowed()){await stopSteps();return;}
+      if(pendingStepsRelease!==undefined||(ownsSteps&&stepsEpoch!==epoch))await stopSteps();
+      if(!allowed())return;
+      const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
+      if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
+        stepsAfter=Date.now();
+        const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
+        ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
+        if(result?.ok===true&&allowed())stepsEpoch=epoch;
+        else if(ownsSteps)await stopSteps();
+      }
+    };
+    const microphone=lifecycle.enqueueFor("microphone",startMic);
+    const motion=microphoneOnly?Promise.resolve():lifecycle.enqueueFor("motion",startMotion);
+    return Promise.allSettled([microphone,motion]).then(attempts=>{
+      for(const attempt of attempts)if(attempt.status==="rejected")throw attempt.reason;
     });
   };
   const unavailable=(message:string):Result=>({ok:false,code:"UNAVAILABLE",message});
@@ -288,7 +270,15 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       if(requested&&captureEnabled){
         // Genre/mood or an unrelated UI update cannot repeatedly request
         // denied sensors or queue another native capture start.
-        if(modeChanged||routeChanged)void reconcile().catch(()=>undefined);
+        if(modeChanged){
+          // Privacy transition is an exclusive release barrier, even if the
+          // user immediately changes the setting back before STOP settles.
+          void lifecycle.enqueue(stopOwned).catch(()=>undefined);
+          if(!settings.musicOnlyMode)void reconcile().catch(()=>undefined);
+        }else if(routeChanged&&!settings.musicOnlyMode){
+          // Changing a microphone preference cannot retry an absent step sensor.
+          void reconcile(true).catch(()=>undefined);
+        }
         // The old route may still be opening. Fence its evidence now and
         // verify the latest preference after the ordered capture settles.
         if(visible()&&!settings.musicOnlyMode&&routeChanged){
@@ -299,7 +289,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
           routeAbort=controller;
           routePending=true;
           // Ignore observations while switching, including queued old-route callbacks.
-          void lifecycle.enqueue(async()=>{
+          void lifecycle.enqueueFor("microphone",async()=>{
             if(route!==routeRevision||controller.signal.aborted)return;
             const epoch=captureEpoch;
             const current=()=>!controller.signal.aborted&&epoch===captureEpoch&&route===routeRevision&&requested&&!closed&&visible()&&ownsMic&&micEpoch===epoch&&!getSettingsSnapshot().musicOnlyMode;
@@ -328,12 +318,15 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         const owned=ownsMic&&micEpoch===captureEpoch;
         const epoch=captureEpoch;
         micEpoch=-1;invalidateAmbient();
-        if(owned)void lifecycle.enqueue(async()=>{
-          // The first matching end owns this release. Duplicate end events
-          // may fence a pending START but cannot revoke queued cleanup.
-          if(epoch===captureEpoch&&ownsMic&&micEpoch===-1)
-            await stopMic();
-        }).catch(()=>undefined);
+        if(owned){
+          // Begin release immediately, even while movement or route work is
+          // pending. Ordered reconciliation consumes the same receipt.
+          void beginMicRelease();
+          void lifecycle.enqueueFor("microphone",async()=>{
+            if(epoch===captureEpoch&&ownsMic&&micEpoch===-1)
+              await stopMic();
+          }).catch(()=>undefined);
+        }
         // No automatic restart loop after an unavailable microphone.
         // Existing explicit route/privacy/visibility actions can reconcile.
       }));

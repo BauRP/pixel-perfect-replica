@@ -714,3 +714,78 @@ it("exposes music controls without opening sensors while previous native ownersh
     expect(mic).toHaveBeenCalledTimes(1);expect(steps).toHaveBeenCalledTimes(1);
   }finally{await live.close();}
 });
+
+it("changes the confirmed microphone route while independent motion startup is pending",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let finish!:(result:Result)=>void;
+  const motion=vi.fn(()=>new Promise<Result>(resolve=>{finish=resolve;}));
+  const route=vi.fn(async()=>ok());
+  const mic=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:mic,stopCapture:async()=>ok()},
+    activity:{...previous.activity,startCapture:motion,stopCapture:async()=>ok()},
+    router:{...previous.router,chooseBestSupportedRoute:route},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    const opening=live.startCapture();
+    for(let i=0;i<80&&(!motion.mock.calls.length||!mic.mock.calls.length);i++)await Promise.resolve();
+    expect(motion).toHaveBeenCalledTimes(1);
+    updateSettings(x=>({...x,autoAudioRouting:!x.autoAudioRouting}));
+    for(let i=0;i<80&&!route.mock.calls.length;i++)await Promise.resolve();
+    expect(route).toHaveBeenCalledTimes(1);
+    expect(motion).toHaveBeenCalledTimes(1);
+    finish(ok());await opening;
+  }finally{finish?.(ok());await live.close();}
+});
+
+it("a terminated microphone releases immediately even while motion startup is pending",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let finish!:(result:Result)=>void;
+  let ended=()=>{};
+  let emit:(e:EnvironmentEvent)=>void=()=>{};
+  const motion=vi.fn(()=>new Promise<Result>(resolve=>{finish=resolve;}));
+  const micStop=vi.fn(async()=>ok()),stepStop=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:micStop,
+      observeCaptureEnded:cb=>{ended=cb;return ()=>{};},observeEnvironment:cb=>{emit=cb;return ()=>{};}},
+    activity:{...previous.activity,startCapture:motion,stopCapture:stepStop},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    const opening=live.startCapture();
+    for(let i=0;i<80&&!motion.mock.calls.length;i++)await Promise.resolve();
+    for(let i=0;i<20;i++)await Promise.resolve();
+    emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+    expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+    ended();ended();
+    for(let i=0;i<20&&!micStop.mock.calls.length;i++)await Promise.resolve();
+    expect(micStop).toHaveBeenCalledTimes(1);
+    expect(stepStop).not.toHaveBeenCalled();
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    finish(ok());await opening;
+    expect(micStop).toHaveBeenCalledTimes(1);
+  }finally{finish?.(ok());await live.close();}
+});
+
+it("does not retry a denied movement sensor when only microphone routing changes",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const motion=vi.fn(async():Promise<Result>=>({ok:false,code:"PERMISSION_DENIED",message:"denied"}));
+  const route=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:async()=>ok()},
+    activity:{...previous.activity,startCapture:motion,stopCapture:async()=>ok()},
+    router:{...previous.router,chooseBestSupportedRoute:route},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    updateSettings(x=>({...x,autoAudioRouting:!x.autoAudioRouting}));
+    for(let i=0;i<80&&!route.mock.calls.length;i++)await Promise.resolve();
+    expect(route).toHaveBeenCalledTimes(1);
+    expect(motion).toHaveBeenCalledTimes(1);
+  }finally{await live.close();}
+});
