@@ -218,3 +218,15 @@ it("deduplicates automatic arrangements after hard instrument exclusions",()=>{
   });
   expect(genres).toEqual(["popular","jazz","popular","jazz"]);
 });
+
+it("does not reserve a weak genre slot for an identical preferred model arrangement",()=>{
+  const request={...mk({...DEFAULT_SETTINGS,chosenGenreIds:["g01-s01","g05-s01","g06-s01"],
+    favoriteInstrumentIds:["i1-01"],dislikes:{"g05":"notPreferred" as const}}),diversity:"experimental" as const};
+  const genres=Array.from({length:8},(_,i)=>{
+    const result=buildFermataConditioning(request,i);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.value.programs).toEqual([0]);
+    return result.value.genre;
+  });
+  expect(genres).toEqual(["popular","jazz","popular","jazz","popular","jazz","popular","jazz"]);
+});

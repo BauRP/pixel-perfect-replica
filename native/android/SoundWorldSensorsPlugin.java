@@ -123,6 +123,10 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private AudioDeviceCallback audioDeviceObserver;
   // Serial rerouting is done off the Capacitor/Android UI thread. A device
   // disappearing never restarts the microphone or requests new permissions.
+  // Device bursts and rapid preference changes are latest-state requests.
+  // At most one route job may be pending/running per plugin.
+  private final AtomicBoolean routeUpdatePending = new AtomicBoolean(false);
+  private final AtomicLong routeUpdateRevision = new AtomicLong();
   private final ExecutorService routeWorker = Executors.newSingleThreadExecutor(r -> {
     Thread t = new Thread(r, "SoundWorld-Input-Route");
     t.setDaemon(true);
@@ -159,27 +163,44 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   }
 
   private void updateActiveInputRoute() {
+    routeUpdateRevision.incrementAndGet();
+    scheduleLatestInputRoute();
+  }
+
+  private void scheduleLatestInputRoute() {
+    if(stepsDestroyed||!captureLifecycleAllowed||!routeUpdatePending.compareAndSet(false,true))return;
     try {
       routeWorker.execute(() -> {
-        synchronized (captureLock) {
-          AudioRecord active = recorder;
-          if (active == null || !capturing.get() ||
-              !granted(Manifest.permission.RECORD_AUDIO)) return;
-          try {
-            // The route is only a requested preference. getRoutedDevice()
-            // in the capture loop remains the authoritative actual route.
-            AudioDeviceInfo preferred=preferredInputDevice();
-            AudioDeviceInfo actual=active.getRoutedDevice();
-            if(preferred==null||actual==null||preferred.getId()!=actual.getId()){
-              if(!active.setPreferredDevice(preferred))
-                sendError("Android отклонил предпочтительный маршрут микрофона");
+        final long revision=routeUpdateRevision.get();
+        try {
+          synchronized (captureLock) {
+            AudioRecord active = recorder;
+            if (stepsDestroyed || !captureLifecycleAllowed || active == null || !capturing.get() ||
+                !granted(Manifest.permission.RECORD_AUDIO)) return;
+            try {
+              // The route is only a requested preference. getRoutedDevice()
+              // in the capture loop remains the authoritative actual route.
+              AudioDeviceInfo preferred=preferredInputDevice();
+              AudioDeviceInfo actual=active.getRoutedDevice();
+              if(stepsDestroyed||!captureLifecycleAllowed||recorder!=active||!capturing.get()||
+                 revision!=routeUpdateRevision.get())return;
+              if(preferred==null||actual==null||preferred.getId()!=actual.getId()){
+                if(!active.setPreferredDevice(preferred))
+                  sendError("Android отклонил предпочтительный маршрут микрофона");
+              }
+            } catch (RuntimeException ex) {
+              if(!stepsDestroyed&&captureLifecycleAllowed&&revision==routeUpdateRevision.get())
+                sendError("Android не смог переключить микрофон: " + ex.getMessage());
             }
-          } catch (RuntimeException ex) {
-            sendError("Android не смог переключить микрофон: " + ex.getMessage());
           }
+        } finally {
+          routeUpdatePending.set(false);
+          // One newer request is enough even if dozens arrived during I/O.
+          if(revision!=routeUpdateRevision.get())scheduleLatestInputRoute();
         }
       });
     } catch (java.util.concurrent.RejectedExecutionException ignored) {
+      routeUpdatePending.set(false);
       // Activity was destroyed; never restart capture for a stale device event.
     }
   }
@@ -258,6 +279,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     if (routingManager != null) {
       audioDeviceObserver = new AudioDeviceCallback() {
         private void changed(AudioDeviceInfo[] devices) {
+          if(stepsDestroyed)return;
           JSObject event = new JSObject();
           event.put("changed", true);
           // An input hotplug invalidates pending results immediately, before

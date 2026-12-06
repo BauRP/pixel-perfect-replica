@@ -298,6 +298,16 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("if(request<=0)",start)
         self.assertLess(start.index("Lifecycle.State.RESUMED"),start.index("reserveStartRequest()"))
 
+    def test_input_route_requests_are_coalesced_and_recheck_current_recorder(self):
+        source=MAIN.with_name("SoundWorldSensorsPlugin.java").read_text()
+        route=source.split("private void scheduleLatestInputRoute()",1)[1].split("private volatile ExecutorService powerWorker",1)[0]
+        self.assertLess(route.index("routeUpdatePending.compareAndSet(false,true)"),route.index("routeWorker.execute("))
+        self.assertLess(route.index("revision!=routeUpdateRevision.get())return;"),route.index("active.setPreferredDevice("))
+        self.assertIn("recorder!=active",route)
+        self.assertIn("stepsDestroyed||!captureLifecycleAllowed",route)
+        self.assertIn("routeUpdatePending.set(false);",route)
+        self.assertIn("if(revision!=routeUpdateRevision.get())scheduleLatestInputRoute();",route)
+
     def test_destroyed_playback_plugin_rechecks_owner_after_decoding(self):
         source=MAIN.with_name("SoundWorldPlaybackPlugin.java").read_text()
         append=source.split("public void appendPcm(PluginCall call)",1)[1].split("@PluginMethod",1)[0]

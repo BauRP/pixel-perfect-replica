@@ -241,7 +241,10 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const effects=new Set(request.directorEffects);
   const weakInstruments=new Set(request.deemphasizedInstruments);
   const weakPrograms=new Set([...weakInstruments].map(id=>GM_BY_ID[id]).filter(p=>p!==undefined));
+  const plans=new Map<string,{programs:number[];drums:boolean}>();
   const partsFor=(id:string)=>{
+    const cached=plans.get(id);
+    if(cached)return cached;
     let automatic=[...defaultsFor(id)];
     if(automatic.length>0){
       if(effects.has("accent-step-percussion")&&!automatic.includes("i5-01"))
@@ -270,7 +273,9 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
       preferredParts.length===0||sequenceIndex%4===3?[...preferredParts,...softParts]:preferredParts;
     const programs=[...new Set(prioritized.map(part=>GM_BY_ID[part]).filter((p):p is number=>typeof p==="number"))];
     const drums=prioritized.some(part=>GM_BY_ID[part]==="drums");
-    return {programs,drums};
+    const plan={programs,drums};
+    plans.set(id,plan);
+    return plan;
   };
   const available=(id:string)=>{
     // Preserve the original rule: no genre with an unmapped default
@@ -279,25 +284,29 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     const {programs,drums}=partsFor(id);
     return programs.length>0||drums;
   };
-  const preferredPlayable=rank(notWeak).filter(available);
-  const weakPlayable=rank(weakGenres).filter(available);
-  // A soft dislike reduces frequency instead of becoming an accidental ban.
-  // In rotating modes at most one of every four slots uses the weaker pool
-  // when both pools are playable. Familiar keeps the preferred arrangement.
-  const rotating=request.diversity!=="familiar";
-  const weakSlot=rotating&&sequenceIndex%4===3&&weakPlayable.length>0&&preferredPlayable.length>0;
-  const playable=weakSlot?weakPlayable:preferredPlayable.length?preferredPlayable:weakPlayable;
   const arrangementKey=(id:string)=>{
     const {programs,drums}=partsFor(id);
     return COARSE_GENRE[id.slice(0,3)]+":"+programs.join(",")+":"+Number(drums);
   };
   const seenArrangements=new Set<string>();
-  const distinct=playable.filter(id=>{
+  const distinctPlayable=(pool:readonly string[])=>rank(pool).filter(id=>{
+    if(!available(id))return false;
     const key=arrangementKey(id);
     if(seenArrangements.has(key))return false;
     seenArrangements.add(key);
     return true;
   });
+  // Prefer the non-disliked representative of the same actual model plan.
+  // A weak alias must not spend a separate slot on identical music.
+  const preferredPlayable=distinctPlayable(notWeak);
+  const weakPlayable=distinctPlayable(weakGenres);
+  // A soft dislike reduces frequency instead of becoming an accidental ban.
+  // In rotating modes at most one of every four slots uses the distinct
+  // weaker pool when both pools are playable.
+  const rotating=request.diversity!=="familiar";
+  const weakSlot=rotating&&sequenceIndex%4===3&&weakPlayable.length>0&&preferredPlayable.length>0;
+  const playable=weakSlot?weakPlayable:preferredPlayable.length?preferredPlayable:weakPlayable;
+  const distinct=playable;
   const rotationIndex=weakSlot?Math.floor(sequenceIndex/4):
     rotating&&preferredPlayable.length>0&&weakPlayable.length>0?
       sequenceIndex-Math.floor(sequenceIndex/4):sequenceIndex;
