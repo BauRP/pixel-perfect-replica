@@ -150,29 +150,40 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         staleSteps?stopSteps():Promise.resolve(),
       ]);
       if(!allowed())return;
-      const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
-      const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
-      const micEndReady=typeof micEndObserved==="boolean"?micEndObserved:await micEndObserved;
-      if(allowed()&&routeReady&&micReady&&micEndReady&&!ownsMic){
-        const fault=micFaultVersion;
-        ambientAfter=Date.now();
-        const result=await Promise.resolve().then(()=>allowed()?adapters.environment.startCapture():unavailable("Запуск микрофона отозван")).catch(()=>null);
-        // An error/timeout may still have opened native capture. Retain cleanup
-        // ownership without admitting evidence until STOP is confirmed.
-        ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
-        if(result?.ok===true&&allowed()&&fault===micFaultVersion)micEpoch=epoch;
-        else if(ownsMic)await stopMic();
-      }
-      const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
-      // An optional motion source must have a matching release operation.
-      // An incomplete adapter cannot be allowed to acquire native hardware.
-      if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
-        stepsAfter=Date.now();
-        const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
-        ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
-        if(result?.ok===true&&allowed())stepsEpoch=epoch;
-        else if(ownsSteps)await stopSteps();
-      }
+      // Start the two independent evidence streams together. A slow or
+      // unregistered optional microphone cannot postpone walking cadence.
+      // The outer lifecycle still owns both settlements before a full stop
+      // or next epoch may finish; each branch rechecks revocation at dispatch.
+      const startMic=async()=>{
+        const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
+        const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
+        const micEndReady=typeof micEndObserved==="boolean"?micEndObserved:await micEndObserved;
+        if(allowed()&&routeReady&&micReady&&micEndReady&&!ownsMic){
+          const fault=micFaultVersion;
+          ambientAfter=Date.now();
+          const result=await Promise.resolve().then(()=>allowed()?adapters.environment.startCapture():unavailable("Запуск микрофона отозван")).catch(()=>null);
+          // An error/timeout may still have opened native capture. Retain cleanup
+          // ownership without admitting evidence until STOP is confirmed.
+          ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
+          if(result?.ok===true&&allowed()&&fault===micFaultVersion)micEpoch=epoch;
+          else if(ownsMic)await stopMic();
+        }
+      };
+      const startMotion=async()=>{
+        const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
+        // An optional motion source must have a matching release operation.
+        // An incomplete adapter cannot be allowed to acquire native hardware.
+        if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
+          stepsAfter=Date.now();
+          const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
+          ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
+          if(result?.ok===true&&allowed())stepsEpoch=epoch;
+          else if(ownsSteps)await stopSteps();
+        }
+      };
+      const attempts=await Promise.allSettled([startMic(),startMotion()]);
+      // Do not release the outer lifecycle early if one adapter throws.
+      for(const attempt of attempts)if(attempt.status==="rejected")throw attempt.reason;
       if(!allowed()){
         await stopOwned();
       }

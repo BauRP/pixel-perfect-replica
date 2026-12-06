@@ -12,3 +12,28 @@ export class SerialNativeOperations {
     return operation;
   }
 }
+
+
+/** Native microphone and movement hardware have independent owners. A full
+ * diagnostic or privacy command reserves both lanes synchronously, so later
+ * live commands cannot overtake its cleanup or a permission dialog. */
+export class NativeSensorOperations {
+  private microphone:Promise<void>=Promise.resolve();
+  private motion:Promise<void>=Promise.resolve();
+
+  enqueueFor<T>(lane:"microphone"|"motion",work:()=>Promise<T>):Promise<T>{
+    const operation=this[lane].then(work,work);
+    this[lane]=operation.then(()=>undefined,()=>undefined);
+    return operation;
+  }
+
+  /** Exclusive across both lanes, including failed operations. The shared
+   * tail is installed before any queued microtask can request another lane. */
+  enqueue<T>(work:()=>Promise<T>):Promise<T>{
+    const operation=Promise.all([this.microphone,this.motion]).then(work);
+    const tail=operation.then(()=>undefined,()=>undefined);
+    this.microphone=tail;
+    this.motion=tail;
+    return operation;
+  }
+}

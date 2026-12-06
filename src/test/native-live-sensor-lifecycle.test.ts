@@ -183,7 +183,7 @@ it("does not mistake a delayed capture termination or duplicate route event for 
 });
 
 
-it("releases motion immediately while a microphone command still owns the serial queue",async()=>{
+it("confirms motion release independently while a microphone command is pending",async()=>{
   const a=adapters();
   let release!:(value:{started:boolean;captureEpoch:number})=>void;
   native.startAnalysis.mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
@@ -193,13 +193,11 @@ it("releases motion immediately while a microphone command still owns the serial
     for(let i=0;i<60&&!release;i++)await Promise.resolve();
     expect(release).toBeTypeOf("function");
     stop=a.activity.stopCapture!();
-    await Promise.resolve();
-    expect(native.stopSteps).toHaveBeenCalledTimes(1);
+    expect(await stop).toMatchObject({ok:true});
+    expect(native.stopSteps).toHaveBeenCalledTimes(2);
     expect(native.stopAnalysis).not.toHaveBeenCalled();
     release({started:true,captureEpoch:2000});
     expect(await mic).toMatchObject({ok:true});
-    expect(await stop).toMatchObject({ok:true});
-    expect(native.stopSteps).toHaveBeenCalledTimes(2);
   }finally{release?.({started:true,captureEpoch:2000});await mic;await stop;}
 });
 
@@ -283,4 +281,28 @@ it("cancels route polling delay without scheduling another native read",async()=
     expect(await choosing).toMatchObject({ok:false});
     expect(vi.getTimerCount()).toBe(0);
   }finally{controller.abort();vi.useRealTimers();}
+});
+
+
+it("starts real movement while YAMNet startup is pending and keeps full privacy cleanup exclusive",async()=>{
+  const a=adapters();
+  let finish!:(value:{started:boolean;captureEpoch:number})=>void;
+  native.startAnalysis.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const mic=a.environment.startCapture();
+  let stopping:Promise<void>|undefined;
+  try{
+    for(let i=0;i<80&&!finish;i++)await Promise.resolve();
+    expect(finish).toBeTypeOf("function");
+    expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+    expect(native.startSteps).toHaveBeenCalledTimes(1);
+    stopping=stopSensorDiagnostics();
+    const later=a.activity.startCapture!();
+    for(let i=0;i<20;i++)await Promise.resolve();
+    expect(native.startSteps).toHaveBeenCalledTimes(1);
+    finish({started:true,captureEpoch:3000});
+    expect(await mic).toMatchObject({ok:false});
+    await stopping;
+    expect(await later).toMatchObject({ok:true});
+    expect(native.startSteps).toHaveBeenCalledTimes(2);
+  }finally{finish?.({started:true,captureEpoch:3000});await mic;await stopping;}
 });

@@ -76,6 +76,10 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn('if(cancelled())return dispatched?await cleanupCancelled()',source)
         live=(MAIN.parents[2]/"src/lib/sw/fermata-live-inputs.ts").read_text()
         self.assertIn("adapters.activity.startCapture&&adapters.activity.stopCapture",live)
+        self.assertIn('Promise.allSettled([startMic(),startMotion()])',live)
+        self.assertEqual(source.count('diagnosticOperations.enqueueFor("microphone"'),2)
+        self.assertEqual(source.count('diagnosticOperations.enqueueFor("motion"'),2)
+        self.assertIn("diagnosticOperations.enqueue(stopNativeDiagnostics)",source)
 
     def test_failed_classifier_and_zero_reads_release_only_current_capture(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()

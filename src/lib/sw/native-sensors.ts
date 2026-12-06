@@ -11,7 +11,7 @@ import { getSettingsSnapshot, type Settings } from "./settings";
 import { sensorsAllowed, SENSOR_MODE_BLOCKED } from "./sensor-mode";
 import { manageNativeListener } from "./native-listener";
 import { SoundRouteFence } from "./sound-route-fence";
-import { SerialNativeOperations } from "./serial-native-operations";
+import { NativeSensorOperations } from "./serial-native-operations";
 import { withNativeDeadline } from "./native-call-deadline";
 
 type NativeResult = { captureEpoch?:number; started?: boolean; stopped?: boolean; granted?: boolean; active?: boolean; name?: string; kind?: string; input?: string; output?: string };
@@ -85,10 +85,9 @@ let activeLiveCaptureEpoch:number|null=null,lastEndedCaptureEpoch=-1;
 function validCaptureEpoch(value:unknown):value is number{
   return typeof value==="number"&&Number.isSafeInteger(value)&&value>0;
 }
-// A stop request invalidates pending start immediately, then runs AFTER any
-// in-flight native start. Without serialization a delayed startAnalysis() can
-// reopen Android AudioRecord AFTER the user's privacy opt-out.
-const diagnosticOperations = new SerialNativeOperations();
+// Each sensor serializes its own START/STOP. Diagnostics and full privacy
+// release are exclusive across both hardware lanes, including permission UI.
+const diagnosticOperations = new NativeSensorOperations();
 // withNativeDeadline dispatches work in a microtask. Recheck the command
 // and privacy gate inside that microtask, not just at its scheduling site.
 function withSensorAdmission<T>(cancelled:()=>boolean,work:()=>Promise<T>,timeoutMs:number):Promise<T>{
@@ -327,13 +326,12 @@ export function installNativeSensorAdapters(): void {
       startCapture: () => {
         if (!sensorsAllowed(getSettingsSnapshot()))
           return Promise.resolve(unavailable(SENSOR_MODE_BLOCKED));
-        // The music adapter and the Diagnostics screen control the same native
-        // AudioRecord. Use one serial lifecycle so STOP always wins over a
-        // delayed start (permission prompt, route change or model loading).
+        // A diagnostic reserves both lanes. Ordinary live microphone
+        // startup only owns its own lane and cannot stall independent motion.
         ++diagnosticEpoch;
         const epoch=++liveMicCommand;
         activeLiveCaptureEpoch=null;
-        return diagnosticOperations.enqueue(async ():Promise<Result> => {
+        return diagnosticOperations.enqueueFor("microphone",async ():Promise<Result> => {
           const cancelled=()=>epoch!==liveMicCommand ||
             !sensorsAllowed(getSettingsSnapshot());
           if(cancelled())return unavailable("Запуск анализа отменён");
@@ -381,7 +379,7 @@ export function installNativeSensorAdapters(): void {
         // Do not wait for an old permission callback before telling Android
         // to release the microphone. The ordered stop below closes late starts.
         void Promise.resolve().then(()=>native.stopAnalysis()).catch(()=>undefined);
-        return diagnosticOperations.enqueue(async ():Promise<Result> => {
+        return diagnosticOperations.enqueueFor("microphone",async ():Promise<Result> => {
           try {
             const result=await withNativeDeadline(()=>native.stopAnalysis(),5000);
             return result.stopped?{ok:true as const,value:undefined}:unavailable("Android не подтвердил остановку микрофона");
@@ -435,7 +433,7 @@ export function installNativeSensorAdapters(): void {
         if(!sensorsAllowed(getSettingsSnapshot()))return Promise.resolve(unavailable(SENSOR_MODE_BLOCKED));
         ++diagnosticEpoch;
         const epoch=++liveStepCommand;
-        return diagnosticOperations.enqueue(async():Promise<Result>=>{
+        return diagnosticOperations.enqueueFor("motion",async():Promise<Result>=>{
           const cancelled=()=>epoch!==liveStepCommand||!sensorsAllowed(getSettingsSnapshot());
           if(cancelled())return unavailable("Шагомер остановлен");
           let dispatched=false;
@@ -468,7 +466,7 @@ export function installNativeSensorAdapters(): void {
         // Movement release is independent of a slow microphone start or
         // permission callback. The ordered final STOP still closes a late START.
         void Promise.resolve().then(()=>native.stopSteps()).catch(()=>undefined);
-        return diagnosticOperations.enqueue(async():Promise<Result>=>{
+        return diagnosticOperations.enqueueFor("motion",async():Promise<Result>=>{
           try{
             const result=await withNativeDeadline(()=>native.stopSteps(),5000);
             return result.stopped?{ok:true,value:undefined}:unavailable("Android не подтвердил остановку шагомера");

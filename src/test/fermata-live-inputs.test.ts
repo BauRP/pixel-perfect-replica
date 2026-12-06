@@ -336,22 +336,26 @@ it("does not dispatch microphone START after a queued privacy revocation",async(
     expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
   }finally{await live.close();}
 });
-it("does not dispatch a movement sensor after revocation while its start is queued",async()=>{
+it("starts independent movement without waiting for a microphone and revokes both on privacy change",async()=>{
   vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
   updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
-  const steps=vi.fn(async()=>ok());
+  const steps=vi.fn(async()=>ok()),stopSteps=vi.fn(async()=>ok());
   const stopMic=vi.fn(async()=>ok());
   let ready!:(value:Result)=>void;
   registerAdapters({environment:{...previous.environment,startCapture:()=>new Promise<Result>(resolve=>{ready=resolve;}),stopCapture:stopMic},
-    activity:{...previous.activity,startCapture:steps,stopCapture:async()=>ok()}});
+    activity:{...previous.activity,startCapture:steps,stopCapture:stopSteps}});
   const live=createLiveFermataInputs(()=>[]);
   try{
     const opening=live.startCapture();
-    for(let i=0;i<20&&!ready;i++)await Promise.resolve();
+    for(let i=0;i<30&&!ready;i++)await Promise.resolve();
     expect(ready).toBeTypeOf("function");
-    ready(ok());updateSettings(s=>({...s,musicOnlyMode:true}));
-    await opening;
-    expect(steps).not.toHaveBeenCalled();expect(stopMic).toHaveBeenCalledTimes(1);
+    for(let i=0;i<20;i++)await Promise.resolve();
+    expect(steps).toHaveBeenCalledTimes(1);
+    updateSettings(s=>({...s,musicOnlyMode:true}));
+    for(let i=0;i<20&&!stopSteps.mock.calls.length;i++)await Promise.resolve();
+    expect(stopSteps).toHaveBeenCalledTimes(1);
+    ready(ok());await opening;
+    expect(stopMic).toHaveBeenCalledTimes(1);
   }finally{ready?.(ok());await live.close();}
 });
 
@@ -429,7 +433,8 @@ it("never opens sensors when Play is revoked before observer registration comple
   registerAdapters({
     environment:{...previous.environment,startCapture:mic,
       observeEnvironment:()=>Object.assign(()=>{}, {ready})},
-    activity:{...previous.activity,startCapture:steps,stopCapture:async()=>ok()},
+    activity:{...previous.activity,startCapture:steps,stopCapture:async()=>ok(),
+      observeWalkingRunningTransportRest:()=>Object.assign(()=>{}, {ready})},
   });
   const live=createLiveFermataInputs(()=>[]);
   try{
@@ -630,6 +635,8 @@ it("releases a confirmed microphone while the independent movement START is stil
     const starting=live.startCapture();
     for(let i=0;i<80&&!stepStart.mock.calls.length;i++)await Promise.resolve();
     expect(stepStart).toHaveBeenCalledTimes(1);
+    // Independent startup permits the step callback to arrive first.
+    for(let i=0;i<20;i++)await Promise.resolve();
     const closing=live.close();
     for(let i=0;i<20&&!micStop.mock.calls.length;i++)await Promise.resolve();
     expect(micStop).toHaveBeenCalledTimes(1);
