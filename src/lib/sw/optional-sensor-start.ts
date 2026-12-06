@@ -55,6 +55,8 @@ export function createOptionalCaptureAdmission(deps:{
   confirmPreviousClose:(close:()=>Promise<void>)=>boolean;
   start:()=>Promise<void>;
   cancelled:()=>boolean;
+  /** Privacy/visibility gate applies to recovering an older hardware owner. */
+  canRecover?:()=>boolean;
 }):{start:()=>Promise<void>;revoke:()=>void}{
   let pending:Promise<void>|undefined;
   let owner:AbortController|undefined;
@@ -71,7 +73,9 @@ export function createOptionalCaptureAdmission(deps:{
       if(!current())return;
       const previous=deps.previousClose();
       if(previous){
-        if(!await waitForPreviousSensorCleanup(previous,controller.signal,()=>!current())||!current())return;
+        const recoverAllowed=()=>current()&&deps.canRecover?.()!==false;
+        if(!recoverAllowed())return;
+        if(!await waitForPreviousSensorCleanup(previous,controller.signal,()=>!recoverAllowed())||!recoverAllowed())return;
         if(!deps.confirmPreviousClose(previous))return;
       }
       if(current()&&!deps.previousClose())await deps.start();

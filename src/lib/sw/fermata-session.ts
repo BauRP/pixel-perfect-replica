@@ -428,6 +428,8 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
       return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен",completedScores:0,totalFrames:0};
     const live=createLiveFermataInputs(favorites,onControls);
     let closed=false;
+    const canRecoverSensors=()=>!live.inputs.currentSettings().musicOnlyMode&&
+      (typeof document==="undefined"||document.visibilityState!=="hidden");
     const capture=createOptionalCaptureAdmission({
       previousClose:()=>pendingLiveClose,
       confirmPreviousClose:previousClose=>{
@@ -439,6 +441,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
         return live.startCapture();
       },
       cancelled:()=>closed||options.signal?.aborted===true||options.isCancelled?.()===true,
+      canRecover:canRecoverSensors,
     });
     closeCurrent=()=>{
       closed=true;capture.revoke();
@@ -453,9 +456,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
       live.activateMusic();
       return capture.start();
     };
-    const shouldRecoverCapture=()=>!closed&&!captureAttempted&&pendingLiveClose!==undefined&&
-      !live.inputs.currentSettings().musicOnlyMode&&
-      (typeof document==="undefined"||document.visibilityState!=="hidden");
+    const shouldRecoverCapture=()=>!closed&&!captureAttempted&&pendingLiveClose!==undefined&&canRecoverSensors();
     return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause,shouldRecoverCapture);
   }finally{
     try{

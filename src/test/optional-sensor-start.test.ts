@@ -154,3 +154,24 @@ describe("optional recovery at admitted composition boundaries",()=>{
     await tick();expect(start).toHaveBeenCalledTimes(1);
   });
 });
+
+
+it("does not admit an old sensor release while privacy or visibility forbids recovery",async()=>{
+  let allow=true;
+  let finish!:()=>void;
+  const receipt=new Promise<void>(resolve=>{finish=resolve;});
+  const old=vi.fn(()=>receipt);
+  let previous:(()=>Promise<void>)|undefined=old;
+  const start=vi.fn(async()=>{});
+  const admission=createOptionalCaptureAdmission({
+    previousClose:()=>previous,
+    confirmPreviousClose:close=>{if(previous!==close)return false;previous=undefined;return true;},
+    start,cancelled:()=>false,canRecover:()=>allow,
+  });
+  const pending=admission.start();await tick();
+  allow=false;finish();await pending;
+  expect(previous).toBe(old);expect(start).not.toHaveBeenCalled();
+  await admission.start();expect(old).toHaveBeenCalledTimes(1);
+  allow=true;await admission.start();
+  expect(previous).toBeUndefined();expect(start).toHaveBeenCalledTimes(1);
+});

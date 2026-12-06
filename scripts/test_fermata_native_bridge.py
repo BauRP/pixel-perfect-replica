@@ -27,6 +27,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("createOptionalCaptureSchedule(onPrepared,()=>cancelled()||!playbackGate.isOpen",session)
         self.assertIn("!captureAttempted&&pendingLiveClose!==undefined",session)
         self.assertIn("!live.inputs.currentSettings().musicOnlyMode",session)
+        self.assertIn("canRecover:canRecoverSensors",session)
         self.assertLess(source.index("const frozen:Readonly<MusicRequest>"),source.index("this.generator.generate(frozen"))
 
     def test_live_sensor_shutdown_precedes_audio_drain_and_cleanup(self):
@@ -404,7 +405,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertEqual(session.count("if(removeStopObserver)await removeStopObserver()"),1)
         optional=src("src/lib/sw/optional-sensor-start.ts")
         admission=optional.split("export function createOptionalCaptureAdmission",1)[1]
-        self.assertLess(admission.index("waitForPreviousSensorCleanup(previous,controller.signal,()=>!current())"),admission.index("deps.confirmPreviousClose(previous)"))
+        self.assertLess(admission.index("waitForPreviousSensorCleanup(previous,controller.signal,()=>!recoverAllowed())"),admission.index("deps.confirmPreviousClose(previous)"))
         self.assertLess(admission.index("deps.confirmPreviousClose(previous)"),admission.index("if(current()&&!deps.previousClose())await deps.start()"))
         self.assertIn("if(pendingLiveClose!==previousClose)return false;",session)
         self.assertIn("live.activateMusic();",session)

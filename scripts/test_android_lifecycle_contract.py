@@ -54,6 +54,18 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(stop.index("activeCaptureEpoch < processedEpoch"),stop.index("lastStopEpoch>processedEpoch"))
         self.assertLess(stop.index("lastStopEpoch>processedEpoch"),stop.index("callbacks=new ArrayList<>(pendingStopCalls)"))
 
+    def test_mic_startup_revalidates_vendor_fallback_and_atomic_publication(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        start=source.split("private void openCapture(",1)[1].split("private boolean currentCapture(",1)[0]
+        self.assertIn("requireCaptureStartup(epoch);",start)
+        self.assertIn("rec = null;\n          requireCaptureStartup(epoch);",start)
+        self.assertIn("AudioDeviceInfo fallback = preferredInputDevice();\n          requireCaptureStartup(epoch);",start)
+        self.assertLess(start.index("requireCaptureStartup(epoch);\n        recorder = rec;"),start.index("activeCaptureEpoch = epoch;"))
+        publish=start.split("synchronized (captureStopQueueLock)",1)[1]
+        self.assertLess(publish.index("epoch!=captureEpoch.get()"),publish.index("activeCaptureEpoch = epoch;"))
+        self.assertLess(start.index("captureThread.start();"),start.index("if (!currentCapture(active,epoch)"))
+        self.assertIn('stopProbeInternal();call.reject("Запуск микрофона отменён");return;',start)
+
     def test_cancelled_live_sensor_start_requires_confirmed_release(self):
         source=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
         helper=source.split("async function cancelledSensorStart(",1)[1].split("const stopNativeDiagnostics",1)[0]

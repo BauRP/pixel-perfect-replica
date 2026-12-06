@@ -430,6 +430,13 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     }
   }
 
+  /** Never continue a vendor startup/fallback after its exact reservation
+   * has been revoked. Permission is sampled again at each hardware boundary. */
+  private void requireCaptureStartup(long epoch) {
+    if (epoch != captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed ||
+        !granted(Manifest.permission.RECORD_AUDIO)) throw new IllegalStateException("Запуск отменён");
+  }
+
   /** All I/O and model initialization happens off the Android UI thread. */
   private void openCapture(PluginCall call, boolean classify, long epoch) {
     if (!captureLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
@@ -449,6 +456,10 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
           if (analysisActive != classify) {
             call.reject("Сначала остановите предыдущую проверку микрофона"); return;
           }
+          // An idempotent request may reuse only a still-current recorder.
+          // STOP can revoke it while the new request is entering this lock.
+          if (!currentCapture(recorder,activeCaptureEpoch) || epoch!=captureEpoch.get() ||
+              !granted(Manifest.permission.RECORD_AUDIO)) {call.reject("Запуск микрофона отменён");return;}
           JSObject r = new JSObject(); r.put("started", true); r.put("captureEpoch",activeCaptureEpoch); call.resolve(r); return;
         }
       }
@@ -464,6 +475,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       AudioRecord rec = null;
       AudioClassifier preparedClassifier = null;
       try {
+        requireCaptureStartup(epoch);
         if (classify) {
           AudioClassifierOptions options = AudioClassifierOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath("yamnet.tflite").build())
@@ -479,10 +491,12 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
             Math.max(min * 2, captureRate / 5));
         } catch (IllegalArgumentException unsupported16k) {
           if (captureRate != 16000) throw unsupported16k;
+          requireCaptureStartup(epoch);
           // Some HALs throw instead of returning STATE_UNINITIALIZED.
           captureRate = 48000;
           min = AudioRecord.getMinBufferSize(captureRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
           if (min <= 0) throw new IllegalStateException("Микрофон не поддерживает 16 или 48 кГц", unsupported16k);
+          requireCaptureStartup(epoch);
           rec = new AudioRecord(MediaRecorder.AudioSource.MIC, captureRate,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
             Math.max(min * 2, captureRate / 5));
@@ -491,9 +505,12 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
           // A few Android audio HALs report a valid minimum 16k buffer but
           // reject the actual AudioRecord initialization. Retry once at 48k.
           rec.release();
+          rec = null;
+          requireCaptureStartup(epoch);
           captureRate = 48000;
           min = AudioRecord.getMinBufferSize(captureRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
           if (min <= 0) throw new IllegalStateException("Микрофон не поддерживает 16 или 48 кГц");
+          requireCaptureStartup(epoch);
           rec = new AudioRecord(MediaRecorder.AudioSource.MIC, captureRate,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
             Math.max(min * 2, captureRate / 5));
@@ -501,7 +518,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         if (rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Микрофон не инициализирован");
         // Use the identical selection policy at Start and for hot-plug
         // changes. No fallback from a genuine recorder to an invented device.
+        requireCaptureStartup(epoch);
         AudioDeviceInfo best = preferredInputDevice();
+        requireCaptureStartup(epoch);
         if (best != null) rec.setPreferredDevice(best);
         if (epoch != captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed ||
             !granted(Manifest.permission.RECORD_AUDIO)) throw new IllegalStateException("Запуск отменён");
@@ -516,17 +535,21 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
           // Retry genuine 48kHz PCM with the existing local FIR resampler.
           try { rec.release(); } catch (RuntimeException ignored) {}
           rec = null;
+          requireCaptureStartup(epoch);
           captureRate = 48000;
           min = AudioRecord.getMinBufferSize(captureRate,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
           if (min <= 0)
             throw new IllegalStateException("Резервные 48 кГц не поддерживаются", initialError);
+          requireCaptureStartup(epoch);
           rec = new AudioRecord(MediaRecorder.AudioSource.MIC, captureRate,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
             Math.max(min * 2, captureRate / 5));
           if (rec.getState() != AudioRecord.STATE_INITIALIZED)
             throw new IllegalStateException("Резервный микрофон 48 кГц не инициализирован", initialError);
+          requireCaptureStartup(epoch);
           AudioDeviceInfo fallback = preferredInputDevice();
+          requireCaptureStartup(epoch);
           if (fallback != null) rec.setPreferredDevice(fallback);
           if (epoch != captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed ||
             !granted(Manifest.permission.RECORD_AUDIO)) throw new IllegalStateException("Запуск отменён");
@@ -534,6 +557,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
           if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
             throw new IllegalStateException("Резервный микрофон 48 кГц не начал запись", initialError);
         }
+        // A vendor start can settle after Stop or permission revocation.
+        // Release the local recorder through the catch path before publishing it.
+        requireCaptureStartup(epoch);
         recorder = rec;
         captureRateHz = captureRate;
         analyzer = preparedClassifier;
@@ -552,10 +578,15 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         scheduledWindows = 0;
         batteryThrottledWindows = 0;
         analysisStride = 1;
-        if (epoch != captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed ||
-            !granted(Manifest.permission.RECORD_AUDIO)) throw new IllegalStateException("Запуск отменён");
-        activeCaptureEpoch = epoch;
-        capturing.set(true);
+        // Publish ownership atomically with STOP's cutoff; do not hold this
+        // short ordering lock across any recorder or model I/O.
+        requireCaptureStartup(epoch);
+        synchronized (captureStopQueueLock) {
+          if (epoch!=captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed)
+            throw new IllegalStateException("Запуск отменён");
+          activeCaptureEpoch = epoch;
+          capturing.set(true);
+        }
         powerRefreshBusy = new AtomicBoolean(false);
         if (classify) {
           // A plain microphone routing probe does no YAMNet inference and
@@ -573,7 +604,13 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         final AtomicBoolean sessionHealthy = inferenceHealthy;
         captureThread = new Thread(() -> readMic(active, epoch, activeSampleRate, sessionBusy, sessionHealthy), "SoundWorld-Microphone-Probe");
         captureThread.setDaemon(true);
+        requireCaptureStartup(epoch);
         captureThread.start();
+        // Once the read thread exists, use its normal ordered cleanup;
+        // never close a classifier directly while inference may be active.
+        if (!currentCapture(active,epoch) || !granted(Manifest.permission.RECORD_AUDIO)) {
+          stopProbeInternal();call.reject("Запуск микрофона отменён");return;
+        }
         JSObject r = new JSObject(); r.put("started", true); r.put("captureEpoch",epoch); call.resolve(r);
       } catch (Exception ex) {
         // A failed capture start must release EVERY resource opened so far,
@@ -593,7 +630,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         powerWorker = null;
         recorder = null; analyzer = null; analysisActive = false;
         activeCaptureEpoch = -1;
-        actualInput = ""; actualKind = ""; captureRateHz = 0;
+        actualInput = ""; actualKind = ""; actualInputType = -1; captureRateHz = 0;
         call.reject("Не удалось открыть микрофон: " + ex.getMessage());
       }
     }
@@ -758,7 +795,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     try {
       AudioDeviceInfo actual=rec.getRoutedDevice();
       return actual!=null&&actual.getId()==inputId&&actual.getType()==inputType&&
-        currentCapture(rec,epoch)&&generation==micRouteGeneration.get();
+        currentCapture(rec,epoch)&&generation==micRouteGeneration.get()&&
+        granted(Manifest.permission.RECORD_AUDIO);
     }catch(RuntimeException ignored){return false;}
   }
 
