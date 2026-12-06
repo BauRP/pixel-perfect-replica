@@ -2,6 +2,7 @@ import {describe,it,expect,vi,afterEach} from "vitest";
 const native=vi.hoisted(()=>({
   status:vi.fn(async()=>({microphoneGranted:true,activityGranted:true,stepsSupported:true,yamnetIncluded:true})),
   setInputPreference:vi.fn(async()=>({selected:"auto"})),
+  actualMicrophone:vi.fn(async()=>({active:true,routeConfirmed:true,inputCategory:"phone" as "phone"|"headset"|"unknown",name:"mic",kind:"builtin",output:"unknown"})),
   startAnalysis:vi.fn(async()=>({started:true,captureEpoch:1})),
   routeListener:null as null|((event:{captureStopped:boolean;captureEpoch:number})=>void),
   startSteps:vi.fn(async()=>({started:true})),
@@ -27,6 +28,8 @@ import {DEFAULT_SETTINGS,getSettingsSnapshot,updateSettings} from "../lib/sw/set
 const previous=getAdapters(),saved=getSettingsSnapshot();
 afterEach(async()=>{
   native.beforeDispatch.mockReset();
+  native.setInputPreference.mockReset().mockResolvedValue({selected:"auto"});
+  native.actualMicrophone.mockReset().mockResolvedValue({active:true,routeConfirmed:true,inputCategory:"phone",name:"mic",kind:"builtin",output:"unknown"});
   native.startAnalysis.mockReset().mockResolvedValue({started:true,captureEpoch:1000});
   native.startSteps.mockReset().mockResolvedValue({started:true});
   native.stopAnalysis.mockReset().mockResolvedValue({stopped:true});
@@ -177,4 +180,72 @@ it("does not mistake a delayed capture termination or duplicate route event for 
     emit({captureStopped:false,routeGeneration:13});
     expect(changed).toHaveBeenCalledTimes(2);
   }finally{dispose();}
+});
+
+
+it("releases motion immediately while a microphone command still owns the serial queue",async()=>{
+  const a=adapters();
+  let release!:(value:{started:boolean;captureEpoch:number})=>void;
+  native.startAnalysis.mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
+  const mic=a.environment.startCapture();
+  let stop:Promise<Result>|undefined;
+  try{
+    for(let i=0;i<60&&!release;i++)await Promise.resolve();
+    expect(release).toBeTypeOf("function");
+    stop=a.activity.stopCapture!();
+    await Promise.resolve();
+    expect(native.stopSteps).toHaveBeenCalledTimes(1);
+    expect(native.stopAnalysis).not.toHaveBeenCalled();
+    release({started:true,captureEpoch:2000});
+    expect(await mic).toMatchObject({ok:true});
+    expect(await stop).toMatchObject({ok:true});
+    expect(native.stopSteps).toHaveBeenCalledTimes(2);
+  }finally{release?.({started:true,captureEpoch:2000});await mic;await stop;}
+});
+
+it("waits for a genuine physical route change instead of rejecting the old input immediately",async()=>{
+  const a=adapters();
+  updateSettings(s=>({...s,microphonePreference:"headset",autoAudioRouting:true}));
+  native.setInputPreference.mockResolvedValueOnce({selected:"headset"});
+  native.actualMicrophone.mockResolvedValueOnce({active:true,routeConfirmed:true,inputCategory:"phone",name:"phone",kind:"builtin",output:"unknown"})
+    .mockResolvedValueOnce({active:true,routeConfirmed:true,inputCategory:"headset",name:"headset",kind:"wired",output:"unknown"});
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+  try{
+    const choosing=a.router.chooseBestSupportedRoute();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(native.actualMicrophone).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(await choosing).toMatchObject({ok:true});
+    expect(native.actualMicrophone).toHaveBeenCalledTimes(2);
+  }finally{vi.useRealTimers();}
+});
+
+it("does not confirm a route after a newer preference or privacy revocation",async()=>{
+  const a=adapters();
+  updateSettings(s=>({...s,microphonePreference:"headset",autoAudioRouting:true}));
+  native.setInputPreference.mockResolvedValueOnce({selected:"headset"});
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+  try{
+    const choosing=a.router.chooseBestSupportedRoute();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(native.actualMicrophone).toHaveBeenCalledTimes(1);
+    updateSettings(s=>({...s,musicOnlyMode:true}));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(await choosing).toMatchObject({ok:false});
+    expect(native.actualMicrophone).toHaveBeenCalledTimes(1);
+  }finally{vi.useRealTimers();}
+});
+
+it("bounds repeated mismatching physical route samples to four seconds",async()=>{
+  const a=adapters();
+  updateSettings(s=>({...s,microphonePreference:"headset",autoAudioRouting:true}));
+  native.setInputPreference.mockResolvedValueOnce({selected:"headset"});
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+  try{
+    const choosing=a.router.chooseBestSupportedRoute();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await choosing).toMatchObject({ok:false});
+    expect(native.actualMicrophone.mock.calls.length).toBeGreaterThan(1);
+    expect(native.actualMicrophone.mock.calls.length).toBeLessThanOrEqual(28);
+  }finally{vi.useRealTimers();}
 });

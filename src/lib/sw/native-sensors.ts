@@ -78,7 +78,7 @@ export async function sensorStatus(): Promise<SensorsStatus | null> {
 let diagnosticEpoch = 0;
 // Live microphone and motion commands have independent revocation fences.
 // Full diagnostics still invalidate both because their cleanup owns both.
-let liveMicCommand=0,liveStepCommand=0;
+let liveMicCommand=0,liveStepCommand=0,routeSelectionCommand=0;
 let activityEpoch=0;
 let ambientEpoch=0;
 let activeLiveCaptureEpoch:number|null=null,lastEndedCaptureEpoch=-1;
@@ -465,6 +465,9 @@ export function installNativeSensorAdapters(): void {
       },
       stopCapture:()=>{
         ++diagnosticEpoch;++liveStepCommand;activityEpoch++;
+        // Movement release is independent of a slow microphone start or
+        // permission callback. The ordered final STOP still closes a late START.
+        void Promise.resolve().then(()=>native.stopSteps()).catch(()=>undefined);
         return diagnosticOperations.enqueue(async():Promise<Result>=>{
           try{
             const result=await withNativeDeadline(()=>native.stopSteps(),5000);
@@ -521,15 +524,27 @@ export function installNativeSensorAdapters(): void {
         try {
           if(!sensorsAllowed(getSettingsSnapshot()))return unavailable(SENSOR_MODE_BLOCKED);
           const preference=effectiveMicrophonePreference(getSettingsSnapshot());
-          const revoked=()=>effectiveMicrophonePreference(getSettingsSnapshot())!==preference;
+          const command=++routeSelectionCommand,micCommand=liveMicCommand;
+          const revoked=()=>command!==routeSelectionCommand||micCommand!==liveMicCommand||
+            !sensorsAllowed(getSettingsSnapshot())||effectiveMicrophonePreference(getSettingsSnapshot())!==preference;
           const selected=await withSensorAdmission(revoked,()=>native.setInputPreference({preference}),6000);
-          const actual=await withSensorAdmission(revoked,()=>native.actualMicrophone(),4000);
-          if(!sensorsAllowed(getSettingsSnapshot())||
-             effectiveMicrophonePreference(getSettingsSnapshot())!==preference||
-             selected.selected!==preference||!actual.active||actual.routeConfirmed!==true||
-             (preference!=="auto"&&actual.inputCategory!==preference))
-            return unavailable("Предпочтение сохранено, фактический маршрут ещё не подтверждён");
-          return {ok:true,value:undefined};
+          const notConfirmed=()=>unavailable("Предпочтение сохранено, фактический маршрут ещё не подтверждён");
+          if(revoked()||selected.selected!==preference)return notConfirmed();
+          // The preference receipt precedes physical Android rerouting.
+          // Verify the actual active recorder within ONE four-second budget,
+          // without restarting the microphone or accepting an old route.
+          const deadline=performance.now()+4000;
+          for(;;){
+            const left=Math.floor(deadline-performance.now());
+            if(revoked()||left<1)return notConfirmed();
+            const actual=await withSensorAdmission(revoked,()=>native.actualMicrophone(),left);
+            if(revoked()||performance.now()>=deadline||!actual.active)return notConfirmed();
+            if(actual.routeConfirmed===true&&(preference==="auto"||actual.inputCategory===preference))
+              return {ok:true,value:undefined};
+            const delay=Math.floor(Math.min(150,deadline-performance.now()));
+            if(delay<1)return notConfirmed();
+            await new Promise<void>(resolve=>setTimeout(resolve,delay));
+          }
         }
         catch(e){return safeError(e);}
       },
