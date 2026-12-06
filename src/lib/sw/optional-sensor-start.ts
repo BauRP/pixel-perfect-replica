@@ -83,3 +83,24 @@ export function createOptionalCaptureAdmission(deps:{
   };
   return {start,revoke};
 }
+
+
+/** One initial capture request, then at most one recovery request per newly
+ * admitted composition. Internal sample retries and continuations must not
+ * become permission or sensor restart loops. */
+export function createOptionalCaptureSchedule(start:(()=>Promise<void>)|undefined,
+  cancelled:()=>boolean,shouldRecover:()=>boolean){
+  let initialScheduled=false;
+  return {
+    forComposition:()=>{
+      let scheduled=false;
+      return ()=>{
+        if(scheduled||cancelled())return;
+        const initial=!initialScheduled;
+        if(!initial&&!shouldRecover())return;
+        scheduled=true;initialScheduled=true;
+        startOptionalSensorCapture(start,()=>cancelled()||(!initial&&!shouldRecover()));
+      };
+    },
+  };
+}

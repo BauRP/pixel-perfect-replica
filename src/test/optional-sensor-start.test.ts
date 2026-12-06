@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createOptionalCaptureAdmission,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
+import {createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
 const tick=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
 describe("optional capture on the genuine music path",()=>{
   it("does not wait for an unresolved sensor before the first score",async()=>{
@@ -123,5 +123,34 @@ describe("independent base music and optional capture admission",()=>{
     const pending=admission.start();await tick();
     previous=other;release();await pending;
     expect(previous).toBe(other);expect(start).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("optional recovery at admitted composition boundaries",()=>{
+  it("schedules once for the base score and once per later composition only while an old owner is unresolved",async()=>{
+    let recovery=false;
+    const start=vi.fn(async()=>{});
+    const schedule=createOptionalCaptureSchedule(start,()=>false,()=>recovery);
+    const first=schedule.forComposition();first();first();
+    await tick();expect(start).toHaveBeenCalledTimes(1);
+    const next=schedule.forComposition();next();await tick();
+    expect(start).toHaveBeenCalledTimes(1);
+    recovery=true;next();next();await tick();
+    expect(start).toHaveBeenCalledTimes(2);
+    const third=schedule.forComposition();third();third();await tick();
+    expect(start).toHaveBeenCalledTimes(3);
+    recovery=false;schedule.forComposition()();await tick();
+    expect(start).toHaveBeenCalledTimes(3);
+  });
+  it("does not dispatch recovery after privacy, phase or owner revocation",async()=>{
+    let stopped=false,recovery=true;
+    const start=vi.fn(async()=>{});
+    const schedule=createOptionalCaptureSchedule(start,()=>stopped,()=>recovery);
+    schedule.forComposition()();await tick();
+    const next=schedule.forComposition();next();recovery=false;
+    await tick();expect(start).toHaveBeenCalledTimes(1);
+    recovery=true;schedule.forComposition()();stopped=true;
+    await tick();expect(start).toHaveBeenCalledTimes(1);
   });
 });

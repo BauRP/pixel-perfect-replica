@@ -10,16 +10,23 @@ class FermataNativeContract(unittest.TestCase):
         session=src("src/lib/sw/fermata-session.ts")
         source=src("src/lib/sw/adaptive-midi-source.ts")
         request=session.split("const source=new AdaptiveMidiSource",1)[1].split("const renderer=",1)[0]
-        self.assertEqual(request.count("startOptionalSensorCapture(onPrepared,"),1)
-        self.assertEqual(session.count("startOptionalSensorCapture(onPrepared,"),2)
+        schedule=src("src/lib/sw/optional-sensor-start.ts").split("export function createOptionalCaptureSchedule",1)[1]
+        self.assertEqual(request.count("scheduleCapture();"),1)
+        self.assertEqual(session.count("startOptionalSensorCapture(onPrepared,"),1)
+        self.assertIn("const scheduleCapture=captureSchedule.forComposition();",request)
+        self.assertIn("if(scheduled||cancelled())return;",schedule)
+        self.assertIn("if(!initial&&!shouldRecover())return;",schedule)
+        self.assertIn("scheduled=true;initialScheduled=true;",schedule)
+        self.assertIn("startOptionalSensorCapture(start,()=>cancelled()||(!initial&&!shouldRecover()))",schedule)
         resume=session.split("const playbackGate=new RetainedPlaybackGate",1)[1].split("const sessionOptions:",1)[0]
         self.assertIn("onSuspendCapture??(async()=>{})",resume)
         self.assertEqual(resume.count("startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen)"),1)
         self.assertLess(resume.index("refreshHealth();"),resume.index("startOptionalSensorCapture(onPrepared,"))
         self.assertIn("},interrupt);",resume)
-        self.assertLess(request.index("if(signal.aborted||cancelled())"),request.index("if(!captureScheduled)"))
-        self.assertIn("captureScheduled=true;",request)
-        self.assertIn("startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen)",request)
+        self.assertLess(request.index("if(signal.aborted||cancelled())"),request.index("scheduleCapture();"))
+        self.assertIn("createOptionalCaptureSchedule(onPrepared,()=>cancelled()||!playbackGate.isOpen",session)
+        self.assertIn("!captureAttempted&&pendingLiveClose!==undefined",session)
+        self.assertIn("!live.inputs.currentSettings().musicOnlyMode",session)
         self.assertLess(source.index("const frozen:Readonly<MusicRequest>"),source.index("this.generator.generate(frozen"))
 
     def test_live_sensor_shutdown_precedes_audio_drain_and_cleanup(self):
@@ -296,8 +303,11 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("playbackGate.stableState?.version===observedPhase.version&&++missed>=2",session)
         self.assertIn("if(!status){recordMiss();return;}",session)
         monitor=session.split("monitor=setInterval(()=>{",1)[1].split("},1000);",1)[0]
-        self.assertLess(monitor.index("if(observedPhase===null)return;"),monitor.index("currentAudioSinkStatus()"))
-        receipt=monitor.split("currentAudioSinkStatus().then(async status=>{",1)[1]
+        self.assertLess(monitor.index("if(observedPhase===null||checkingPhase===observedPhase.version)return;"),monitor.index("currentAudioSinkStatus()"))
+        self.assertIn("checkingPhase=observedPhase.version;",monitor)
+        self.assertIn("if(checkingPhase===observedPhase.version)checkingPhase=undefined;",monitor)
+        self.assertIn("!cancelled()&&playbackGate.stableState?.version===observedPhase.version?",monitor)
+        receipt=monitor.split("currentAudioSinkStatus():null).then(async status=>{",1)[1]
         self.assertLess(receipt.index("if(playbackGate.stableState?.version!==observedPhase.version)return;"),receipt.index("if(!status)"))
         self.assertLess(receipt.index("if(playbackGate.stableState?.version!==observedPhase.version)return;"),receipt.index("!matchesAuthorizedNativeAudioStatus(status)"))
         self.assertIn(".catch(recordMiss).finally",session)
@@ -764,7 +774,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(dispatch.index("if(previous.length===0)"),dispatch.index("assertNativeDispatch?.();"))
         self.assertIn("signal.aborted||abort.aborted||cancelled()",dispatch)
         self.assertNotIn("if(!dispatched)",dispatch)
-        self.assertLess(dispatch.index("assertNativeDispatch?.();"),dispatch.index("startOptionalSensorCapture("))
+        self.assertLess(dispatch.index("assertNativeDispatch?.();"),dispatch.index("scheduleCapture();"))
         generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
         self.assertLess(generation.index("if(dir==null||!preparedFilesUnchanged())"),generation.index("output=generateMnnIdsGuarded("))
 

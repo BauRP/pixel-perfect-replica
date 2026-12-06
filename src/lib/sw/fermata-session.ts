@@ -3,7 +3,7 @@ import {revokedPcm} from "./pcm-admission";
 import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
 import type { ClipMeta,Result } from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
-import {createOptionalCaptureAdmission,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
+import {createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
 import {getNativePerformanceSnapshot} from "./native-sensors";
 import {createFermataPrefetchHealth} from "./fermata-prefetch-policy";
 import type { FermataHeader } from "./fermata-conditioning";
@@ -55,6 +55,7 @@ export async function runNativeFermataSession(
   onRetainedControls?:(controls:RetainedPlaybackControls)=>void,
   onSuspendCapture?:()=>Promise<void>,
   onSystemPause?:()=>Promise<Result>,
+  shouldRecoverCapture?:()=>boolean,
 ):Promise<SequenceOutcome> {
   if(decoder.diagnosticOnly===true)
     return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен к воспроизведению",completedScores:0,totalFrames:0};
@@ -72,7 +73,7 @@ export async function runNativeFermataSession(
   let opened=false;
   let openingAttempted=false;
   let monitor:ReturnType<typeof setInterval>|undefined;
-  let checking=false,missed=0,lastConfirmedFrames=0;
+  let checkingPhase:number|undefined,missed=0,lastConfirmedFrames=0;
   let missedPhaseVersion:number|undefined;
   let nativeSessionId:number|null=null;
   let nativeStartRequestId:number|null=null;
@@ -170,11 +171,13 @@ export async function runNativeFermataSession(
     }
     // Snapshot the first base request before optional sensor capture can
     // influence it. No permission or capture gates music.
-    let captureScheduled=false;
+    const captureSchedule=createOptionalCaptureSchedule(onPrepared,()=>cancelled()||!playbackGate.isOpen,
+      ()=>shouldRecoverCapture?.()===true);
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const source=new AdaptiveMidiSource({
       generate:async(request,signal,header,compositionDeadline,assertNativeDispatch)=>{
         if(signal.aborted||cancelled())throw new Error("Генерация остановлена");
+        const scheduleCapture=captureSchedule.forComposition();
         // Each independent empty-prefix sample needs fresh admission at
         // actual native dispatch, including the internal malformed-start
         // retry and a fresh candidate after a short or exhausted context.
@@ -185,12 +188,9 @@ export async function runNativeFermataSession(
             if(previous.length===0){
               assertNativeDispatch?.();
               if(signal.aborted||abort.aborted||cancelled())throw new Error("Генерация остановлена");
-              // The base request is already frozen. Capture starts only once,
-              // after a real native inference is admitted.
-              if(!captureScheduled){
-                captureScheduled=true;
-                startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen);
-              }
+              // The base request is already frozen. Later compositions
+              // may recover only an unresolved previous sensor owner.
+              scheduleCapture();
             }
           };
           return generateNativeFermataTokens(header,budget,request.diversity,abort,
@@ -290,12 +290,13 @@ export async function runNativeFermataSession(
           refreshHealth();
           monitor=setInterval(()=>{
             if(playbackGate.isOpen)refreshHealth();
-            if(checking||cancelled())return;
+            if(cancelled())return;
             // A transition owns its own native acknowledgment and deadline.
-            // Do not compete with it for a status observation.
+            // A bounded read from the previous phase must not delay the first
+            // observation of a new stable phase (including native Pause).
             const observedPhase=playbackGate.stableState;
-            if(observedPhase===null)return;
-            checking=true;
+            if(observedPhase===null||checkingPhase===observedPhase.version)return;
+            checkingPhase=observedPhase.version;
             // A late read must not consume the recovery budget of a new phase.
             if(missedPhaseVersion!==observedPhase?.version){
               missed=0;missedPhaseVersion=observedPhase?.version;
@@ -304,7 +305,8 @@ export async function runNativeFermataSession(
               if(!cancelled()&&observedPhase!==null&&
                  playbackGate.stableState?.version===observedPhase.version&&++missed>=2)interrupt();
             };
-            void currentAudioSinkStatus().then(async status=>{
+            void Promise.resolve().then(()=>!cancelled()&&playbackGate.stableState?.version===observedPhase.version?
+              currentAudioSinkStatus():null).then(async status=>{
               if(cancelled())return;
               // A response spanning a phase change is obsolete even if it
               // contains an error, not merely when it reports a position.
@@ -356,7 +358,9 @@ export async function runNativeFermataSession(
                     try{onPlayedFrames?.(played);}catch{/* observer isolation */}
                 }
               }
-            }).catch(recordMiss).finally(()=>{checking=false;});
+            }).catch(recordMiss).finally(()=>{
+              if(checkingPhase===observedPhase.version)checkingPhase=undefined;
+            });
           },1000);
         }
         if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
@@ -449,7 +453,10 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
       live.activateMusic();
       return capture.start();
     };
-    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause);
+    const shouldRecoverCapture=()=>!closed&&!captureAttempted&&pendingLiveClose!==undefined&&
+      !live.inputs.currentSettings().musicOnlyMode&&
+      (typeof document==="undefined"||document.visibilityState!=="hidden");
+    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause,shouldRecoverCapture);
   }finally{
     try{
       if(closeCurrent){
