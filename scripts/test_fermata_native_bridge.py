@@ -12,7 +12,11 @@ class FermataNativeContract(unittest.TestCase):
         request=session.split("const source=new AdaptiveMidiSource",1)[1].split("const renderer=",1)[0]
         self.assertEqual(request.count("startOptionalSensorCapture(onPrepared,"),1)
         self.assertEqual(session.count("startOptionalSensorCapture(onPrepared,"),2)
-        self.assertIn("()=>startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen),interrupt",session)
+        resume=session.split("const playbackGate=new RetainedPlaybackGate",1)[1].split("const sessionOptions:",1)[0]
+        self.assertIn("onSuspendCapture??(async()=>{})",resume)
+        self.assertEqual(resume.count("startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen)"),1)
+        self.assertLess(resume.index("refreshHealth();"),resume.index("startOptionalSensorCapture(onPrepared,"))
+        self.assertIn("},interrupt);",resume)
         self.assertLess(request.index("if(signal.aborted||cancelled())"),request.index("if(!captureScheduled)"))
         self.assertIn("captureScheduled=true;",request)
         self.assertIn("startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen)",request)

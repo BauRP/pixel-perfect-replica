@@ -613,3 +613,71 @@ it("revokes the superseded route request immediately and confirms only the lates
     expect(stop).not.toHaveBeenCalled();
   }finally{finish?.(ok());await live.close();}
 });
+
+
+it("releases a confirmed microphone while the independent movement START is still pending",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let finish!:(result:Result)=>void;
+  const stepStart=vi.fn(()=>new Promise<Result>(resolve=>{finish=resolve;}));
+  const micStop=vi.fn(async()=>ok()),stepStop=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:micStop},
+    activity:{...previous.activity,startCapture:stepStart,stopCapture:stepStop},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    const starting=live.startCapture();
+    for(let i=0;i<80&&!stepStart.mock.calls.length;i++)await Promise.resolve();
+    expect(stepStart).toHaveBeenCalledTimes(1);
+    const closing=live.close();
+    for(let i=0;i<20&&!micStop.mock.calls.length;i++)await Promise.resolve();
+    expect(micStop).toHaveBeenCalledTimes(1);
+    expect(stepStop).not.toHaveBeenCalled();
+    finish(ok());
+    await starting;await closing;
+    expect(micStop).toHaveBeenCalledTimes(1);
+    expect(stepStop).toHaveBeenCalledTimes(1);
+  }finally{finish?.(ok());await live.close();}
+});
+
+it("dispatches both confirmed releases on Pause while a mutable route receipt is still pending",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let finish!:(result:Result)=>void;
+  let signal:AbortSignal|undefined;
+  const route=vi.fn((requestedSignal?:AbortSignal)=>{
+    signal=requestedSignal;
+    return new Promise<Result>(resolve=>{finish=resolve;});
+  });
+  const micStop=vi.fn(async()=>ok()),stepStop=vi.fn(async()=>ok());
+  const micStart=vi.fn(async()=>ok()),stepStart=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:micStart,stopCapture:micStop},
+    activity:{...previous.activity,startCapture:stepStart,stopCapture:stepStop},
+    router:{...previous.router,chooseBestSupportedRoute:route},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    for(let i=0;i<80&&!route.mock.calls.length;i++)await Promise.resolve();
+    expect(route).toHaveBeenCalledTimes(1);
+    const stale=live.startCapture();
+    const paused=live.suspendCapture();
+    expect(signal?.aborted).toBe(true);
+    for(let i=0;i<20&&(!micStop.mock.calls.length||!stepStop.mock.calls.length);i++)await Promise.resolve();
+    expect(micStop).toHaveBeenCalledTimes(1);
+    expect(stepStop).toHaveBeenCalledTimes(1);
+    const resumed=live.startCapture();
+    for(let i=0;i<20;i++)await Promise.resolve();
+    expect(micStart).toHaveBeenCalledTimes(1);
+    expect(stepStart).toHaveBeenCalledTimes(1);
+    finish({ok:false,code:"ERROR",message:"obsolete"});
+    await stale;await paused;await resumed;
+    expect(micStop).toHaveBeenCalledTimes(1);
+    expect(stepStop).toHaveBeenCalledTimes(1);
+    expect(micStart).toHaveBeenCalledTimes(2);
+    expect(stepStart).toHaveBeenCalledTimes(2);
+  }finally{finish?.(ok());await live.close();}
+});

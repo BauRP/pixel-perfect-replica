@@ -75,14 +75,21 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let lastMusicOnly=getSettingsSnapshot().musicOnlyMode;
   let lastMusicKey=musicSettingsRevisionKey(getSettingsSnapshot());
   const revokeEvidence=()=>{
+    // A confirmed sensor belongs to this live epoch. Release it now even if
+    // another sensor START or a mutable route command is still settling.
+    const releaseMicNow=ownsMic&&micEpoch===captureEpoch;
+    const releaseStepsNow=ownsSteps&&stepsEpoch===captureEpoch;
     revokeRouteSelection();
     captureEpoch++;
     if(ambientEvidence||paceEvidence)revision++;
     ambientEvidence=paceEvidence=false;
     ambientAfter=stepsAfter=Date.now();
     planner.reset();lastBird=lastBirdObservation=0;
+    if(releaseMicNow)void beginMicRelease();
+    if(releaseStepsNow)void beginStepsRelease();
   };
-  const stopMic=async()=>{
+  let pendingMicRelease:Promise<void>|undefined,pendingStepsRelease:Promise<void>|undefined;
+  const releaseMic=async()=>{
     micEpoch=-1;
     // Invalidate before the native call, but do not discard the independent
     // step stream when only the microphone needs recovery.
@@ -93,7 +100,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     }
     ambientAfter=Date.now();
   };
-  const stopSteps=async()=>{
+  const releaseSteps=async()=>{
     stepsEpoch=-1;
     stepsAfter=Date.now();
     if(paceEvidence){revision++;paceEvidence=false;}
@@ -104,57 +111,73 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     }
     stepsAfter=Date.now();
   };
+  // Early dispatch and ordered reconciliation share exactly one release receipt.
+  // Keep it until consumed, including an already settled failure. A later
+  // explicit recovery may retry a failed owner, never a successfully released one.
+  const beginMicRelease=()=>pendingMicRelease??=releaseMic();
+  const beginStepsRelease=()=>pendingStepsRelease??=releaseSteps();
+  const stopMic=async()=>{
+    const pending=beginMicRelease();
+    try{await pending;}finally{if(pendingMicRelease===pending)pendingMicRelease=undefined;}
+  };
+  const stopSteps=async()=>{
+    const pending=beginStepsRelease();
+    try{await pending;}finally{if(pendingStepsRelease===pending)pendingStepsRelease=undefined;}
+  };
   const stopOwned=async()=>{
     // Retain ownership on failure. A full stop revokes both streams.
     await Promise.all([stopMic(),stopSteps()]);
     ambientAfter=stepsAfter=Date.now();
     planner.reset();lastBird=lastBirdObservation=0;
   };
-  const reconcile=()=>lifecycle.enqueue(async()=>{
+  const reconcile=()=>{
+    // A queued request must not adopt an epoch created by a later Stop/Resume.
     const epoch=captureEpoch;
-    const allowed=()=>epoch===captureEpoch&&requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
-    if(!allowed()){
-      await stopOwned();
-      return;
-    }
-    // A failed STOP retains ownership but never authorizes old evidence.
-    const staleMic=ownsMic&&micEpoch!==epoch;
-    const staleSteps=ownsSteps&&stepsEpoch!==epoch;
-    // A delayed microphone release must not postpone the independent
-    // movement release after a rapid privacy change. Both still settle
-    // before any new acquisition in this serialized lifecycle.
-    if(staleMic||staleSteps)await Promise.all([
-      staleMic?stopMic():Promise.resolve(),
-      staleSteps?stopSteps():Promise.resolve(),
-    ]);
-    if(!allowed())return;
-    const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
-    const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
-    const micEndReady=typeof micEndObserved==="boolean"?micEndObserved:await micEndObserved;
-    if(allowed()&&routeReady&&micReady&&micEndReady&&!ownsMic){
-      const fault=micFaultVersion;
-      ambientAfter=Date.now();
-      const result=await Promise.resolve().then(()=>allowed()?adapters.environment.startCapture():unavailable("Запуск микрофона отозван")).catch(()=>null);
-      // An error/timeout may still have opened native capture. Retain cleanup
-      // ownership without admitting evidence until STOP is confirmed.
-      ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
-      if(result?.ok===true&&allowed()&&fault===micFaultVersion)micEpoch=epoch;
-      else if(ownsMic)await stopMic();
-    }
-    const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
-    // An optional motion source must have a matching release operation.
-    // An incomplete adapter cannot be allowed to acquire native hardware.
-    if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
-      stepsAfter=Date.now();
-      const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
-      ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
-      if(result?.ok===true&&allowed())stepsEpoch=epoch;
-      else if(ownsSteps)await stopSteps();
-    }
-    if(!allowed()){
-      await stopOwned();
-    }
-  });
+    return lifecycle.enqueue(async()=>{
+      const allowed=()=>epoch===captureEpoch&&requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
+      if(!allowed()){
+        await stopOwned();
+        return;
+      }
+      // A failed STOP retains ownership but never authorizes old evidence.
+      const staleMic=pendingMicRelease!==undefined||(ownsMic&&micEpoch!==epoch);
+      const staleSteps=pendingStepsRelease!==undefined||(ownsSteps&&stepsEpoch!==epoch);
+      // A delayed microphone release must not postpone the independent
+      // movement release after a rapid privacy change. Both still settle
+      // before any new acquisition in this serialized lifecycle.
+      if(staleMic||staleSteps)await Promise.all([
+        staleMic?stopMic():Promise.resolve(),
+        staleSteps?stopSteps():Promise.resolve(),
+      ]);
+      if(!allowed())return;
+      const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
+      const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
+      const micEndReady=typeof micEndObserved==="boolean"?micEndObserved:await micEndObserved;
+      if(allowed()&&routeReady&&micReady&&micEndReady&&!ownsMic){
+        const fault=micFaultVersion;
+        ambientAfter=Date.now();
+        const result=await Promise.resolve().then(()=>allowed()?adapters.environment.startCapture():unavailable("Запуск микрофона отозван")).catch(()=>null);
+        // An error/timeout may still have opened native capture. Retain cleanup
+        // ownership without admitting evidence until STOP is confirmed.
+        ownsMic=result?.ok===true||result===null||result.code==="ERROR"||result.code==="TIMEOUT";
+        if(result?.ok===true&&allowed()&&fault===micFaultVersion)micEpoch=epoch;
+        else if(ownsMic)await stopMic();
+      }
+      const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
+      // An optional motion source must have a matching release operation.
+      // An incomplete adapter cannot be allowed to acquire native hardware.
+      if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
+        stepsAfter=Date.now();
+        const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
+        ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
+        if(result?.ok===true&&allowed())stepsEpoch=epoch;
+        else if(ownsSteps)await stopSteps();
+      }
+      if(!allowed()){
+        await stopOwned();
+      }
+    });
+  };
   const unavailable=(message:string):Result=>({ok:false,code:"UNAVAILABLE",message});
   const controls:FermataLiveControls=Object.freeze({
     lockAtmosphere:async(locked:boolean):Promise<Result>=>{
@@ -201,11 +224,16 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     }
     return pending;
   };
-  const stopCapture=()=>{requested=false;revokeEvidence();return reconcile();};
-  const suspendCapture=async()=>{
-    await stopCapture();
-    if(ownsMic||ownsSteps)throw Error("Android не подтвердил освобождение датчиков при паузе");
+  const stopCapture=(confirm=false)=>{
+    requested=false;revokeEvidence();
+    // STOP is a release-only barrier. A later Resume cannot turn this queued
+    // command into a START or invalidate its own release confirmation.
+    return lifecycle.enqueue(async()=>{
+      await stopOwned();
+      if(confirm&&(ownsMic||ownsSteps))throw Error("Android не подтвердил освобождение датчиков при паузе");
+    });
   };
+  const suspendCapture=()=>stopCapture(true);
   const close=():Promise<void>=>{
     if(closing)return closing;
     closed=true;
