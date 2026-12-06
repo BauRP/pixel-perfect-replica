@@ -401,7 +401,9 @@ export async function confirmNativeAudioReleased(stillCurrent:()=>boolean=()=>tr
  * No unknown session is ever adopted or globally stopped by this recovery. */
 export async function recoverNativeAudioRelease(expectedSession:number|null,expectedStart:number|null,signal?:AbortSignal):Promise<Result<void>>{
   const generation=requestGeneration;
-  const current=()=>!signal?.aborted&&generation===requestGeneration&&activeSessionId===null;
+  // A pending START owns the lifecycle even before it has an active ID.
+  // Recovery is not permitted to compete with that startup's reservation.
+  const current=()=>!signal?.aborted&&generation===requestGeneration&&activeSessionId===null&&pendingStartupGeneration===null;
   if(!current())return unavailable("Аудиосеанс изменился");
   if(expectedSession!==null&&Number.isSafeInteger(expectedSession)&&expectedSession>0&&
      expectedStart!==null&&Number.isSafeInteger(expectedStart)&&expectedStart>0){

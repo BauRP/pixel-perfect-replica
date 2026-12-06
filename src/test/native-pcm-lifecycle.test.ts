@@ -615,3 +615,17 @@ it("does not dispatch START when first-packet admission synchronously stops its 
     expect(authorizedNativeAudioSessionId()).toBeNull();
   }finally{await stopNativeAudioSink();}
 });
+
+it("does not recover an abandoned audio owner while a new START reservation is pending",async()=>{
+  await stopNativeAudioSink();driver.events.length=0;
+  try{
+    driver.releaseStatus={serviceActive:true,writerActive:true,sessionId:91,startRequestId:77,readyForPcm:true,audible:false};
+    const starting=requestNativeAudioSink();
+    await waitForNativeStart(1);
+    expect(await recoverNativeAudioRelease(91,77)).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(driver.events).toEqual(["start"]);
+    driver.releaseStatus=null;
+    driver.releaseStart?.();
+    expect(await starting).toMatchObject({ok:true});
+  }finally{driver.releaseStatus=null;driver.releaseStart?.();await stopNativeAudioSink();}
+});

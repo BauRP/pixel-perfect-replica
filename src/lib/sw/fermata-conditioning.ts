@@ -232,7 +232,51 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     return !exclusions.has(id)&&program!==undefined&&
       (program==="drums"?!kitExcluded:!excludedPrograms.has(program));
   };
-  const available=(id:string)=>request.preferredInstruments.length>0||defaultsFor(id).some(canUse);
+  // Use the same actual GM plan for diversity and for the final header.
+  // Excluded instruments, aliases and explicit favorites can make different
+  // UI subgenres identical to the model; do not spend separate turns on them.
+  const explicit=request.preferredInstruments.length>0;
+  if(explicit&&request.preferredInstruments.some(id=>GM_BY_ID[id]===undefined))
+    return {ok:false,reason:"Любимый инструмент не имеет подтверждённого соответствия General MIDI"};
+  const effects=new Set(request.directorEffects);
+  const weakInstruments=new Set(request.deemphasizedInstruments);
+  const weakPrograms=new Set([...weakInstruments].map(id=>GM_BY_ID[id]).filter(p=>p!==undefined));
+  const partsFor=(id:string)=>{
+    let automatic=[...defaultsFor(id)];
+    if(automatic.length>0){
+      if(effects.has("accent-step-percussion")&&!automatic.includes("i5-01"))
+        automatic.push("i5-01");
+      if(effects.has("soften-arrangement")||effects.has("sparser-arrangement")){
+        const reduced=automatic.filter(part=>part!=="i5-01"||effects.has("accent-step-percussion"));
+        if(reduced.some(canUse))automatic=reduced;
+      }
+      if(effects.has("brighter-melody")&&!automatic.includes("i6-06"))
+        automatic.push("i6-06");
+      if(effects.has("deeper-pads")&&!automatic.includes("i2-04"))
+        automatic.push("i2-04");
+    }
+    const permittedInstruments=(explicit?request.preferredInstruments:automatic).filter(canUse);
+    // Rotate six distinct confirmed GM parts, not duplicate UI aliases.
+    const distinctParts=permittedInstruments.filter((part,i,all)=>
+      all.findIndex(other=>GM_BY_ID[other]===GM_BY_ID[part])===i);
+    const offset=distinctParts.length>6?(sequenceIndex*6)%distinctParts.length:0;
+    const rotated=[...distinctParts.slice(offset),...distinctParts.slice(0,offset)];
+    const preferredParts=permittedInstruments.filter(part=>
+      !weakInstruments.has(part)&&!weakPrograms.has(GM_BY_ID[part]));
+    const softParts=permittedInstruments.filter(part=>!preferredParts.includes(part));
+    const prioritized=explicit?rotated.slice(0,6):
+      preferredParts.length===0||sequenceIndex%4===3?[...preferredParts,...softParts]:preferredParts;
+    const programs=[...new Set(prioritized.map(part=>GM_BY_ID[part]).filter((p):p is number=>typeof p==="number"))];
+    const drums=prioritized.some(part=>GM_BY_ID[part]==="drums");
+    return {programs,drums};
+  };
+  const available=(id:string)=>{
+    // Preserve the original rule: no genre with an unmapped default
+    // arrangement is invented by applying an environmental effect alone.
+    if(!explicit&&!defaultsFor(id).some(canUse))return false;
+    const {programs,drums}=partsFor(id);
+    return programs.length>0||drums;
+  };
   const preferredPlayable=rank(notWeak).filter(available);
   const weakPlayable=rank(weakGenres).filter(available);
   // A soft dislike reduces frequency instead of becoming an accidental ban.
@@ -241,9 +285,17 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const rotating=request.diversity!=="familiar";
   const weakSlot=rotating&&sequenceIndex%4===3&&weakPlayable.length>0&&preferredPlayable.length>0;
   const playable=weakSlot?weakPlayable:preferredPlayable.length?preferredPlayable:weakPlayable;
-  const arrangementKey=(id:string)=>COARSE_GENRE[id.slice(0,3)]+":"+defaultsFor(id).join(",");
-  const distinct=playable.filter((id,i)=>playable.findIndex(other=>
-    arrangementKey(other)===arrangementKey(id))===i);
+  const arrangementKey=(id:string)=>{
+    const {programs,drums}=partsFor(id);
+    return COARSE_GENRE[id.slice(0,3)]+":"+programs.join(",")+":"+Number(drums);
+  };
+  const seenArrangements=new Set<string>();
+  const distinct=playable.filter(id=>{
+    const key=arrangementKey(id);
+    if(seenArrangements.has(key))return false;
+    seenArrangements.add(key);
+    return true;
+  });
   const rotationIndex=weakSlot?Math.floor(sequenceIndex/4):
     rotating&&preferredPlayable.length>0&&weakPlayable.length>0?
       sequenceIndex-Math.floor(sequenceIndex/4):sequenceIndex;
@@ -259,63 +311,7 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const genre=COARSE_GENRE[preferred.slice(0,3)];
   if(!genre)return {ok:false,reason:"Жанр не поддерживается оригинальной моделью"};
 
-  const banned=new Set(request.excludedInstruments);
-  const weakInstruments=new Set(request.deemphasizedInstruments);
-  // A drum kit contains all percussion voices; excluding a single piece
-  // makes the entire kit unavailable without a verified per-note filter.
-  const drumsBanned=[...banned].some(id=>id==="i2-07"||id==="i7-04"||/^i5-(0[1-9]|1[01])$/.test(id));
-  const bannedPrograms=new Set(
-    [...banned].map(id=>GM_BY_ID[id]).filter((p):p is number=>typeof p==="number"),
-  );
-  if(banned.has("i2-01")||banned.has("i2-02")){
-    bannedPrograms.add(38);bannedPrograms.add(89);
-  }
-  const explicit=request.preferredInstruments.length>0;
-  const effects=new Set(request.directorEffects);
-  let automatic=[...defaultsFor(preferred)];
-  if(automatic.length>0) {
-    if(effects.has("accent-step-percussion")&&!automatic.includes("i5-01"))
-      automatic.push("i5-01");
-    if(effects.has("soften-arrangement")||effects.has("sparser-arrangement")){
-      const reduced=automatic.filter(id=>id!=="i5-01"||effects.has("accent-step-percussion"));
-      if(reduced.some(canUse))automatic=reduced;
-    }
-    if(effects.has("brighter-melody")&&!automatic.includes("i6-06"))
-      automatic.push("i6-06");
-    if(effects.has("deeper-pads")&&!automatic.includes("i2-04"))
-      automatic.push("i2-04"); // General MIDI warm pad
-  }
-  const ids=explicit?request.preferredInstruments:automatic;
-  if(explicit && ids.some(id=>GM_BY_ID[id]===undefined))
-    return {ok:false,reason:"Любимый инструмент не имеет подтверждённого соответствия General MIDI"};
-  const permittedInstruments=ids.filter(id=>{
-    const program=GM_BY_ID[id];
-    if(program===undefined || banned.has(id))return false;
-    if(program==="drums")return !drumsBanned;
-    return !bannedPrograms.has(program);
-  });
-  // For automatic arrangements, avoid soft dislikes when possible, but
-  // never treat them as hard bans.
-  // For large favorite sets, use successive windows so no favorite is
-  // permanently hidden behind the first six. Preserve hard exclusions.
-  // UI aliases (e.g. grand/acoustic piano) share a single exact GM
-  // program. Count actual distinct playable parts before rotating the
-  // six-part model request, not duplicate aliases that waste its slots.
-  const distinctParts=permittedInstruments.filter((id,i,all)=>
-    all.findIndex(other=>GM_BY_ID[other]===GM_BY_ID[id])===i);
-  const offset=distinctParts.length>6?(sequenceIndex*6)%distinctParts.length:0;
-  const rotated=[...distinctParts.slice(offset),...distinctParts.slice(0,offset)];
-  const weakPrograms=new Set([...weakInstruments].map(id=>GM_BY_ID[id]).filter(p=>p!==undefined));
-  const preferredParts=permittedInstruments.filter(id=>{
-    const program=GM_BY_ID[id];
-    return program!==undefined&&!weakInstruments.has(id)&&!weakPrograms.has(program);
-  });
-  const softParts=permittedInstruments.filter(id=>!preferredParts.includes(id));
-  const prioritized=explicit?rotated.slice(0,6):
-    preferredParts.length===0||sequenceIndex%4===3?[...preferredParts,...softParts]:preferredParts;
-  const programs=[...new Set(prioritized
-    .map(id=>GM_BY_ID[id]).filter((p):p is number=>typeof p==="number"))];
-  const drums=prioritized.some(id=>GM_BY_ID[id]==="drums");
+  const {programs,drums}=partsFor(preferred);
   if(programs.length===0 && !drums)
     return {ok:false,reason:"После исключений не осталось подтверждённых GM-инструментов"};
   const ensemble:FermataEnsemble=programs.length+(drums?1:0)===1?"solo":
