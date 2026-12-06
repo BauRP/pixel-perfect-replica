@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
+import {createOptionalCaptureAdmission,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
 const tick=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
 describe("optional capture on the genuine music path",()=>{
   it("does not wait for an unresolved sensor before the first score",async()=>{
@@ -75,5 +75,53 @@ describe("previous sensor cleanup admission",()=>{
       await vi.advanceTimersByTimeAsync(8000);await rejected;
       finish();await Promise.resolve();
     }finally{vi.useRealTimers();}
+  });
+});
+
+
+describe("independent base music and optional capture admission",()=>{
+  it("keeps the old owner after a failed release and retries only on a new capture request",async()=>{
+    const oldClose=vi.fn<()=>Promise<void>>().mockRejectedValueOnce(Error("busy")).mockResolvedValue(undefined);
+    let previous:(()=>Promise<void>)|undefined=oldClose;
+    const start=vi.fn(async()=>{});
+    const admission=createOptionalCaptureAdmission({previousClose:()=>previous,confirmPreviousClose:close=>{
+      if(previous!==close)return false;previous=undefined;return true;
+    },start,cancelled:()=>false});
+    await admission.start();
+    expect(previous).toBe(oldClose);expect(start).not.toHaveBeenCalled();
+    await admission.start();
+    expect(previous).toBeUndefined();expect(start).toHaveBeenCalledTimes(1);
+  });
+  it("deduplicates pending capture and revokes a paused recovery without admitting its late receipt",async()=>{
+    let release!:()=>void;
+    const receipt=new Promise<void>(resolve=>{release=resolve;});
+    const oldClose=vi.fn(()=>receipt);
+    let previous:(()=>Promise<void>)|undefined=oldClose;
+    const start=vi.fn(async()=>{});
+    const admission=createOptionalCaptureAdmission({previousClose:()=>previous,confirmPreviousClose:close=>{
+      if(previous!==close)return false;previous=undefined;return true;
+    },start,cancelled:()=>false});
+    const pending=admission.start();
+    expect(admission.start()).toBe(pending);
+    await tick();
+    admission.revoke();await pending;
+    release();await tick();
+    expect(previous).toBe(oldClose);expect(start).not.toHaveBeenCalled();
+    await admission.start();
+    expect(oldClose).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+  it("does not clear or acquire past a changed previous owner",async()=>{
+    let release!:()=>void;
+    const old=()=>new Promise<void>(resolve=>{release=resolve;});
+    const other=async()=>{};
+    let previous:(()=>Promise<void>)|undefined=old;
+    const start=vi.fn(async()=>{});
+    const admission=createOptionalCaptureAdmission({previousClose:()=>previous,confirmPreviousClose:close=>{
+      if(previous!==close)return false;previous=undefined;return true;
+    },start,cancelled:()=>false});
+    const pending=admission.start();await tick();
+    previous=other;release();await pending;
+    expect(previous).toBe(other);expect(start).not.toHaveBeenCalled();
   });
 });

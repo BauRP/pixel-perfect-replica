@@ -45,3 +45,41 @@ export async function waitForPreviousSensorCleanup(close:()=>Promise<void>,
     detach();if(timer!==undefined)clearTimeout(timer);if(poll!==undefined)clearInterval(poll);
   }
 }
+
+
+/** Old sensor cleanup is an admission gate for hardware, not for music.
+ * Only one optional capture attempt per phase may confirm that release.
+ * Pause/Stop revokes the wait without discarding the previous native owner. */
+export function createOptionalCaptureAdmission(deps:{
+  previousClose:()=> (()=>Promise<void>)|undefined;
+  confirmPreviousClose:(close:()=>Promise<void>)=>boolean;
+  start:()=>Promise<void>;
+  cancelled:()=>boolean;
+}):{start:()=>Promise<void>;revoke:()=>void}{
+  let pending:Promise<void>|undefined;
+  let owner:AbortController|undefined;
+  const revoke=()=>{
+    owner?.abort();owner=undefined;pending=undefined;
+  };
+  const start=():Promise<void>=>{
+    if(deps.cancelled())return Promise.resolve();
+    if(pending)return pending;
+    const controller=new AbortController();
+    owner=controller;
+    const current=()=>owner===controller&&!controller.signal.aborted&&!deps.cancelled();
+    const operation=Promise.resolve().then(async()=>{
+      if(!current())return;
+      const previous=deps.previousClose();
+      if(previous){
+        if(!await waitForPreviousSensorCleanup(previous,controller.signal,()=>!current())||!current())return;
+        if(!deps.confirmPreviousClose(previous))return;
+      }
+      if(current()&&!deps.previousClose())await deps.start();
+    }).catch(()=>{/* Optional capture failure never rejects base music. */}).finally(()=>{
+      if(owner===controller){owner=undefined;pending=undefined;}
+    });
+    pending=operation;
+    return operation;
+  };
+  return {start,revoke};
+}

@@ -3,9 +3,9 @@ import {revokedPcm} from "./pcm-admission";
 import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
 import type { ClipMeta,Result } from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
-import {startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
+import {createOptionalCaptureAdmission,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
 import {getNativePerformanceSnapshot} from "./native-sensors";
-import {allowsFermataPrefetch,type PrefetchHealth} from "./fermata-prefetch-policy";
+import {createFermataPrefetchHealth} from "./fermata-prefetch-policy";
 import type { FermataHeader } from "./fermata-conditioning";
 import {collectFermataPlayableResult} from "./fermata-diagnostic-collection";
 import type {FermataContextReceipt} from "./fermata-compatible-timeline";
@@ -96,22 +96,11 @@ export async function runNativeFermataSession(
   };
   // Resource measurements are asynchronous and never delay audio admission.
   // Unknown/stale health disables speculative work, not an explicit boundary request.
-  let health:PrefetchHealth|null=null,measuredAt=-Infinity,lastHealthRequest=-Infinity;
-  let healthPhase:number|undefined,requestedHealthPhase:number|undefined;
-  let healthPending=false;
-  const refreshHealth=()=>{
-    const now=performance.now(),phase=playbackGate.stableState;
-    if(healthPending||cancelled()||phase?.phase!=="open"||
-       (requestedHealthPhase===phase.version&&now-lastHealthRequest<10_000))return;
-    healthPending=true;lastHealthRequest=now;requestedHealthPhase=phase.version;
-    void getNativePerformanceSnapshot().then(snapshot=>{
-      if(cancelled()||playbackGate.stableState?.version!==phase.version)return;
-      health=snapshot;healthPhase=phase.version;
-      measuredAt=now;
-    }).catch(()=>{
-      if(!cancelled()&&playbackGate.stableState?.version===phase.version)health=null;
-    }).finally(()=>{healthPending=false;});
-  };
+  const health=createFermataPrefetchHealth(getNativePerformanceSnapshot,():number|undefined=>{
+    const phase=playbackGate.stableState;
+    return phase?.phase==="open"?phase.version:undefined;
+  },cancelled);
+  const refreshHealth=health.refresh;
   const playbackGate=new RetainedPlaybackGate(sessionAbort.signal,setNativeRetainedPause,
     onSuspendCapture??(async()=>{}),
     ()=>{
@@ -122,8 +111,7 @@ export async function runNativeFermataSession(
       startOptionalSensorCapture(onPrepared,()=>cancelled()||!playbackGate.isOpen);
     },interrupt);
   const sessionOptions:SequenceOptions={...options,signal:sessionAbort.signal,isCancelled:cancelled,playbackGate,
-    canPrefetch:()=>playbackGate.isOpen&&healthPhase===playbackGate.stableState?.version&&
-      allowsFermataPrefetch(health,measuredAt,performance.now(),inputs.currentSettings().batteryMode)&&
+    canPrefetch:()=>playbackGate.isOpen&&health.allows(inputs.currentSettings().batteryMode)&&
       options.canPrefetch?.()!==false};
   try{
     if(awaitingNativeRelease){
@@ -427,30 +415,49 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
   if(liveWrapperActive||active)
     return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс уже занят",completedScores:0,totalFrames:0};
   liveWrapperActive=true;
-  let live:ReturnType<typeof createLiveFermataInputs>|undefined;
+  let closeCurrent:(()=>Promise<void>)|undefined;
+  let captureAttempted=false;
   try{
-    // Expose commands only from the first validated model request; never
-    // register or activate a diagnostic decoder as the production engine.
-    if(pendingLiveClose){
-      const previousClose=pendingLiveClose;
-      try{
-        if(!await waitForPreviousSensorCleanup(previousClose,options.signal,options.isCancelled))
-          return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен",completedScores:0,totalFrames:0};
-        // Never erase pending ownership for a cancelled or timed-out wait.
-        if(pendingLiveClose===previousClose)pendingLiveClose=undefined;
-      }catch(error){return {ok:false,code:"ERROR",message:error instanceof Error?error.message:"Датчики предыдущего сеанса ещё заняты",completedScores:0,totalFrames:0};}
-    }
+    // Base music does not depend on the previous sensor owner's release.
+    // Only the optional capture callback may recover that exact owner.
     if(options.signal?.aborted||options.isCancelled?.())
       return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен",completedScores:0,totalFrames:0};
-    live=createLiveFermataInputs(favorites,onControls);
-    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,live.startCapture,live.close,onAudible,onPlayedFrames,onRetainedControls,live.suspendCapture,onSystemPause);
+    const live=createLiveFermataInputs(favorites,onControls);
+    let closed=false;
+    const capture=createOptionalCaptureAdmission({
+      previousClose:()=>pendingLiveClose,
+      confirmPreviousClose:previousClose=>{
+        if(pendingLiveClose!==previousClose)return false;
+        pendingLiveClose=undefined;return true;
+      },
+      start:()=>{
+        captureAttempted=true;
+        return live.startCapture();
+      },
+      cancelled:()=>closed||options.signal?.aborted===true||options.isCancelled?.()===true,
+    });
+    closeCurrent=()=>{
+      closed=true;capture.revoke();
+      return live.close();
+    };
+    const suspend=()=>{
+      capture.revoke();
+      return live.suspendCapture();
+    };
+    const prepareCapture=()=>{
+      if(closed||options.signal?.aborted||options.isCancelled?.())return Promise.resolve();
+      live.activateMusic();
+      return capture.start();
+    };
+    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause);
   }finally{
     try{
-      if(live){
-        const closing=live.close;
-        pendingLiveClose=closing;
-        // Terminal cleanup is bounded too. Keep the exact old owner on
-        // timeout/rejection; a new Play cannot capture until it confirms.
+      if(closeCurrent){
+        const closing=closeCurrent;
+        // A controller that never acquired sensors must not overwrite an
+        // older unresolved owner. A controller that attempted capture has
+        // already confirmed the old release before acquiring hardware.
+        if(captureAttempted||!pendingLiveClose)pendingLiveClose=closing;
         await waitForPreviousSensorCleanup(closing);
         if(pendingLiveClose===closing)pendingLiveClose=undefined;
       }

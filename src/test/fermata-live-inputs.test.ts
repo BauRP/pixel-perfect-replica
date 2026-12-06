@@ -681,3 +681,29 @@ it("dispatches both confirmed releases on Pause while a mutable route receipt is
     expect(stepStart).toHaveBeenCalledTimes(2);
   }finally{finish?.(ok());await live.close();}
 });
+
+
+it("exposes music controls without opening sensors while previous native ownership is unresolved",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let controls:FermataLiveControls|undefined;
+  const mic=vi.fn(async()=>ok()),steps=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:mic,stopCapture:async()=>ok()},
+    activity:{...previous.activity,startCapture:steps,stopCapture:async()=>ok()},
+  });
+  const live=createLiveFermataInputs(()=>[],value=>{controls=value;});
+  try{
+    live.activateMusic();
+    const revision=live.inputs.revision();
+    expect(await controls?.requestNextVariation(getSettingsSnapshot())).toMatchObject({ok:true});
+    expect(live.inputs.revision()).toBe(revision+1);
+    updateSettings(s=>({...s,autoAudioRouting:!s.autoAudioRouting}));
+    document.dispatchEvent(new Event("visibilitychange"));
+    for(let i=0;i<20;i++)await Promise.resolve();
+    expect(mic).not.toHaveBeenCalled();expect(steps).not.toHaveBeenCalled();
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    await live.startCapture();
+    expect(mic).toHaveBeenCalledTimes(1);expect(steps).toHaveBeenCalledTimes(1);
+  }finally{await live.close();}
+});

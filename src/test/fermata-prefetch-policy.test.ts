@@ -1,5 +1,5 @@
-import {describe,it,expect} from "vitest";
-import {allowsFermataPrefetch} from "../lib/sw/fermata-prefetch-policy";
+import {describe,it,expect,vi} from "vitest";
+import {allowsFermataPrefetch,createFermataPrefetchHealth,type PrefetchHealth} from "../lib/sw/fermata-prefetch-policy";
 describe("Fermata speculative resource policy",()=>{
   const good={lowMemory:false,thermalStatus:1,battery:80};
   it("uses only fresh complete Android measurements",()=>{
@@ -17,4 +17,26 @@ describe("Fermata speculative resource policy",()=>{
     expect(allowsFermataPrefetch({...good,battery:15},0,1,"auto")).toBe(false);
     expect(allowsFermataPrefetch({...good,battery:15},0,1,"maxPerformance")).toBe(true);
   });
+});
+
+
+it("refreshes a resumed phase immediately without waiting for the previous phase measurement",async()=>{
+  const good={lowMemory:false,thermalStatus:1,battery:80};
+  let phase:number|undefined=1,now=1000,stopped=false;
+  let finishOld!:(v:PrefetchHealth|null)=>void,finishNew!:(v:PrefetchHealth|null)=>void;
+  const read=vi.fn<()=>Promise<PrefetchHealth|null>>()
+    .mockImplementationOnce(()=>new Promise(resolve=>{finishOld=resolve;}))
+    .mockImplementationOnce(()=>new Promise(resolve=>{finishNew=resolve;}));
+  const health=createFermataPrefetchHealth(read,()=>phase,()=>stopped,()=>now);
+  health.refresh();health.refresh();await Promise.resolve();
+  expect(read).toHaveBeenCalledTimes(1);
+  phase=undefined;expect(health.allows("auto")).toBe(false);
+  phase=3;now=2000;health.refresh();await Promise.resolve();
+  expect(read).toHaveBeenCalledTimes(2);
+  finishNew(good);await new Promise(resolve=>setTimeout(resolve,0));
+  expect(health.allows("auto")).toBe(true);
+  finishOld({...good,lowMemory:true});await new Promise(resolve=>setTimeout(resolve,0));
+  expect(health.allows("auto")).toBe(true);
+  health.refresh();await Promise.resolve();expect(read).toHaveBeenCalledTimes(2);
+  stopped=true;expect(health.allows("auto")).toBe(false);
 });

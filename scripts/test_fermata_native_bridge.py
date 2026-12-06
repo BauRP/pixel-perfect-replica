@@ -27,7 +27,9 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('sessionAbort.signal.addEventListener("abort",stopCapture,{once:true})',session)
         self.assertIn("if(externalCancelled?.()===true)sessionAbort.abort()",session)
         self.assertLess(session.index("    stopCapture();"),session.index("const drained=await drainNativeAudioSink"))
-        self.assertIn("options,live.startCapture,live.close",session)
+        self.assertIn("options,prepareCapture,closeCurrent",session)
+        self.assertIn("closed=true;capture.revoke();",session)
+        self.assertIn("return live.close();",session)
 
     def test_mnn_jni_only_dynamic_abi_retains_native_evidence(self):
         cmake=src("native/android/fermata-mnn/CMakeLists.txt")
@@ -191,10 +193,13 @@ class FermataNativeContract(unittest.TestCase):
 
     def test_speculative_health_receipts_are_scoped_to_open_phase(self):
         session=src("src/lib/sw/fermata-session.ts")
-        self.assertIn('phase?.phase!=="open"',session)
-        self.assertIn("requestedHealthPhase===phase.version",session)
-        self.assertIn("playbackGate.stableState?.version!==phase.version",session)
-        self.assertIn("healthPhase===playbackGate.stableState?.version",session)
+        policy=src("src/lib/sw/fermata-prefetch-policy.ts")
+        self.assertIn('phase?.phase==="open"?phase.version:undefined',session)
+        self.assertIn("playbackGate.isOpen&&health.allows(",session)
+        self.assertIn("requestedPhase===phase&&(pending||now-lastRequest<10_000)",policy)
+        self.assertIn("currentPhase()===phase&&requestedPhase===phase",policy)
+        self.assertIn("if(requestedPhase===phase)pending=false",policy)
+        self.assertIn("healthPhase===phase&&allowsFermataPrefetch",policy)
 
     def test_packaged_yamnet_and_all_music_apk_arm64_libraries_are_verified(self):
         verify=src("scripts/verify_android_apk.py")
@@ -387,9 +392,14 @@ class FermataNativeContract(unittest.TestCase):
         before_start=session.split("const vacant=await confirmNativeAudioReleased(()=>!cancelled()&&(!admit||admit()))",1)[1].split("openingAttempted=true;",1)[0]
         self.assertIn("if(admit&&!admit())return revokedPcm();",before_start)
         self.assertEqual(session.count("if(removeStopObserver)await removeStopObserver()"),1)
-        recovery=session.split("if(pendingLiveClose){",1)[1].split("live=createLiveFermataInputs",1)[0]
-        self.assertLess(recovery.index("waitForPreviousSensorCleanup(previousClose,options.signal,options.isCancelled)"),recovery.index("pendingLiveClose=undefined"))
-        terminal=session.split("const closing=live.close;",1)[1]
+        optional=src("src/lib/sw/optional-sensor-start.ts")
+        admission=optional.split("export function createOptionalCaptureAdmission",1)[1]
+        self.assertLess(admission.index("waitForPreviousSensorCleanup(previous,controller.signal,()=>!current())"),admission.index("deps.confirmPreviousClose(previous)"))
+        self.assertLess(admission.index("deps.confirmPreviousClose(previous)"),admission.index("if(current()&&!deps.previousClose())await deps.start()"))
+        self.assertIn("if(pendingLiveClose!==previousClose)return false;",session)
+        self.assertIn("live.activateMusic();",session)
+        terminal=session.split("const closing=closeCurrent;",1)[1]
+        self.assertIn("if(captureAttempted||!pendingLiveClose)pendingLiveClose=closing;",terminal)
         self.assertLess(terminal.index("pendingLiveClose=closing"),terminal.index("await waitForPreviousSensorCleanup(closing)"))
         self.assertLess(terminal.index("await waitForPreviousSensorCleanup(closing)"),terminal.index("if(pendingLiveClose===closing)pendingLiveClose=undefined"))
         gate=src("src/lib/sw/retained-playback-gate.ts")

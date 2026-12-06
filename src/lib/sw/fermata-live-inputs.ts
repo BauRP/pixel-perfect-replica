@@ -19,14 +19,14 @@ const birdClass=/\b(?:bird|birds|birdsong|chirp|chirping|tweet)\b/i;
  * package checks, or fabricate pace. Ordinary sensor events update the next
  * composition, never invalidate an already running model invocation. */
 export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(controls:FermataLiveControls)=>void):{
-  inputs:LiveMusicRequestInputs;close:()=>Promise<void>;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;suspendCapture:()=>Promise<void>;
+  inputs:LiveMusicRequestInputs;close:()=>Promise<void>;activateMusic:()=>void;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;suspendCapture:()=>Promise<void>;
 }{
   const adapters=getAdapters();
   const planner=new MusicControlPlanner();
   const cleanup:Unsubscribe[]=[];
   let closed=false,revision=0,lastBird=0,lastBirdObservation=0;
   const lifecycle=new SerialNativeOperations();
-  let requested=false,ownsMic=false,ownsSteps=false;
+  let requested=false,captureEnabled=false,ownsMic=false,ownsSteps=false;
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0;
   let closing:Promise<void>|undefined;
   let routeRevision=0,routePending=false;
@@ -134,7 +134,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     // A queued request must not adopt an epoch created by a later Stop/Resume.
     const epoch=captureEpoch;
     return lifecycle.enqueue(async()=>{
-      const allowed=()=>epoch===captureEpoch&&requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
+      const allowed=()=>epoch===captureEpoch&&requested&&captureEnabled&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
       if(!allowed()){
         await stopOwned();
         return;
@@ -214,18 +214,25 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     },
   });
   let controlsPublished=false;
-  const startCapture=()=>{
-    if(closed)return Promise.resolve();
+  // Music-only controls belong to the admitted music request, not to the
+  // optional native sensor admission. No settings/visibility callback may
+  // acquire hardware before startCapture explicitly enables it.
+  const activateMusic=()=>{
+    if(closed)return;
     requested=true;
-    const pending=reconcile();
     if(!controlsPublished){
       controlsPublished=true;
-      try{onControls?.(controls);}catch{/* optional listener cannot block capture */}
+      try{onControls?.(controls);}catch{/* optional listener cannot block music */}
     }
-    return pending;
+  };
+  const startCapture=()=>{
+    if(closed)return Promise.resolve();
+    captureEnabled=true;
+    activateMusic();
+    return reconcile();
   };
   const stopCapture=(confirm=false)=>{
-    requested=false;revokeEvidence();
+    requested=false;captureEnabled=false;revokeEvidence();
     // STOP is a release-only barrier. A later Resume cannot turn this queued
     // command into a START or invalidate its own release confirmation.
     return lifecycle.enqueue(async()=>{
@@ -254,7 +261,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         if(!visible()){
           revokeEvidence();
           void lifecycle.enqueue(stopOwned).catch(()=>undefined);
-        }else if(requested)void reconcile().catch(()=>undefined);
+        }else if(requested&&captureEnabled)void reconcile().catch(()=>undefined);
       };
       document.addEventListener("visibilitychange",onVisibility);
       cleanup.push(()=>document.removeEventListener("visibilitychange",onVisibility));
@@ -267,7 +274,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       const modeChanged=lastMusicOnly!==settings.musicOnlyMode;
       const routeChanged=lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting;
       if(modeChanged)revokeEvidence();
-      if(requested){
+      if(requested&&captureEnabled){
         // Genre/mood or an unrelated UI update cannot repeatedly request
         // denied sensors or queue another native capture start.
         if(modeChanged||routeChanged)void reconcile().catch(()=>undefined);
@@ -363,5 +370,5 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   return {inputs:{currentSettings:getSettingsSnapshot,
     currentPlan:()=>planner.plan(getSettingsSnapshot(),Date.now()),
     currentFavorites:()=>favorites().slice(),
-    revision:()=>revision},close,startCapture,stopCapture,suspendCapture};
+    revision:()=>revision},close,activateMusic,startCapture,stopCapture,suspendCapture};
 }

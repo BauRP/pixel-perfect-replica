@@ -22,7 +22,7 @@ const inputs:LiveMusicRequestInputs={
   currentFavorites:()=>[],revision:()=>0,
 };
 
-it("bounds terminal sensor cleanup and retains its exact owner until a later Play confirms release",async()=>{
+it("bounds terminal sensor cleanup without blocking the next base decoder admission",async()=>{
   vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
   let finish!:()=>void;
   const receipt=new Promise<void>(resolve=>{finish=resolve;});
@@ -39,12 +39,13 @@ it("bounds terminal sensor cleanup and retains its exact owner until a later Pla
     expect(oldClose).toHaveBeenCalledTimes(1);
     const next=play();
     await vi.advanceTimersByTimeAsync(0);
-    expect(oldClose).toHaveBeenCalledTimes(2);
-    expect(driver.create).toHaveBeenCalledTimes(1);
-    finish();
+    // A new base request reaches its own decoder gate without waiting for
+    // optional old sensors. A diagnostic decoder still cannot play sound.
     expect(await next).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(oldClose).toHaveBeenCalledTimes(1);
     expect(driver.create).toHaveBeenCalledTimes(2);
     expect(newClose).toHaveBeenCalledTimes(1);
+    finish();
   }finally{finish();vi.useRealTimers();}
 });
 it("does not permanently occupy native session ownership if PCM adapter construction fails",async()=>{
