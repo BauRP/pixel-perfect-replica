@@ -9,6 +9,7 @@ import type { Result } from "./engine";
 import {revokedPcm} from "./pcm-admission";
 import { pcmToBase64 } from "./pcm-base64";
 import { SerialNativeOperations } from "./serial-native-operations";
+import {manageNativeListener} from "./native-listener";
 
 interface PCMPlugin {
   addListener(event:"sessionStopped",listener:(event:{sessionId:number;startRequestId:number})=>void):Promise<PluginListenerHandle>;
@@ -71,30 +72,28 @@ export function matchingPcmSession(active:number|null,requested:number):boolean 
     requested > 0 && active === requested;
 }
 const unavailable = (msg:string):{ok:false;code:"UNAVAILABLE";message:string} => ({ok:false,code:"UNAVAILABLE",message:msg});
-/** Subscribe only to the currently authorized native session. */
-export async function observeNativeAudioStop(onStop:(id:number)=>void):Promise<()=>Promise<void>>{
+/** Subscribe only to the currently authorized native session. Registration
+ * and removal are optional observation, not audio admission or release.
+ * Return the disposal owner immediately even if Capacitor never settles. */
+export function observeNativeAudioStop(onStop:(id:number)=>void):()=>void{
   const id=activeSessionId,start=activeStartRequestId;
   if(id===null||start===null||Capacitor.getPlatform()!=="android")throw new Error("Нет аудиосеанса");
   let closed=false;
   let delivered=false;
   const generation=requestGeneration;
-  const pending=native.addListener("sessionStopped",event=>{
+  const dispose=manageNativeListener(()=>native.addListener("sessionStopped",event=>{
     if(closed||delivered||generation!==requestGeneration||
        !matchingPcmSession(id,event?.sessionId)||activeSessionId!==id||
        event?.startRequestId!==start||activeStartRequestId!==start)return;
     delivered=true;
     activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
     clearAudioAbort();
-    onStop(id);
-  });
-  let handle:PluginListenerHandle;
-  try{handle=await boundedNativeCall(()=>pending,1500);}
-  catch(error){
-    closed=true;
-    void pending.then(late=>late.remove()).catch(()=>undefined);
-    throw error;
-  }
-  return async()=>{closed=true;await boundedNativeCall(()=>handle.remove(),1500);};
+    try{onStop(id);}catch{/* A callback cannot break the native bridge. */}
+  }));
+  return ()=>{
+    if(closed)return;
+    closed=true;dispose();
+  };
 }
 export async function currentAudioSinkStatus(timeoutMs=1500) {
   if(Capacitor.getPlatform()!=="android"||!Number.isFinite(timeoutMs)||timeoutMs<=0) return null;

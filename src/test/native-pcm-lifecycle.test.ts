@@ -19,6 +19,9 @@ const driver=vi.hoisted(()=>({
   startRequestId: 0,
   statusRequestOverride: null as number|null,
   stopListener: null as null|((event:{sessionId:number;startRequestId:number})=>void),
+  deferStopListener:false,
+  releaseStopListener:null as null|(()=>void),
+  removeStopListenerCalls:0,
   held:false,
   holdReceiptStart:null as number|null,
   packetStarts:[] as number[],
@@ -29,7 +32,9 @@ vi.mock("@capacitor/core",()=>({
   registerPlugin:()=>({
     addListener:async(_event:string,listener:(event:{sessionId:number;startRequestId:number})=>void)=>{
       driver.stopListener=listener;
-      return {remove:async()=>{if(driver.stopListener===listener)driver.stopListener=null;}};
+      const handle={remove:async()=>{driver.removeStopListenerCalls++;if(driver.stopListener===listener)driver.stopListener=null;}};
+      if(driver.deferStopListener)await new Promise<void>(resolve=>{driver.releaseStopListener=resolve;});
+      return handle;
     },
     start:({clientRequestId}:{clientRequestId:string})=>new Promise<{preparing:boolean;startRequestId:number;clientRequestId:string}>((resolve,reject)=>{
       driver.events.push("start");driver.startTokens.push(clientRequestId);
@@ -191,12 +196,34 @@ describe("Android real PCM lifecycle ordering",()=>{
       expect(driver.events).toEqual([]);
     }finally{driver.releaseStatus=null;vi.useRealTimers();}
   });
+  it("keeps PCM and Stop independent of a delayed native event registration",async()=>{
+    driver.events.length=0;driver.deferStopListener=true;driver.removeStopListenerCalls=0;
+    const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await start).ok).toBe(true);
+    const stopped=vi.fn();
+    const remove=observeNativeAudioStop(stopped);
+    try{
+      expect(typeof remove).toBe("function");
+      const stale=driver.stopListener;
+      expect(await appendRealPcm(new Uint8Array(4))).toMatchObject({ok:true});
+      remove();remove();
+      stale?.({sessionId:91,startRequestId:driver.startRequestId});
+      expect(stopped).not.toHaveBeenCalled();
+      await stopNativeAudioSink();
+      expect(driver.events).toContain("stop");
+      driver.releaseStopListener?.();
+      for(let i=0;i<12;i++)await Promise.resolve();
+      expect(driver.removeStopListenerCalls).toBe(1);
+      expect(driver.stopListener).toBeNull();
+    }finally{remove();driver.releaseStopListener?.();driver.deferStopListener=false;await stopNativeAudioSink();}
+  });
   it("revokes the producer on its own native stop event, not stale or repeated events",async()=>{
     driver.events.length=0;
     const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
     expect((await start).ok).toBe(true);
     const stopped=vi.fn();
-    const remove=await observeNativeAudioStop(stopped);
+    const remove=observeNativeAudioStop(stopped);
+    await Promise.resolve();
     try{
       driver.stopListener?.({sessionId:90,startRequestId:driver.startRequestId});
       expect(stopped).not.toHaveBeenCalled();

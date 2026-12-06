@@ -109,6 +109,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private long stepSessionStartNanos=0;
   private long lastStepEventNanos=0;
   private volatile boolean listeningSteps = false;
+  // An uncertain vendor registration/unregister must be released before
+  // reusing this listener, even though no evidence is admitted meanwhile.
+  private boolean stepsReleasePending=false;
   private volatile boolean stepsLifecycleAllowed = false;
   private volatile boolean stepsDestroyed = false;
   private volatile String actualInput = "";
@@ -1068,22 +1071,41 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @PluginMethod
   public synchronized void startSteps(PluginCall call) {
-    if (!stepsLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
-    if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) { call.reject("Разрешите физическую активность"); return; }
+    if (!stepsLifecycleAllowed || stepsDestroyed) {stopStepsInternal();call.reject("Activity не активна");return;}
+    if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {stopStepsInternal();call.reject("Разрешите физическую активность");return;}
     if (sensorManager == null) sensorManager = (SensorManager)getContext().getSystemService(Context.SENSOR_SERVICE);
     if (sensorManager == null) {call.reject("Датчики недоступны");return;}
     if(!listeningSteps){
-      stepDetector = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
-      if(stepDetector==null)stepDetector=sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
-      if(stepDetector==null){call.reject("Датчик шагов отсутствует");return;}
-      lastCounterValue=-1;
-      stepSessionStartNanos=SystemClock.elapsedRealtimeNanos();
-      lastStepEventNanos=0;
-      listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL);
-      if(!listeningSteps&&stepDetector.getType()==Sensor.TYPE_STEP_DETECTOR){
-        stepDetector=sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
-        if(stepDetector!=null)
-          listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL);
+      if(stepsReleasePending&&!stopStepsInternal()){
+        call.reject("Предыдущий шагомер ещё занят");return;
+      }
+      try{
+        stepDetector = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
+        if(stepDetector==null)stepDetector=sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+        if(stepDetector==null){call.reject("Датчик шагов отсутствует");return;}
+        if (!stepsLifecycleAllowed || stepsDestroyed) {stopStepsInternal();call.reject("Activity не активна");return;}
+        if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {stopStepsInternal();call.reject("Разрешите физическую активность");return;}
+        lastCounterValue=-1;
+        stepSessionStartNanos=SystemClock.elapsedRealtimeNanos();
+        lastStepEventNanos=0;
+        // A vendor exception may occur after installing a listener.
+        stepsReleasePending=true;
+        listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL);
+        if(!listeningSteps&&stepDetector.getType()==Sensor.TYPE_STEP_DETECTOR){
+          if(!stopStepsInternal()){call.reject("Предыдущий шагомер ещё занят");return;}
+          if (!stepsLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
+          if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {call.reject("Разрешите физическую активность");return;}
+          stepDetector=sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+          if(stepDetector!=null){
+            if (!stepsLifecycleAllowed || stepsDestroyed) {stopStepsInternal();call.reject("Activity не активна");return;}
+            if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {stopStepsInternal();call.reject("Разрешите физическую активность");return;}
+            stepSessionStartNanos=SystemClock.elapsedRealtimeNanos();
+            stepsReleasePending=true;
+            listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL);
+          }
+        }
+      }catch(RuntimeException error){
+        stopStepsInternal();call.reject("Не удалось включить шагомер");return;
       }
     }
     if (!stepsLifecycleAllowed || stepsDestroyed) {
@@ -1092,23 +1114,32 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {
       stopStepsInternal();call.reject("Разрешите физическую активность");return;
     }
-    if (!listeningSteps) {call.reject("Не удалось включить шагомер");return;}
+    if (!listeningSteps) {stopStepsInternal();call.reject("Не удалось включить шагомер");return;}
     JSObject r = new JSObject();r.put("started", true);call.resolve(r);
   }
 
   @PluginMethod
   public void stopSteps(PluginCall call) {
-    stopStepsInternal();
+    if(!stopStepsInternal()){call.reject("Android не подтвердил освобождение шагомера");return;}
     JSObject r = new JSObject();r.put("stopped", true);call.resolve(r);
   }
 
-  private synchronized void stopStepsInternal() {
-    if (sensorManager != null) sensorManager.unregisterListener(this);
+  private synchronized boolean stopStepsInternal() {
+    // Revoke evidence BEFORE a possibly failing vendor call. Keep an
+    // unresolved hardware owner for the next explicit release attempt.
     listeningSteps = false;
     stepDetector=null;
     lastCounterValue=-1;
     stepSessionStartNanos=0;
     lastStepEventNanos=0;
+    if(stepsReleasePending){
+      try{
+        if(sensorManager==null)return false;
+        sensorManager.unregisterListener(this);
+        stepsReleasePending=false;
+      }catch(RuntimeException error){return false;}
+    }
+    return true;
   }
 
   @Override

@@ -78,7 +78,7 @@ export async function runNativeFermataSession(
   let nativeSessionId:number|null=null;
   let nativeStartRequestId:number|null=null;
   let interrupted=false;
-  let removeStopObserver:(()=>Promise<void>)|undefined;
+  let removeStopObserver:(()=>void)|undefined;
   const sessionAbort=new AbortController();
   // Revoke optional capture synchronously on Stop/focus loss, before waiting
   // for renderer, WAV or Android audio cleanup. The wrapper awaits the same close.
@@ -263,10 +263,10 @@ export async function runNativeFermataSession(
           if(nativeSessionId===null||nativeStartRequestId===null){interrupt();return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};}
           // Native event delivery complements polling when a WebView timer
           // is delayed. Polling still detects lost callbacks and stale service.
-          try{removeStopObserver=await observeNativeAudioStop(interrupt);}
+          try{removeStopObserver=observeNativeAudioStop(interrupt);}
           catch{/* Keep the existing status polling fallback. */}
-          // The outer finally owns listener removal exactly once, including
-          // Stop during asynchronous registration.
+          // Registration never holds first PCM. The disposer also owns a
+          // late native handle, including Stop during registration.
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           const first=await currentAudioSinkStatus();
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
@@ -392,7 +392,7 @@ export async function runNativeFermataSession(
     options.signal?.removeEventListener("abort",externalAbort);
     sessionAbort.abort();playbackGate.close();
     try{
-      if(removeStopObserver)await removeStopObserver().catch(()=>undefined);
+      if(removeStopObserver)removeStopObserver();
       if(openingAttempted){
         awaitingNativeRelease=true;
         abandonedSessionId=nativeSessionId;

@@ -89,6 +89,21 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn('event.put("captureEpoch",stoppedCaptureEpoch)',stopped)
         self.assertLess(stopped.index("long stoppedCaptureEpoch=activeCaptureEpoch"),stopped.index("activeCaptureEpoch = -1"))
 
+    def test_step_registration_and_release_preserve_uncertain_vendor_ownership(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        start=source.split("public synchronized void startSteps(",1)[1].split("@PluginMethod",1)[0]
+        self.assertLess(start.index("stepsReleasePending&&!stopStepsInternal()"),start.index("registerListener("))
+        self.assertIn("stepsReleasePending=true;\n        listeningSteps=sensorManager.registerListener",start)
+        fallback=start.split("if(!listeningSteps&&stepDetector.getType()",1)[1]
+        self.assertLess(fallback.index("if(!stopStepsInternal())"),fallback.index("registerListener("))
+        self.assertLess(fallback.index("!granted(Manifest.permission.ACTIVITY_RECOGNITION)"),fallback.index("registerListener("))
+        release=source.split("private synchronized boolean stopStepsInternal()",1)[1].split("@Override",1)[0]
+        self.assertLess(release.index("listeningSteps = false"),release.index("unregisterListener(this)"))
+        self.assertLess(release.index("unregisterListener(this)"),release.index("stepsReleasePending=false"))
+        self.assertIn("catch(RuntimeException error){return false;}",release)
+        stop=source.split("public void stopSteps(PluginCall call)",1)[1].split("private synchronized",1)[0]
+        self.assertLess(stop.index("if(!stopStepsInternal())"),stop.index('r.put("stopped", true)'))
+
     def test_step_permission_revocation_releases_native_listener(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
         start=source.split("public synchronized void startSteps(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
