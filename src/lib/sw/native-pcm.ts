@@ -121,7 +121,7 @@ export function confirmedNativeAudioStart(status:Awaited<ReturnType<typeof curre
  * The caller must start this ONLY after a user-initiated Play action and model validation.
  * It returns PREPARING, not LIVE. Only status().audible confirms AudioTrack writes.
  */
-export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"preparing">> {
+export function requestNativeAudioSink(signal?:AbortSignal,admit?:()=>boolean):Promise<Result<"preparing">> {
   if(Capacitor.getPlatform()!=="android") return Promise.resolve(unavailable("Аудиослужба доступна только на Android"));
   if(signal?.aborted)return Promise.resolve(unavailable("Музыкальная сессия уже остановлена"));
   if(retainedHold||retainedTransition)return Promise.resolve(unavailable("Сначала завершите сохранённую паузу"));
@@ -133,7 +133,7 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
   pendingStartupGeneration=generation;
   activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
   // Unconfirmed startup owns only its token, not an arbitrary service.
-  let dispatched=false,confirmed=false;
+  let dispatched=false,confirmed=false,admissionRevoked=false;
   const current=()=>generation===requestGeneration&&!signal?.aborted;
   const cancelStartup=async()=>{
     if(dispatched)await boundedNativeCall(()=>native.cancelStart({clientRequestId})).catch(()=>undefined);
@@ -152,6 +152,14 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
       return unavailable("Музыкальная сессия уже остановлена");
     try {
     const receipt=await boundedNativeCall(()=>{
+      if(!current())throw Error("Музыкальная сессия уже остановлена");
+      // The render may expire or its first score may become stale while
+      // waiting in the serial lifecycle queue. No native START in that case.
+      if(admit&&!admit()){
+        admissionRevoked=true;
+        throw Error("Первая порция PCM отозвана до запуска");
+      }
+      // An admission callback can synchronously revoke this audio owner.
       if(!current())throw Error("Музыкальная сессия уже остановлена");
       dispatched=true;
       return native.start({clientRequestId});
@@ -184,6 +192,7 @@ export function requestNativeAudioSink(signal?:AbortSignal):Promise<Result<"prep
     return {ok:false,code:"TIMEOUT",message:"Android не подготовил аудиослужбу за 4,5 секунды"};
     } catch(e){
       if(!current())return unavailable("Музыкальная сессия уже остановлена");
+      if(admissionRevoked&&!dispatched)return revokedPcm();
       return {ok:false,code:e instanceof NativeCallTimeout?"TIMEOUT":"ERROR",message:String(e)};
     }finally{
       // A lost/negative receipt never authorizes a global STOP.

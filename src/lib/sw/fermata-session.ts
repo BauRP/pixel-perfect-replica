@@ -248,13 +248,13 @@ export async function runNativeFermataSession(
           // The JS owner may have been recreated while an Android service or
           // writer still exists. Never attach fresh PCM to an unknown owner.
           // No global Stop is sent on this preflight failure.
-          const vacant=await confirmNativeAudioReleased(()=>!cancelled());
+          const vacant=await confirmNativeAudioReleased(()=>!cancelled()&&(!admit||admit()));
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
-          if(!vacant.ok)return {ok:false,code:"UNAVAILABLE",message:vacant.message};
-          // A settings change during the vacancy probe cannot start Android
-          // output for a score whose first packet is no longer admissible.
+          // A stale first packet ends the read-only vacancy probe immediately.
+          // It has not acquired Android output and may be replaced safely.
           if(admit&&!admit())return revokedPcm();
-          const ready=await requestNativeAudioSink(sessionAbort.signal);
+          if(!vacant.ok)return {ok:false,code:"UNAVAILABLE",message:vacant.message};
+          const ready=await requestNativeAudioSink(sessionAbort.signal,admit);
           if(!ready.ok)return ready; // startup bridge owns its token cleanup
           openingAttempted=true;
           opened=true;

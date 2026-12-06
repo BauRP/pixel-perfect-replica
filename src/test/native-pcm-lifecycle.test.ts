@@ -584,3 +584,34 @@ it("includes time spent waiting behind older PCM packets in the original deadlin
     expect(authorizedNativeAudioSessionId()).toBeNull();
   }finally{clock.mockRestore();driver.holdPackets=false;driver.receipts.length=0;await stopNativeAudioSink();}
 });
+
+it("revokes first-packet admission in the native START dispatch without acquiring or cancelling a foreign service",async()=>{
+  await stopNativeAudioSink();driver.events.length=0;
+  const cancelledBefore=driver.cancelledStartTokens.length;
+  let allowed=true;
+  try{
+    const start=requestNativeAudioSink(undefined,()=>allowed);
+    allowed=false;
+    expect(await start).toMatchObject({ok:false,code:"ERROR",preferencesRevoked:true});
+    expect(driver.events).toEqual([]);
+    expect(driver.cancelledStartTokens).toHaveLength(cancelledBefore);
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+    const next=requestNativeAudioSink();
+    await waitForNativeStart(1);driver.releaseStart?.();
+    expect(await next).toMatchObject({ok:true});
+  }finally{driver.releaseStart?.();await stopNativeAudioSink();}
+});
+
+it("does not dispatch START when first-packet admission synchronously stops its owner",async()=>{
+  await stopNativeAudioSink();driver.events.length=0;
+  let stopping:Promise<void>|undefined;
+  try{
+    const result=await requestNativeAudioSink(undefined,()=>{
+      stopping=stopNativeAudioSink();return true;
+    });
+    expect(result).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    await stopping;
+    expect(driver.events).toEqual(["stop"]);
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+  }finally{await stopNativeAudioSink();}
+});

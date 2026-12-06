@@ -373,9 +373,9 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("status.acceptedFrames===0&&status.writtenFrames===0&&status.playedFrames===0",bridge)
         self.assertIn("if(performance.now()>=statusDeadline)break;",bridge)
         session=src("src/lib/sw/fermata-session.ts")
-        self.assertLess(session.index("const vacant=await confirmNativeAudioReleased(()=>!cancelled())"),session.index("openingAttempted=true;"))
+        self.assertLess(session.index("const vacant=await confirmNativeAudioReleased(()=>!cancelled()&&(!admit||admit()))"),session.index("openingAttempted=true;"))
         self.assertLess(session.index("if(!vacant.ok)return"),session.index("openingAttempted=true;"))
-        before_start=session.split("const vacant=await confirmNativeAudioReleased(()=>!cancelled())",1)[1].split("openingAttempted=true;",1)[0]
+        before_start=session.split("const vacant=await confirmNativeAudioReleased(()=>!cancelled()&&(!admit||admit()))",1)[1].split("openingAttempted=true;",1)[0]
         self.assertIn("if(admit&&!admit())return revokedPcm();",before_start)
         self.assertEqual(session.count("if(removeStopObserver)await removeStopObserver()"),1)
         recovery=session.split("if(pendingLiveClose){",1)[1].split("live=createLiveFermataInputs",1)[0]
@@ -594,7 +594,11 @@ class FermataNativeContract(unittest.TestCase):
         self.assertNotIn("existing.readyForPcm()",plugin)
         self.assertLess(session.index("if(!ready.ok)return ready;"),session.index("openingAttempted=true;"))
         self.assertIn('signal?.removeEventListener("abort",abortStart)',adapter)
-        self.assertIn("requestNativeAudioSink(sessionAbort.signal)",session)
+        self.assertIn("requestNativeAudioSink(sessionAbort.signal,admit)",session)
+        startup=adapter.split("export function requestNativeAudioSink(",1)[1].split("export function positivePcmAcknowledgment",1)[0]
+        self.assertLess(startup.index("if(admit&&!admit())"),startup.index("dispatched=true;"))
+        self.assertLess(startup.index("admissionRevoked=true;"),startup.index("return native.start("))
+        self.assertIn("if(admissionRevoked&&!dispatched)return revokedPcm();",startup)
         cleanup=session.split("if(openingAttempted){",1)[1].split("}finally{active=false;}",1)[0]
         self.assertIn("const stopped=await session.stop()",cleanup)
         self.assertIn("if(!stopped.ok)throw Error(stopped.message)",cleanup)
