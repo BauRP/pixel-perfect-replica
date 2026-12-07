@@ -432,6 +432,21 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("if(request<=0)",start)
         self.assertLess(start.index("Lifecycle.State.RESUMED"),start.index("reserveStartRequest()"))
 
+    def test_actual_microphone_read_is_bounded_and_revalidates_native_owner(self):
+        source=MAIN.with_name("SoundWorldSensorsPlugin.java").read_text()
+        route=source.split("public void actualMicrophone(PluginCall call)",1)[1].split("public void startSteps",1)[0]
+        self.assertLess(route.index("routeReadPending.compareAndSet(false,true)"),route.index("routeWorker.execute("))
+        self.assertLess(route.index("routeWorker.execute("),route.index("synchronized(captureLock)"))
+        self.assertIn("epoch==requestedEpoch&&currentCapture(active,epoch)",route)
+        self.assertLess(route.index("active.getRoutedDevice()"),route.index("recording=currentCapture(active,epoch)"))
+        self.assertIn("generation!=micRouteGeneration.get())routed=null",route)
+        self.assertIn("finally{routeReadPending.set(false);}",route)
+        self.assertIn('r.put("routeConfirmed",recording&&routed!=null',route)
+        stop=source.split("private void enqueueCaptureStop(",1)[1].split("private void revokeCaptureEpoch()",1)[0]
+        self.assertLess(stop.index("pendingStopCalls.size()>=8"),stop.index("pendingStopCalls.add(call)"))
+        revoke=source.split("private void stopAsync(",1)[1].split("public void stopMicrophoneProbe",1)[0]
+        self.assertLess(revoke.index("revokeCaptureEpoch();"),revoke.index("enqueueCaptureStop(call);"))
+
     def test_input_route_requests_are_coalesced_and_recheck_current_recorder(self):
         source=MAIN.with_name("SoundWorldSensorsPlugin.java").read_text()
         route=source.split("private void scheduleLatestInputRoute()",1)[1].split("private volatile ExecutorService powerWorker",1)[0]

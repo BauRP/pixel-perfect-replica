@@ -258,6 +258,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   // Device bursts and rapid preference changes are latest-state requests.
   // At most one route job may be pending/running per plugin.
   private final AtomicBoolean routeUpdatePending = new AtomicBoolean(false);
+  private final AtomicBoolean routeReadPending = new AtomicBoolean(false);
   private final AtomicLong routeUpdateRevision = new AtomicLong();
   private final ExecutorService routeWorker = Executors.newSingleThreadExecutor(r -> {
     Thread t = new Thread(r, "SoundWorld-Input-Route");
@@ -1065,7 +1066,14 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   // Never run the blocking release on the Android/Capacitor UI thread.
   private void enqueueCaptureStop(PluginCall call) {
     synchronized (captureStopQueueLock) {
-      if (call != null) pendingStopCalls.add(call);
+      // The STOP cutoff was already revoked by stopAsync. Bound only
+      // waiting bridge receipts, never the actual hardware release.
+      if (call != null) {
+        if(pendingStopCalls.size()>=8){
+          call.reject("Остановка микрофона уже выполняется");return;
+        }
+        pendingStopCalls.add(call);
+      }
       if (captureStopScheduled) return;
       captureStopScheduled=true;
     }
@@ -1178,30 +1186,51 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @PluginMethod
   public void actualMicrophone(PluginCall call) {
-    // Read the live AudioRecord route rather than a previous inference window.
-    // The requested preference is not evidence that Android switched devices.
-    JSObject r = new JSObject();
-    synchronized(captureLock) {
-      AudioRecord active=recorder;
-      boolean recording=active!=null&&capturing.get()&&granted(Manifest.permission.RECORD_AUDIO);
-      AudioDeviceInfo routed=null;
-      if(recording) {
-        try {routed=active.getRoutedDevice();} catch(RuntimeException ignored) {}
-      }
-      int type=routed==null?-1:routed.getType();
-      String category=type==AudioDeviceInfo.TYPE_BUILTIN_MIC?"phone":
-        (type==AudioDeviceInfo.TYPE_WIRED_HEADSET||type==AudioDeviceInfo.TYPE_USB_HEADSET||
-         type==AudioDeviceInfo.TYPE_USB_DEVICE||type==AudioDeviceInfo.TYPE_BLUETOOTH_SCO||
-         type==AudioDeviceInfo.TYPE_BLE_HEADSET)?"headset":"unknown";
-      r.put("active",recording);
-      r.put("name",routed==null?"":String.valueOf(routed.getProductName()));
-      r.put("kind",routed==null?"unknown":String.valueOf(type));
-      r.put("output","Не проверен");
-      r.put("inputType",type);
-      r.put("inputCategory",category);
-      r.put("routeConfirmed",recording&&routed!=null&&!"unknown".equals(category));
+    // Never wait for a vendor AudioRecord or captureLock on the bridge
+    // thread. At most one read is queued behind a coalesced route update.
+    if(stepsDestroyed||!routeReadPending.compareAndSet(false,true)){
+      call.reject("Предыдущее чтение маршрута ещё выполняется");return;
     }
-    call.resolve(r);
+    final long requestedEpoch=activeCaptureEpoch;
+    try{
+      routeWorker.execute(()->{
+        try{
+          JSObject r = new JSObject();
+          synchronized(captureLock) {
+            AudioRecord active=recorder;
+            final long epoch=activeCaptureEpoch;
+            boolean recording=active!=null&&epoch==requestedEpoch&&currentCapture(active,epoch)&&
+              granted(Manifest.permission.RECORD_AUDIO);
+            final long generation=micRouteGeneration.get();
+            AudioDeviceInfo routed=null;
+            if(recording) {
+              try {routed=active.getRoutedDevice();} catch(RuntimeException ignored) {}
+              // STOP, permission loss or route change may have won while
+              // Android was inside getRoutedDevice. Never confirm old data.
+              recording=currentCapture(active,epoch)&&granted(Manifest.permission.RECORD_AUDIO);
+              if(!recording||generation!=micRouteGeneration.get())routed=null;
+            }
+            int type=routed==null?-1:routed.getType();
+            String category=type==AudioDeviceInfo.TYPE_BUILTIN_MIC?"phone":
+              (type==AudioDeviceInfo.TYPE_WIRED_HEADSET||type==AudioDeviceInfo.TYPE_USB_HEADSET||
+               type==AudioDeviceInfo.TYPE_USB_DEVICE||type==AudioDeviceInfo.TYPE_BLUETOOTH_SCO||
+               type==AudioDeviceInfo.TYPE_BLE_HEADSET)?"headset":"unknown";
+            r.put("active",recording);
+            r.put("name",routed==null?"":String.valueOf(routed.getProductName()));
+            r.put("kind",routed==null?"unknown":String.valueOf(type));
+            r.put("output","Не проверен");
+            r.put("inputType",type);
+            r.put("inputCategory",category);
+            r.put("routeConfirmed",recording&&routed!=null&&!"unknown".equals(category));
+          }
+          call.resolve(r);
+        }catch(RuntimeException error){call.reject("Не удалось прочитать маршрут микрофона");}
+        finally{routeReadPending.set(false);}
+      });
+    }catch(RejectedExecutionException error){
+      routeReadPending.set(false);
+      call.reject("Служба маршрутизации остановлена");
+    }
   }
 
   @PluginMethod
