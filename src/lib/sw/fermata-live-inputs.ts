@@ -37,7 +37,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     routePending=false;
   };
   type Observation=boolean|Promise<boolean>;
-  let routeObserved:Observation=false,micObserved:Observation=false,stepsObserved:Observation=false,micEndObserved:Observation=true,stepsEndObserved:Observation=true;
+  let routeObserved:Observation=false,micObserved:Observation=false,stepsObserved:Observation=false,micEndObserved:Observation=true,stepsEndObserved:Observation=true,foregroundObserved:Observation=true;
+  let nativeForeground=true;
   // Registration is asynchronous on Android. A real receipt, not simply an
   // unsubscribe function, is required before an optional sensor can start.
   const subscribeOptional=(subscribe:()=>Unsubscribe):Observation=>{
@@ -69,7 +70,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     if(ambientEvidence){revision++;ambientEvidence=false;}
     ambientAfter=Date.now();planner.invalidateAmbient();lastBird=lastBirdObservation=0;
   };
-  const visible=()=>typeof document==="undefined"||document.visibilityState!=="hidden";
+  const visible=()=>nativeForeground&&(typeof document==="undefined"||document.visibilityState!=="hidden");
   let lastRoute=getSettingsSnapshot().microphonePreference;
   let lastAuto=getSettingsSnapshot().autoAudioRouting;
   let lastMusicOnly=getSettingsSnapshot().musicOnlyMode;
@@ -137,6 +138,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     const epoch=captureEpoch;
     const allowed=()=>epoch===captureEpoch&&requested&&captureEnabled&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
     const startMic=async()=>{
+      const foregroundReady=typeof foregroundObserved==="boolean"?foregroundObserved:await foregroundObserved;
+      if(!foregroundReady)return;
       if(!allowed()){await stopMic();return;}
       if(pendingMicRelease!==undefined||(ownsMic&&micEpoch!==epoch))await stopMic();
       if(!allowed())return;
@@ -153,6 +156,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       }
     };
     const startMotion=async()=>{
+      const foregroundReady=typeof foregroundObserved==="boolean"?foregroundObserved:await foregroundObserved;
+      if(!foregroundReady)return;
       if(!allowed()){await stopSteps();return;}
       if(pendingStepsRelease!==undefined||(ownsSteps&&stepsEpoch!==epoch))await stopSteps();
       if(!allowed())return;
@@ -251,15 +256,29 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     return closing;
   };
   try{
+    // Android can pause an Activity without changing WebView visibility
+    // (permission dialog, overlay, split-screen). Both gates must be open.
+    let wasVisible=visible();
+    const onVisibility=()=>{
+      if(closed)return;
+      const nowVisible=visible();
+      if(nowVisible===wasVisible)return;
+      wasVisible=nowVisible;
+      if(!nowVisible){
+        revokeEvidence();
+        void lifecycle.enqueue(stopOwned).catch(()=>undefined);
+      }else if(requested&&captureEnabled)void reconcile().catch(()=>undefined);
+    };
     if(typeof document!=="undefined"){
-      const onVisibility=()=>{
-        if(!visible()){
-          revokeEvidence();
-          void lifecycle.enqueue(stopOwned).catch(()=>undefined);
-        }else if(requested&&captureEnabled)void reconcile().catch(()=>undefined);
-      };
       document.addEventListener("visibilitychange",onVisibility);
       cleanup.push(()=>document.removeEventListener("visibilitychange",onVisibility));
+    }
+    if(adapters.permissions.observeSensorForeground){
+      foregroundObserved=subscribeOptional(()=>adapters.permissions.observeSensorForeground!(foreground=>{
+        if(closed)return;
+        nativeForeground=foreground===true;
+        onVisibility();
+      }));
     }
     cleanup.push(subscribeSettings(()=>{
       if(closed)return;

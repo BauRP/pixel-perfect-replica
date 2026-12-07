@@ -114,6 +114,8 @@ export interface PerformanceMonitor {
 export interface Permissions {
   microphone(): Promise<Result<"granted" | "denied" | "prompt">>;
   requestMicrophone(): Promise<Result<"granted" | "denied">>;
+  /** Native Activity foreground gate for optional sensor capture, not audio. */
+  observeSensorForeground?(cb:(foreground:boolean)=>void):Unsubscribe;
 }
 
 const noopUnsub: Unsubscribe = () => {};

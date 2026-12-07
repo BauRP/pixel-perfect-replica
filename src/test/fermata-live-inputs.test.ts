@@ -837,3 +837,49 @@ it("does not open motion when its native termination observer fails registration
     expect(mic).toHaveBeenCalledTimes(1);
   }finally{await live.close();}
 });
+
+it("revokes and restores optional sensors on native Activity transitions even if WebView stays visible",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  let foreground:(active:boolean)=>void=()=>{};
+  let sound:(e:EnvironmentEvent)=>void=()=>{};
+  const mic=vi.fn(async()=>ok()),motion=vi.fn(async()=>ok());
+  const stopMic=vi.fn(async()=>ok()),stopMotion=vi.fn(async()=>ok());
+  registerAdapters({
+    permissions:{...previous.permissions,observeSensorForeground:cb=>{foreground=cb;cb(true);return ()=>{};}},
+    environment:{...previous.environment,startCapture:mic,stopCapture:stopMic,observeEnvironment:cb=>{sound=cb;return ()=>{};}},
+    activity:{...previous.activity,startCapture:motion,stopCapture:stopMotion},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    sound({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+    expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+    foreground(false);foreground(false);
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    foreground(true);
+    for(let i=0;i<100&&mic.mock.calls.length<2;i++)await Promise.resolve();
+    expect(mic).toHaveBeenCalledTimes(2);
+    expect(motion).toHaveBeenCalledTimes(2);
+    expect(stopMic).toHaveBeenCalledTimes(1);
+    expect(stopMotion).toHaveBeenCalledTimes(1);
+    await live.suspendCapture();
+    foreground(false);foreground(true);
+    for(let i=0;i<30;i++)await Promise.resolve();
+    expect(mic).toHaveBeenCalledTimes(2);
+    expect(motion).toHaveBeenCalledTimes(2);
+  }finally{await live.close();}
+});
+it("does not start hardware without confirmed native Activity observation",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const mic=vi.fn(async()=>ok()),motion=vi.fn(async()=>ok());
+  registerAdapters({
+    permissions:{...previous.permissions,observeSensorForeground:()=>Object.assign(()=>{},{ready:Promise.resolve(false)})},
+    environment:{...previous.environment,startCapture:mic,stopCapture:async()=>ok()},
+    activity:{...previous.activity,startCapture:motion,stopCapture:async()=>ok()},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{await live.startCapture();expect(mic).not.toHaveBeenCalled();expect(motion).not.toHaveBeenCalled();}
+  finally{await live.close();}
+});

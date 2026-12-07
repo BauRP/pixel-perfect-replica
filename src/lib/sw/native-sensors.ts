@@ -36,7 +36,9 @@ export interface RawSound {
   routeGeneration?: number;
 }
 export interface RawStep { timestamp: number; sensor: string; stepCaptureEpoch?:number; discontinuity?:boolean; stepObserved?:boolean }
+type SensorForegroundReceipt={revision:number;foreground:boolean};
 interface SensorsPlugin {
+  sensorForeground():Promise<SensorForegroundReceipt>;
   status(): Promise<SensorsStatus>;
   requestMicrophone(): Promise<{ granted: boolean }>;
   requestActivity(): Promise<{ granted: boolean }>;
@@ -50,7 +52,7 @@ interface SensorsPlugin {
   stopSteps(): Promise<NativeResult>;
   actualMicrophone(): Promise<{ name: string; kind: string; active: boolean; output: string; routeConfirmed?:boolean; inputCategory?:"phone"|"headset"|"unknown" }>;
   performanceSnapshot(): Promise<{ramMb?:number;battery?:number;elapsedSec:number;thermalStatus?:number;lowMemory?:boolean;inferenceSkipped:number;inferenceThrottled:number;analysisStride:number;analysisActive:boolean;captureRateHz:number;batteryMode:string;recording:boolean}>;
-  addListener(event: "yamnet" | "step" | "stepCaptureEnded" | "analysisError" | "micLevel" | "audioRouteChanged", callback: (value: any) => void): Promise<PluginListenerHandle>;
+  addListener(event: "yamnet" | "step" | "stepCaptureEnded" | "sensorForegroundChanged" | "analysisError" | "micLevel" | "audioRouteChanged", callback: (value: any) => void): Promise<PluginListenerHandle>;
 }
 const native = registerPlugin<SensorsPlugin>("SoundWorldSensors");
 
@@ -84,6 +86,7 @@ let ambientEpoch=0;
 let activeLiveCaptureEpoch:number|null=null,lastEndedCaptureEpoch=-1;
 // A queued step with a plausible timestamp still needs a matching native owner.
 let activeLiveStepEpoch:number|null=null,lastEndedStepEpoch=-1;
+let admittedStepCommand=-1;
 function validCaptureEpoch(value:unknown):value is number{
   return typeof value==="number"&&Number.isSafeInteger(value)&&value>0;
 }
@@ -241,7 +244,7 @@ export function stopSensorDiagnostics(): Promise<void> {
   }).catch(()=>{});
   return pending;
 }
-function subscribe<T>(event: "yamnet"|"step"|"stepCaptureEnded"|"analysisError"|"micLevel"|"audioRouteChanged", cb: (data:T)=>void):Unsubscribe {
+function subscribe<T>(event: "yamnet"|"step"|"stepCaptureEnded"|"sensorForegroundChanged"|"analysisError"|"micLevel"|"audioRouteChanged", cb: (data:T)=>void):Unsubscribe {
   if (!androidSensorsAvailable()) return () => {};
   let closed = false;
   const unsubscribe = manageNativeListener(() => native.addListener(event, data=>{if(!closed) cb(data as T);}));
@@ -301,11 +304,31 @@ export function observeSensorErrors(cb:(message:string)=>void):Unsubscribe {
   return subscribe<{message:string}>("analysisError",e=>cb(e.message));
 }
 
+/** Subscribe before reading the initial native state. The newest real
+ * revision wins, including an event racing a slow snapshot. */
+export function observeSensorForeground(cb:(foreground:boolean)=>void):Unsubscribe{
+  let closed=false,floor=-1;
+  const accept=(receipt:SensorForegroundReceipt):boolean=>{
+    if(closed||!receipt||!Number.isSafeInteger(receipt.revision)||receipt.revision<=0||
+      typeof receipt.foreground!=="boolean")return false;
+    if(receipt.revision>floor){floor=receipt.revision;cb(receipt.foreground);}
+    return true;
+  };
+  const subscription=subscribe<SensorForegroundReceipt>("sensorForegroundChanged",accept);
+  const ready=Promise.resolve(subscription.ready??true).then(async registered=>{
+    if(!registered||closed)return false;
+    const state=await withNativeDeadline(()=>native.sensorForeground(),1500);
+    return accept(state)&&!closed;
+  }).catch(()=>false);
+  return Object.assign(()=>{closed=true;subscription();},{ready});
+}
+
 /** Use real native data only. No microphone/sensor capture before an explicit Play/test action. */
 export function installNativeSensorAdapters(): void {
   if (!androidSensorsAvailable()) return;
   const adapters: Partial<Adapters> = {
     permissions: {
+      observeSensorForeground,
       microphone: async () => {
         const s=await sensorStatus();
         return s?{ok:true,value:s.microphoneGranted?"granted" as const:"prompt" as const}:unavailable("Нет данных о разрешении");
@@ -459,6 +482,7 @@ export function installNativeSensorAdapters(): void {
             if(!validCaptureEpoch(result.stepCaptureEpoch)||result.stepCaptureEpoch<=lastEndedStepEpoch)
               throw Error("Android не подтвердил действующий сеанс шагомера");
             activeLiveStepEpoch=result.stepCaptureEpoch;
+            admittedStepCommand=epoch;
             activityEpoch++;
             return {ok:true,value:undefined};
           }catch(e){
@@ -498,7 +522,7 @@ export function installNativeSensorAdapters(): void {
           activityEpoch++;pace.reset();latestEventAt=0;return;
         }
         if(seenEpoch!==activityEpoch){seenEpoch=activityEpoch;pace.reset();latestEventAt=0;}
-        if(activeLiveStepEpoch===null||e?.stepCaptureEpoch!==activeLiveStepEpoch)return;
+        if(activeLiveStepEpoch===null||e?.stepCaptureEpoch!==activeLiveStepEpoch||admittedStepCommand!==liveStepCommand)return;
         const age=Date.now()-e.timestamp;
         if(!Number.isSafeInteger(e.timestamp)||age< -1000||age>4500||e.timestamp<=latestEventAt)return;
         latestEventAt=e.timestamp;

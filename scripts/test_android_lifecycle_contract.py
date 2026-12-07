@@ -28,7 +28,21 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(pause.index("stepsLifecycleAllowed=false"),pause.index("stopStepsInternal()"))
         destroy=source.split("protected void handleOnDestroy()",1)[1]
         self.assertIn("stepsDestroyed=true;stepsLifecycleAllowed=false",destroy)
-        self.assertIn("if(!stepsDestroyed){stepsLifecycleAllowed=true;captureLifecycleAllowed=true;}",source)
+        self.assertIn("if(!stepsDestroyed){stepsLifecycleAllowed=true;captureLifecycleAllowed=true;updateSensorForeground(true,true);}",source)
+
+    def test_native_foreground_receipt_fences_both_sensor_streams(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        self.assertIn("private volatile long sensorForegroundStamp",source)
+        self.assertIn("call.resolve(sensorForegroundReceipt(sensorForegroundStamp))",source)
+        pause=source.split("protected void handleOnPause()",1)[1].split("protected void handleOnDestroy()",1)[0]
+        self.assertLess(pause.index("captureLifecycleAllowed=false"),pause.index("updateSensorForeground(false,true)"))
+        self.assertLess(pause.index("updateSensorForeground(false,true)"),pause.index("stopStepsInternal()"))
+        adapter=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
+        self.assertIn("receipt.revision>floor",adapter)
+        self.assertIn("admittedStepCommand!==liveStepCommand",adapter)
+        live=(MAIN.parents[2]/"src/lib/sw/fermata-live-inputs.ts").read_text()
+        self.assertIn("nativeForeground&&",live)
+        self.assertEqual(live.count("if(!foregroundReady)return;"),2)
 
     def test_microphone_start_and_emission_require_active_activity(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()

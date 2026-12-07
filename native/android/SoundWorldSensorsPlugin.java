@@ -117,6 +117,28 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private boolean stepsReleasePending=false;
   private volatile boolean stepsLifecycleAllowed = false;
   private volatile boolean stepsDestroyed = false;
+  // One immutable stamp encodes the lifecycle revision and foreground bit.
+  // A read cannot combine the old revision with the new Activity state.
+  private static final AtomicLong nextSensorLifecycleRevision = new AtomicLong();
+  private volatile long sensorForegroundStamp=0;
+  private void updateSensorForeground(boolean foreground,boolean emit){
+    long stamp=nextSensorLifecycleRevision.incrementAndGet()*2+(foreground?1:0);
+    sensorForegroundStamp=stamp;
+    if(emit){
+      try{notifyListeners("sensorForegroundChanged",sensorForegroundReceipt(stamp));}
+      catch(RuntimeException ignored){}
+    }
+  }
+  private JSObject sensorForegroundReceipt(long stamp){
+    JSObject result=new JSObject();
+    result.put("revision",stamp/2);
+    result.put("foreground",(stamp&1)==1);
+    return result;
+  }
+  @PluginMethod
+  public void sensorForeground(PluginCall call){
+    call.resolve(sensorForegroundReceipt(sensorForegroundStamp));
+  }
   private volatile String actualInput = "";
   private volatile String actualKind = "";
   private volatile String inputPreference = "auto";
@@ -288,6 +310,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       !getActivity().isDestroyed()&&getActivity().getLifecycle().getCurrentState()
         .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED);
     stepsLifecycleAllowed=resumed;captureLifecycleAllowed=resumed;
+    updateSensorForeground(resumed,false);
     routingManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
     if (routingManager != null) {
       audioDeviceObserver = new AudioDeviceCallback() {
@@ -1201,12 +1224,13 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @Override protected void handleOnResume() {
     super.handleOnResume();
-    if(!stepsDestroyed){stepsLifecycleAllowed=true;captureLifecycleAllowed=true;}
+    if(!stepsDestroyed){stepsLifecycleAllowed=true;captureLifecycleAllowed=true;updateSensorForeground(true,true);}
   }
 
   @Override protected void handleOnPause() {
     stepsLifecycleAllowed=false;
     captureLifecycleAllowed=false;
+    updateSensorForeground(false,true);
     routeUpdateRevision.incrementAndGet();
     // Offload blocking recorder release to a worker. Background media service is separate.
     stopForLifecycle("SoundWorld-Lifecycle-Stop");
@@ -1216,6 +1240,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
 
   @Override protected void handleOnDestroy() {
     stepsDestroyed=true;stepsLifecycleAllowed=false;captureLifecycleAllowed=false;
+    updateSensorForeground(false,true);
     routeUpdateRevision.incrementAndGet();
     if (routingManager != null && audioDeviceObserver != null) {
       routingManager.unregisterAudioDeviceCallback(audioDeviceObserver);

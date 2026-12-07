@@ -7,12 +7,19 @@ const native=vi.hoisted(()=>({
   routeListener:null as null|((event:{captureStopped:boolean;captureEpoch:number})=>void),
   startSteps:vi.fn(async()=>({started:true,stepCaptureEpoch:1000})),
   stepEndListener:null as null|((event:{stepCaptureEpoch:number})=>void),
+  foregroundListener:null as null|((event:{revision:number;foreground:boolean})=>void),
+  sensorForeground:vi.fn(async()=>({revision:1,foreground:true})),
   stepListener:null as null|((event:{stepCaptureEpoch:number;timestamp:number;sensor:string})=>void),
   stopAnalysis:vi.fn(async()=>({stopped:true})),
   stopMicrophoneProbe:vi.fn(async()=>({stopped:true})),
   stopSteps:vi.fn(async()=>({stopped:true})),
   beforeDispatch:vi.fn<(timeoutMs:number)=>void>(),
   addListener:vi.fn(async(_event:string,listener:(event:{captureStopped:boolean;captureEpoch:number})=>void)=>{
+    if(_event==="sensorForegroundChanged"){
+      const callback=listener as unknown as NonNullable<typeof native.foregroundListener>;
+      native.foregroundListener=callback;
+      return {remove:async()=>{if(native.foregroundListener===callback)native.foregroundListener=null;}};
+    }
     if(_event==="stepCaptureEnded"){
       const callback=listener as unknown as NonNullable<typeof native.stepEndListener>;
       native.stepEndListener=callback;
@@ -48,6 +55,8 @@ afterEach(async()=>{
   native.stopSteps.mockReset().mockResolvedValue({stopped:true});
   native.routeListener=null;
   native.stepEndListener=null;
+  native.foregroundListener=null;
+  native.sensorForeground.mockReset().mockResolvedValue({revision:1,foreground:true});
   native.stepListener=null;
   await stopSensorDiagnostics();
   registerAdapters(previous);
@@ -369,4 +378,36 @@ it("rejects previous capture step evidence even with a current timestamp",async(
     emit(102,3000);
     expect(observed).not.toHaveBeenCalled();
   }finally{dispose();ended();await a.activity.stopCapture!();}
+});
+
+it("uses the newest native Activity event rather than a delayed initial snapshot",async()=>{
+  const a=adapters(),changed=vi.fn();
+  let finish!:(value:{revision:number;foreground:boolean})=>void;
+  native.sensorForeground.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const dispose=a.permissions.observeSensorForeground!(changed);
+  try{
+    for(let i=0;i<80&&!finish;i++)await Promise.resolve();
+    expect(finish).toBeTypeOf("function");
+    native.foregroundListener?.({revision:3,foreground:false});
+    finish({revision:2,foreground:true});
+    expect(await dispose.ready).toBe(true);
+    expect(changed.mock.calls).toEqual([[false]]);
+    native.foregroundListener?.({revision:3,foreground:true});
+    native.foregroundListener?.({revision:4,foreground:true});
+    expect(changed.mock.calls).toEqual([[false],[true]]);
+  }finally{finish?.({revision:2,foreground:true});dispose();}
+});
+it("ignores queued step data immediately when global privacy stop revokes its command",async()=>{
+  const a=adapters(),observed=vi.fn();
+  const dispose=a.activity.observeWalkingRunningTransportRest(observed);
+  try{
+    await dispose.ready;
+    native.startSteps.mockResolvedValueOnce({started:true,stepCaptureEpoch:1000});
+    expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+    const now=Date.now();
+    const stopping=stopSensorDiagnostics();
+    for(let i=0;i<6;i++)native.stepListener?.({stepCaptureEpoch:1000,timestamp:now-3000+i*500,sensor:"TYPE_STEP_DETECTOR"});
+    expect(observed).not.toHaveBeenCalled();
+    await stopping;
+  }finally{dispose();}
 });
