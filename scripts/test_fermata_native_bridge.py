@@ -207,7 +207,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("requestedPhase===phase&&(pending||now-lastRequest<10_000)",policy)
         self.assertIn("currentPhase()===phase&&requestedPhase===phase",policy)
         self.assertIn("if(requestedPhase===phase)pending=false",policy)
-        self.assertIn("healthPhase===phase&&allowsFermataPrefetch",policy)
+        self.assertIn("healthPhase===phase&&now-pressureAt>=10_000",policy)
+        self.assertIn("allowsFermataPrefetch(health,measuredAt,now,mode)",policy)
 
     def test_packaged_yamnet_and_all_music_apk_arm64_libraries_are_verified(self):
         verify=src("scripts/verify_android_apk.py")

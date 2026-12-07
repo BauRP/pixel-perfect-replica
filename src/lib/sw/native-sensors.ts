@@ -105,15 +105,16 @@ function withSensorAdmission<T>(cancelled:()=>boolean,work:()=>Promise<T>,timeou
 /** A revoked command may have acquired native hardware before its reply.
  * Only a positive STOP receipt removes that uncertainty. The live owner
  * treats ERROR as outstanding cleanup, not an absent optional sensor. */
-async function cancelledSensorStart(stop:()=>Promise<NativeResult>,message:string):Promise<Result>{
+async function cancelledSensorStart(stop:()=>Promise<NativeResult>,message:string,lane:DiagnosticLane):Promise<Result>{
+  diagnosticReleaseRequired[lane]=true;
   try{
     const receipt=await withNativeDeadline(stop,5000);
-    if(receipt?.stopped===true)return unavailable(message);
+    if(receipt?.stopped===true){diagnosticReleaseRequired[lane]=false;return unavailable(message);}
   }catch{/* retain cleanup ownership */}
   return {ok:false,code:"ERROR",message:"Android не подтвердил освобождение датчика после отмены запуска"};
 }
 type DiagnosticLane="microphone"|"motion";
-// Each lane retains its own unresolved diagnostic hardware ownership.
+// Each lane retains its own diagnostic or live hardware ownership.
 // Only the ordered positive STOP receipt clears it, not an early request.
 const diagnosticReleaseRequired:Record<DiagnosticLane,boolean>={microphone:false,motion:false};
 const diagnosticStop=(lane:DiagnosticLane)=>withNativeDeadline(
@@ -399,7 +400,7 @@ export function installNativeSensorAdapters(): void {
           const cleanupCancelled=()=>{
             activeLiveCaptureEpoch=null;
             ambientEpoch++;
-            return cancelledSensorStart(()=>native.stopAnalysis(),"Запуск анализа отменён");
+            return cancelledSensorStart(()=>native.stopAnalysis(),"Запуск анализа отменён","microphone");
           };
           try {
             if(!await recoverDiagnosticLane("microphone"))return releaseUnconfirmed();
@@ -415,10 +416,11 @@ export function installNativeSensorAdapters(): void {
             if(cancelled())return unavailable("Запуск анализа отменён");
             const result=await withSensorAdmission(cancelled,()=>{
               dispatched=true;
+              diagnosticReleaseRequired.microphone=true;
               return native.startAnalysis();
             },12_000);
             if(cancelled())return await cleanupCancelled();
-            if(!result.started)return unavailable("Модель YAMNet недоступна");
+            if(!result.started)return await cancelledSensorStart(()=>native.stopAnalysis(),"Модель YAMNet недоступна","microphone");
             if(!validCaptureEpoch(result.captureEpoch)||result.captureEpoch<=lastEndedCaptureEpoch)
               throw Error("Android не подтвердил действующий сеанс микрофона");
             activeLiveCaptureEpoch=result.captureEpoch;
@@ -430,7 +432,10 @@ export function installNativeSensorAdapters(): void {
             if(cancelled())return dispatched?await cleanupCancelled():unavailable("Запуск анализа отменён");
             activeLiveCaptureEpoch=null;
             ambientEpoch++;
-            if(dispatched)await withNativeDeadline(()=>native.stopAnalysis(),5000).catch(()=>undefined);
+            if(dispatched){
+              const cleanup=await cancelledSensorStart(()=>native.stopAnalysis(),"Запуск анализа отменён","microphone");
+              if(!cleanup.ok&&cleanup.code==="ERROR")return cleanup;
+            }
             return safeError(e);
           }
         });
@@ -443,8 +448,10 @@ export function installNativeSensorAdapters(): void {
         void Promise.resolve().then(()=>native.stopAnalysis()).catch(()=>undefined);
         return diagnosticOperations.enqueueFor("microphone",async ():Promise<Result> => {
           try {
+            diagnosticReleaseRequired.microphone=true;
             const result=await withNativeDeadline(()=>native.stopAnalysis(),5000);
-            return result.stopped?{ok:true as const,value:undefined}:unavailable("Android не подтвердил остановку микрофона");
+            if(result?.stopped===true)diagnosticReleaseRequired.microphone=false;
+            return result?.stopped===true?{ok:true as const,value:undefined}:unavailable("Android не подтвердил остановку микрофона");
           }catch(e){return safeError(e);}
           finally{ambientEpoch++;}
         });
@@ -503,7 +510,7 @@ export function installNativeSensorAdapters(): void {
           const cleanupCancelled=()=>{
             activeLiveStepEpoch=null;
             activityEpoch++;
-            return cancelledSensorStart(()=>native.stopSteps(),"Шагомер остановлен");
+            return cancelledSensorStart(()=>native.stopSteps(),"Шагомер остановлен","motion");
           };
           try{
             if(!await recoverDiagnosticLane("motion"))return releaseUnconfirmed();
@@ -514,10 +521,11 @@ export function installNativeSensorAdapters(): void {
             if(!status.activityGranted)return {ok:false,code:"PERMISSION_DENIED",message:"Физическая активность не разрешена"};
             const result=await withSensorAdmission(cancelled,()=>{
               dispatched=true;
+              diagnosticReleaseRequired.motion=true;
               return native.startSteps();
             },8000);
             if(cancelled())return await cleanupCancelled();
-            if(!result.started)return unavailable("Датчик шагов не запущен");
+            if(!result.started)return await cancelledSensorStart(()=>native.stopSteps(),"Датчик шагов не запущен","motion");
             if(!validCaptureEpoch(result.stepCaptureEpoch)||result.stepCaptureEpoch<=lastEndedStepEpoch)
               throw Error("Android не подтвердил действующий сеанс шагомера");
             activeLiveStepEpoch=result.stepCaptureEpoch;
@@ -526,7 +534,10 @@ export function installNativeSensorAdapters(): void {
             return {ok:true,value:undefined};
           }catch(e){
             if(cancelled())return dispatched?await cleanupCancelled():unavailable("Шагомер остановлен");
-            if(dispatched)await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>undefined);
+            if(dispatched){
+              const cleanup=await cancelledSensorStart(()=>native.stopSteps(),"Шагомер остановлен","motion");
+              if(!cleanup.ok&&cleanup.code==="ERROR")return cleanup;
+            }
             return safeError(e);
           }
         });
@@ -539,8 +550,10 @@ export function installNativeSensorAdapters(): void {
         void Promise.resolve().then(()=>native.stopSteps()).catch(()=>undefined);
         return diagnosticOperations.enqueueFor("motion",async():Promise<Result>=>{
           try{
+            diagnosticReleaseRequired.motion=true;
             const result=await withNativeDeadline(()=>native.stopSteps(),5000);
-            return result.stopped?{ok:true,value:undefined}:unavailable("Android не подтвердил остановку шагомера");
+            if(result?.stopped===true)diagnosticReleaseRequired.motion=false;
+            return result?.stopped===true?{ok:true,value:undefined}:unavailable("Android не подтвердил остановку шагомера");
           }catch(e){return safeError(e);}
         });
       },

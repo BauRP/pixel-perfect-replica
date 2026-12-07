@@ -437,3 +437,56 @@ it("requires the ordered diagnostic motion stop receipt, not the earlier positiv
   expect(await a.activity.startCapture!()).toMatchObject({ok:true});
   expect(native.startSteps).toHaveBeenCalledTimes(1);
 });
+
+
+it("requires ordered live microphone release before another capture without blocking movement",async()=>{
+  const a=adapters();
+  native.startAnalysis.mockResolvedValue({started:true,captureEpoch:9000});
+  expect(await a.environment.startCapture()).toMatchObject({ok:true});
+  native.stopAnalysis.mockResolvedValueOnce({stopped:true}).mockResolvedValueOnce({stopped:false});
+  expect(await a.environment.stopCapture()).toMatchObject({ok:false});
+  native.stopMicrophoneProbe.mockResolvedValue({stopped:false});
+  expect(await a.environment.startCapture()).toMatchObject({ok:false,code:"ERROR"});
+  expect(native.startAnalysis).toHaveBeenCalledTimes(1);
+  expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+  native.stopMicrophoneProbe.mockResolvedValue({stopped:true});
+  native.startAnalysis.mockResolvedValue({started:true,captureEpoch:9001});
+  expect(await a.environment.startCapture()).toMatchObject({ok:true});
+  expect(native.startAnalysis).toHaveBeenCalledTimes(2);
+});
+
+it("keeps live motion ownership after a rejected ordered stop and permits confirmed recovery",async()=>{
+  const a=adapters();
+  native.startSteps.mockResolvedValue({started:true,stepCaptureEpoch:9000});
+  expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+  native.stopSteps.mockResolvedValueOnce({stopped:true}).mockRejectedValueOnce(Error("release failed"));
+  expect(await a.activity.stopCapture!()).toMatchObject({ok:false});
+  native.stopSteps.mockResolvedValue({stopped:false});
+  expect(await a.activity.startCapture!()).toMatchObject({ok:false,code:"ERROR"});
+  expect(native.startSteps).toHaveBeenCalledTimes(1);
+  native.startAnalysis.mockResolvedValue({started:true,captureEpoch:9002});
+  expect(await a.environment.startCapture()).toMatchObject({ok:true});
+  native.stopSteps.mockResolvedValue({stopped:true});
+  native.startSteps.mockResolvedValue({started:true,stepCaptureEpoch:9001});
+  expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+});
+
+it("does not treat a negative native start as confirmed absence of microphone ownership",async()=>{
+  const a=adapters();
+  native.startAnalysis.mockResolvedValueOnce({started:false,captureEpoch:0});
+  native.stopAnalysis.mockResolvedValueOnce({stopped:false});
+  expect(await a.environment.startCapture()).toMatchObject({ok:false,code:"ERROR"});
+  native.stopMicrophoneProbe.mockResolvedValue({stopped:false});
+  expect(await a.environment.startCapture()).toMatchObject({ok:false,code:"ERROR"});
+  expect(native.startAnalysis).toHaveBeenCalledTimes(1);
+});
+
+it("retains uncertain ownership when motion start and cleanup both reject",async()=>{
+  const a=adapters();
+  native.startSteps.mockRejectedValueOnce(Error("uncertain startup"));
+  native.stopSteps.mockRejectedValueOnce(Error("uncertain cleanup"));
+  expect(await a.activity.startCapture!()).toMatchObject({ok:false,code:"ERROR"});
+  native.stopSteps.mockResolvedValue({stopped:false});
+  expect(await a.activity.startCapture!()).toMatchObject({ok:false,code:"ERROR"});
+  expect(native.startSteps).toHaveBeenCalledTimes(1);
+});

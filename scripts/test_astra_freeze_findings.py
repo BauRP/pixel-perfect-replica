@@ -51,7 +51,7 @@ class AstraFreezeFindings(unittest.TestCase):
         self.assertIn("operationEpoch.current",page)
         self.assertIn("window.addEventListener(\"focus\",reconcile)",page)
         self.assertIn("disabled={!active&&!pending}",page)
-        self.assertIn('o.put("stepsActive", listeningSteps)',native)
+        self.assertIn('o.put("stepsActive", listeningSteps&&currentStepCommand(activeStepCommandRevision))',native)
 
     def test_11_error_logging_does_not_spawn_thread_per_error(self):
         j=src("native/android/SoundWorldFreezeMonitor.java")
@@ -95,7 +95,8 @@ class AstraFreezeFindings(unittest.TestCase):
         self.assertIn("awaitMidiExternal(",midi)
         # Startup failure must cancel its own reservation, not stop an unknown service.
         start=pcm.split("export function requestNativeAudioSink",1)[1].split("export function positivePcmAcknowledgment",1)[0]
-        self.assertIn("await boundedNativeCall(()=>native.cancelStart({clientRequestId}))",start)
+        self.assertIn("cancellation??=boundedNativeCall(()=>native.cancelStart({clientRequestId}))",start)
+        self.assertIn("await cancellation",start)
         self.assertIn("if(!confirmed)await cancelStartup()",start)
         self.assertNotIn("native.stop()",start)
         stop=pcm.split("export function stopNativeAudioSink()",1)[1].split("export function confirmedPlaybackFrames",1)[0]

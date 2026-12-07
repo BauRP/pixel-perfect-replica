@@ -131,6 +131,15 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(start.index("captureThread.start();"),start.index("if (!currentCapture(active,epoch)"))
         self.assertIn('stopProbeInternal();call.reject("Запуск микрофона отменён");return;',start)
 
+    def test_live_sensor_release_owner_is_retained_until_ordered_receipt(self):
+        source=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
+        for lane, method in (("microphone","Analysis"),("motion","Steps")):
+            self.assertIn(f"diagnosticReleaseRequired.{lane}=true;\n              return native.start{method}()",source)
+            self.assertIn(f"if(result?.stopped===true)diagnosticReleaseRequired.{lane}=false",source)
+            self.assertIn(f'if(!await recoverDiagnosticLane("{lane}"))return releaseUnconfirmed()',source)
+        self.assertIn("diagnosticReleaseRequired[lane]=true",source)
+        self.assertIn("diagnosticReleaseRequired[lane]=false;return unavailable(message)",source)
+
     def test_cancelled_live_sensor_start_requires_confirmed_release(self):
         source=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
         helper=source.split("async function cancelledSensorStart(",1)[1].split("const stopNativeDiagnostics",1)[0]
