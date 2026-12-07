@@ -678,3 +678,20 @@ it("does not recover an abandoned audio owner while a new START reservation is p
     expect(await starting).toMatchObject({ok:true});
   }finally{driver.releaseStatus=null;driver.releaseStart?.();await stopNativeAudioSink();}
 });
+
+
+it("shares concurrent Stop requests without allowing an older receipt to revoke a new Play",async()=>{
+  await stopNativeAudioSink();driver.events.length=0;
+  const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+  expect((await start).ok).toBe(true);
+  const first=stopNativeAudioSink(),duplicate=stopNativeAudioSink();
+  expect(duplicate).toBe(first);
+  const next=requestNativeAudioSink();
+  await waitForNativeStart(2);driver.releaseStart?.();
+  expect(await next).toMatchObject({ok:true});
+  await Promise.all([first,duplicate]);
+  expect(driver.events).toEqual(["start","stop","start"]);
+  expect(authorizedNativeAudioSessionId()).toBe(91);
+  await stopNativeAudioSink();
+  expect(driver.events).toEqual(["start","stop","start","stop"]);
+});

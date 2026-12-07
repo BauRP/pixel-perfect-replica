@@ -38,6 +38,7 @@ export class GeneratedPcmSession {
   // Stop still lets an already accepted packet finish before closing its WAV.
   private invalidated = false;
   private sinkStop: Promise<void> | null = null;
+  private sinkStopReceipt:Promise<Result<void>>|null=null;
   private lastFailure: string | null = null;
   private completed = 0;
   private pending = 0;
@@ -217,6 +218,16 @@ export class GeneratedPcmSession {
     return this.sinkStop;
   }
 
+  /** One bounded native output release, shared by Stop and writer failure.
+   * Start it before waiting for an accepted packet or final WAV commit. */
+  private releaseOutput():Promise<Result<void>>{
+    if(!this.sink.stop)return Promise.resolve({ok:true,value:undefined});
+    return this.sinkStopReceipt??=this.bounded(this.stopSinkOnce().then(
+      ():Result => ({ok:true,value:undefined}),
+      (e):Result => ({ok:false,code:"ERROR",message:e instanceof Error?e.message:"Ошибка остановки звука"}),
+    ));
+  }
+
   private async fail(message:string):Promise<Result<number>> {
     if(this.state==="error"||this.invalidated)
       return {ok:false,code:"ERROR",message:this.lastFailure??message};
@@ -227,7 +238,7 @@ export class GeneratedPcmSession {
     this.bytes = 0;
     // Stop queued real audio even if writing its WAV has failed.
     await Promise.all([
-      ...(this.sink.stop ? [this.bestEffortCleanup(()=>this.stopSinkOnce())] : []),
+      ...(this.sink.stop ? [this.releaseOutput()] : []),
       ...(current !== null ? [this.bestEffortCleanup(()=>this.store.abort(current))] : []),
     ]);
     return {ok:false,code:"ERROR",message};
@@ -236,6 +247,9 @@ export class GeneratedPcmSession {
   stop():Promise<Result<void>> {
     if(this.stopInFlight) return this.stopInFlight;
     this.stopRequested = true;
+    // Stop audible output immediately. WAV finalization still waits for an
+    // already accepted packet's actual storage receipt, never invented bytes.
+    const output=this.releaseOutput();
     this.stopInFlight=(async()=>{
       // A stalled native write must never leave Stop waiting without limit.
       const drained=await this.bounded(this.chain.then(():Result<void>=>({ok:true,value:undefined})));
@@ -248,12 +262,15 @@ export class GeneratedPcmSession {
         this.id=null;
         this.bytes=0;
         await Promise.all([
-          ...(this.sink.stop?[this.bestEffortCleanup(()=>this.stopSinkOnce())]:[]),
+          ...(this.sink.stop?[this.releaseOutput()]:[]),
           ...(incomplete!==null?[this.bestEffortCleanup(()=>this.store.abort(incomplete))]:[]),
         ]);
         return drained;
       }
-      if(this.state === "error") return {ok:false,code:"ERROR",message:this.lastFailure??"Ошибка"};
+      if(this.state === "error"){
+        await output;
+        return {ok:false,code:"ERROR",message:this.lastFailure??"Ошибка"};
+      }
       try {
         const result = await this.finishIfOpen();
         if(!result.ok) {
@@ -262,26 +279,23 @@ export class GeneratedPcmSession {
           this.id = null;
           this.bytes = 0;
           await Promise.all([
-            ...(this.sink.stop ? [this.bestEffortCleanup(()=>this.stopSinkOnce())] : []),
+            ...(this.sink.stop ? [this.releaseOutput()] : []),
             ...(unfinished !== null ? [this.bestEffortCleanup(()=>this.store.abort(unfinished))] : []),
           ]);
           return result;
         }
-        if (this.sink.stop) {
-          const stopResult = await this.bounded(this.stopSinkOnce().then(
-            ():Result => ({ok:true,value:undefined}),
-            (e):Result => ({ok:false,code:"ERROR",message:e instanceof Error?e.message:"Ошибка остановки звука"}),
-          ));
-          if (!stopResult.ok) {
-            this.state="error";this.lastFailure=stopResult.message;
-            return stopResult;
-          }
+        const stopResult=await output;
+        if(!stopResult.ok){
+          this.state="error";this.lastFailure=stopResult.message;
+          return stopResult;
         }
         this.state = "stopped";
         return {ok:true,value:undefined};
       }catch(e){
+        await output;
         this.state = "error";
-        return {ok:false,code:"ERROR",message:e instanceof Error?e.message:"Ошибка завершения"};
+        this.lastFailure=e instanceof Error?e.message:"Ошибка завершения";
+        return {ok:false,code:"ERROR",message:this.lastFailure};
       }
     })();
     return this.stopInFlight;

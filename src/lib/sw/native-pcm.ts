@@ -30,6 +30,9 @@ let activeSessionId:number|null = null;
 let activeStartRequestId:number|null=null;
 let requestGeneration = 0;
 let pendingStartupGeneration:number|null=null;
+// Coalesce only the same revoked generation's still-pending STOP. A newer
+// explicit START reservation must never reuse an earlier release receipt.
+let pendingStop:{generation:number;receipt:Promise<void>}|null=null;
 let retainedHold=false,retainedTransition=false;
 export function authorizedNativeAudioSessionId():number|null{return activeSessionId;}
 export function authorizedNativeAudioStartRequestId():number|null{return activeStartRequestId;}
@@ -356,16 +359,22 @@ export function confirmedAudioStop(response:{requested?:boolean}|null|undefined)
   return response?.requested === true;
 }
 export function stopNativeAudioSink():Promise<void>{
+  if(pendingStop?.generation===requestGeneration)return pendingStop.receipt;
   // Invalidate packets now; serialize Android STOP after every pending START.
   activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
   clearAudioAbort();
   requestGeneration++;
   pendingStartupGeneration=null;
   if(Capacitor.getPlatform()!=="android")return Promise.resolve();
-  return audioLifecycle.enqueue(async()=>{
+  const generation=requestGeneration;
+  const receipt=audioLifecycle.enqueue(async()=>{
     const response=await boundedNativeCall(()=>native.stop());
     if(!confirmedAudioStop(response))throw new Error("Android не подтвердил остановку аудиослужбы");
   });
+  const owner={generation,receipt};
+  pendingStop=owner;
+  void receipt.finally(()=>{if(pendingStop===owner)pendingStop=null;}).catch(()=>{});
+  return receipt;
 }
 
 /** Only a matching native session with internally consistent counters is evidence of position. */

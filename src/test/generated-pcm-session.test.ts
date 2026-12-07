@@ -320,3 +320,52 @@ describe("real PCM stream without fabricated audio",()=>{
     expect(r.recorded[1]!.aborted).toBe(true);
   });
 });
+
+
+describe("independent terminal output and WAV cleanup",()=>{
+  it("stops the output while an already accepted packet waits for its real WAV receipt",async()=>{
+    const r=rig(),stop=vi.fn(async()=>{});
+    let finish!:(value:Result<number>)=>void;
+    const append=vi.fn(()=>new Promise<Result<number>>(resolve=>{finish=resolve;}));
+    const session=new GeneratedPcmSession({...r.sink,stop},{...r.store,append},DEFAULT_SETTINGS,[]);
+    const packet=session.submit(new Uint8Array(4));
+    for(let i=0;i<40&&!finish;i++)await Promise.resolve();
+    expect(finish).toBeTypeOf("function");
+    const stopping=session.stop();
+    expect(session.stop()).toBe(stopping);
+    await Promise.resolve();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(r.recorded[0]?.aborted).toBe(false);
+    finish({ok:true,value:4});
+    expect(await packet).toMatchObject({ok:true,value:4});
+    expect(await stopping).toMatchObject({ok:true});
+    expect(r.recorded[0]?.aborted).toBe(true);
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases sound before a slow final WAV commit, keeping genuine recorded bytes",async()=>{
+    const r=rig(),stop=vi.fn(async()=>{});
+    let commit!:(value:Result<ClipMeta>)=>void;
+    const finish=vi.fn(()=>new Promise<Result<ClipMeta>>(resolve=>{commit=resolve;}));
+    const session=new GeneratedPcmSession({...r.sink,stop},{...r.store,finish},DEFAULT_SETTINGS,[]);
+    const chunk=new Uint8Array(PCM_TRANSFER_BYTES*16);
+    for(let i=0;i<PCM_MINIMUM_SAVE_BYTES/chunk.length;i++)expect((await session.submit(chunk)).ok).toBe(true);
+    const stopping=session.stop();
+    for(let i=0;i<40&&!commit;i++)await Promise.resolve();
+    expect(commit).toBeTypeOf("function");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(session.status.completedClips).toBe(0);
+    commit({ok:true,value:{id:"1"} as ClipMeta});
+    expect(await stopping).toMatchObject({ok:true});
+    expect(session.status.completedClips).toBe(1);
+  });
+
+  it("keeps a negative output stop receipt even when WAV cleanup succeeds",async()=>{
+    const r=rig(),stop=vi.fn(async()=>{throw Error("native stop failed");});
+    const session=new GeneratedPcmSession({...r.sink,stop},r.store,DEFAULT_SETTINGS,[]);
+    expect((await session.submit(new Uint8Array(4))).ok).toBe(true);
+    expect(await session.stop()).toMatchObject({ok:false,code:"ERROR",message:"native stop failed"});
+    expect(r.recorded[0]?.aborted).toBe(true);
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
