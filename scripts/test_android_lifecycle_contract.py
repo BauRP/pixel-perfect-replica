@@ -21,14 +21,35 @@ MAIN = Path(__file__).resolve().parent.parent / "native/android/MainActivity.jav
 class AndroidLifecycleContractTests(unittest.TestCase):
     def test_step_sensor_cannot_restart_after_activity_pause_or_destroy(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
-        start=source.split("public synchronized void startSteps(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
-        self.assertLess(start.index("!stepsLifecycleAllowed || stepsDestroyed"),start.index("registerListener("))
+        start=source.split("private void startStepsOnWorker(PluginCall call,long revision)",1)[1].split("@PluginMethod",1)[0]
+        self.assertLess(start.index("!currentStepCommand(revision)"),start.index("registerListener("))
         self.assertIn('stopStepsInternal();call.reject("Activity не активна")',start)
         pause=source.split("protected void handleOnPause()",1)[1].split("protected void handleOnDestroy()",1)[0]
-        self.assertLess(pause.index("stepsLifecycleAllowed=false"),pause.index("stopStepsInternal()"))
+        self.assertLess(pause.index("stepsLifecycleAllowed=false"),pause.index("queueStepsStop(null)"))
         destroy=source.split("protected void handleOnDestroy()",1)[1]
         self.assertIn("stepsDestroyed=true;stepsLifecycleAllowed=false",destroy)
         self.assertIn("if(!stepsDestroyed){stepsLifecycleAllowed=true;captureLifecycleAllowed=true;updateSensorForeground(true,true);}",source)
+
+    def test_motion_worker_releases_activity_without_reviving_revoked_start(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        self.assertIn('new HandlerThread("SoundWorld-Motion")',source)
+        self.assertEqual(source.count("SensorManager.SENSOR_DELAY_NORMAL,stepHandler)"),2)
+        start=source.split("public void startSteps(PluginCall call)",1)[1].split("private void startStepsOnWorker",1)[0]
+        self.assertLess(start.index("stepCommandRevision.get()"),start.index("stepHandler.post("))
+        self.assertIn("if(stepStartQueued)",start)
+        stop=source.split("private void queueStepsStop(",1)[1].split("private void completeStepsStop",1)[0]
+        self.assertLess(stop.index("stepCommandRevision.incrementAndGet()"),stop.index("if(stepStopQueued)return"))
+        self.assertIn("stepStopCalls.size()>=8",stop)
+        self.assertIn("stepHandler.post(this::completeStepsStop)",stop)
+        callback=source.split("public void onSensorChanged(SensorEvent event)",1)[1].split("@Override public void onAccuracyChanged",1)[0]
+        self.assertIn("if(currentStepCommand(revision))notifyListeners",callback)
+        pause=source.split("protected void handleOnPause()",1)[1].split("protected void handleOnDestroy()",1)[0]
+        self.assertNotIn("stopStepsInternal()",pause)
+        destroy=source.split("protected void handleOnDestroy()",1)[1]
+        self.assertIn("closeStepWorker()",destroy)
+        self.assertNotIn("stopStepsInternal()",destroy)
+        close=source.split("private void closeStepWorker()",1)[1].split("private boolean stopStepsInternal()",1)[0]
+        self.assertLess(close.index("queueStepsStop(null)"),close.index("quitSafely()"))
 
     def test_native_resource_pressure_revokes_speculative_music_only(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
@@ -51,7 +72,7 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("call.resolve(sensorForegroundReceipt(sensorForegroundStamp))",source)
         pause=source.split("protected void handleOnPause()",1)[1].split("protected void handleOnDestroy()",1)[0]
         self.assertLess(pause.index("captureLifecycleAllowed=false"),pause.index("updateSensorForeground(false,true)"))
-        self.assertLess(pause.index("updateSensorForeground(false,true)"),pause.index("stopStepsInternal()"))
+        self.assertLess(pause.index("updateSensorForeground(false,true)"),pause.index("queueStepsStop(null)"))
         adapter=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
         self.assertIn("receipt.revision>floor",adapter)
         self.assertIn("admittedStepCommand!==liveStepCommand",adapter)
@@ -128,25 +149,26 @@ class AndroidLifecycleContractTests(unittest.TestCase):
 
     def test_step_registration_and_release_preserve_uncertain_vendor_ownership(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
-        start=source.split("public synchronized void startSteps(",1)[1].split("@PluginMethod",1)[0]
+        start=source.split("private void startStepsOnWorker(",1)[1].split("@PluginMethod",1)[0]
         self.assertLess(start.index("stepsReleasePending&&!stopStepsInternal()"),start.index("registerListener("))
         self.assertIn("stepsReleasePending=true;\n        listeningSteps=sensorManager.registerListener",start)
         fallback=start.split("if(!listeningSteps&&stepDetector.getType()",1)[1]
         self.assertLess(fallback.index("if(!stopStepsInternal())"),fallback.index("registerListener("))
         self.assertLess(fallback.index("!granted(Manifest.permission.ACTIVITY_RECOGNITION)"),fallback.index("registerListener("))
-        release=source.split("private synchronized boolean stopStepsInternal()",1)[1].split("@Override",1)[0]
+        release=source.split("private boolean stopStepsInternal()",1)[1].split("@Override",1)[0]
         self.assertLess(release.index("listeningSteps = false"),release.index("unregisterListener(this)"))
         self.assertLess(release.index("unregisterListener(this)"),release.index("stepsReleasePending=false"))
         self.assertIn("catch(RuntimeException error){return false;}",release)
-        stop=source.split("public void stopSteps(PluginCall call)",1)[1].split("private synchronized",1)[0]
-        self.assertLess(stop.index("if(!stopStepsInternal())"),stop.index('r.put("stopped", true)'))
+        stop=source.split("private void completeStepsStop()",1)[1].split("private void closeStepWorker()",1)[0]
+        self.assertLess(stop.index("released=stopStepsInternal()"),stop.index('result.put("stopped",true)'))
+        self.assertIn("if(!released)pending.reject",stop)
 
     def test_native_motion_epoch_revokes_before_release_and_fences_evidence(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
-        start=source.split("public synchronized void startSteps(",1)[1].split("@PluginMethod",1)[0]
+        start=source.split("private void startStepsOnWorker(",1)[1].split("@PluginMethod",1)[0]
         self.assertLess(start.index('if (!listeningSteps)'),start.index('activeStepCaptureEpoch=nextStepCaptureEpoch.incrementAndGet()'))
-        self.assertIn('r.put("stepCaptureEpoch",activeStepCaptureEpoch)',start)
-        release=source.split("private synchronized boolean stopStepsInternal()",1)[1].split("@Override",1)[0]
+        self.assertIn('r.put("stepCaptureEpoch",confirmedEpoch)',start)
+        release=source.split("private boolean stopStepsInternal()",1)[1].split("@Override",1)[0]
         self.assertLess(release.index("activeStepCaptureEpoch=0"),release.index('notifyListeners("stepCaptureEnded",ended)'))
         self.assertLess(release.index('notifyListeners("stepCaptureEnded",ended)'),release.index("unregisterListener(this)"))
         adapter=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
@@ -158,10 +180,10 @@ class AndroidLifecycleContractTests(unittest.TestCase):
 
     def test_step_permission_revocation_releases_native_listener(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
-        start=source.split("public synchronized void startSteps(PluginCall call)",1)[1].split("@PluginMethod",1)[0]
+        start=source.split("private void startStepsOnWorker(PluginCall call,long revision)",1)[1].split("@PluginMethod",1)[0]
         self.assertGreater(start.rindex("granted(Manifest.permission.ACTIVITY_RECOGNITION)"),start.index("registerListener("))
         self.assertIn('stopStepsInternal();call.reject("Разрешите физическую активность")',start)
-        callback=source.split("public synchronized void onSensorChanged(SensorEvent event)",1)[1].split("int type=",1)[0]
+        callback=source.split("public void onSensorChanged(SensorEvent event)",1)[1].split("int type=",1)[0]
         self.assertIn("!granted(Manifest.permission.ACTIVITY_RECOGNITION)",callback)
         self.assertIn("stopStepsInternal();return;",callback)
 

@@ -114,6 +114,7 @@ async function cancelledSensorStart(stop:()=>Promise<NativeResult>,message:strin
 }
 const stopNativeDiagnostics = async () => {
   activeLiveCaptureEpoch=null;
+  activeLiveStepEpoch=null;
   ambientEpoch++;activityEpoch++;
   // One rejected/never-resolved Capacitor callback must not poison the
   // lifecycle queue. Timed-out STOP is unknown, not proof of microphone off.

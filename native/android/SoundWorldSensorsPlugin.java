@@ -16,6 +16,7 @@ import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.SystemClock;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
@@ -169,6 +170,24 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private long stepSessionStartNanos=0;
   private long lastStepEventNanos=0;
   private volatile boolean listeningSteps = false;
+  // One looper owns vendor motion registration, callbacks and unregister.
+  // Activity lifecycle never waits for this worker or a vendor Sensor HAL.
+  private HandlerThread stepThread;
+  private Handler stepHandler;
+  private final Object stepCommandLock=new Object();
+  private final AtomicLong stepCommandRevision=new AtomicLong();
+  private volatile long activeStepCommandRevision=-1;
+  private boolean stepStartQueued=false,stepStopQueued=false;
+  private final ArrayList<PluginCall> stepStopCalls=new ArrayList<>();
+  private boolean currentStepCommand(long revision){
+    return stepsLifecycleAllowed&&!stepsDestroyed&&stepCommandRevision.get()==revision;
+  }
+  private void initializeStepWorker(){
+    HandlerThread worker=new HandlerThread("SoundWorld-Motion");
+    worker.start();
+    Handler handler=new Handler(worker.getLooper());
+    synchronized(stepCommandLock){stepThread=worker;stepHandler=handler;}
+  }
   // An uncertain vendor registration/unregister must be released before
   // reusing this listener, even though no evidence is admitted meanwhile.
   private boolean stepsReleasePending=false;
@@ -366,6 +385,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     boolean resumed=!stepsDestroyed&&getActivity()!=null&&!getActivity().isFinishing()&&
       !getActivity().isDestroyed()&&getActivity().getLifecycle().getCurrentState()
         .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED);
+    initializeStepWorker();
     stepsLifecycleAllowed=resumed;captureLifecycleAllowed=resumed;
     updateSensorForeground(resumed,false);
     registerResourcePressure();
@@ -423,7 +443,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     o.put("stepsSupported", sm != null && (sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null ||
         sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null));
     o.put("recording", capturing.get());
-    o.put("stepsActive", listeningSteps);
+    o.put("stepsActive", listeningSteps&&currentStepCommand(activeStepCommandRevision));
     o.put("actualInput", actualInput);
     o.put("preferredInput", inputPreference);
     o.put("actualInputCategory", actualInputType == AudioDeviceInfo.TYPE_BUILTIN_MIC ? "phone" :
@@ -1155,11 +1175,31 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   }
 
   @PluginMethod
-  public synchronized void startSteps(PluginCall call) {
-    if (!stepsLifecycleAllowed || stepsDestroyed) {stopStepsInternal();call.reject("Activity не активна");return;}
+  public void startSteps(PluginCall call) {
+    synchronized(stepCommandLock){
+      if(!stepsLifecycleAllowed||stepsDestroyed||stepHandler==null){
+        call.reject("Activity не активна");return;
+      }
+      if(stepStartQueued){call.reject("Запуск шагомера ещё выполняется");return;}
+      final long revision=stepCommandRevision.get();
+      stepStartQueued=true;
+      if(!stepHandler.post(()->{
+        try{startStepsOnWorker(call,revision);}
+        finally{synchronized(stepCommandLock){stepStartQueued=false;}}
+      })){
+        stepStartQueued=false;call.reject("Служба шагомера остановлена");
+      }
+    }
+  }
+
+  private void startStepsOnWorker(PluginCall call,long revision) {
+    if (!currentStepCommand(revision)) {stopStepsInternal();call.reject("Activity не активна");return;}
     if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {stopStepsInternal();call.reject("Разрешите физическую активность");return;}
     if (sensorManager == null) sensorManager = (SensorManager)getContext().getSystemService(Context.SENSOR_SERVICE);
     if (sensorManager == null) {call.reject("Датчики недоступны");return;}
+    if(listeningSteps&&activeStepCommandRevision!=revision&&!stopStepsInternal()){
+      call.reject("Предыдущий шагомер ещё занят");return;
+    }
     if(!listeningSteps){
       if(stepsReleasePending&&!stopStepsInternal()){
         call.reject("Предыдущий шагомер ещё занят");return;
@@ -1168,54 +1208,106 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         stepDetector = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
         if(stepDetector==null)stepDetector=sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
         if(stepDetector==null){call.reject("Датчик шагов отсутствует");return;}
-        if (!stepsLifecycleAllowed || stepsDestroyed) {stopStepsInternal();call.reject("Activity не активна");return;}
+        if (!currentStepCommand(revision)) {stopStepsInternal();call.reject("Activity не активна");return;}
         if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {stopStepsInternal();call.reject("Разрешите физическую активность");return;}
         lastCounterValue=-1;
         stepSessionStartNanos=SystemClock.elapsedRealtimeNanos();
         lastStepEventNanos=0;
         // A vendor exception may occur after installing a listener.
         stepsReleasePending=true;
-        listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL);
+        listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL,stepHandler);
         if(!listeningSteps&&stepDetector.getType()==Sensor.TYPE_STEP_DETECTOR){
           if(!stopStepsInternal()){call.reject("Предыдущий шагомер ещё занят");return;}
-          if (!stepsLifecycleAllowed || stepsDestroyed) {call.reject("Activity не активна");return;}
+          if (!currentStepCommand(revision)) {call.reject("Activity не активна");return;}
           if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {call.reject("Разрешите физическую активность");return;}
           stepDetector=sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
           if(stepDetector!=null){
-            if (!stepsLifecycleAllowed || stepsDestroyed) {stopStepsInternal();call.reject("Activity не активна");return;}
+            if (!currentStepCommand(revision)) {stopStepsInternal();call.reject("Activity не активна");return;}
             if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {stopStepsInternal();call.reject("Разрешите физическую активность");return;}
             stepSessionStartNanos=SystemClock.elapsedRealtimeNanos();
             stepsReleasePending=true;
-            listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL);
+            listeningSteps=sensorManager.registerListener(this,stepDetector,SensorManager.SENSOR_DELAY_NORMAL,stepHandler);
           }
         }
       }catch(RuntimeException error){
         stopStepsInternal();call.reject("Не удалось включить шагомер");return;
       }
     }
-    if (!stepsLifecycleAllowed || stepsDestroyed) {
+    if (!currentStepCommand(revision)) {
       stopStepsInternal();call.reject("Activity не активна");return;
     }
     if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {
       stopStepsInternal();call.reject("Разрешите физическую активность");return;
     }
     if (!listeningSteps) {stopStepsInternal();call.reject("Не удалось включить шагомер");return;}
-    if(activeStepCaptureEpoch==0)activeStepCaptureEpoch=nextStepCaptureEpoch.incrementAndGet();
+    // Commit against the same short lock as STOP reservation, never hold
+    // it across registerListener/unregisterListener or other vendor I/O.
+    long confirmedEpoch=0;
+    synchronized(stepCommandLock){
+      if(currentStepCommand(revision)){
+        if(activeStepCaptureEpoch==0)activeStepCaptureEpoch=nextStepCaptureEpoch.incrementAndGet();
+        activeStepCommandRevision=revision;
+        confirmedEpoch=activeStepCaptureEpoch;
+      }
+    }
+    if(confirmedEpoch==0){stopStepsInternal();call.reject("Запуск шагомера отменён");return;}
     JSObject r = new JSObject();r.put("started", true);
-    r.put("stepCaptureEpoch",activeStepCaptureEpoch);call.resolve(r);
+    r.put("stepCaptureEpoch",confirmedEpoch);call.resolve(r);
   }
 
   @PluginMethod
-  public void stopSteps(PluginCall call) {
-    if(!stopStepsInternal()){call.reject("Android не подтвердил освобождение шагомера");return;}
-    JSObject r = new JSObject();r.put("stopped", true);call.resolve(r);
+  public void stopSteps(PluginCall call) {queueStepsStop(call);}
+
+  private void queueStepsStop(PluginCall call){
+    synchronized(stepCommandLock){
+      // Revoke even before the vendor worker can run. A quick Pause/Resume
+      // must not revalidate an old START or queued step event.
+      stepCommandRevision.incrementAndGet();
+      if(call!=null){
+        if(stepStopCalls.size()>=8){call.reject("Очередь остановки шагомера занята");return;}
+        stepStopCalls.add(call);
+      }
+      if(stepStopQueued)return;
+      stepStopQueued=true;
+      if(stepHandler!=null&&stepHandler.post(this::completeStepsStop))return;
+      stepStopQueued=false;
+      for(PluginCall pending:stepStopCalls)pending.reject("Служба шагомера остановлена");
+      stepStopCalls.clear();
+    }
   }
 
-  private synchronized boolean stopStepsInternal() {
+  private void completeStepsStop(){
+    boolean released=false;
+    try{released=stopStepsInternal();}
+    finally{
+      ArrayList<PluginCall> callbacks;
+      synchronized(stepCommandLock){
+        callbacks=new ArrayList<>(stepStopCalls);
+        stepStopCalls.clear();stepStopQueued=false;
+      }
+      for(PluginCall pending:callbacks){
+        try{
+          if(!released)pending.reject("Android не подтвердил освобождение шагомера");
+          else {JSObject result=new JSObject();result.put("stopped",true);pending.resolve(result);}
+        }catch(RuntimeException ignored){/* release remaining callers */}
+      }
+    }
+  }
+
+  private void closeStepWorker(){
+    queueStepsStop(null);
+    synchronized(stepCommandLock){
+      // Drain the already posted release. New START is rejected by destroy.
+      if(stepThread!=null)stepThread.quitSafely();
+    }
+  }
+
+  private boolean stopStepsInternal() {
     // Revoke evidence BEFORE a possibly failing vendor call. Keep an
     // unresolved hardware owner for the next explicit release attempt.
     long endedStepCaptureEpoch=activeStepCaptureEpoch;
     activeStepCaptureEpoch=0;
+    activeStepCommandRevision=-1;
     listeningSteps = false;
     stepDetector=null;
     lastCounterValue=-1;
@@ -1240,8 +1332,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   }
 
   @Override
-  public synchronized void onSensorChanged(SensorEvent event) {
-    if (!stepsLifecycleAllowed || stepsDestroyed || !listeningSteps || stepDetector==null || event.sensor!=stepDetector) return;
+  public void onSensorChanged(SensorEvent event) {
+    final long revision=activeStepCommandRevision;
+    if (!currentStepCommand(revision) || !listeningSteps || stepDetector==null || event.sensor!=stepDetector) return;
     if (!granted(Manifest.permission.ACTIVITY_RECOGNITION)) {
       stopStepsInternal();return;
     }
@@ -1271,7 +1364,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     // Emit the invalidation immediately without inventing missing step times.
     r.put("discontinuity",discontinuity);
     r.put("stepObserved",!discontinuity);
-    notifyListeners("step", r);
+    // Final fence after native reads. JS also matches the capture epoch.
+    if(currentStepCommand(revision))notifyListeners("step", r);
   }
 
   @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
@@ -1293,7 +1387,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     routeUpdateRevision.incrementAndGet();
     // Offload blocking recorder release to a worker. Background media service is separate.
     stopForLifecycle("SoundWorld-Lifecycle-Stop");
-    stopStepsInternal();
+    queueStepsStop(null);
     super.handleOnPause();
   }
 
@@ -1310,7 +1404,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     snapshotWorker.shutdownNow();
     stopForLifecycle("SoundWorld-Destroy-Stop");
     captureCommands.shutdown();
-    stopStepsInternal();
+    closeStepWorker();
     super.handleOnDestroy();
   }
 }
