@@ -109,6 +109,8 @@ export interface BackgroundAudioBridge {
 export interface PerformanceMonitor {
   snapshot(): Promise<Result<{ tempC?: number; ramMb?: number; battery?: number; glitches?: number; elapsedSec?: number }>>;
   applyBatteryMode(mode: Settings["batteryMode"]): Promise<Result>;
+  /** Android low-memory / severe-thermal signal, independent of sensors. */
+  observeResourcePressure?(cb:()=>void):Unsubscribe;
 }
 
 export interface Permissions {

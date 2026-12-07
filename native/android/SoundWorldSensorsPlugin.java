@@ -73,6 +73,63 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     return t;
   });
   private final AtomicBoolean snapshotInFlight = new AtomicBoolean(false);
+  // Resource pressure is independent of microphone ownership: music-only
+  // sessions must receive the same Android thermal and memory warnings.
+  private PowerManager pressurePower;
+  private PowerManager.OnThermalStatusChangedListener pressureThermal;
+  private Context pressureContext;
+  private android.content.ComponentCallbacks2 pressureMemory;
+
+  private void emitResourcePressure(String reason){
+    if(stepsDestroyed)return;
+    try{
+      JSObject event=new JSObject();
+      event.put("reason",reason);
+      notifyListeners("resourcePressure",event);
+    }catch(RuntimeException ignored){}
+  }
+
+  private void registerResourcePressure(){
+    try{
+      pressurePower=(PowerManager)getContext().getSystemService(Context.POWER_SERVICE);
+      if(pressurePower!=null){
+        pressureThermal=status->{
+          if(status>=PowerManager.THERMAL_STATUS_SEVERE)emitResourcePressure("thermal");
+        };
+        pressurePower.addThermalStatusListener(pressureThermal);
+      }
+    }catch(RuntimeException ignored){/* periodic snapshot remains available */}
+    try{
+      pressureContext=getContext().getApplicationContext();
+      if(pressureContext!=null){
+        pressureMemory=new android.content.ComponentCallbacks2(){
+          @Override public void onConfigurationChanged(android.content.res.Configuration config){}
+          @Override public void onLowMemory(){emitResourcePressure("memory");}
+          @Override public void onTrimMemory(int level){
+            // UI_HIDDEN alone is not resource pressure.
+            if((level>=TRIM_MEMORY_RUNNING_LOW&&level<=TRIM_MEMORY_RUNNING_CRITICAL)||
+                level>=TRIM_MEMORY_BACKGROUND)emitResourcePressure("memory");
+          }
+        };
+        pressureContext.registerComponentCallbacks(pressureMemory);
+      }
+    }catch(RuntimeException ignored){/* independent thermal/snapshot fallback */}
+  }
+
+  private void unregisterResourcePressure(){
+    PowerManager power=pressurePower;
+    PowerManager.OnThermalStatusChangedListener thermal=pressureThermal;
+    pressurePower=null;pressureThermal=null;
+    if(power!=null&&thermal!=null){
+      try{power.removeThermalStatusListener(thermal);}catch(RuntimeException ignored){}
+    }
+    Context context=pressureContext;
+    android.content.ComponentCallbacks2 memory=pressureMemory;
+    pressureContext=null;pressureMemory=null;
+    if(context!=null&&memory!=null){
+      try{context.unregisterComponentCallbacks(memory);}catch(RuntimeException ignored){}
+    }
+  }
   private final AtomicBoolean capturing = new AtomicBoolean(false);
   private final AtomicLong captureEpoch = new AtomicLong();
   private volatile boolean captureLifecycleAllowed = false;
@@ -311,6 +368,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED);
     stepsLifecycleAllowed=resumed;captureLifecycleAllowed=resumed;
     updateSensorForeground(resumed,false);
+    registerResourcePressure();
     routingManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
     if (routingManager != null) {
       audioDeviceObserver = new AudioDeviceCallback() {
@@ -1044,6 +1102,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
           PowerManager power = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
           if (power != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             result.put("thermalStatus", power.getCurrentThermalStatus());
+            result.put("powerSaveMode", power.isPowerSaveMode());
           }
           result.put("elapsedSec", (SystemClock.elapsedRealtime() - appStartedAt) / 1000L);
           result.put("inferenceSkipped", skippedInferenceWindows);
@@ -1247,6 +1306,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       audioDeviceObserver = null;
     }
     routeWorker.shutdownNow();
+    unregisterResourcePressure();
     snapshotWorker.shutdownNow();
     stopForLifecycle("SoundWorld-Destroy-Stop");
     captureCommands.shutdown();

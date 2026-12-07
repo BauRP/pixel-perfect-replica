@@ -89,6 +89,7 @@
 §204: APK №263 (47718250360) pending для §203 на момент чтения; новый CI не подтверждён. №3/15: независимые очереди live-контроллера теперь охватывают START, повторный допуск и изменение маршрута микрофона; медленный motion START не задерживает подтверждение нового маршрута, смена маршрута не повторяет запрещённый или отсутствующий шагомер. Matching termination микрофона начинает release немедленно, ordered mic lane потребляет ту же квитанцию; дубликаты не отзывают владельца дважды. Privacy mode transition, Pause, Stop и visibility cleanup сохраняют эксклюзивный барьер обеих lanes, немедленный отзыв evidence и ожидание старых owners перед новым epoch. Добавлены 3 Vitest scenarios и расширен Python source contract. Изолированное исполнение извлечённых JS queue/reconcile блоков с подставными adapters: 7/7 behavioral, 4/4 source assertions; полные tsc/Vitest/Gradle не выполнены локально, CI нового пакета не подтверждён. №3 93,0→93,8 (+0,8 п.п.) предварительно; №15 99,9% без прироста до production admission; остальные без изменений. Два независимых допуска №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: Android lifecycle/resource/route/recovery, финальный production Play и AAB после допусков.
 §205: APK №264 (47719335211) pending для §204 на момент чтения; APK №263 cancelled. №3/15: отдельный нативный жизненный цикл motion evidence. Android выдаёт process-wide stepCaptureEpoch только подтверждённому listener, маркирует события и отзывает matching epoch до unregister при lifecycle/permission/Stop, даже если освобождение не подтверждено. Typed ActivityProvider получает optional termination observer; Android adapter отклоняет поздний START после matching end, чужие и устаревшие шаги даже с правдоподобным timestamp; diagnostics raw step API сохранён. Live controller требует readiness termination observer, немедленно отзывает cadence/revision и освобождает только motion lane, не трогая микрофон и базовую музыку. Добавлены 5 Vitest scenarios и Python contract. Изолированное исполнение извлечённого JS epoch callback/guard: 9/9 behavioral, 6/6 source assertions. Полные tsc/Vitest/Gradle не выполнены локально; новый CI ещё не подтверждён. №3 93,8→94,6 (+0,8 п.п.) предварительно; №15 99,9% сохраняется до production admission и сквозного результата; остальные без изменений. Независимые velocity/license допуски №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: Android lifecycle/resource/recovery и допущенный production Play/AAB.
 §206: APK №265 (47720156688) pending для §205 на момент чтения; №264 cancelled. №3/15: связанный блок нативного Activity foreground и optional sensor recovery. Android публикует versioned foreground receipt при load/read и lifecycle pause/resume/destroy; единый volatile stamp исключает смешение состояния и ревизии. Typed permission observer регистрируется перед начальным snapshot, отклоняет старые/дублирующиеся события. Live controller требует подтверждённый observer, объединяет Android foreground и WebView visibility, отзывает обе evidence lanes при закрытии любого gate и восстанавливает capture только при обоих открытых gates в уже активной сессии; не запускает музыку и не открывает hardware после Pause/Stop. Дополнительно step evidence привязана к admitted live command и немедленно отзывается при full privacy stop даже до native event. Добавлены 4 Vitest scenarios и Python contract. Изолированное исполнение JS receipt/visibility logic: 10/10 behavioral, 4/4 source assertions; полный tsc/Vitest/Gradle и CI ещё не подтверждены. №3 94,6→95,4 (+0,8 п.п.) предварительно; №15 99,9% без прироста до production admission; остальные без изменений. Два независимых допуска №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: Android resource/recovery и production Play/AAB после допусков.
+§207: APK №266 (47721099835) pending для §206 на момент чтения; №265 cancelled. №3/15: полноценный ресурсный блок независимой от микрофона адаптивной предгенерации. Android регистрирует severe thermal и low-memory callbacks, исключает UI_HIDDEN как самостоятельный признак нехватки памяти, снимает обе подписки при destroy; snapshot дополнительно передаёт реальный powerSaveMode. Typed PerformanceMonitor observer связывает предупреждения с live-session policy и освобождается при завершении. Pressure немедленно отзывает cached/in-flight health по ревизии; восстановление speculative dispatch только после 10 секунд от последнего предупреждения и нового полного snapshot. Auto уважает Android battery saver, maxPerformance не отменяет thermal/low-memory thresholds. Обязательная композиция и уже допущенная native inference не прерываются этим дополнительным gate; native guards остаются. Добавлены 4 Vitest scenarios и Python source contract. Изолированное исполнение JS policy: 14/14 behavioral, 6/6 source assertions; полные tsc/Vitest/Gradle не выполнены локально, новый CI не подтверждён. №3 95,4→96,2 (+0,8 п.п.) предварительно; №15 99,9% до production admission; остальные без изменений. Два независимых допуска №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: Android resource/recovery и production Play/AAB после допусков.
 <!-- CURRENT-WORK:END -->
 
 **Текущий ускоренный порядок завершения (2026-12-03):** §17 уточняет §13: крупные функциональные блоки, 80/20, временное перераспределение по доступным направлениям, целевой CI и точное переиспользование результатов. Прежняя последовательная очередность от 2026-12-02 не действует.
@@ -569,6 +570,37 @@
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,6% | 0 |
 | 14 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 0 |
 | 15 | Android 12–17 | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 95,4% | 🟢 +0,8 |
+
+Зелёные полосы и названия — подтверждённые 100%; незавершённые нейтральные. В чате непрерывные полосы около 4 px, читаемый small, компактные интервалы; номера отображения 1–15 после сортировки, постоянные ID неизменны. Источник чисел — последняя запись PROGRESS.md.
+<!-- PROGRESS-GRAPH:END -->
+
+---
+
+## 07.12.2026 — §207. Native resource pressure and adaptive speculative admission
+
+§207: APK №266 (47721099835) pending для §206 на момент чтения; №265 cancelled. №3/15: полноценный ресурсный блок независимой от микрофона адаптивной предгенерации. Android регистрирует severe thermal и low-memory callbacks, исключает UI_HIDDEN как самостоятельный признак нехватки памяти, снимает обе подписки при destroy; snapshot дополнительно передаёт реальный powerSaveMode. Typed PerformanceMonitor observer связывает предупреждения с live-session policy и освобождается при завершении. Pressure немедленно отзывает cached/in-flight health по ревизии; восстановление speculative dispatch только после 10 секунд от последнего предупреждения и нового полного snapshot. Auto уважает Android battery saver, maxPerformance не отменяет thermal/low-memory thresholds. Обязательная композиция и уже допущенная native inference не прерываются этим дополнительным gate; native guards остаются. Добавлены 4 Vitest scenarios и Python source contract. Изолированное исполнение JS policy: 14/14 behavioral, 6/6 source assertions; полные tsc/Vitest/Gradle не выполнены локально, новый CI не подтверждён. №3 95,4→96,2 (+0,8 п.п.) предварительно; №15 99,9% до production admission; остальные без изменений. Два независимых допуска №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: Android resource/recovery и production Play/AAB после допусков.
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 15 направлений: 99,52%** · завершено 10 из 15.  
+Прирост справа — новый программный пакет 07.12.2026, предварительно до CI; общий прирост +0,053333 п.п.
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 12 | Автономная и адаптивная генерация музыки | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,6% | 0 |
+| 14 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 0 |
+| 15 | Android 12–17 | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 96,2% | 🟢 +0,8 |
 
 Зелёные полосы и названия — подтверждённые 100%; незавершённые нейтральные. В чате непрерывные полосы около 4 px, читаемый small, компактные интервалы; номера отображения 1–15 после сортировки, постоянные ID неизменны. Источник чисел — последняя запись PROGRESS.md.
 <!-- PROGRESS-GRAPH:END -->

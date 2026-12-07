@@ -1,5 +1,5 @@
 import type {Settings} from "./settings";
-export type PrefetchHealth=Readonly<{lowMemory?:boolean;thermalStatus?:number;battery?:number}>;
+export type PrefetchHealth=Readonly<{lowMemory?:boolean;thermalStatus?:number;battery?:number;powerSaveMode?:boolean}>;
 
 /** Existing Android battery/thermal thresholds govern extra speculative work,
  * not the mandatory next composition. No substitute for native inference guards. */
@@ -10,6 +10,7 @@ export function allowsFermataPrefetch(health:PrefetchHealth|null,measuredAt:numb
   const {thermalStatus,battery}=health;
   if(typeof thermalStatus!=="number"||!Number.isInteger(thermalStatus)||thermalStatus<0||thermalStatus>=3||
      typeof battery!=="number"||!Number.isInteger(battery)||battery<0||battery>100)return false;
+  if(mode!=="maxPerformance"&&health.powerSaveMode!==false)return false;
   return battery>(mode==="maxPerformance"?5:15);
 }
 
@@ -23,12 +24,23 @@ export function createFermataPrefetchHealth(read:()=>Promise<PrefetchHealth|null
   let health:PrefetchHealth|null=null,measuredAt=-Infinity;
   let healthPhase:number|undefined,lastRequest=-Infinity,requestedPhase:number|undefined;
   let pending=false;
+  let pressureRevision=0,pressureAt=-Infinity;
+  // An event revokes cached and in-flight resource evidence immediately.
+  // A fresh complete snapshot after the cooldown is the only way back.
+  // No interruption of a mandatory or already admitted native score.
+  const invalidate=()=>{
+    if(cancelled())return;
+    pressureRevision++;
+    pressureAt=clock();
+    health=null;healthPhase=undefined;measuredAt=-Infinity;
+  };
   const refresh=()=>{
     const phase=currentPhase(),now=clock();
-    if(cancelled()||phase===undefined||
+    if(cancelled()||phase===undefined||now-pressureAt<10_000||
        (requestedPhase===phase&&(pending||now-lastRequest<10_000)))return;
     requestedPhase=phase;lastRequest=now;pending=true;
-    const current=()=>!cancelled()&&currentPhase()===phase&&requestedPhase===phase;
+    const revision=pressureRevision;
+    const current=()=>!cancelled()&&currentPhase()===phase&&requestedPhase===phase&&revision===pressureRevision;
     void Promise.resolve().then(()=>current()?read():null).then(snapshot=>{
       if(current()){health=snapshot;healthPhase=phase;measuredAt=now;}
     }).catch(()=>{if(current()){health=null;healthPhase=phase;}}).finally(()=>{
@@ -37,7 +49,9 @@ export function createFermataPrefetchHealth(read:()=>Promise<PrefetchHealth|null
   };
   const allows=(mode:Settings["batteryMode"]):boolean=>{
     const phase=currentPhase();
-    return !cancelled()&&phase!==undefined&&healthPhase===phase&&allowsFermataPrefetch(health,measuredAt,clock(),mode);
+    const now=clock();
+    return !cancelled()&&phase!==undefined&&healthPhase===phase&&now-pressureAt>=10_000&&
+      allowsFermataPrefetch(health,measuredAt,now,mode);
   };
-  return {refresh,allows};
+  return {refresh,allows,invalidate};
 }

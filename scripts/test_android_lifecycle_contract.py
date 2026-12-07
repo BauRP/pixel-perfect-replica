@@ -30,6 +30,21 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("stepsDestroyed=true;stepsLifecycleAllowed=false",destroy)
         self.assertIn("if(!stepsDestroyed){stepsLifecycleAllowed=true;captureLifecycleAllowed=true;updateSensorForeground(true,true);}",source)
 
+    def test_native_resource_pressure_revokes_speculative_music_only(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        self.assertIn("power.removeThermalStatusListener(thermal)",source)
+        self.assertIn("context.unregisterComponentCallbacks(memory)",source)
+        self.assertIn("registerResourcePressure();",source)
+        self.assertIn("status>=PowerManager.THERMAL_STATUS_SEVERE",source)
+        self.assertIn('result.put("powerSaveMode", power.isPowerSaveMode())',source)
+        policy=(MAIN.parents[2]/"src/lib/sw/fermata-prefetch-policy.ts").read_text()
+        self.assertIn("revision===pressureRevision",policy)
+        self.assertIn("now-pressureAt<10_000",policy)
+        session=(MAIN.parents[2]/"src/lib/sw/fermata-session.ts").read_text()
+        self.assertIn("observeResourcePressure?.(health.invalidate)",session)
+        self.assertIn("removePressureObserver?.()",session)
+        self.assertIn("canPrefetch:()=>playbackGate.isOpen&&health.allows",session)
+
     def test_native_foreground_receipt_fences_both_sensor_streams(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
         self.assertIn("private volatile long sensorForegroundStamp",source)

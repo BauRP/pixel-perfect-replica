@@ -51,8 +51,8 @@ interface SensorsPlugin {
   startSteps(): Promise<NativeResult>;
   stopSteps(): Promise<NativeResult>;
   actualMicrophone(): Promise<{ name: string; kind: string; active: boolean; output: string; routeConfirmed?:boolean; inputCategory?:"phone"|"headset"|"unknown" }>;
-  performanceSnapshot(): Promise<{ramMb?:number;battery?:number;elapsedSec:number;thermalStatus?:number;lowMemory?:boolean;inferenceSkipped:number;inferenceThrottled:number;analysisStride:number;analysisActive:boolean;captureRateHz:number;batteryMode:string;recording:boolean}>;
-  addListener(event: "yamnet" | "step" | "stepCaptureEnded" | "sensorForegroundChanged" | "analysisError" | "micLevel" | "audioRouteChanged", callback: (value: any) => void): Promise<PluginListenerHandle>;
+  performanceSnapshot(): Promise<{ramMb?:number;battery?:number;elapsedSec:number;thermalStatus?:number;lowMemory?:boolean;powerSaveMode?:boolean;inferenceSkipped:number;inferenceThrottled:number;analysisStride:number;analysisActive:boolean;captureRateHz:number;batteryMode:string;recording:boolean}>;
+  addListener(event: "yamnet" | "step" | "stepCaptureEnded" | "sensorForegroundChanged" | "resourcePressure" | "analysisError" | "micLevel" | "audioRouteChanged", callback: (value: any) => void): Promise<PluginListenerHandle>;
 }
 const native = registerPlugin<SensorsPlugin>("SoundWorldSensors");
 
@@ -244,7 +244,7 @@ export function stopSensorDiagnostics(): Promise<void> {
   }).catch(()=>{});
   return pending;
 }
-function subscribe<T>(event: "yamnet"|"step"|"stepCaptureEnded"|"sensorForegroundChanged"|"analysisError"|"micLevel"|"audioRouteChanged", cb: (data:T)=>void):Unsubscribe {
+function subscribe<T>(event: "yamnet"|"step"|"stepCaptureEnded"|"sensorForegroundChanged"|"resourcePressure"|"analysisError"|"micLevel"|"audioRouteChanged", cb: (data:T)=>void):Unsubscribe {
   if (!androidSensorsAvailable()) return () => {};
   let closed = false;
   const unsubscribe = manageNativeListener(() => native.addListener(event, data=>{if(!closed) cb(data as T);}));
@@ -539,6 +539,9 @@ export function installNativeSensorAdapters(): void {
       },
     },
     performance: {
+      observeResourcePressure:cb=>subscribe<{reason?:string}>("resourcePressure",event=>{
+        if(event?.reason==="thermal"||event?.reason==="memory")cb();
+      }),
       snapshot: async () => {
         try {const r=await withNativeDeadline(()=>native.performanceSnapshot(),4000);return {ok:true,value:{...(r.ramMb === undefined?{}:{ramMb:r.ramMb}),...(r.battery===undefined?{}:{battery:r.battery}),elapsedSec:r.elapsedSec}};}
         catch(e){return safeError(e);}

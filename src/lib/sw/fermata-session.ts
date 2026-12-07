@@ -1,7 +1,7 @@
 import type { Settings } from "./settings";
 import {revokedPcm} from "./pcm-admission";
 import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
-import type { ClipMeta,Result } from "./engine";
+import {getAdapters,type ClipMeta,type Result,type Unsubscribe} from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
 import {createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
 import {getNativePerformanceSnapshot} from "./native-sensors";
@@ -79,6 +79,7 @@ export async function runNativeFermataSession(
   let nativeStartRequestId:number|null=null;
   let interrupted=false;
   let removeStopObserver:(()=>void)|undefined;
+  let removePressureObserver:Unsubscribe|undefined;
   const sessionAbort=new AbortController();
   // Revoke optional capture synchronously on Stop/focus loss, before waiting
   // for renderer, WAV or Android audio cleanup. The wrapper awaits the same close.
@@ -287,6 +288,10 @@ export async function runNativeFermataSession(
           // Once sound is active, native focus loss/headphone disconnect
           // must cancel the producer even during a long model calculation.
           try{onRetainedControls?.(Object.freeze({pause:playbackGate.pause,resume:playbackGate.resume}));}catch{/* optional observer */}
+          // Resource warnings do not own audio or optional sensor capture.
+          // Missing event registration retains the bounded snapshot fallback.
+          try{removePressureObserver=getAdapters().performance.observeResourcePressure?.(health.invalidate);}
+          catch{/* periodic snapshot remains authoritative */}
           refreshHealth();
           monitor=setInterval(()=>{
             if(playbackGate.isOpen)refreshHealth();
@@ -397,6 +402,7 @@ export async function runNativeFermataSession(
     options.signal?.removeEventListener("abort",externalAbort);
     sessionAbort.abort();playbackGate.close();
     try{
+      try{removePressureObserver?.();}catch{/* never block audio release */}
       if(removeStopObserver)removeStopObserver();
       if(openingAttempted){
         awaitingNativeRelease=true;
