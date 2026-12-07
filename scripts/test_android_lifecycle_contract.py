@@ -51,6 +51,21 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         close=source.split("private void closeStepWorker()",1)[1].split("private boolean stopStepsInternal()",1)[0]
         self.assertLess(close.index("queueStepsStop(null)"),close.index("quitSafely()"))
 
+    def test_stationary_permission_revocation_and_diagnostic_recovery(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        watch=source.split("private boolean watchStepPermission(",1)[1].split("private final ArrayList<PluginCall> stepStopCalls",1)[0]
+        self.assertIn("activeStepCaptureEpoch!=epoch",watch)
+        self.assertIn("granted(Manifest.permission.ACTIVITY_RECOGNITION)",watch)
+        self.assertIn("if(!permitted||!currentStepCommand(revision))",watch)
+        self.assertIn("stepHandler.postDelayed(this,2000)",watch)
+        release=source.split("private boolean stopStepsInternal()",1)[1].split("@Override",1)[0]
+        self.assertLess(release.index("cancelStepPermissionWatch()"),release.index("unregisterListener(this)"))
+        adapter=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
+        self.assertIn("receipt?.stopped===true",adapter)
+        self.assertIn("diagnosticReleaseRequired[lane]=false",adapter)
+        self.assertIn('if(!await recoverDiagnosticLane("microphone"))return releaseUnconfirmed()',adapter)
+        self.assertIn('if(!await recoverDiagnosticLane("motion"))return releaseUnconfirmed()',adapter)
+
     def test_native_resource_pressure_revokes_speculative_music_only(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
         self.assertIn("power.removeThermalStatusListener(thermal)",source)

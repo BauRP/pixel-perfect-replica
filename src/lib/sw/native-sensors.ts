@@ -112,16 +112,32 @@ async function cancelledSensorStart(stop:()=>Promise<NativeResult>,message:strin
   }catch{/* retain cleanup ownership */}
   return {ok:false,code:"ERROR",message:"Android не подтвердил освобождение датчика после отмены запуска"};
 }
+type DiagnosticLane="microphone"|"motion";
+// Each lane retains its own unresolved diagnostic hardware ownership.
+// Only the ordered positive STOP receipt clears it, not an early request.
+const diagnosticReleaseRequired:Record<DiagnosticLane,boolean>={microphone:false,motion:false};
+const diagnosticStop=(lane:DiagnosticLane)=>withNativeDeadline(
+  ()=>lane==="microphone"?native.stopMicrophoneProbe():native.stopSteps(),5000);
+async function recoverDiagnosticLane(lane:DiagnosticLane):Promise<boolean>{
+  if(!diagnosticReleaseRequired[lane])return true;
+  try{
+    const receipt=await diagnosticStop(lane);
+    if(receipt?.stopped===true){
+      diagnosticReleaseRequired[lane]=false;return true;
+    }
+  }catch{/* keep unresolved owner */}
+  return false;
+}
+const releaseUnconfirmed=():Result=>({ok:false,code:"ERROR",message:"Android не подтвердил освобождение предыдущего датчика"});
 const stopNativeDiagnostics = async () => {
   activeLiveCaptureEpoch=null;
   activeLiveStepEpoch=null;
   ambientEpoch++;activityEpoch++;
-  // One rejected/never-resolved Capacitor callback must not poison the
-  // lifecycle queue. Timed-out STOP is unknown, not proof of microphone off.
-  await Promise.allSettled([
-    withNativeDeadline(()=>native.stopMicrophoneProbe(),5000),
-    withNativeDeadline(()=>native.stopSteps(),5000),
-  ]);
+  diagnosticReleaseRequired.microphone=true;
+  diagnosticReleaseRequired.motion=true;
+  // Both lanes run independently. Failure cannot poison the queue or
+  // authorize a new hardware owner before its own recovery succeeds.
+  await Promise.all([recoverDiagnosticLane("microphone"),recoverDiagnosticLane("motion")]);
 };
 export function startSensorDiagnostics(includeSteps: boolean): Promise<Result> {
   if (!androidSensorsAvailable()) return Promise.resolve(unavailable("Только в Android APK"));
@@ -133,6 +149,9 @@ export function startSensorDiagnostics(includeSteps: boolean): Promise<Result> {
     if (cancelled() || !sensorsAllowed(getSettingsSnapshot()))
       return unavailable("Запуск анализа отменён");
     try {
+    const released=await Promise.all([recoverDiagnosticLane("microphone"),recoverDiagnosticLane("motion")]);
+    if(cancelled())return unavailable("Проверка микрофона отменена");
+    if(!released.every(Boolean))return releaseUnconfirmed();
     const permission = await withSensorAdmission(cancelled,()=>native.requestMicrophone(),60_000);
     if(cancelled()) return unavailable("Проверка микрофона отменена");
     if (!sensorsAllowed(getSettingsSnapshot())) return unavailable(SENSOR_MODE_BLOCKED);
@@ -147,22 +166,27 @@ export function startSensorDiagnostics(includeSteps: boolean): Promise<Result> {
         const activity = await withSensorAdmission(cancelled,()=>native.requestActivity(),60_000);
         if(cancelled()) return unavailable("Проверка микрофона отменена");
         if (activity.granted) {
-          const steps=await withSensorAdmission(cancelled,()=>native.startSteps(),8000);
+          const steps=await withSensorAdmission(cancelled,()=>{
+            diagnosticReleaseRequired.motion=true;
+            return native.startSteps();
+          },8000);
           if(steps.started)activityEpoch++;
+          else await recoverDiagnosticLane("motion");
         }
-      } catch { /* microphone still works without the motion sensor */ }
+      } catch { await recoverDiagnosticLane("motion"); /* microphone remains independent */ }
     }
     if(cancelled()) return unavailable("Проверка микрофона отменена");
     if (!sensorsAllowed(getSettingsSnapshot())) return unavailable(SENSOR_MODE_BLOCKED);
     await withSensorAdmission(cancelled,()=>native.setInputPreference({preference:effectiveMicrophonePreference(getSettingsSnapshot())}),6000);
     if(cancelled()) return unavailable("Проверка микрофона отменена");
     if (!sensorsAllowed(getSettingsSnapshot())) {
-      await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>{});
+      await recoverDiagnosticLane("motion");
       return unavailable(SENSOR_MODE_BLOCKED);
     }
-    const r = availability.yamnetIncluded
-      ? await withSensorAdmission(cancelled,()=>native.startAnalysis(),12_000)
-      : await withSensorAdmission(cancelled,()=>native.startMicrophoneProbe(),12_000);
+    const r = await withSensorAdmission(cancelled,()=>{
+      diagnosticReleaseRequired.microphone=true;
+      return availability.yamnetIncluded?native.startAnalysis():native.startMicrophoneProbe();
+    },12_000);
     if(cancelled()) return unavailable("Проверка микрофона отменена");
     if (!sensorsAllowed(getSettingsSnapshot())) {
       await stopNativeDiagnostics();
@@ -170,7 +194,7 @@ export function startSensorDiagnostics(includeSteps: boolean): Promise<Result> {
     }
     if (r.started)ambientEpoch++;
     if (!r.started) {
-      await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>{});
+      await stopNativeDiagnostics();
       return unavailable("Проверка микрофона не запущена");
     }
     return {ok:true,value:undefined};
@@ -199,6 +223,10 @@ export function startStepOnlyDiagnostics(): Promise<Result> {
     if (cancelled() || !sensorsAllowed(getSettingsSnapshot()))
       return unavailable("Запуск шагомера отменён");
     try {
+    // Step-only diagnostics never acquire the microphone. A previous
+    // diagnostic step owner must be released before this new test.
+    if(!await recoverDiagnosticLane("motion"))return releaseUnconfirmed();
+    if(cancelled())return unavailable("Запуск шагомера отменён");
     const status = await withNativeDeadline(()=>native.status(),5000);
     if (cancelled()) return unavailable("Запуск шагомера отменён");
     if (!sensorsAllowed(getSettingsSnapshot())) return unavailable(SENSOR_MODE_BLOCKED);
@@ -208,15 +236,18 @@ export function startStepOnlyDiagnostics(): Promise<Result> {
     if (!sensorsAllowed(getSettingsSnapshot())) return unavailable(SENSOR_MODE_BLOCKED);
     if (!permission.granted)
       return {ok:false,code:"PERMISSION_DENIED",message:"Разрешите физическую активность для шагомера"};
-    const result = await withSensorAdmission(cancelled,()=>native.startSteps(),8000);
+    const result = await withSensorAdmission(cancelled,()=>{
+      diagnosticReleaseRequired.motion=true;
+      return native.startSteps();
+    },8000);
     if(result.started)activityEpoch++;
     if (cancelled() || !sensorsAllowed(getSettingsSnapshot())) {
-      await withNativeDeadline(()=>native.stopSteps(),5000).catch(()=>{});
+      await recoverDiagnosticLane("motion");
       return unavailable("Запуск шагомера отменён");
     }
-    return result.started
-      ? {ok:true,value:undefined}
-      : unavailable("Android не подтвердил запуск датчика шагов");
+    if(result.started)return {ok:true,value:undefined};
+    await recoverDiagnosticLane("motion");
+    return unavailable("Android не подтвердил запуск датчика шагов");
     } catch (e) {
       await stopNativeDiagnostics();
       return safeError(e);
@@ -237,7 +268,10 @@ export function stopSensorDiagnostics(): Promise<void> {
   if (diagnosticsStopInFlight) return diagnosticsStopInFlight;
   // Immediate STOP plus serialized final STOP protect against a delayed start
   // that arrives after the user leaves the screen.
-  void stopNativeDiagnostics();
+  activeLiveCaptureEpoch=null;activeLiveStepEpoch=null;
+  ambientEpoch++;activityEpoch++;
+  // The early request cannot clear the final release requirement.
+  void Promise.allSettled([diagnosticStop("microphone"),diagnosticStop("motion")]);
   const pending=diagnosticOperations.enqueue(stopNativeDiagnostics);
   diagnosticsStopInFlight=pending;
   void pending.finally(()=>{
@@ -368,6 +402,8 @@ export function installNativeSensorAdapters(): void {
             return cancelledSensorStart(()=>native.stopAnalysis(),"Запуск анализа отменён");
           };
           try {
+            if(!await recoverDiagnosticLane("microphone"))return releaseUnconfirmed();
+            if(cancelled())return unavailable("Запуск анализа отменён");
             const status=await withNativeDeadline(()=>native.status(),5000);
             if(cancelled())return unavailable("Запуск анализа отменён");
             if(!status.microphoneGranted)
@@ -470,6 +506,8 @@ export function installNativeSensorAdapters(): void {
             return cancelledSensorStart(()=>native.stopSteps(),"Шагомер остановлен");
           };
           try{
+            if(!await recoverDiagnosticLane("motion"))return releaseUnconfirmed();
+            if(cancelled())return unavailable("Шагомер остановлен");
             const status=await withNativeDeadline(()=>native.status(),5000);
             if(cancelled())return unavailable("Шагомер остановлен");
             if(!status.stepsSupported)return unavailable("Датчик шагов отсутствует");

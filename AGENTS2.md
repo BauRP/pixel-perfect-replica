@@ -92,6 +92,7 @@
 §207: APK №266 (47721099835) pending для §206 на момент чтения; №265 cancelled. №3/15: полноценный ресурсный блок независимой от микрофона адаптивной предгенерации. Android регистрирует severe thermal и low-memory callbacks, исключает UI_HIDDEN как самостоятельный признак нехватки памяти, снимает обе подписки при destroy; snapshot дополнительно передаёт реальный powerSaveMode. Typed PerformanceMonitor observer связывает предупреждения с live-session policy и освобождается при завершении. Pressure немедленно отзывает cached/in-flight health по ревизии; восстановление speculative dispatch только после 10 секунд от последнего предупреждения и нового полного snapshot. Auto уважает Android battery saver, maxPerformance не отменяет thermal/low-memory thresholds. Обязательная композиция и уже допущенная native inference не прерываются этим дополнительным gate; native guards остаются. Добавлены 4 Vitest scenarios и Python source contract. Изолированное исполнение JS policy: 14/14 behavioral, 6/6 source assertions; полные tsc/Vitest/Gradle не выполнены локально, новый CI не подтверждён. №3 95,4→96,2 (+0,8 п.п.) предварительно; №15 99,9% до production admission; остальные без изменений. Два независимых допуска №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: Android resource/recovery и production Play/AAB после допусков.
 §208: APK №267 (47721898061) и Fermata №139 (47721897975) pending для §207 на момент чтения; APK №266 cancelled. №3/15: terminal real-PCM release отделён от дисковой очереди и финального WAV commit: Stop немедленно начинает bounded output release, затем сохраняет только уже подтверждённые bytes после settlement принятого packet; один общий receipt для Stop и failure, отрицательный receipt не превращается в success даже после успешного WAV. Android bridge coalesces simultaneous STOP только для той же revoked generation; новая START reservation получает собственный STOP, старый finally не очищает новый owner. Native service/writer release barrier, 60/120s WAV, retained Pause и production admission не ослаблены. Добавлены 4 Vitest scenarios; реально исполнены извлечённые JS stop/release методы с контролируемыми promises: 8/8 behavioral, 4/4 source assertions. Полные tsc/Vitest/Gradle локально недоступны; новый CI не подтверждён. №3 96,2→97,0 (+0,8 п.п.) предварительно; №15 99,9% без повторного начисления до production admission. Остальные без изменений. Два независимых допуска №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: оставшийся Android recovery и допущенный production Play/AAB.
 §209: APK №268 (47723305533) pending для §208 на момент чтения. №3/15: аппаратная motion lane перенесена на отдельный Android HandlerThread; регистрация/отмена listener и реальные sensor callbacks выполняются на одном Looper, Activity pause/destroy не ждёт vendor HAL. START резервирует revision, STOP отзывает revision синхронно до очереди, включая быстрый Pause→Resume; финальная публикация epoch защищена коротким command lock без vendor I/O, callback повторно проверяет revision перед emission. Один START в очереди, один coalesced STOP с максимум 8 pending receipts; release failure не выдаёт подтверждение, destroy ставит release перед quitSafely. Status stepsActive привязан к действующей revision; full diagnostics stop отзывает оба live epochs. Обновлены существующие lifecycle source contracts, добавлен контракт worker. Выполнены 12/12 изолированных source assertions; Android runtime, полный tsc/Vitest/Gradle и новый CI не подтверждены. №3 97,0→97,8 (+0,8 п.п.) предварительно; №15 99,9% до production admission. Остальные без изменений. Независимые velocity/license допуски №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: оставшийся Android recovery и допущенный production Play/AAB.
+§210: APK №269 (47725005966) pending для §209 на момент чтения. №3/15: motion permission watchdog на собственном HandlerThread только при подтверждённом epoch, каждые 2 секунды, без привилегированных permission callbacks и без WebView polling. При отзыве/неизвестном разрешении прекращает evidence и освобождает listener даже без нового шага; STOP снимает timer до vendor unregister; obsolete epoch не переоткрывается. Диагностическое владение теперь сохраняется отдельно по microphone/motion до положительного ordered STOP receipt; ранний STOP не подтверждает release, отрицательный/timeout оставляет lane закрытой для нового START, последующая явная команда восстанавливает только свою lane; независимый датчик и базовая музыка не зависят от этого. Диагностический START фиксирует owner до native dispatch и освобождает его при неудаче. Добавлены 2 Vitest сценария и source contract. Изолированное исполнение JS recovery: 7/7 behavioral, 7/7 source assertions; полный tsc/Vitest/Gradle и новый CI не подтверждены. №3 97,8→98,6 (+0,8 п.п.) предварительно; №15 99,9% до production admission, остальные без изменений. Независимые velocity/license допуски №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: завершение доступной Android recovery и допущенный production Play/AAB.
 <!-- CURRENT-WORK:END -->
 
 **Текущий ускоренный порядок завершения (2026-12-03):** §17 уточняет §13: крупные функциональные блоки, 80/20, временное перераспределение по доступным направлениям, целевой CI и точное переиспользование результатов. Прежняя последовательная очередность от 2026-12-02 не действует.
@@ -665,6 +666,37 @@
 | 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,6% | 0 |
 | 14 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 0 |
 | 15 | Android 12–17 | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 97,8% | 🟢 +0,8 |
+
+Зелёные полосы и названия — подтверждённые 100%; незавершённые нейтральные. В чате непрерывные полосы около 4 px, читаемый small, компактные интервалы; номера отображения 1–15 после сортировки, постоянные ID неизменны. Источник чисел — последняя запись PROGRESS.md.
+<!-- PROGRESS-GRAPH:END -->
+
+---
+
+## 07.12.2026 — §210. Stationary permission revocation and diagnostic ownership recovery
+
+§210: APK №269 (47725005966) pending для §209 на момент чтения. №3/15: motion permission watchdog на собственном HandlerThread только при подтверждённом epoch, каждые 2 секунды, без привилегированных permission callbacks и без WebView polling. При отзыве/неизвестном разрешении прекращает evidence и освобождает listener даже без нового шага; STOP снимает timer до vendor unregister; obsolete epoch не переоткрывается. Диагностическое владение теперь сохраняется отдельно по microphone/motion до положительного ordered STOP receipt; ранний STOP не подтверждает release, отрицательный/timeout оставляет lane закрытой для нового START, последующая явная команда восстанавливает только свою lane; независимый датчик и базовая музыка не зависят от этого. Диагностический START фиксирует owner до native dispatch и освобождает его при неудаче. Добавлены 2 Vitest сценария и source contract. Изолированное исполнение JS recovery: 7/7 behavioral, 7/7 source assertions; полный tsc/Vitest/Gradle и новый CI не подтверждены. №3 97,8→98,6 (+0,8 п.п.) предварительно; №15 99,9% до production admission, остальные без изменений. Независимые velocity/license допуски №4/14 и production AAB неизменны; ручная приёмка отдельно. Следующая точка: завершение доступной Android recovery и допущенный production Play/AAB.
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 15 направлений: 99,68%** · завершено 10 из 15.  
+Прирост справа — новый программный пакет 07.12.2026, предварительно до CI; общий прирост +0,053333 п.п.
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 12 | Автономная и адаптивная генерация музыки | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 13 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,6% | 0 |
+| 14 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,2% | 0 |
+| 15 | Android 12–17 | ⬜⬜⬜⬜⬜⬜⬜⬜▪️▪️ | 98,6% | 🟢 +0,8 |
 
 Зелёные полосы и названия — подтверждённые 100%; незавершённые нейтральные. В чате непрерывные полосы около 4 px, читаемый small, компактные интервалы; номера отображения 1–15 после сортировки, постоянные ID неизменны. Источник чисел — последняя запись PROGRESS.md.
 <!-- PROGRESS-GRAPH:END -->

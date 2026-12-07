@@ -178,6 +178,34 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private final AtomicLong stepCommandRevision=new AtomicLong();
   private volatile long activeStepCommandRevision=-1;
   private boolean stepStartQueued=false,stepStopQueued=false;
+  // Permission can disappear while the user is stationary. No reliance on
+  // a new physical step, privileged permission listeners or WebView timers.
+  private Runnable stepPermissionWatch;
+  private void cancelStepPermissionWatch(){
+    if(stepPermissionWatch!=null&&stepHandler!=null)
+      stepHandler.removeCallbacks(stepPermissionWatch);
+    stepPermissionWatch=null;
+  }
+  private boolean watchStepPermission(long revision,long epoch){
+    cancelStepPermissionWatch();
+    if(!currentStepCommand(revision)||stepHandler==null)return false;
+    stepPermissionWatch=new Runnable(){
+      @Override public void run(){
+        if(stepPermissionWatch!=this)return;
+        if(!currentStepCommand(revision)||activeStepCaptureEpoch!=epoch||!listeningSteps){
+          stepPermissionWatch=null;return;
+        }
+        boolean permitted=false;
+        try{permitted=granted(Manifest.permission.ACTIVITY_RECOGNITION);}
+        catch(RuntimeException ignored){/* unknown permission is not admission */}
+        if(!permitted||!currentStepCommand(revision)){
+          stopStepsInternal();return;
+        }
+        if(!stepHandler.postDelayed(this,2000))stopStepsInternal();
+      }
+    };
+    return stepHandler.postDelayed(stepPermissionWatch,2000);
+  }
   private final ArrayList<PluginCall> stepStopCalls=new ArrayList<>();
   private boolean currentStepCommand(long revision){
     return stepsLifecycleAllowed&&!stepsDestroyed&&stepCommandRevision.get()==revision;
@@ -1250,7 +1278,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         confirmedEpoch=activeStepCaptureEpoch;
       }
     }
-    if(confirmedEpoch==0){stopStepsInternal();call.reject("Запуск шагомера отменён");return;}
+    if(confirmedEpoch==0||!watchStepPermission(revision,confirmedEpoch)){
+      stopStepsInternal();call.reject("Запуск шагомера отменён");return;
+    }
     JSObject r = new JSObject();r.put("started", true);
     r.put("stepCaptureEpoch",confirmedEpoch);call.resolve(r);
   }
@@ -1309,6 +1339,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     activeStepCaptureEpoch=0;
     activeStepCommandRevision=-1;
     listeningSteps = false;
+    cancelStepPermissionWatch();
     stepDetector=null;
     lastCounterValue=-1;
     stepSessionStartNanos=0;

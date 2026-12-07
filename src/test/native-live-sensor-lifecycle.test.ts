@@ -52,6 +52,7 @@ afterEach(async()=>{
   native.startAnalysis.mockReset().mockResolvedValue({started:true,captureEpoch:1000});
   native.startSteps.mockReset().mockResolvedValue({started:true,stepCaptureEpoch:1000});
   native.stopAnalysis.mockReset().mockResolvedValue({stopped:true});
+  native.stopMicrophoneProbe.mockReset().mockResolvedValue({stopped:true});
   native.stopSteps.mockReset().mockResolvedValue({stopped:true});
   native.routeListener=null;
   native.stepEndListener=null;
@@ -410,4 +411,29 @@ it("ignores queued step data immediately when global privacy stop revokes its co
     expect(observed).not.toHaveBeenCalled();
     await stopping;
   }finally{dispose();}
+});
+
+
+it("retains unconfirmed diagnostic microphone release without blocking independent movement",async()=>{
+  const a=adapters();
+  native.stopMicrophoneProbe.mockResolvedValue({stopped:false});
+  await stopSensorDiagnostics();
+  expect(await a.environment.startCapture()).toMatchObject({ok:false,code:"ERROR"});
+  expect(native.startAnalysis).not.toHaveBeenCalled();
+  expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+  native.stopMicrophoneProbe.mockResolvedValue({stopped:true});
+  expect(await a.environment.startCapture()).toMatchObject({ok:true});
+  expect(native.startAnalysis).toHaveBeenCalledTimes(1);
+});
+
+it("requires the ordered diagnostic motion stop receipt, not the earlier positive response",async()=>{
+  const a=adapters();
+  native.stopSteps.mockResolvedValueOnce({stopped:true}).mockResolvedValue({stopped:false});
+  await stopSensorDiagnostics();
+  expect(await a.activity.startCapture!()).toMatchObject({ok:false,code:"ERROR"});
+  expect(native.startSteps).not.toHaveBeenCalled();
+  expect(await a.environment.startCapture()).toMatchObject({ok:true});
+  native.stopSteps.mockResolvedValue({stopped:true});
+  expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+  expect(native.startSteps).toHaveBeenCalledTimes(1);
 });
