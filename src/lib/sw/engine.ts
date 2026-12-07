@@ -64,6 +64,8 @@ export type Activity = "walking" | "running" | "transport" | "rest" | "unknown";
 export interface ActivityProvider {
   startCapture?():Promise<Result>;
   stopCapture?():Promise<Result>;
+  /** Matching native motion capture was revoked, independently of microphone. */
+  observeCaptureEnded?(cb:()=>void):Unsubscribe;
   observeWalkingRunningTransportRest(cb: (a: { activity: Activity; confidence: number; bpm?:number; timestamp?:number }) => void): Unsubscribe;
 }
 

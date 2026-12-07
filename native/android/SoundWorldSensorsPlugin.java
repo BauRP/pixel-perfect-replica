@@ -106,6 +106,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private SensorManager sensorManager;
   private Sensor stepDetector;
   private volatile long lastCounterValue=-1;
+  // Process-wide identity survives Activity/plugin recreation.
+  private static final AtomicLong nextStepCaptureEpoch = new AtomicLong();
+  private long activeStepCaptureEpoch=0;
   private long stepSessionStartNanos=0;
   private long lastStepEventNanos=0;
   private volatile boolean listeningSteps = false;
@@ -1115,7 +1118,9 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       stopStepsInternal();call.reject("Разрешите физическую активность");return;
     }
     if (!listeningSteps) {stopStepsInternal();call.reject("Не удалось включить шагомер");return;}
-    JSObject r = new JSObject();r.put("started", true);call.resolve(r);
+    if(activeStepCaptureEpoch==0)activeStepCaptureEpoch=nextStepCaptureEpoch.incrementAndGet();
+    JSObject r = new JSObject();r.put("started", true);
+    r.put("stepCaptureEpoch",activeStepCaptureEpoch);call.resolve(r);
   }
 
   @PluginMethod
@@ -1127,11 +1132,21 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private synchronized boolean stopStepsInternal() {
     // Revoke evidence BEFORE a possibly failing vendor call. Keep an
     // unresolved hardware owner for the next explicit release attempt.
+    long endedStepCaptureEpoch=activeStepCaptureEpoch;
+    activeStepCaptureEpoch=0;
     listeningSteps = false;
     stepDetector=null;
     lastCounterValue=-1;
     stepSessionStartNanos=0;
     lastStepEventNanos=0;
+    if(endedStepCaptureEpoch>0){
+      // Evidence revocation, not a successful unregister receipt.
+      try{
+        JSObject ended=new JSObject();
+        ended.put("stepCaptureEpoch",endedStepCaptureEpoch);
+        notifyListeners("stepCaptureEnded",ended);
+      }catch(RuntimeException ignored){}
+    }
     if(stepsReleasePending){
       try{
         if(sensorManager==null)return false;
@@ -1168,6 +1183,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     }else return;
     JSObject r = new JSObject();
     r.put("timestamp", when);
+    r.put("stepCaptureEpoch",activeStepCaptureEpoch);
     r.put("sensor",type==Sensor.TYPE_STEP_COUNTER?"TYPE_STEP_COUNTER":"TYPE_STEP_DETECTOR");
     // A cumulative jump/reset is evidence of a gap, not an individual step.
     // Emit the invalidation immediately without inventing missing step times.

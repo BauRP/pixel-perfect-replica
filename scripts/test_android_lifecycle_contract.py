@@ -112,6 +112,21 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         stop=source.split("public void stopSteps(PluginCall call)",1)[1].split("private synchronized",1)[0]
         self.assertLess(stop.index("if(!stopStepsInternal())"),stop.index('r.put("stopped", true)'))
 
+    def test_native_motion_epoch_revokes_before_release_and_fences_evidence(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        start=source.split("public synchronized void startSteps(",1)[1].split("@PluginMethod",1)[0]
+        self.assertLess(start.index('if (!listeningSteps)'),start.index('activeStepCaptureEpoch=nextStepCaptureEpoch.incrementAndGet()'))
+        self.assertIn('r.put("stepCaptureEpoch",activeStepCaptureEpoch)',start)
+        release=source.split("private synchronized boolean stopStepsInternal()",1)[1].split("@Override",1)[0]
+        self.assertLess(release.index("activeStepCaptureEpoch=0"),release.index('notifyListeners("stepCaptureEnded",ended)'))
+        self.assertLess(release.index('notifyListeners("stepCaptureEnded",ended)'),release.index("unregisterListener(this)"))
+        adapter=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
+        self.assertIn("result.stepCaptureEpoch<=lastEndedStepEpoch",adapter)
+        self.assertIn("e?.stepCaptureEpoch!==activeLiveStepEpoch",adapter)
+        live=(MAIN.parents[2]/"src/lib/sw/fermata-live-inputs.ts").read_text()
+        self.assertIn("fault===stepsFaultVersion",live)
+        self.assertIn("stepsReady&&stepsEndReady",live)
+
     def test_step_permission_revocation_releases_native_listener(self):
         source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
         start=source.split("public synchronized void startSteps(PluginCall call)",1)[1].split("@PluginMethod",1)[0]

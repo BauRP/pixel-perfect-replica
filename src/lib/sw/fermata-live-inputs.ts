@@ -27,7 +27,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let closed=false,revision=0,lastBird=0,lastBirdObservation=0;
   const lifecycle=new NativeSensorOperations();
   let requested=false,captureEnabled=false,ownsMic=false,ownsSteps=false;
-  let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0;
+  let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0,stepsFaultVersion=0;
   let closing:Promise<void>|undefined;
   let routeRevision=0,routePending=false;
   let routeAbort:AbortController|undefined;
@@ -37,7 +37,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     routePending=false;
   };
   type Observation=boolean|Promise<boolean>;
-  let routeObserved:Observation=false,micObserved:Observation=false,stepsObserved:Observation=false,micEndObserved:Observation=true;
+  let routeObserved:Observation=false,micObserved:Observation=false,stepsObserved:Observation=false,micEndObserved:Observation=true,stepsEndObserved:Observation=true;
   // Registration is asynchronous on Android. A real receipt, not simply an
   // unsubscribe function, is required before an optional sensor can start.
   const subscribeOptional=(subscribe:()=>Unsubscribe):Observation=>{
@@ -157,11 +157,13 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       if(pendingStepsRelease!==undefined||(ownsSteps&&stepsEpoch!==epoch))await stopSteps();
       if(!allowed())return;
       const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
-      if(allowed()&&stepsReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
+      const stepsEndReady=typeof stepsEndObserved==="boolean"?stepsEndObserved:await stepsEndObserved;
+      if(allowed()&&stepsReady&&stepsEndReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
+        const fault=stepsFaultVersion;
         stepsAfter=Date.now();
         const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
         ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
-        if(result?.ok===true&&allowed())stepsEpoch=epoch;
+        if(result?.ok===true&&allowed()&&fault===stepsFaultVersion)stepsEpoch=epoch;
         else if(ownsSteps)await stopSteps();
       }
     };
@@ -352,6 +354,21 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         lastBird=e.timestamp;
       }else lastBird=0;
     }));
+    if(adapters.activity.observeCaptureEnded){
+      stepsEndObserved=subscribeOptional(()=>adapters.activity.observeCaptureEnded!(()=>{
+        if(closed||!requested)return;
+        stepsFaultVersion++;
+        const owned=ownsSteps&&stepsEpoch===captureEpoch;
+        stepsEpoch=-1;
+        stepsAfter=Date.now();
+        if(paceEvidence){revision++;paceEvidence=false;}
+        planner.revokePaceEvidence(stepsAfter);
+        if(owned){
+          void beginStepsRelease();
+          void lifecycle.enqueueFor("motion",async()=>{await stopSteps();}).catch(()=>undefined);
+        }
+      }));
+    }
     stepsObserved=subscribeOptional(()=>adapters.activity.observeWalkingRunningTransportRest(e=>{
       if(closed||!requested||!visible()||!ownsSteps||stepsEpoch!==captureEpoch||getSettingsSnapshot().musicOnlyMode||
          typeof e.timestamp!=="number"||!Number.isSafeInteger(e.timestamp)||e.timestamp<stepsAfter)return;

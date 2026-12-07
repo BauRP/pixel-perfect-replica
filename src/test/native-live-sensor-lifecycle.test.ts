@@ -5,12 +5,24 @@ const native=vi.hoisted(()=>({
   actualMicrophone:vi.fn(async()=>({active:true,routeConfirmed:true,inputCategory:"phone" as "phone"|"headset"|"unknown",name:"mic",kind:"builtin",output:"unknown"})),
   startAnalysis:vi.fn(async()=>({started:true,captureEpoch:1})),
   routeListener:null as null|((event:{captureStopped:boolean;captureEpoch:number})=>void),
-  startSteps:vi.fn(async()=>({started:true})),
+  startSteps:vi.fn(async()=>({started:true,stepCaptureEpoch:1000})),
+  stepEndListener:null as null|((event:{stepCaptureEpoch:number})=>void),
+  stepListener:null as null|((event:{stepCaptureEpoch:number;timestamp:number;sensor:string})=>void),
   stopAnalysis:vi.fn(async()=>({stopped:true})),
   stopMicrophoneProbe:vi.fn(async()=>({stopped:true})),
   stopSteps:vi.fn(async()=>({stopped:true})),
   beforeDispatch:vi.fn<(timeoutMs:number)=>void>(),
   addListener:vi.fn(async(_event:string,listener:(event:{captureStopped:boolean;captureEpoch:number})=>void)=>{
+    if(_event==="stepCaptureEnded"){
+      const callback=listener as unknown as NonNullable<typeof native.stepEndListener>;
+      native.stepEndListener=callback;
+      return {remove:async()=>{if(native.stepEndListener===callback)native.stepEndListener=null;}};
+    }
+    if(_event==="step"){
+      const callback=listener as unknown as NonNullable<typeof native.stepListener>;
+      native.stepListener=callback;
+      return {remove:async()=>{if(native.stepListener===callback)native.stepListener=null;}};
+    }
     native.routeListener=listener;
     return {remove:async()=>{if(native.routeListener===listener)native.routeListener=null;}};
   }),
@@ -31,10 +43,12 @@ afterEach(async()=>{
   native.setInputPreference.mockReset().mockResolvedValue({selected:"auto"});
   native.actualMicrophone.mockReset().mockResolvedValue({active:true,routeConfirmed:true,inputCategory:"phone",name:"mic",kind:"builtin",output:"unknown"});
   native.startAnalysis.mockReset().mockResolvedValue({started:true,captureEpoch:1000});
-  native.startSteps.mockReset().mockResolvedValue({started:true});
+  native.startSteps.mockReset().mockResolvedValue({started:true,stepCaptureEpoch:1000});
   native.stopAnalysis.mockReset().mockResolvedValue({stopped:true});
   native.stopSteps.mockReset().mockResolvedValue({stopped:true});
   native.routeListener=null;
+  native.stepEndListener=null;
+  native.stepListener=null;
   await stopSensorDiagnostics();
   registerAdapters(previous);
   updateSettings(()=>saved);
@@ -158,7 +172,7 @@ it("retains motion cleanup responsibility on an unconfirmed cancelled step start
   const a=adapters();
   native.startSteps.mockImplementationOnce(async()=>{
     updateSettings(s=>({...s,musicOnlyMode:true}));
-    return {started:true};
+    return {started:true,stepCaptureEpoch:1000};
   });
   native.stopSteps.mockRejectedValueOnce(Error("no release receipt"));
   expect(await a.activity.startCapture!()).toMatchObject({ok:false,code:"ERROR"});
@@ -305,4 +319,54 @@ it("starts real movement while YAMNet startup is pending and keeps full privacy 
     expect(await later).toMatchObject({ok:true});
     expect(native.startSteps).toHaveBeenCalledTimes(2);
   }finally{finish?.({started:true,captureEpoch:3000});await mic;await stopping;}
+});
+
+it("ignores older motion termination and revokes the matching native owner only once",async()=>{
+  const a=adapters(),ended=vi.fn();
+  const dispose=a.activity.observeCaptureEnded!(ended);
+  try{
+    expect(await dispose.ready).toBe(true);
+    native.startSteps.mockResolvedValueOnce({started:true,stepCaptureEpoch:100});
+    expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+    native.stepEndListener?.({stepCaptureEpoch:99});
+    expect(ended).not.toHaveBeenCalled();
+    native.stepEndListener?.({stepCaptureEpoch:100});
+    native.stepEndListener?.({stepCaptureEpoch:100});
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(native.stopAnalysis).not.toHaveBeenCalled();
+  }finally{dispose();await a.activity.stopCapture!();}
+});
+
+it("rejects motion startup if Android revokes it before the receipt",async()=>{
+  const a=adapters(),dispose=a.activity.observeCaptureEnded!(()=>{});
+  try{
+    expect(await dispose.ready).toBe(true);
+    native.startSteps.mockImplementationOnce(async()=>{
+      native.stepEndListener?.({stepCaptureEpoch:101});
+      return {started:true,stepCaptureEpoch:101};
+    });
+    expect(await a.activity.startCapture!()).toMatchObject({ok:false,code:"ERROR"});
+    expect(native.stopSteps).toHaveBeenCalled();
+    expect(native.stopAnalysis).not.toHaveBeenCalled();
+  }finally{dispose();}
+});
+
+it("rejects previous capture step evidence even with a current timestamp",async()=>{
+  const a=adapters(),ended=a.activity.observeCaptureEnded!(()=>{});
+  const observed=vi.fn(),dispose=a.activity.observeWalkingRunningTransportRest(observed);
+  const now=Date.now();
+  try{
+    await ended.ready;await dispose.ready;
+    native.startSteps.mockResolvedValueOnce({started:true,stepCaptureEpoch:102});
+    expect(await a.activity.startCapture!()).toMatchObject({ok:true});
+    const emit=(epoch:number,offset:number)=>native.stepListener?.({stepCaptureEpoch:epoch,timestamp:now-3000+offset,sensor:"TYPE_STEP_DETECTOR"});
+    for(let i=0;i<6;i++)emit(101,i*500);
+    expect(observed).not.toHaveBeenCalled();
+    for(let i=0;i<6;i++)emit(102,i*500);
+    expect(observed).toHaveBeenCalled();
+    observed.mockClear();
+    native.stepEndListener?.({stepCaptureEpoch:102});
+    emit(102,3000);
+    expect(observed).not.toHaveBeenCalled();
+  }finally{dispose();ended();await a.activity.stopCapture!();}
 });

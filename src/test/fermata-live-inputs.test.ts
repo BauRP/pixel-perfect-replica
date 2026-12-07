@@ -789,3 +789,51 @@ it("does not retry a denied movement sensor when only microphone routing changes
     expect(motion).toHaveBeenCalledTimes(1);
   }finally{await live.close();}
 });
+
+it("revokes motion evidence on native termination without stopping the microphone",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  let now=1000;
+  vi.spyOn(Date,"now").mockImplementation(()=>now);
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false,activityMode:"auto"}));
+  let sound:(e:EnvironmentEvent)=>void=()=>{},ended=()=>{};
+  type Motion=Parameters<Parameters<typeof previous.activity.observeWalkingRunningTransportRest>[0]>[0];
+  let step:(event:Motion)=>void=()=>{};
+  const micStop=vi.fn(async()=>ok()),stepStop=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:async()=>ok(),stopCapture:micStop,observeEnvironment:cb=>{sound=cb;return ()=>{};}},
+    activity:{...previous.activity,startCapture:async()=>ok(),stopCapture:stepStop,
+      observeCaptureEnded:cb=>{ended=cb;return ()=>{};},observeWalkingRunningTransportRest:cb=>{step=cb;return ()=>{};}},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    sound({label:"rain",confidence:.99,timestamp:now,source:"phoneMic"});
+    step({activity:"walking",confidence:.99,bpm:120,timestamp:now});
+    expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"rain",stepPulseBpm:120});
+    const revision=live.inputs.revision();
+    now=2000;ended();ended();
+    step({activity:"walking",confidence:.99,bpm:120,timestamp:now});
+    expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"rain",stepPulseBpm:null});
+    expect(live.inputs.revision()).toBe(revision+1);
+    for(let i=0;i<20;i++)await Promise.resolve();
+    expect(stepStop).toHaveBeenCalledTimes(1);
+    expect(micStop).not.toHaveBeenCalled();
+  }finally{await live.close();}
+});
+
+it("does not open motion when its native termination observer fails registration",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,musicOnlyMode:false}));
+  const motion=vi.fn(async()=>ok()),mic=vi.fn(async()=>ok());
+  registerAdapters({
+    environment:{...previous.environment,startCapture:mic,stopCapture:async()=>ok()},
+    activity:{...previous.activity,startCapture:motion,stopCapture:async()=>ok(),
+      observeCaptureEnded:()=>Object.assign(()=>{},{ready:Promise.resolve(false)})},
+  });
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    expect(motion).not.toHaveBeenCalled();
+    expect(mic).toHaveBeenCalledTimes(1);
+  }finally{await live.close();}
+});

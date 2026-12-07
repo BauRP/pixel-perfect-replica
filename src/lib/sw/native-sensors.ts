@@ -14,7 +14,7 @@ import { SoundRouteFence } from "./sound-route-fence";
 import { NativeSensorOperations } from "./serial-native-operations";
 import { withNativeDeadline } from "./native-call-deadline";
 
-type NativeResult = { captureEpoch?:number; started?: boolean; stopped?: boolean; granted?: boolean; active?: boolean; name?: string; kind?: string; input?: string; output?: string };
+type NativeResult = { stepCaptureEpoch?:number; captureEpoch?:number; started?: boolean; stopped?: boolean; granted?: boolean; active?: boolean; name?: string; kind?: string; input?: string; output?: string };
 export interface SensorsStatus {
   yamnetIncluded: boolean;
   microphoneGranted: boolean;
@@ -35,7 +35,7 @@ export interface RawSound {
   source: "headsetMic" | "phoneMic" | "bluetoothMic";
   routeGeneration?: number;
 }
-export interface RawStep { timestamp: number; sensor: string; discontinuity?:boolean; stepObserved?:boolean }
+export interface RawStep { timestamp: number; sensor: string; stepCaptureEpoch?:number; discontinuity?:boolean; stepObserved?:boolean }
 interface SensorsPlugin {
   status(): Promise<SensorsStatus>;
   requestMicrophone(): Promise<{ granted: boolean }>;
@@ -50,7 +50,7 @@ interface SensorsPlugin {
   stopSteps(): Promise<NativeResult>;
   actualMicrophone(): Promise<{ name: string; kind: string; active: boolean; output: string; routeConfirmed?:boolean; inputCategory?:"phone"|"headset"|"unknown" }>;
   performanceSnapshot(): Promise<{ramMb?:number;battery?:number;elapsedSec:number;thermalStatus?:number;lowMemory?:boolean;inferenceSkipped:number;inferenceThrottled:number;analysisStride:number;analysisActive:boolean;captureRateHz:number;batteryMode:string;recording:boolean}>;
-  addListener(event: "yamnet" | "step" | "analysisError" | "micLevel" | "audioRouteChanged", callback: (value: any) => void): Promise<PluginListenerHandle>;
+  addListener(event: "yamnet" | "step" | "stepCaptureEnded" | "analysisError" | "micLevel" | "audioRouteChanged", callback: (value: any) => void): Promise<PluginListenerHandle>;
 }
 const native = registerPlugin<SensorsPlugin>("SoundWorldSensors");
 
@@ -82,6 +82,8 @@ let liveMicCommand=0,liveStepCommand=0,routeSelectionCommand=0;
 let activityEpoch=0;
 let ambientEpoch=0;
 let activeLiveCaptureEpoch:number|null=null,lastEndedCaptureEpoch=-1;
+// A queued step with a plausible timestamp still needs a matching native owner.
+let activeLiveStepEpoch:number|null=null,lastEndedStepEpoch=-1;
 function validCaptureEpoch(value:unknown):value is number{
   return typeof value==="number"&&Number.isSafeInteger(value)&&value>0;
 }
@@ -239,7 +241,7 @@ export function stopSensorDiagnostics(): Promise<void> {
   }).catch(()=>{});
   return pending;
 }
-function subscribe<T>(event: "yamnet"|"step"|"analysisError"|"micLevel"|"audioRouteChanged", cb: (data:T)=>void):Unsubscribe {
+function subscribe<T>(event: "yamnet"|"step"|"stepCaptureEnded"|"analysisError"|"micLevel"|"audioRouteChanged", cb: (data:T)=>void):Unsubscribe {
   if (!androidSensorsAvailable()) return () => {};
   let closed = false;
   const unsubscribe = manageNativeListener(() => native.addListener(event, data=>{if(!closed) cb(data as T);}));
@@ -433,11 +435,13 @@ export function installNativeSensorAdapters(): void {
         if(!sensorsAllowed(getSettingsSnapshot()))return Promise.resolve(unavailable(SENSOR_MODE_BLOCKED));
         ++diagnosticEpoch;
         const epoch=++liveStepCommand;
+        activeLiveStepEpoch=null;
         return diagnosticOperations.enqueueFor("motion",async():Promise<Result>=>{
           const cancelled=()=>epoch!==liveStepCommand||!sensorsAllowed(getSettingsSnapshot());
           if(cancelled())return unavailable("Шагомер остановлен");
           let dispatched=false;
           const cleanupCancelled=()=>{
+            activeLiveStepEpoch=null;
             activityEpoch++;
             return cancelledSensorStart(()=>native.stopSteps(),"Шагомер остановлен");
           };
@@ -452,6 +456,9 @@ export function installNativeSensorAdapters(): void {
             },8000);
             if(cancelled())return await cleanupCancelled();
             if(!result.started)return unavailable("Датчик шагов не запущен");
+            if(!validCaptureEpoch(result.stepCaptureEpoch)||result.stepCaptureEpoch<=lastEndedStepEpoch)
+              throw Error("Android не подтвердил действующий сеанс шагомера");
+            activeLiveStepEpoch=result.stepCaptureEpoch;
             activityEpoch++;
             return {ok:true,value:undefined};
           }catch(e){
@@ -463,6 +470,7 @@ export function installNativeSensorAdapters(): void {
       },
       stopCapture:()=>{
         ++diagnosticEpoch;++liveStepCommand;activityEpoch++;
+        activeLiveStepEpoch=null;
         // Movement release is independent of a slow microphone start or
         // permission callback. The ordered final STOP still closes a late START.
         void Promise.resolve().then(()=>native.stopSteps()).catch(()=>undefined);
@@ -473,6 +481,14 @@ export function installNativeSensorAdapters(): void {
           }catch(e){return safeError(e);}
         });
       },
+      observeCaptureEnded:cb=>subscribe<{stepCaptureEpoch?:number}>("stepCaptureEnded",event=>{
+        if(!validCaptureEpoch(event?.stepCaptureEpoch))return;
+        lastEndedStepEpoch=Math.max(lastEndedStepEpoch,event.stepCaptureEpoch);
+        if(activeLiveStepEpoch!==event.stepCaptureEpoch)return;
+        activeLiveStepEpoch=null;
+        activityEpoch++;
+        cb();
+      }),
       observeWalkingRunningTransportRest: cb => {
         const pace=new StepPaceEstimator();
         let seenEpoch=activityEpoch;
@@ -482,6 +498,7 @@ export function installNativeSensorAdapters(): void {
           activityEpoch++;pace.reset();latestEventAt=0;return;
         }
         if(seenEpoch!==activityEpoch){seenEpoch=activityEpoch;pace.reset();latestEventAt=0;}
+        if(activeLiveStepEpoch===null||e?.stepCaptureEpoch!==activeLiveStepEpoch)return;
         const age=Date.now()-e.timestamp;
         if(!Number.isSafeInteger(e.timestamp)||age< -1000||age>4500||e.timestamp<=latestEventAt)return;
         latestEventAt=e.timestamp;
