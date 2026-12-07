@@ -34,6 +34,7 @@ export interface RawSound {
   timestamp: number;
   source: "headsetMic" | "phoneMic" | "bluetoothMic";
   routeGeneration?: number;
+  captureEpoch?: number;
 }
 export interface RawStep { timestamp: number; sensor: string; stepCaptureEpoch?:number; discontinuity?:boolean; stepObserved?:boolean }
 type SensorForegroundReceipt={revision:number;foreground:boolean};
@@ -84,6 +85,7 @@ let liveMicCommand=0,liveStepCommand=0,routeSelectionCommand=0;
 let activityEpoch=0;
 let ambientEpoch=0;
 let activeLiveCaptureEpoch:number|null=null,lastEndedCaptureEpoch=-1;
+let admittedMicCommand=-1;
 // A queued step with a plausible timestamp still needs a matching native owner.
 let activeLiveStepEpoch:number|null=null,lastEndedStepEpoch=-1;
 let admittedStepCommand=-1;
@@ -305,7 +307,7 @@ export function acceptMicEvidence(value:{timestamp?:unknown;routeGeneration?:unk
     value.routeGeneration>=0&&value.routeGeneration>=floor;
 }
 function observeMicEvidence<T extends {timestamp:number;routeGeneration?:number}>(
-    event:"yamnet"|"micLevel",maxAge:number,cb:(value:T)=>void):Unsubscribe {
+    event:"yamnet"|"micLevel",maxAge:number,cb:(value:T)=>void,admitted?:(value:T)=>boolean):Unsubscribe {
   let floor=-1;
   const route=subscribe<{routeGeneration?:number}>("audioRouteChanged",value=>{
     const generation=value?.routeGeneration;
@@ -314,19 +316,19 @@ function observeMicEvidence<T extends {timestamp:number;routeGeneration?:number}
   });
   const data=subscribe<T>(event,value=>{
     if(!value||!sensorsAllowed(getSettingsSnapshot())||
-       !acceptMicEvidence(value,floor,Date.now(),maxAge))return;
+       (admitted&&!admitted(value))||!acceptMicEvidence(value,floor,Date.now(),maxAge))return;
     floor=Math.max(floor,value.routeGeneration!);
     cb(value);
   });
   return combineSensorObservers(data,route);
 }
-export function observeRawSound(cb:(sound:RawSound)=>void):Unsubscribe {
+export function observeRawSound(cb:(sound:RawSound)=>void,admitted?:(sound:RawSound)=>boolean):Unsubscribe {
   return observeMicEvidence<RawSound>("yamnet",12000,value=>{
     if(typeof value.label!=="string"||!value.label.trim()||
        !Number.isFinite(value.confidence)||value.confidence<0||value.confidence>1||
        !["headsetMic","phoneMic","bluetoothMic"].includes(value.source))return;
     cb(value);
-  });
+  },admitted);
 }
 export function observeMicrophoneLevel(cb:(level:{rms:number;timestamp:number;input:string})=>void):Unsubscribe {
   return observeMicEvidence<{rms:number;timestamp:number;input:string;routeGeneration?:number}>("micLevel",2000,value=>{
@@ -424,6 +426,7 @@ export function installNativeSensorAdapters(): void {
             if(!validCaptureEpoch(result.captureEpoch)||result.captureEpoch<=lastEndedCaptureEpoch)
               throw Error("Android не подтвердил действующий сеанс микрофона");
             activeLiveCaptureEpoch=result.captureEpoch;
+            admittedMicCommand=epoch;
             ambientEpoch++;
             return {ok:true as const,value:undefined};
           }catch(e){
@@ -493,7 +496,7 @@ export function installNativeSensorAdapters(): void {
         if (!stable) return;
         const mapped:EnvironmentEvent={label:stable.atmosphere,rawLabel:e.label,confidence:stable.confidence,timestamp:stable.timestamp,source:e.source};
         cb(mapped);
-        });
+        },e=>activeLiveCaptureEpoch!==null&&e.captureEpoch===activeLiveCaptureEpoch&&admittedMicCommand===liveMicCommand);
         return combineSensorObservers(unsubscribeSound,unsubscribeRoute);
       },
     },

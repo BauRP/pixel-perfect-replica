@@ -48,7 +48,7 @@ it("honors Android battery saver in auto mode but never overrides thermal or mem
   expect(allowsFermataPrefetch(good,0,1,"maxPerformance")).toBe(true);
   expect(allowsFermataPrefetch({...good,thermalStatus:3},0,1,"maxPerformance")).toBe(false);
   expect(allowsFermataPrefetch({...good,lowMemory:true},0,1,"maxPerformance")).toBe(false);
-  expect(allowsFermataPrefetch({...good,powerSaveMode:undefined},0,1,"auto")).toBe(false);
+  expect(allowsFermataPrefetch({lowMemory:good.lowMemory,thermalStatus:good.thermalStatus,battery:good.battery},0,1,"auto")).toBe(false);
 });
 
 it("revokes speculative admission immediately and requires fresh evidence after pressure",async()=>{

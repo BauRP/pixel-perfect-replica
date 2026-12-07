@@ -5,6 +5,7 @@ const native=vi.hoisted(()=>({
   actualMicrophone:vi.fn(async()=>({active:true,routeConfirmed:true,inputCategory:"phone" as "phone"|"headset"|"unknown",name:"mic",kind:"builtin",output:"unknown"})),
   startAnalysis:vi.fn(async()=>({started:true,captureEpoch:1})),
   routeListener:null as null|((event:{captureStopped:boolean;captureEpoch:number})=>void),
+  yamnetListener:null as null|((event:{label:string;confidence:number;timestamp:number;source:string;routeGeneration:number;captureEpoch?:number})=>void),
   startSteps:vi.fn(async()=>({started:true,stepCaptureEpoch:1000})),
   stepEndListener:null as null|((event:{stepCaptureEpoch:number})=>void),
   foregroundListener:null as null|((event:{revision:number;foreground:boolean})=>void),
@@ -25,6 +26,11 @@ const native=vi.hoisted(()=>({
       native.stepEndListener=callback;
       return {remove:async()=>{if(native.stepEndListener===callback)native.stepEndListener=null;}};
     }
+    if(_event==="yamnet"){
+      const callback=listener as unknown as NonNullable<typeof native.yamnetListener>;
+      native.yamnetListener=callback;
+      return {remove:async()=>{if(native.yamnetListener===callback)native.yamnetListener=null;}};
+    }
     if(_event==="step"){
       const callback=listener as unknown as NonNullable<typeof native.stepListener>;
       native.stepListener=callback;
@@ -41,7 +47,7 @@ vi.mock("../lib/sw/native-call-deadline",async(importOriginal)=>{
     real.withNativeDeadline(()=>{native.beforeDispatch(timeoutMs);return work();},timeoutMs)};
 });
 import {getAdapters,registerAdapters,type Result} from "../lib/sw/engine";
-import {installNativeSensorAdapters,stopSensorDiagnostics} from "../lib/sw/native-sensors";
+import {installNativeSensorAdapters,stopSensorDiagnostics,observeRawSound} from "../lib/sw/native-sensors";
 import {DEFAULT_SETTINGS,getSettingsSnapshot,updateSettings} from "../lib/sw/settings";
 
 const previous=getAdapters(),saved=getSettingsSnapshot();
@@ -49,12 +55,13 @@ afterEach(async()=>{
   native.beforeDispatch.mockReset();
   native.setInputPreference.mockReset().mockResolvedValue({selected:"auto"});
   native.actualMicrophone.mockReset().mockResolvedValue({active:true,routeConfirmed:true,inputCategory:"phone",name:"mic",kind:"builtin",output:"unknown"});
-  native.startAnalysis.mockReset().mockResolvedValue({started:true,captureEpoch:1000});
+  native.startAnalysis.mockReset().mockResolvedValue({started:true,captureEpoch:10000});
   native.startSteps.mockReset().mockResolvedValue({started:true,stepCaptureEpoch:1000});
   native.stopAnalysis.mockReset().mockResolvedValue({stopped:true});
   native.stopMicrophoneProbe.mockReset().mockResolvedValue({stopped:true});
   native.stopSteps.mockReset().mockResolvedValue({stopped:true});
   native.routeListener=null;
+  native.yamnetListener=null;
   native.stepEndListener=null;
   native.foregroundListener=null;
   native.sensorForeground.mockReset().mockResolvedValue({revision:1,foreground:true});
@@ -489,4 +496,38 @@ it("retains uncertain ownership when motion start and cleanup both reject",async
   native.stopSteps.mockResolvedValue({stopped:false});
   expect(await a.activity.startCapture!()).toMatchObject({ok:false,code:"ERROR"});
   expect(native.startSteps).toHaveBeenCalledTimes(1);
+});
+
+
+it("admits musical ambient evidence only for the current confirmed microphone capture",async()=>{
+  const a=adapters(),observed=vi.fn();
+  const dispose=a.environment.observeEnvironment(observed);
+  const now=Date.now();
+  const emit=(epoch:number|undefined,offset:number,routeGeneration=5)=>native.yamnetListener?.({label:"Rain",confidence:.95,timestamp:now-4000+offset,source:"phoneMic",routeGeneration,...(epoch===undefined?{}:{captureEpoch:epoch})});
+  try{
+    expect(await dispose.ready).toBe(true);
+    emit(19999,0);emit(19999,800);
+    expect(observed).not.toHaveBeenCalled();
+    native.startAnalysis.mockResolvedValueOnce({started:true,captureEpoch:20000});
+    expect(await a.environment.startCapture()).toMatchObject({ok:true});
+    emit(19999,900,999);emit(19999,1700,999);emit(undefined,1800,999);
+    expect(observed).not.toHaveBeenCalled();
+    emit(20000,2000);emit(20000,2800);
+    expect(observed).toHaveBeenCalledTimes(1);
+    observed.mockClear();
+    const stopping=a.environment.stopCapture();
+    emit(20000,3000);emit(20000,3800);
+    expect(observed).not.toHaveBeenCalled();
+    await stopping;
+  }finally{dispose();await a.environment.stopCapture();}
+});
+
+it("keeps raw diagnostic YAMNet observations available without admitting them into live music",async()=>{
+  adapters();
+  const observed=vi.fn(),dispose=observeRawSound(observed);
+  try{
+    expect(await dispose.ready).toBe(true);
+    native.yamnetListener?.({label:"Rain",confidence:.9,timestamp:Date.now(),source:"phoneMic",routeGeneration:1,captureEpoch:50});
+    expect(observed).toHaveBeenCalledTimes(1);
+  }finally{dispose();}
 });

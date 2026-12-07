@@ -131,6 +131,15 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertLess(start.index("captureThread.start();"),start.index("if (!currentCapture(active,epoch)"))
         self.assertIn('stopProbeInternal();call.reject("Запуск микрофона отменён");return;',start)
 
+    def test_musical_microphone_evidence_is_bound_to_confirmed_capture(self):
+        source=(MAIN.parent/"SoundWorldSensorsPlugin.java").read_text()
+        self.assertEqual(source.count('data.put("captureEpoch",epoch);'),2)
+        adapter=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
+        self.assertIn("admittedMicCommand=epoch",adapter)
+        self.assertIn("activeLiveCaptureEpoch!==null&&e.captureEpoch===activeLiveCaptureEpoch&&admittedMicCommand===liveMicCommand",adapter)
+        observe=adapter.split("function observeMicEvidence",1)[1].split("export function observeRawSound",1)[0]
+        self.assertLess(observe.index("admitted&&!admitted(value)"),observe.index("floor=Math.max(floor,value.routeGeneration!)"))
+
     def test_live_sensor_release_owner_is_retained_until_ordered_receipt(self):
         source=(MAIN.parents[2]/"src/lib/sw/native-sensors.ts").read_text()
         for lane, method in (("microphone","Analysis"),("motion","Steps")):

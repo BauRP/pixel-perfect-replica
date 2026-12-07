@@ -908,6 +908,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         data.put("rms", rms); data.put("timestamp", System.currentTimeMillis());
         data.put("input", actualInput);
         data.put("routeGeneration",levelGeneration);
+        data.put("captureEpoch",epoch);
         if(!currentInferenceRoute(rec,epoch,levelGeneration,newInputType,newInputDeviceId))continue;
         lastReport = now;
         notifyListeners("micLevel", data);
@@ -980,6 +981,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         data.put("timestamp",capturedAt);
         data.put("source",source);
         data.put("routeGeneration",scheduledGeneration);
+        data.put("captureEpoch",epoch);
         if(!currentInferenceRoute(rec,epoch,scheduledGeneration,scheduledInputType,scheduledInputDeviceId))return;
         notifyListeners("yamnet",data);
       }
