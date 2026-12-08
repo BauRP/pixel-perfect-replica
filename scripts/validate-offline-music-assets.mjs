@@ -169,7 +169,24 @@ if (requireComplete || targetIndex !== -1) {
   const bpe=manifest.files.find(item=>item.path==="tokenizer/bpe.json");
   if(bpe.sha256!=="edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09")
     fail("original BPE revision differs");
-  const codec=JSON.parse(readFileSync(join(root,"tokenizer/codec.json"),"utf8"));
+  const codecFile=join(root,"tokenizer/codec.json");
+  if(lstatSync(codecFile).size>4*1024*1024)fail("oversized codec descriptor");
+  const codecBytes=readFileSync(codecFile);
+  const codec=JSON.parse(codecBytes.toString("utf8"));
+  const review=manifest.decoderReview;
+  if(codec.decoderStatus==="verified-original"){
+    const item=manifest.files.find(item=>item.path==="tokenizer/codec.json");
+    if(!review||review.schemaVersion!==1||
+       typeof review.reviewedBy!=="string"||!review.reviewedBy.trim()||
+       typeof review.reviewedAt!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(review.reviewedAt)||
+       !["originalCodecSha256","reviewedCodecSha256","reviewedVelocityReportSha256","reviewedBuildEvidenceSha256"].every(key=>typeof review[key]==="string"&&shaPattern.test(review[key]))||
+       review.reviewedVelocityReportSha256!==manifest.velocityCalibration?.reviewedReportSha256||
+       review.reviewedBuildEvidenceSha256!==manifest.reviewedBuildEvidenceSha256||
+       review.originalCodecSha256===review.reviewedCodecSha256||
+       item?.sha256!==review.reviewedCodecSha256||item?.sizeBytes!==codecBytes.length||
+       createHash("sha256").update(codecBytes).digest("hex")!==review.reviewedCodecSha256)
+      fail("independent exact decoder descriptor review required");
+  }else if(review!==undefined&&review!==null)fail("reviewed decoder descriptor is not verified-original");
   const originalVocab=manifest.files.find(item=>item.path==="tokenizer/vocab.json");
   if(originalVocab.sha256!=="40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224")
     fail("original vocabulary revision differs");

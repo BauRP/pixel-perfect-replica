@@ -173,6 +173,48 @@ class CandidateTests(TestCase):
         with self.assertRaisesRegex(ValueError,"not bound"):
             require_matching_build_review(review,actual)
 
+    def test_reviewed_codec_derivation_preserves_original_candidate_and_every_other_byte(self):
+        import hashlib
+        from scripts.assemble_reviewed_music_bundle import require_reviewed_codec_descriptor
+        original=b'{"decoderStatus":"not-implemented","tokensById":["<BAR>","<EOS>"]}'
+        derived=original.replace(b'not-implemented',b'verified-original',1)
+        def sha(raw):return hashlib.sha256(raw).hexdigest()
+        actual={"schemaVersion":1,"model":"haster/Fermata-0.2B-v1","runtime":"Alibaba/MNN",
+                "sourceWeightsSha256":"a"*64,"sourceVocabularySha256":"b"*64,
+                "mnnRevision":"c"*40,"bankEvidence":{},"upstreamEvidence":[],
+                "nativeBuildEvidence":{},"files":[
+                    {"path":"tokenizer/codec.json","role":"tokenizer","sizeBytes":len(original),"sha256":sha(original)},
+                    {"path":"model/llm.mnn","role":"model","sizeBytes":1,"sha256":"f"*64}]}
+        actual["buildEvidenceSha256"]=build_evidence_fingerprint(actual)
+        review=copy.deepcopy(actual)
+        review["reviewedBuildEvidenceSha256"]=actual["buildEvidenceSha256"]
+        review["velocityCalibration"]={"reviewedReportSha256":"e"*64}
+        self.assertIsNone(require_matching_build_review(review,actual))
+        review["files"][0].update(sizeBytes=len(derived),sha256=sha(derived))
+        with self.assertRaisesRegex(ValueError,"inventory differs"):
+            require_matching_build_review(review,actual,original)
+        with self.assertRaisesRegex(ValueError,"descriptor review required"):
+            require_reviewed_codec_descriptor(review,derived)
+        review["decoderReview"]={"schemaVersion":1,"reviewedBy":"test-only","reviewedAt":"2026-12-08",
+            "originalCodecSha256":sha(original),"reviewedCodecSha256":sha(derived),
+            "reviewedVelocityReportSha256":"e"*64,"reviewedBuildEvidenceSha256":actual["buildEvidenceSha256"]}
+        self.assertEqual(require_matching_build_review(review,actual,original),derived)
+        require_reviewed_codec_descriptor(review,derived)
+        self.assertEqual(actual["files"][0]["sha256"],sha(original))
+        for key in ("originalCodecSha256","reviewedCodecSha256","reviewedVelocityReportSha256","reviewedBuildEvidenceSha256"):
+            changed=copy.deepcopy(review)
+            changed["decoderReview"][key]="0"*64
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                require_matching_build_review(changed,actual,original)
+        with self.assertRaises(ValueError):
+            require_matching_build_review(review,actual,original+b" ")
+        with self.assertRaises(ValueError):
+            require_reviewed_codec_descriptor(review,derived.replace(b"<BAR>",b"<EOS>"))
+        changed=copy.deepcopy(review)
+        changed["files"][1]["sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"inventory differs"):
+            require_matching_build_review(changed,actual,original)
+
     def test_export_preserves_original_review_inputs_without_approval(self):
         with TemporaryDirectory() as temp:
             root=Path(temp)

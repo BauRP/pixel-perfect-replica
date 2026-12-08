@@ -98,6 +98,7 @@
 §213: APK №272 (47861304903) success для §212: 177 Python/Java contracts, 19 delivery checks, TypeScript/Vitest 65 suites, Android Gradle, verified diagnostic Release с APK и SHA-256. №3: actualMicrophone перенесён с bridge thread на существующий routeWorker, максимум одно чтение одновременно; captureLock и vendor getRoutedDevice больше не блокируют UI/bridge, запрос привязан к captureEpoch на момент dispatch, после I/O повторно проверяются owner, permission и route generation. При изменении маршрута результат не подтверждается. Очередь ожидающих STOP receipts ограничена 8 без отмены уже отозванного hardware cutoff. Добавлен Python contract, выполнены 9/9 целевых source assertions; новый Java/Gradle/CI не подтверждён. №3 99,8→99,9 (+0,1 п.п.) предварительно; 100% только после обязательного подтверждения. №15 99,9%, №2 99,6%, №4 97,2%, №14 99,9% без изменений: production Play/AAB и независимые velocity/license допуски неизменны. Ручная приёмка отдельно. Следующая точка: подтвердить финальный Android пакет, после независимых допусков закончить production Play/AAB.
 §214: APK №273 (47934154106) success для §213: TypeScript/Vitest, Python/Java contracts, Android Gradle, verified diagnostic Release APK и SHA-256 подтверждены. №3 Android 12–17 99,9→100 (+0,1 п.п.) подтверждённая программная готовность; ручная приёмка отдельно, не переоткрывать без регрессии. №15: production admission связывает именно одобренный экземпляр decoder, immutable calibration и фиксированные методы; мутация calibration/implementation/diagnostic flag во время inspect отклоняется, далее передаётся frozen receipt с привязанными методами, все проверки оригинальных нот остаются. Добавлены 2 Vitest сценария, изолированно исполнено 9/9 проверок фактического admission с подставным inspect. Полные tsc/Vitest/Gradle нового пакета не подтверждены. №15 99,9% сохраняется до production admission, №2 99,6%, №4 97,2%, №14 99,9% без изменений. Два независимых velocity/license допуска отсутствуют, production Play и AAB остаются заблокированы; не обходить и не повторять старый аудит. Следующая точка: только доступные остатки №4/14/15/2, при отсутствии новых независимых исходных данных не создавать искусственные пакеты и не менять готовые направления.
 §215: APK №274 (47952168301) success для §214, 11 завершённых направлений сохранены. №4/15: отдельный программный вход собственного совместимого декодера после независимого допуска: Android inspect читает точный SHA-bound codec.json только при полном reviewed inventory и reviewed velocity, проверяет pinned model/revision/vocab/BPE/atomic/24TPQN, публикует decoderStatus только verified-original; typed receipt отвергает противоречия. authorizeReviewedCompatibleFermataDecoder принимает явно предоставленную независимо одобренную таблицу, требует matching native codec receipt и создаёт immutable original-format decoder через тот же validated complete-context code; диагностика остаётся diagnosticOnly, generationReady=false, native adapter не зарегистрирован; новых лицензий/таблиц/подтверждений не создано. Добавлены 3 Vitest scenarios и Python source contract; 11/11 изолированных проверок parser/admission с подставными native IO/decoder factory и source assertions. Полный CI нового пакета не подтверждён. №4 97,2→97,4 (+0,2 п.п.) предварительная оценка за новую связку собственного декодера с reviewed codec receipt, без двойного начисления №15; №14 99,9%, №15 99,9%, №2 99,6% без изменений. Независимые 16-bin velocity и точный license clearance отсутствуют; descriptor по-прежнему not-implemented, require_music_bundle=false, production LIVE off. Ручная приёмка отдельно. Далее: получить подлинные парные token→MIDI доказательства или таблицу автора и независимый лицензионный допуск, только затем включить production engine и сформировать подписанный AAB. Не повторять старые аудиты и не создавать искусственные пакеты.
+§216: APK №275 (47958733532) и Fermata №141 (47958733464) success для §215. №2/4: устранён разрыв production packaging: conversion сохраняет diagnostic codec.json, signer требует verified-original. Assembler создаёт только один independently reviewed derivative decoderStatus из неизменённого оригинального conversion descriptor, не перезаписывая conversion и не меняя candidate fingerprint. Независимый decoderReview связывает originalCodecSha256, reviewedCodecSha256, velocity report SHA и exact build evidence; остальные runtime files/notice/licensing gates неизменны. Финальный APK/AAB verifier и Node staging отклоняют verified-original без exact review binding; diagnostic descriptor не повышается автоматически. Добавлен Python regression, исполнено 11/11 изолированных проверок Node gate с подставным digest; полный Python/TS/Gradle CI нового пакета не подтверждён. №2 99,6→99,8 (+0,2 п.п.) предварительно за путь формирования release descriptor, №4 97,4%, №14/15 99,9% без повторного начисления. Независимые velocity/license/decoder review не получены; BLOCKED, generationReady=false, production Engine UNAVAILABLE, require_music_bundle=false, LIVE off. Ручная приёмка отдельно. После получения исходных доказательств заполнить независимый review, выполнить production integration и подписать AAB; без них не создавать искусственные задачи или разрешения.
 <!-- CURRENT-WORK:END -->
 
 **Текущий ускоренный порядок завершения (2026-12-03):** §17 уточняет §13: крупные функциональные блоки, 80/20, временное перераспределение по доступным направлениям, целевой CI и точное переиспользование результатов. Прежняя последовательная очередность от 2026-12-02 не действует.
@@ -857,6 +858,37 @@
 | 13 | Автономная и адаптивная генерация музыки | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
 | 14 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,6% | 0 |
 | 15 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,4% | 🟢 +0,2 |
+
+Зелёные полосы и названия — подтверждённые 100%; незавершённые нейтральные. В чате непрерывные полосы около 4 px, читаемый small, компактные интервалы; номера отображения 1–15 после сортировки, постоянные ID неизменны. Источник чисел — последняя запись PROGRESS.md.
+<!-- PROGRESS-GRAPH:END -->
+
+---
+
+## 08.12.2026 — §216. Independently reviewed codec derivative for release packaging
+
+§216: APK №275 (47958733532) и Fermata №141 (47958733464) success для §215. №2/4: устранён разрыв production packaging: conversion сохраняет diagnostic codec.json, signer требует verified-original. Assembler создаёт только один independently reviewed derivative decoderStatus из неизменённого оригинального conversion descriptor, не перезаписывая conversion и не меняя candidate fingerprint. Независимый decoderReview связывает originalCodecSha256, reviewedCodecSha256, velocity report SHA и exact build evidence; остальные runtime files/notice/licensing gates неизменны. Финальный APK/AAB verifier и Node staging отклоняют verified-original без exact review binding; diagnostic descriptor не повышается автоматически. Добавлен Python regression, исполнено 11/11 изолированных проверок Node gate с подставным digest; полный Python/TS/Gradle CI нового пакета не подтверждён. №2 99,6→99,8 (+0,2 п.п.) предварительно за путь формирования release descriptor, №4 97,4%, №14/15 99,9% без повторного начисления. Независимые velocity/license/decoder review не получены; BLOCKED, generationReady=false, production Engine UNAVAILABLE, require_music_bundle=false, LIVE off. Ручная приёмка отдельно. После получения исходных доказательств заполнить независимый review, выполнить production integration и подписать AAB; без них не создавать искусственные задачи или разрешения.
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 15 направлений: 99,80%** · завершено 11 из 15.  
+Прирост справа — новый программный пакет 08.12.2026, APK №275 и Fermata №141 подтверждены; новый пакет №2 предварительно; общий прирост +0,013333 п.п.
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | 🟢 **Android 12–17** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 12 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 13 | Автономная и адаптивная генерация музыки | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 14 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,8% | 🟢 +0,2 |
+| 15 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,4% | 0 |
 
 Зелёные полосы и названия — подтверждённые 100%; незавершённые нейтральные. В чате непрерывные полосы около 4 px, читаемый small, компактные интервалы; номера отображения 1–15 после сортировки, постоянные ID неизменны. Источник чисел — последняя запись PROGRESS.md.
 <!-- PROGRESS-GRAPH:END -->

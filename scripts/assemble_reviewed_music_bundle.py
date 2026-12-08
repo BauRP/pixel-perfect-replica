@@ -207,14 +207,68 @@ def build_evidence_fingerprint(candidate):
     encoded=json.dumps(payload,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
-def require_matching_build_review(review,candidate):
+CODEC_PATH="tokenizer/codec.json"
+
+def require_reviewed_codec_descriptor(review,raw):
+    """Bind a verified marker to an independent exact-byte review."""
+    codec=json.loads(raw)
+    if not isinstance(codec,dict):
+        raise ValueError("Invalid Fermata codec descriptor")
+    evidence=review.get("decoderReview")
+    if codec.get("decoderStatus")!="verified-original":
+        if evidence is not None:
+            raise ValueError("Reviewed decoder descriptor is not verified-original")
+        return
+    entry=runtime_inventory(review).get(CODEC_PATH,{})
+    velocity=review.get("velocityCalibration")
+    if (not isinstance(evidence,dict) or type(evidence.get("schemaVersion")) is not int
+        or evidence["schemaVersion"]!=1
+        or not isinstance(evidence.get("reviewedBy"),str) or not evidence["reviewedBy"].strip()
+        or not isinstance(evidence.get("reviewedAt"),str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",evidence["reviewedAt"])
+        or any(not isinstance(evidence.get(k),str) or not re.fullmatch(r"[a-f0-9]{64}",evidence[k])
+               for k in ("originalCodecSha256","reviewedCodecSha256","reviewedVelocityReportSha256","reviewedBuildEvidenceSha256"))
+        or not isinstance(velocity,dict)
+        or evidence["reviewedVelocityReportSha256"]!=velocity.get("reviewedReportSha256")
+        or evidence["reviewedBuildEvidenceSha256"]!=review.get("reviewedBuildEvidenceSha256")
+        or evidence["reviewedCodecSha256"]!=hashlib.sha256(raw).hexdigest()
+        or entry!={"role":"tokenizer","sha256":evidence["reviewedCodecSha256"],"sizeBytes":len(raw)}
+        or evidence["originalCodecSha256"]==evidence["reviewedCodecSha256"]):
+        raise ValueError("Independent exact decoder descriptor review required")
+
+def prepare_reviewed_codec(review,candidate,original):
+    """Derive only the independently reviewed status change. All vocabulary
+    and grammar bytes stay unchanged; the reviewer supplies the expected hash."""
+    evidence=review.get("decoderReview")
+    if evidence is None:
+        return None
+    entry=runtime_inventory(candidate).get(CODEC_PATH,{})
+    if (not isinstance(evidence,dict) or not isinstance(original,bytes)
+        or not 1<=len(original)<=4*1024*1024
+        or entry!={"role":"tokenizer","sha256":hashlib.sha256(original).hexdigest(),"sizeBytes":len(original)}
+        or evidence.get("originalCodecSha256")!=entry["sha256"]):
+        raise ValueError("Original decoder descriptor differs from actual conversion")
+    codec=json.loads(original)
+    marker=b'"decoderStatus":"not-implemented"'
+    if (not isinstance(codec,dict) or codec.get("decoderStatus")!="not-implemented"
+        or original.count(marker)!=1):
+        raise ValueError("Expected original diagnostic codec descriptor")
+    derived=original.replace(marker,b'"decoderStatus":"verified-original"',1)
+    require_reviewed_codec_descriptor(review,derived)
+    return derived
+
+def require_matching_build_review(review,candidate,original_codec=None):
     expected=build_evidence_fingerprint(candidate)
     if candidate.get("buildEvidenceSha256")!=expected:
         raise ValueError("Candidate evidence fingerprint differs")
     if review.get("reviewedBuildEvidenceSha256")!=expected:
         raise ValueError("Independent review is not bound to actual build evidence")
-    if runtime_inventory(review)!=runtime_inventory(candidate):
+    inventory=runtime_inventory(candidate)
+    derived=prepare_reviewed_codec(review,candidate,original_codec)
+    if derived is not None:
+        inventory[CODEC_PATH]={"role":"tokenizer","sizeBytes":len(derived),"sha256":hashlib.sha256(derived).hexdigest()}
+    if runtime_inventory(review)!=inventory:
         raise ValueError("Reviewed runtime inventory differs from actual build evidence")
+    return derived
 
 def require_reviewed_native_inputs(review,candidate):
     """Require an explicit decision for every flagged compiled input.
@@ -385,7 +439,9 @@ def assemble(args):
             from create_music_review_candidate import build_candidate
         candidate=build_candidate(args.conversion,args.mnn,args.synth,args.bank_evidence,
                                   args.mnn_evidence,args.synth_evidence)
-    require_matching_build_review(data,candidate)
+    # The original conversion and candidate fingerprint remain unchanged.
+    original_codec=(args.conversion/CODEC_PATH).read_bytes() if data.get("decoderReview") is not None else None
+    reviewed_codec=require_matching_build_review(data,candidate,original_codec)
     require_reviewed_native_inputs(data,candidate)
     require_exact_native_notices(data,candidate)
     require_exact_upstream_notices(data,candidate)
@@ -412,6 +468,11 @@ def assemble(args):
             if item.get("license") not in ALLOWED_LICENSES:
                 raise ValueError("Strict license restriction: "+name)
             role=item["role"]
+            if name==CODEC_PATH and reviewed_codec is not None:
+                dest=root/name
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.write_bytes(reviewed_codec)
+                continue
             if role=="model" and name.startswith("model/"):
                 source=args.conversion/name[len("model/"):]
             elif role=="tokenizer":

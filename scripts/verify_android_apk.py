@@ -10,9 +10,9 @@ import json
 import sys
 import zipfile
 try:
-    from .assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration
+    from .assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor
 except ImportError:
-    from assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration
+    from assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor
 
 def u16(b,p): return struct.unpack_from("<H",b,p)[0]
 def u32(b,p): return struct.unpack_from("<I",b,p)[0]
@@ -100,6 +100,10 @@ def verify_packaged_music(z,music_entries,root=""):
     inventory=verify_music_inventory(z,manifest,music_entries,root)
     require_candidate_variant_clearance(manifest,policy)
     require_reviewed_velocity_calibration(manifest)
+    codec_name=root+"assets/offline-music/tokenizer/codec.json"
+    if z.getinfo(codec_name).file_size>4*1024*1024:
+        raise ValueError("Oversized packaged codec descriptor")
+    require_reviewed_codec_descriptor(manifest,z.read(codec_name))
     for item in inventory.values():
         name=packaged_music_path(item,root)
         if z.getinfo(name).file_size!=item["sizeBytes"]:
