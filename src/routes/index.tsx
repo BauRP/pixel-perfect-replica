@@ -19,6 +19,7 @@ import { PlaybackEventOrder, reconcileHistoryPlayback } from "@/lib/sw/history-w
 import { AmbientStabilizer, StepPaceEstimator, type Atmosphere } from "@/lib/sw/environment-smoothing";
 import { SoundRouteFence } from "@/lib/sw/sound-route-fence";
 import {primaryPlayerAction,primaryPlayerShowsPause,runPlayerPrimary} from "@/lib/sw/player-primary-command";
+import {canReturnToLive,playStoredAfterLiveRelease,returnToLive} from "@/lib/sw/player-handoff";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -193,6 +194,8 @@ function Player() {
   const latestClip = latestRealClip(recentClips);
   const primaryAction=primaryPlayerAction(state,storedPlayback,latestClip?.id);
   const primaryPause=primaryPlayerShowsPause(primaryAction);
+  const storedNavigation=storedPlayback.state!=="stopped"||state==="UNAVAILABLE";
+  const canReturn=canReturnToLive(state,storedPlayback);
   const currentClip = recentClips.find(c=>c.id===storedPlayback.clipId) ?? latestClip;
   const previousClip = previousRealClip(recentClips,storedPlayback.clipId);
   const nextClip = nextRealClip(recentClips,storedPlayback.clipId);
@@ -209,9 +212,9 @@ function Player() {
     notify.result(receipt.result,receipt.label);
   });
   const onNext = () => run(async () => {
-    if(state==="UNAVAILABLE"){
+    if(storedNavigation){
       if(!nextClip) return;
-      notify.result(await withTimeout(library.playStoredClip(nextClip.id)),"Воспроизведение следующего сохранённого WAV");
+      notify.result(await playStoredAfterLiveRelease(engine,library,nextClip.id),"Воспроизведение следующего сохранённого WAV");
     } else {
       notify.result(await withTimeout(engine.requestNextVariation(s)),"Запрошена новая вариация");
     }
@@ -289,16 +292,16 @@ function Player() {
         <button aria-label="В избранное (сердце)" aria-pressed={currentClip?.favorite??false} disabled={busy || !hasClip} onClick={onHeart} className="grid size-11 place-items-center rounded-full text-muted-foreground hover:text-heart">
           <Heart className={cn("size-5",currentClip?.favorite&&"fill-current text-rose-500")} />
         </button>
-        <button aria-label="Предыдущий фрагмент" disabled={busy || !previousClip} onClick={() => void run(async()=>{
+        <button aria-label="Предыдущий фрагмент" disabled={busy || !previousClip || state==="RECOVERING" || storedPlayback.state==="preparing"} onClick={() => void run(async()=>{
           if(!previousClip)return;
-          notify.result(await withTimeout(library.playStoredClip(previousClip.id)),"Воспроизведение предыдущего фрагмента");
+          notify.result(await playStoredAfterLiveRelease(engine,library,previousClip.id),"Воспроизведение предыдущего фрагмента");
         })} className="grid size-11 place-items-center rounded-full text-foreground disabled:opacity-35">
           <SkipBack className="size-5" fill="currentColor" />
         </button>
         <button aria-label={primaryPause ? "Пауза" : "Играть"} disabled={busy||primaryAction==="blocked"} onClick={onPlay} className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-play transition-transform active:scale-95 disabled:opacity-70">
           {primaryPause ? <Pause className="size-6" fill="currentColor" /> : <Play className="ml-1 size-6" fill="currentColor" />}
         </button>
-        <button aria-label={state==="UNAVAILABLE"?"Следующий сохранённый фрагмент":"Следующая вариация"} disabled={busy||(state==="UNAVAILABLE"&&!nextClip)} onClick={onNext} className="grid size-11 place-items-center rounded-full text-foreground">
+        <button aria-label={storedNavigation?"Следующий сохранённый фрагмент":"Следующая вариация"} disabled={busy||state==="RECOVERING"||storedPlayback.state==="preparing"||(storedNavigation&&!nextClip)} onClick={onNext} className="grid size-11 place-items-center rounded-full text-foreground">
           <SkipForward className="size-5" fill="currentColor" />
         </button>
         <button aria-label="Сохранить на телефон" disabled={busy || !hasClip} onClick={onExport} className="grid size-11 place-items-center rounded-full text-muted-foreground hover:text-foreground">
@@ -325,16 +328,16 @@ function Player() {
 
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         {[
-          { icon: Undo2, label: "Отменить смену атмосферы", fn: () => engine.undoAtmosphereChange() },
-          { icon: Lock, label: "Сохранить атмосферу", fn: () => engine.lockAtmosphere(true) },
-          { icon: Radio, label: "Вернуться к живой музыке", fn: () => engine.startLiveSession(s) },
+          { icon: Undo2, label: "Отменить смену атмосферы", enabled:live, fn: () => withTimeout(engine.undoAtmosphereChange()) },
+          { icon: Lock, label: "Сохранить атмосферу", enabled:live, fn: () => withTimeout(engine.lockAtmosphere(true)) },
+          { icon: Radio, label: "Вернуться к живой музыке", enabled:canReturn, fn: () => returnToLive(engine,library,s,currentStoredPlayback) },
         ].map((a) => (
           <button
             key={a.label}
-            disabled={busy || !live}
-            aria-disabled={!live}
-            onClick={() => run(async () => notify.result(await withTimeout(a.fn()), a.label))}
-            className={cn("flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl border border-border bg-surface px-1 py-1.5 text-center text-[10px] leading-tight", !live && "opacity-55")}
+            disabled={busy || !a.enabled}
+            aria-disabled={!a.enabled}
+            onClick={() => run(async () => notify.result(await a.fn(), a.label))}
+            className={cn("flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl border border-border bg-surface px-1 py-1.5 text-center text-[10px] leading-tight", !a.enabled && "opacity-55")}
           >
             <a.icon className="size-4 text-primary" /> {a.label}
           </button>

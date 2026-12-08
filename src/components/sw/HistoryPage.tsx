@@ -3,6 +3,7 @@ import { Clock, Heart, FolderDown, Route as RouteIcon, Play, Pause, Square, Down
 import { PageHeader } from "@/components/sw/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getAdapters, withTimeout, type ClipMeta } from "@/lib/sw/engine";
+import {playStoredAfterLiveRelease} from "@/lib/sw/player-handoff";
 import { genreNameById } from "@/lib/sw/catalog";
 import { notify } from "@/lib/sw/notify";
 import { currentStoredPlayback } from "@/lib/sw/native-music-library";
@@ -165,7 +166,7 @@ export default function HistoryPage(){
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
           <button disabled={(busy&&!playing)||(!playing&&playback.state==="preparing")} aria-label={playing?"Пауза":"Прослушать"} className="flex min-h-11 items-center gap-1 rounded-lg bg-primary px-3 text-primary-foreground disabled:opacity-50"
-            onClick={()=>playing ? void withTimeout(library.pauseStoredClip(),5000).then(r=>{if(!r.ok)setError(r.message);}) : void execute(()=>library.playStoredClip(c.id),"",false)}>
+            onClick={()=>playing ? void withTimeout(library.pauseStoredClip(),5000).then(r=>{if(!r.ok)setError(r.message);}) : void execute(()=>playStoredAfterLiveRelease(getAdapters().engine,library,c.id),"",false,20_000)}>
             {playing?<Pause className="size-4"/>:<Play className="size-4"/>}{playing?"Пауза":"Слушать"}
           </button>
           {active && <button aria-label="Остановить WAV"
