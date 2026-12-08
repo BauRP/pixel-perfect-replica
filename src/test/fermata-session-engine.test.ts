@@ -1,5 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
-import {createFermataSessionEngine} from "../lib/sw/fermata-session-engine";
+import {createFermataSessionEngine,createReviewedFermataSessionEngine} from "../lib/sw/fermata-session-engine";
+import * as nativeFermata from "../lib/sw/fermata-native";
+import * as nativeSession from "../lib/sw/fermata-session";
 import type {OriginalFermataDecoder} from "../lib/sw/fermata-session";
 import type {FermataPackageStatus} from "../lib/sw/fermata-native";
 import type {SequenceOutcome} from "../lib/sw/continuous-midi-scores";
@@ -12,7 +14,7 @@ const decoder:OriginalFermataDecoder={velocityCalibration:calibration,decode:asy
 const pack:FermataPackageStatus={model:"haster/Fermata-0.2B-v1",runtime:"Alibaba/MNN",
   manifestPresent:true,modelPackaged:true,tokenizerPackaged:true,mnnPackaged:true,
   synthPackaged:true,soundbankPackaged:true,licenseEvidencePackaged:true,packageComplete:true,
-  arm64Supported:true,generationReady:false,velocityCalibration:calibration};
+  arm64Supported:true,generationReady:false,velocityCalibration:calibration,decoderStatus:"verified-original"};
 const allowed=async():Promise<Result<OriginalFermataDecoder>>=>({ok:true,value:decoder});
 const stopped:SequenceOutcome={ok:false,code:"UNAVAILABLE",message:"stopped",completedScores:0,totalFrames:0};
 
@@ -387,4 +389,56 @@ it("hands the session a frozen admitted calibration and fixed decoder methods",a
     const stopping=engine.stopLiveSession();finish(stopped);
     expect(await stopping).toMatchObject({ok:true});
   }
+});
+
+
+describe("explicit reviewed production engine integration",()=>{
+  it("does not start a session when independent codec approval disappears after authorization",async()=>{
+    const {decoderStatus: _marker,...unreviewed}=pack;
+    const inspect=vi.spyOn(nativeFermata,"inspectFermataPackage")
+      .mockResolvedValueOnce(pack).mockResolvedValue(unreviewed);
+    const run=vi.spyOn(nativeSession,"runFermataWithLiveInputs").mockResolvedValue(stopped);
+    try{
+      const engine=createReviewedFermataSessionEngine(calibration,()=>[]);
+      expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(run).not.toHaveBeenCalled();
+      expect(await engine.checkAvailability()).toMatchObject({ok:false});
+    }finally{inspect.mockRestore();run.mockRestore();}
+  });
+  it("connects the admitted actual decoder and current favorites without claiming audible success",async()=>{
+    const inspect=vi.spyOn(nativeFermata,"inspectFermataPackage").mockResolvedValue(pack);
+    let finish!:(value:SequenceOutcome)=>void;
+    let audible!:(value:boolean)=>void;
+    let admitted!:OriginalFermataDecoder;
+    const favorites=()=>[];
+    const run=vi.spyOn(nativeSession,"runFermataWithLiveInputs").mockImplementation(
+      async(_settings,_genres,f,d,_options,_controls,onAudible)=>{
+        expect(f).toBe(favorites);
+        admitted=d;audible=onAudible!;
+        return new Promise(resolve=>{finish=resolve;});
+      });
+    const table=[...calibration];
+    try{
+      const engine=createReviewedFermataSessionEngine(table,favorites);
+      table[15]=127;
+      const states:SessionState[]=[];engine.observeEngineState(s=>states.push(s));
+      expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(admitted.diagnosticOnly).toBeUndefined();
+      expect(admitted.velocityCalibration).toEqual(calibration);
+      expect(typeof admitted.decodeValidatedContext).toBe("function");
+      expect(states.at(-1)).toBe("PREPARING");
+      audible(true);expect(states.at(-1)).toBe("LIVE");
+      const stopping=engine.stopLiveSession();finish(stopped);
+      expect(await stopping).toMatchObject({ok:true});
+      expect(states.at(-1)).toBe("IDLE");
+    }finally{inspect.mockRestore();run.mockRestore();}
+  });
+  it("requires the original descriptor even when the generic injected decoder is admitted",async()=>{
+    const {decoderStatus:_marker,...unreviewed}=pack;
+    const run=vi.fn(async()=>stopped);
+    const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>unreviewed,favorites:()=>[],run});
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(run).not.toHaveBeenCalled();
+  });
 });

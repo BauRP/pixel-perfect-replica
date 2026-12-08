@@ -5,7 +5,8 @@
 import {unavailableAdapters,withTimeout,type MusicEngine,type Result,type SessionState,type ClipMeta} from "./engine";
 import {effectiveDirections,getSettingsSnapshot,type Settings} from "./settings";
 import {runFermataWithLiveInputs,type OriginalFermataDecoder} from "./fermata-session";
-import {inspectFermataPackage,matchesReviewedFermataCalibration} from "./fermata-native";
+import {inspectFermataPackage,matchesReviewedFermataDecoder} from "./fermata-native";
+import {authorizeReviewedCompatibleFermataDecoder} from "./fermata-session-decoder";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import type {FermataLiveControls} from "./fermata-live-inputs";
 import type {RetainedPlaybackControls} from "./retained-playback-gate";
@@ -90,8 +91,8 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       const pack=await inspect();
       if(signal.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
       if(performance.now()>=deadline)return admissionTimeout();
-      if(!matchesReviewedFermataCalibration(pack,calibration))
-        return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён полный музыкальный пакет"};
+      if(!matchesReviewedFermataDecoder(pack,calibration))
+        return {ok:false,code:"UNAVAILABLE",message:"Не подтверждены полный музыкальный пакет и оригинальный декодер"};
       const currentCalibration=freezeFermataVelocityCalibration(decoder.velocityCalibration);
       if((decoder as OriginalFermataDecoder).diagnosticOnly===true||
          decoder.decode!==decode||decoder.decodeSequence!==decodeSequence||
@@ -264,4 +265,19 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       return ()=>{playbackListeners.delete(cb);};
     },
   };
+}
+
+/** Explicit production integration entry, not registered in the diagnostic
+ * Android shell. The caller must provide the independently reviewed table;
+ * neither a guessed calibration nor the APK inventory alone is an approval.
+ * Every Play/availability call independently checks the current native package.
+ */
+export function createReviewedFermataSessionEngine(
+  approvedCalibration:readonly number[],favorites:()=>ClipMeta[],
+):MusicEngine{
+  const calibration=freezeFermataVelocityCalibration(approvedCalibration);
+  return createFermataSessionEngine({
+    authorize:()=>authorizeReviewedCompatibleFermataDecoder(calibration),
+    favorites,
+  });
 }
