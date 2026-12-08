@@ -21,7 +21,7 @@ export type AudioSink = {
 export type ClipStore = {
   begin(settings: Settings, genres: string[]): Promise<Result<string>>;
   append(id: string, chunk: Uint8Array): Promise<Result<number>>;
-  finish(id: string): Promise<Result<ClipMeta>>;
+  finish(id: string, conditionedGenres?:string[]): Promise<Result<ClipMeta>>;
   abort(id: string): Promise<void>;
   /** If finish succeeds only AFTER a timeout, remove its unintended WAV. */
   discardFinished?(id: string): Promise<void>;
@@ -32,6 +32,7 @@ export class GeneratedPcmSession {
   private state: DispatchStatus = "idle";
   private id: string | null = null;
   private bytes = 0;
+  private readonly clipGenres=new Set<string>();
   private chain: Promise<unknown> = Promise.resolve();
   private stopRequested = false;
   // A failed terminal drain revokes outstanding writer receipts. Ordinary
@@ -56,7 +57,9 @@ export class GeneratedPcmSession {
    * Serialize every packet, preserving playback order and 120s WAV boundaries.
    * The returned Promise resolves only after actual queue/storage acknowledgement.
    */
-  submit(pcm: Uint8Array, admit?:()=>boolean): Promise<Result<number>> {
+  submit(pcm: Uint8Array, admit?:()=>boolean, conditionedGenre?:string): Promise<Result<number>> {
+    if(conditionedGenre!==undefined&&!/^g(0[1-9]|1[0-5])-s0[1-9]$/.test(conditionedGenre))
+      return Promise.resolve({ok:false,code:"ERROR",message:"Некорректный жанр партитуры"});
     if (this.stopRequested || this.state === "error") return Promise.resolve({
       ok:false, code:"UNAVAILABLE", message:"Поток остановлен",
     });
@@ -70,7 +73,7 @@ export class GeneratedPcmSession {
     this.pending++;
     // Copy immediately so a model reusing its output buffer cannot corrupt queued samples.
     const owned = pcm.slice();
-    const next = this.chain.then(()=>this.process(owned,admit)).finally(()=>{this.pending--;});
+    const next = this.chain.then(()=>this.process(owned,admit,conditionedGenre)).finally(()=>{this.pending--;});
     this.chain = next.then(()=>undefined,()=>undefined);
     return next;
   }
@@ -111,6 +114,7 @@ export class GeneratedPcmSession {
     }
     this.id = started.value;
     this.bytes = 0;
+    this.clipGenres.clear();
     this.state = "streaming";
     return {ok:true,value:undefined};
   }
@@ -136,7 +140,8 @@ export class GeneratedPcmSession {
     // The native disk writer is serial, but a commit can complete after our
     // timeout. Abort handles only an OPEN recording, not an already committed
     // WAV, so register a separate cleanup for a late successful finish.
-    const finishing = Promise.resolve().then(() => this.store.finish(id));
+    const genres=[...this.clipGenres];
+    const finishing = Promise.resolve().then(() => genres.length?this.store.finish(id,genres):this.store.finish(id));
     const finished = await this.bounded(finishing);
     if (!finished.ok || this.invalidated) {
       if (this.store.discardFinished) {
@@ -153,7 +158,7 @@ export class GeneratedPcmSession {
     return {ok:true,value:undefined};
   }
 
-  private async process(pcm:Uint8Array,admit?:()=>boolean):Promise<Result<number>> {
+  private async process(pcm:Uint8Array,admit?:()=>boolean,conditionedGenre?:string):Promise<Result<number>> {
     if (this.state === "error") return {ok:false,code:"ERROR",message:this.lastFailure ?? "Ошибка потока"};
     let processed = 0;
     try {
@@ -192,6 +197,8 @@ export class GeneratedPcmSession {
             written.value !== this.bytes + length)
           return this.fail("Android подтвердил неверную длину сохранённого WAV");
         this.bytes += length;
+        // Revoked or unacknowledged packets cannot influence favorite guidance.
+        if(conditionedGenre!==undefined)this.clipGenres.add(conditionedGenre);
         processed += length;
         if(this.bytes === PCM_SEGMENT_BYTES) {
           const ended = await this.finishIfOpen();
@@ -324,7 +331,7 @@ export function createNativeGeneratedPcmSession(settings:Settings,genres:string[
   const store:ClipStore={
     begin:async(s,g)=> (await library()).beginGenuineClip(s,g),
     append:async(id,bytes)=> (await library()).appendGenuineClipPcm(id,bytes),
-    finish:async(id)=> (await library()).finishGenuineClip(id),
+    finish:async(id,genres)=> (await library()).finishGenuineClip(id,genres),
     abort:async(id)=> (await library()).abortGenuineClip(id),
     discardFinished:async(id)=> (await library()).discardGenuineFinishedClip(id),
   };

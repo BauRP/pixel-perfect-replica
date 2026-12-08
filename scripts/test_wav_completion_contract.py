@@ -43,6 +43,15 @@ class WavCompletionIntegration(unittest.TestCase):
         self.assertLess(listing.index('!item.optBoolean("favorite")'),listing.index("verifyWavFile(clipFile(id))"))
         self.assertLess(listing.index("verifyWavFile(clipFile(id))"),listing.index("output.put(item)"))
 
+    def test_confirmed_conditioning_is_persisted_before_wav_publication(self):
+        library=(ROOT/"native/android/SoundWorldMusicLibraryPlugin.java").read_text()
+        finish=library.split("@PluginMethod public void finishClip(PluginCall call)",1)[1].split(
+            "private ArrayList<String> prune",1
+        )[0]
+        self.assertLess(finish.index('!unique.add((String)value)'),finish.index('recordingMetadata.put("genreIds",conditioned)'))
+        self.assertLess(finish.index('recordingMetadata.put("genreIds",conditioned)'),finish.index("saveIndex(index)"))
+        self.assertIn("SoundWorldClipLengthPolicy.canFinish(written)",finish)
+
     def test_export_is_not_visible_before_sha256_verification(self):
         src=(ROOT/"native/android/SoundWorldMusicLibraryPlugin.java").read_text()
         export=src.split("@PluginMethod public void export(PluginCall call)",1)[1].split(

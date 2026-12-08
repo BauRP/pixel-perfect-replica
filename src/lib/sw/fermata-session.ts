@@ -238,7 +238,9 @@ export async function runNativeFermataSession(
     // Do not start a foreground audio service while the first composition
     // is still being generated. Start only when genuine PCM is ready.
     const result=await renderContinuousVerifiedMidiToPcm(source,renderer,{
-      submit:async(bytes,admit)=>{
+      submit:async(bytes,admit,score)=>{
+        const selectedGenre=source.genreFor(score);
+        if(!selectedGenre)return {ok:false,code:"ERROR",message:"Не подтверждён жанр партитуры"};
         if(cancelled())
           return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
         if(admit&&!admit())return revokedPcm();
@@ -377,7 +379,7 @@ export async function runNativeFermataSession(
         // Native sink setup/binding may have taken time after the first PCM
         // was rendered. Revalidate the score before handing it to the queue.
         if(admit&&!admit())return revokedPcm();
-        return session.submit(bytes,admit);
+        return session.submit(bytes,admit,selectedGenre);
       },
       // A failed preflight owns neither Android output nor a WAV. The
       // generic renderer failure cleanup must not stop the unknown owner.

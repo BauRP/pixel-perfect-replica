@@ -369,3 +369,22 @@ describe("independent terminal output and WAV cleanup",()=>{
     expect(stop).toHaveBeenCalledTimes(1);
   });
 });
+
+
+it("persists only confirmed score genres across WAV boundaries, not initial selections or revoked packets",async()=>{
+  const r=rig();
+  const finish=vi.fn(async(id:string,_genres?:string[])=>r.store.finish(id));
+  const session=new GeneratedPcmSession(r.sink,{...r.store,finish},DEFAULT_SETTINGS,["g01-s01"]);
+  const chunk=new Uint8Array(PCM_TRANSFER_BYTES*16);
+  expect((await session.submit(chunk,()=>false,"g03-s01")).ok).toBe(false);
+  for(let i=0;i<PCM_MINIMUM_SAVE_BYTES/chunk.length;i++)
+    expect((await session.submit(chunk,undefined,"g02-s01")).ok).toBe(true);
+  for(let i=0;i<PCM_MINIMUM_SAVE_BYTES/chunk.length;i++)
+    expect((await session.submit(chunk,undefined,"g06-s01")).ok).toBe(true);
+  expect(finish).toHaveBeenNthCalledWith(1,"1",["g02-s01","g06-s01"]);
+  for(let i=0;i<PCM_MINIMUM_SAVE_BYTES/chunk.length;i++)
+    expect((await session.submit(chunk,undefined,"g08-s01")).ok).toBe(true);
+  expect(await session.stop()).toMatchObject({ok:true});
+  expect(finish).toHaveBeenNthCalledWith(2,"2",["g08-s01"]);
+  expect(r.recorded.map(c=>c.length)).toEqual([PCM_SEGMENT_BYTES,PCM_MINIMUM_SAVE_BYTES]);
+});

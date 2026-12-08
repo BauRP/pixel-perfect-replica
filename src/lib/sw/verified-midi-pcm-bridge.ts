@@ -26,7 +26,7 @@ export interface VerifiedMidiRenderer {
 export interface RealPcmConsumer {
   /** Recheck packet cancellation after asynchronous sink setup/queueing;
    * preference revocation applies only to the first packet of a score. */
-  submit(bytes:Uint8Array,admit?:()=>boolean):Promise<Result<number>>;
+  submit(bytes:Uint8Array,admit?:()=>boolean,score?:unknown):Promise<Result<number>>;
   /** Emergency stop for errors/cancelled generation; not after normal playback. */
   stop?():Promise<Result<void>>;
 }
@@ -165,7 +165,7 @@ export async function renderVerifiedMidiToPcm(
       const admit=()=>!options?.isCancelled?.()&&(!firstPacket||options?.isCurrent?.()!==false);
       const accepted=await awaitMidiExternal(()=>{
         if(!admit())return Promise.resolve(revokedPcm());
-        return consumer.submit(pcm,admit);
+        return consumer.submit(pcm,admit,score);
       },options?.isCancelled);
       if(!accepted.ok){
         if(position===0&&isPcmRevoked(accepted))return accepted;

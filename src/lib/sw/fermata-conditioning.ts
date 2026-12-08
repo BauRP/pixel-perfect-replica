@@ -26,6 +26,10 @@ export type FermataHeader = Readonly<{
 export type FermataHeaderResult =
   | {ok:true;value:FermataHeader}
   | {ok:false;reason:string};
+/** UI subgenre actually chosen for this conditioning, not acoustic classification. */
+export type FermataConditioningResult =
+  | {ok:true;value:FermataHeader;selectedGenreId:string}
+  | {ok:false;reason:string};
 export type HeaderInput = Readonly<{
   genre:FermataGenre;
   ensemble:FermataEnsemble;
@@ -157,7 +161,7 @@ const DEFAULT_INSTRUMENTS:Readonly<Record<FermataGenre,readonly string[]>>={
  * Hard dislikes always win, including aliases sharing a GM program and
  * percussion sub-instruments. Soft dislikes remain last-resort options.
  * A favorite with no faithful GM mapping fails instead of faking its sound. */
-export function buildFermataConditioning(request:Readonly<MusicRequest>,sequenceIndex=0):FermataHeaderResult {
+export function buildFermataConditioning(request:Readonly<MusicRequest>,sequenceIndex=0):FermataConditioningResult {
   if(!Number.isSafeInteger(sequenceIndex)||sequenceIndex<0)
     return {ok:false,reason:"Некорректный номер композиции"};
   if(request.instrumental!==true)
@@ -330,8 +334,9 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     genre==="classical"?"chamber":genre==="soundtrack"?"orchestral":"band";
   // Mood shifts modal bias; no claim to choose the user's exact musical key.
   const mode:FermataMode=request.mood<0?"minor":request.mood>0?"major":"none";
-  return createFermataHeader({
+  const header=createFermataHeader({
     genre,ensemble,tempoBpm:request.compositionBpm,keySignature:0,
     mode,numerator:4,denominator:4,programs,drums,
   });
+  return header.ok?{...header,selectedGenreId:preferred}:header;
 }

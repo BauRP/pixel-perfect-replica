@@ -36,6 +36,8 @@ describe("local, instrument-only adaptive model handoff",()=>{
     expect(req.genreCandidates).not.toContain("g01-s01");
     expect(req.excludedInstruments).toContain("i1-01");
     expect(Object.isFrozen(req)).toBe(true);
+    expect(source.genreFor(result)).toBe("g02-s01");
+    expect(source.genreFor(score())).toBeUndefined();
   });
   it("refuses to generate when all user-selected genres are blocked",async()=>{
     const s=setup();s.settings.dislikes["g02-s01"]="excluded";
@@ -49,9 +51,11 @@ describe("local, instrument-only adaptive model handoff",()=>{
     const source=new AdaptiveMidiSource({generate},s.inputs);
     const prepared=await source.next();
     expect(source.isCurrent(prepared)).toBe(true);
+    expect(source.genreFor(prepared)).toBe("g02-s01");
     expect(source.discardStale(prepared)).toBe(false);
     s.change();
     expect(source.isCurrent(prepared)).toBe(false);
+    expect(source.genreFor(prepared)).toBe("g02-s01");
     expect(source.discardStale(prepared)).toBe(true);
     const fresh=await source.next();
     expect(generate).toHaveBeenCalledTimes(2);

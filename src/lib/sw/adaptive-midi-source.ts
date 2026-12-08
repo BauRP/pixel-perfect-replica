@@ -53,6 +53,11 @@ export class AdaptiveMidiSource implements RealScoreSource {
   private pending:readonly DecodedMidiScore[]=[];
   private pendingRevision:number|null=null;
   private readonly scoreRevisions=new WeakMap<object,number>();
+  private readonly scoreGenres=new WeakMap<object,string>();
+  /** Preserve the admitted conditioning even when preferences change during playback. */
+  genreFor(score:unknown):string|undefined{
+    return typeof score==="object"&&score!==null?this.scoreGenres.get(score):undefined;
+  }
   constructor(private readonly generator:LicensedLocalMidiGenerator,
     private readonly inputs:LiveMusicRequestInputs,
     private readonly maxWaitMs=120_000) {}
@@ -265,7 +270,10 @@ export class AdaptiveMidiSource implements RealScoreSource {
       remainingFermataGenerationMs(compositionDeadline);
       if(signal?.aborted)throw Error("Музыкальная генерация остановлена");
       if(this.inputs.revision()!==revision)throw new MusicPreferencesChangedError("Настройки изменились: старый результат отклонён");
-      for(const part of accepted)this.scoreRevisions.set(part,revision);
+      for(const part of accepted){
+        this.scoreRevisions.set(part,revision);
+        this.scoreGenres.set(part,conditioning.selectedGenreId);
+      }
       this.pending=Object.freeze(accepted.slice(1));
       this.pendingRevision=this.pending.length?revision:null;
       // Advance conditioning once per actual model composition, not per cut.

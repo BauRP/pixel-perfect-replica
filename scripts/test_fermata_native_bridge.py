@@ -584,7 +584,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("request.cancelled.get()",read)
         self.assertIn("discardStoppedRenderedScore()",read)
         self.assertIn("native.bindMidiPcm({renderId:requestedId,audioSessionId:id})",adapter)
-        self.assertLess(session.index("await renderer.bindAudioSession(nativeSessionId)"),session.index("return session.submit(bytes,admit)"))
+        self.assertLess(session.index("await renderer.bindAudioSession(nativeSessionId)"),session.index("return session.submit(bytes,admit,selectedGenre)"))
 
     def test_model_cache_rejects_replaced_files_and_symbolic_links(self):
         model=src("native/android/SoundWorldFermataPlugin.java")

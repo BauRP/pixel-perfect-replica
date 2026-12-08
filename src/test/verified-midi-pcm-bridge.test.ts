@@ -310,3 +310,16 @@ it("fences a queued later PCM packet at the sequence deadline without revoking e
     expect(stop).toHaveBeenCalledTimes(1);
   }finally{clock.mockRestore();}
 });
+
+
+it("carries the exact score identity on every admitted PCM packet, including the final packet",async()=>{
+  const score=valid();let packets=0;
+  const result=await renderVerifiedMidiToPcm(score,{
+    ready:async()=>true,render:async input=>new Uint8Array(input.frameCount*4),
+  },{submit:async(bytes,_admit,origin)=>{
+    expect(origin).toBe(score);packets++;
+    return {ok:true,value:bytes.length};
+  }});
+  expect(result).toMatchObject({ok:true,frames:2_880_000});
+  expect(packets).toBe(240);
+});

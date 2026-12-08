@@ -12,7 +12,7 @@ import { confirmedFinishedClip } from "./clip-verification";
 interface LibraryPlugin {
   beginClip(args:{genreIdsJson:string;instrumentIdsJson:string;mood:number;speed:number}):Promise<{id:string}>;
   appendPcm(args:{id:string;base64:string}):Promise<{bytesWritten:number}>;
-  finishClip(args:{id:string}):Promise<{clip:ClipMeta}>;
+  finishClip(args:{id:string;genreIdsJson?:string}):Promise<{clip:ClipMeta}>;
   abortClip(args:{id:string}):Promise<{aborted:boolean}>;
   list(args:{filter:"recent"|"favorites"|"exports"|"journey"}):Promise<{items:ClipMeta[]}>;
   favorite(args:{id:string;value:boolean}):Promise<{updated:boolean}>;
@@ -55,9 +55,16 @@ export async function appendGenuineClipPcm(id:string,pcm:Uint8Array):Promise<Res
   try {const r=await native.appendPcm({id,base64:pcmToBase64(pcm)});return {ok:true,value:r.bytesWritten};}
   catch(e){return error(e);}
 }
-export async function finishGenuineClip(id:string):Promise<Result<ClipMeta>> {
+export async function finishGenuineClip(id:string,conditionedGenres?:string[]):Promise<Result<ClipMeta>> {
   if(!nativeMusicLibraryAvailable())return unavailable("Только Android");
-  try {const r=await native.finishClip({id});return confirmedFinishedClip(r.clip,id)?{ok:true,value:r.clip}:{ok:false,code:"ERROR",message:"Android вернул неверные данные завершённого WAV"};}
+  try {
+    const genres=conditionedGenres===undefined?undefined:[...conditionedGenres];
+    const r=await native.finishClip({id,...(genres===undefined?{}:{genreIdsJson:JSON.stringify(genres)})});
+    if(!confirmedFinishedClip(r.clip,id)||
+       (genres!==undefined&&(r.clip.genreIds.length!==genres.length||!genres.every((genre,i)=>r.clip.genreIds[i]===genre))))
+      return {ok:false,code:"ERROR",message:"Android вернул неверные данные завершённого WAV"};
+    return {ok:true,value:r.clip};
+  }
   catch(e){return error(e);}
 }
 export async function abortGenuineClip(id:string):Promise<void> {

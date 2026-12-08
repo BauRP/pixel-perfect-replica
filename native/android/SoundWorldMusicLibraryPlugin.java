@@ -238,6 +238,20 @@ public class SoundWorldMusicLibraryPlugin extends Plugin {
       }
       try {
         if (!SoundWorldClipLengthPolicy.canFinish(written)) throw new IllegalStateException("Готовая музыка должна звучать от 60 до 120 секунд");
+        // Only confirmed PCM conditioning belongs to the completed clip.
+        // Legacy callers without this field retain their existing metadata.
+        String conditionedJson=call.getString("genreIdsJson");
+        if(conditionedJson!=null) {
+          JSONArray conditioned=new JSONArray(conditionedJson);
+          java.util.HashSet<String> unique=new java.util.HashSet<>();
+          if(conditioned.length()<1||conditioned.length()>150) throw new IllegalArgumentException("Некорректные жанры WAV");
+          for(int i=0;i<conditioned.length();i++){
+            Object value=conditioned.get(i);
+            if(!(value instanceof String)||!((String)value).matches("g(0[1-9]|1[0-5])-s0[1-9]")||
+                !unique.add((String)value)) throw new IllegalArgumentException("Некорректный жанр WAV");
+          }
+          recordingMetadata.put("genreIds",conditioned);
+        }
         wavHeader(recording, written);
         recording.getFD().sync();
         recording.close(); recording = null;
