@@ -7,14 +7,14 @@ import type {FermataHeader} from "./fermata-conditioning";
 import {prepareFermataDiagnosticSegment} from "./fermata-score-segment";
 import {prepareFermataCompleteSequence,prepareFermataCompleteScores,prepareFermataCompleteScoresFromReceipt} from "./fermata-complete-sequence";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
+import type {Result} from "./engine";
 
-export function createCompatibleFermataSessionDecoder(calibration:readonly number[]){
+function createOriginalFormatDecoder(calibration:readonly number[]){
   const frozen=freezeFermataVelocityCalibration(calibration);
   const prepare=(tokens:readonly string[],header:Readonly<FermataHeader>)=>
     prepareFermataDiagnosticSegment(tokens,header,frozen);
   const prepareSequence=(tokens:readonly string[],header:Readonly<FermataHeader>)=>prepareFermataCompleteSequence(tokens,header,frozen);
   const decoder:OriginalFermataDecoder={
-    diagnosticOnly:true,
     velocityCalibration:frozen,
     async decodeValidatedContext(receipt,budget){
       const sequence=prepareFermataCompleteScoresFromReceipt(receipt,frozen,budget);
@@ -36,4 +36,25 @@ export function createCompatibleFermataSessionDecoder(calibration:readonly numbe
     },
   };
   return Object.freeze({...decoder,prepare,prepareSequence});
+}
+
+/** Developer-only; never promotes a diagnostic decoder. */
+export function createCompatibleFermataSessionDecoder(calibration:readonly number[]){
+  return Object.freeze({...createOriginalFormatDecoder(calibration),diagnosticOnly:true as const});
+}
+
+/** Future explicit admission entry: requires an independently approved table
+ * and actual reviewed packaged codec. No automatic registration or playback.
+ * Keep the host diagnostic implementation independent of the Android bridge. */
+export async function authorizeReviewedCompatibleFermataDecoder(approvedCalibration:readonly number[]):Promise<Result<OriginalFermataDecoder>>{
+  try{
+    const calibration=freezeFermataVelocityCalibration(approvedCalibration);
+    const {inspectFermataPackage,matchesReviewedFermataDecoder}=await import("./fermata-native");
+    const pack=await inspectFermataPackage();
+    if(!matchesReviewedFermataDecoder(pack,calibration))
+      return {ok:false,code:"UNAVAILABLE",message:"Не подтверждены оригинальный декодер и независимая калибровка Fermata"};
+    return {ok:true,value:createOriginalFormatDecoder(calibration)};
+  }catch(error){
+    return {ok:false,code:"UNAVAILABLE",message:error instanceof Error?error.message:"Нет подтверждённого декодера Fermata"};
+  }
 }

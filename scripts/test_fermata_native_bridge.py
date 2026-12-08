@@ -840,6 +840,20 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('ok:false,code:"UNAVAILABLE"',adapter)
         self.assertIn("generationReady:false",adapter)
         self.assertIn("withNativeDeadline(()=>native.inspect(),2500)",adapter)
+    def test_reviewed_codec_descriptor_is_separate_from_generation_readiness(self):
+        java=src("native/android/SoundWorldFermataPlugin.java")
+        inspect=java.split("private static JSObject inspectPackage(Context context,java.util.concurrent.atomic.AtomicBoolean cancelled)",1)[1].split("private static boolean allowedMusicLicense",1)[0]
+        self.assertLess(inspect.index('if(out.optBoolean("packageComplete"))'),inspect.index('readVerifiedTokenizer(context,files,"tokenizer/codec.json"'))
+        self.assertLess(inspect.index("if(calibration!=null)"),inspect.index('out.put("decoderStatus","verified-original")'))
+        self.assertIn('"verified-original".equals(codec.optString("decoderStatus"))',inspect)
+        self.assertIn('out.put("generationReady", false)',inspect)
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn('status?.decoderStatus==="verified-original"&&matchesReviewedFermataCalibration(status,values)',adapter)
+        decoder=src("src/lib/sw/fermata-session-decoder.ts")
+        self.assertIn('diagnosticOnly:true as const',decoder)
+        self.assertIn('if(!matchesReviewedFermataDecoder(pack,calibration))',decoder)
+        self.assertNotIn('authorizeReviewedCompatibleFermataDecoder',src("src/native/main.tsx"))
+
     def test_activated_before_router(self):
         main=src("src/native/main.tsx")
         self.assertIn("installNativeFermataAdapter()",main)

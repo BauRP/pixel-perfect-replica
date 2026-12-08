@@ -31,6 +31,8 @@ export type FermataPackageStatus = {
   generationReady:false;
   /** Present only after independent calibration review, not Play readiness. */
   velocityCalibration?:readonly number[];
+  /** Present only for the independently reviewed, hash-bound codec descriptor. */
+  decoderStatus?:"verified-original";
 };
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string;audioSessionId:number}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string;audioSessionId:number;timeoutMs:number}):Promise<unknown>;
   cancelGeneration(input:{operationId:string}):Promise<void>;
@@ -77,6 +79,10 @@ export function parseFermataPackageStatus(value:unknown):FermataPackageStatus|nu
     try{status["velocityCalibration"]=freezeFermataVelocityCalibration(data["velocityCalibration"]);}
     catch{return null;}
   }
+  if(data["decoderStatus"]!==undefined){
+    if(data["decoderStatus"]!=="verified-original"||status["packageComplete"]!==true||status["velocityCalibration"]===undefined)return null;
+    status["decoderStatus"]="verified-original";
+  }
   // A malicious/broken bridge claiming "generationReady" must never
   // enable AI until genuine model inference and PCM are integrated.
   return status as FermataPackageStatus;
@@ -87,6 +93,11 @@ export function matchesReviewedFermataCalibration(status:FermataPackageStatus|nu
   const reviewed=status?.velocityCalibration;
   return status?.packageComplete===true&&status.arm64Supported&&reviewed!==undefined&&
     reviewed.length===16&&values.length===16&&reviewed.every((v,i)=>v===values[i]);
+}
+
+/** Separate codec approval from a reviewed table and from actual playback. */
+export function matchesReviewedFermataDecoder(status:FermataPackageStatus|null,values:readonly number[]):boolean{
+  return status?.decoderStatus==="verified-original"&&matchesReviewedFermataCalibration(status,values);
 }
 
 export async function inspectFermataPackage():Promise<FermataPackageStatus|null> {

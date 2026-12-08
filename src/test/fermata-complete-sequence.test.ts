@@ -1,7 +1,8 @@
 import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
 import {prepareFermataCompleteSequence,prepareFermataCompleteSequenceFromReceipt,prepareFermataCompleteScores,prepareFermataCompleteScoresFromReceipt,createFermataDiagnosticSequenceSource} from "../lib/sw/fermata-complete-sequence";
-import {createCompatibleFermataSessionDecoder} from "../lib/sw/fermata-session-decoder";
+import {createCompatibleFermataSessionDecoder,authorizeReviewedCompatibleFermataDecoder} from "../lib/sw/fermata-session-decoder";
+import * as nativeFermata from "../lib/sw/fermata-native";
 import {splitFermataAtomicBars} from "../lib/sw/fermata-atomic-bars";
 import {decodeFermataAtomicNotes} from "../lib/sw/fermata-atomic-notes";
 import {fermataRun39} from "./fixtures/fermata-run39";
@@ -588,5 +589,38 @@ describe("generic original receipt MIDI handoff",()=>{
     expect(b.noteCount).toBe(570);
     expect(b.parts.map(p=>Array.from(p.midi))).toEqual(a.parts.map(p=>Array.from(p.midi)));
     expect(()=>prepareFermataCompleteSequenceFromReceipt({...receipt},calibration)).toThrow("Unverified");
+  });
+});
+
+
+describe("explicit reviewed compatible decoder admission",()=>{
+  const pack:nativeFermata.FermataPackageStatus={model:"haster/Fermata-0.2B-v1",runtime:"Alibaba/MNN",manifestPresent:true,modelPackaged:true,tokenizerPackaged:true,mnnPackaged:true,synthPackaged:true,soundbankPackaged:true,licenseEvidencePackaged:true,packageComplete:true,arm64Supported:true,generationReady:false,velocityCalibration:calibration};
+  it("does not promote a calibration or an unverified codec",async()=>{
+    const inspect=vi.spyOn(nativeFermata,"inspectFermataPackage");
+    try{
+      inspect.mockResolvedValue(null);
+      expect(await authorizeReviewedCompatibleFermataDecoder(calibration)).toMatchObject({ok:false});
+      inspect.mockResolvedValue(pack);
+      expect(await authorizeReviewedCompatibleFermataDecoder(calibration)).toMatchObject({ok:false});
+      inspect.mockResolvedValue({...pack,decoderStatus:"verified-original",velocityCalibration:calibration.map(x=>x-1)});
+      expect(await authorizeReviewedCompatibleFermataDecoder(calibration)).toMatchObject({ok:false});
+      expect(createCompatibleFermataSessionDecoder(calibration).diagnosticOnly).toBe(true);
+    }finally{inspect.mockRestore();}
+  });
+  it("connects an explicitly reviewed table to the complete original receipt path",async()=>{
+    const values=[...calibration];
+    const inspect=vi.spyOn(nativeFermata,"inspectFermataPackage").mockResolvedValue({...pack,decoderStatus:"verified-original"});
+    try{
+      const result=await authorizeReviewedCompatibleFermataDecoder(values);
+      expect(result.ok).toBe(true);
+      if(!result.ok)throw Error(result.message);
+      values[0]=1;
+      expect(result.value.diagnosticOnly).toBeUndefined();
+      expect(result.value.velocityCalibration).toEqual(calibration);
+      const receipt=createFermataContextReceipt(fermataRun39.tokens,header);
+      const decoded=await result.value.decodeValidatedContext!(receipt);
+      expect(verifyFermataDecodedParts(receipt.timeline,decoded,calibration).flatMap(p=>p.notes)).toHaveLength(570);
+      expect(pack.generationReady).toBe(false);
+    }finally{inspect.mockRestore();}
   });
 });

@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {readNativeFermataGenerationReceipt} from "../lib/sw/fermata-generation-receipt";
-import {explainFermataAvailability,parseFermataPackageStatus,matchesReviewedFermataCalibration} from "../lib/sw/fermata-native";
+import {explainFermataAvailability,parseFermataPackageStatus,matchesReviewedFermataCalibration,matchesReviewedFermataDecoder} from "../lib/sw/fermata-native";
 
 const status={
   model:"haster/Fermata-0.2B-v1",runtime:"Alibaba/MNN",
@@ -68,4 +68,16 @@ describe("single original generation receipt",()=>{
       expect(()=>readNativeFermataGenerationReceipt(invalid,"op",3)).toThrow();
     expect(()=>readNativeFermataGenerationReceipt(valid,"op",2)).toThrow();
   });
+});
+
+
+it("requires independent codec approval in addition to calibration",()=>{
+  const values=Array.from({length:16},(_,i)=>i+1);
+  expect(parseFermataPackageStatus({...status,decoderStatus:"verified-original"})).toBeNull();
+  expect(parseFermataPackageStatus({...status,velocityCalibration:values,decoderStatus:"not-implemented"})).toBeNull();
+  expect(matchesReviewedFermataDecoder(parseFermataPackageStatus({...status,velocityCalibration:values}),values)).toBe(false);
+  const reviewed=parseFermataPackageStatus({...status,velocityCalibration:values,decoderStatus:"verified-original"});
+  expect(matchesReviewedFermataDecoder(reviewed,values)).toBe(true);
+  expect(matchesReviewedFermataDecoder(reviewed,values.map(x=>x+1))).toBe(false);
+  expect(reviewed?.generationReady).toBe(false);
 });

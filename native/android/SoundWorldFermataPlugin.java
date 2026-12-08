@@ -419,7 +419,25 @@ public final class SoundWorldFermataPlugin extends Plugin {
       // Never expose a calibration from an incomplete package.
       if(out.optBoolean("packageComplete")){
         JSONArray calibration=reviewedVelocityCalibration(manifest);
-        if(calibration!=null)out.put("velocityCalibration",calibration);
+        if(calibration!=null){
+          out.put("velocityCalibration",calibration);
+          // A calibration does not prove approval of the original decoder.
+          // Read the exact hash-bound descriptor from the reviewed inventory.
+          if(cancelled!=null&&cancelled.get())return out;
+          JSONObject codec=new JSONObject(new String(
+            readVerifiedTokenizer(context,files,"tokenizer/codec.json",4*1024*1024),StandardCharsets.UTF_8));
+          if((cancelled==null||!cancelled.get())&&
+             "verified-original".equals(codec.optString("decoderStatus"))&&
+             "haster/Fermata-0.2B-v1".equals(codec.optString("model"))&&
+             "18b647098f579ee41db67c0ad4c7f7f39ce0eac1".equals(codec.optString("revision"))&&
+             codec.optInt("schemaVersion")==1&&codec.optInt("vocabularySize")==9507&&
+             codec.optInt("ticksPerQuarter")==24&&
+             "40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224".equals(codec.optString("originalVocabularySha256"))&&
+             "edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09".equals(codec.optString("originalBpeSha256"))&&
+             "atomic".equals(codec.optString("tokenizationForCheckpoint"))&&
+             Boolean.FALSE.equals(codec.opt("bpeMergesAppliedDuringTraining")))
+            out.put("decoderStatus","verified-original");
+        }
       }
     }catch(Exception ignored) {
       // Missing or corrupt package: fail closed; never claim that Fermata ran.
