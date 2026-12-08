@@ -2,7 +2,7 @@
  * Deliberately NOT installed by installNativeFermataAdapter: independent
  * production admission is still missing. No diagnostic decoder is accepted.
  */
-import {unavailableAdapters,withTimeout,type MusicEngine,type Result,type SessionState,type ClipMeta} from "./engine";
+import {getAdapters,unavailableAdapters,withTimeout,type MusicEngine,type Result,type SessionState,type ClipMeta} from "./engine";
 import {effectiveDirections,getSettingsSnapshot,type Settings} from "./settings";
 import {runFermataWithLiveInputs,type OriginalFermataDecoder} from "./fermata-session";
 import {inspectFermataPackage,matchesReviewedFermataDecoder} from "./fermata-native";
@@ -27,6 +27,8 @@ type Dependencies={
   /** Must be supplied by the eventual independently approved production gate. */
   authorize:Admission;
   favorites:()=>ClipMeta[];
+  /** The production library snapshot is local to one admitted session. */
+  createFavorites?:(isActive:()=>boolean)=>()=>ClipMeta[];
   inspect?:typeof inspectFermataPackage;
   run?:typeof runFermataWithLiveInputs;
 };
@@ -167,8 +169,9 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       if(!genres.some(id=>/^g\d{2}-s\d{2}$/.test(id))){
         const result=unavailable("Выберите музыкальное направление");accept(result);return result;
       }
+      const favorites=deps.createFavorites?.(()=>owner===current&&!abort.signal.aborted)??deps.favorites;
       accept(ok()); // accepted Play, NOT audible success
-      const result=await run(settings,genres,deps.favorites,admission.value,{signal:abort.signal},
+      const result=await run(settings,genres,favorites,admission.value,{signal:abort.signal},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
         audible=>{
           if(owner!==current||abort.signal.aborted)return;
@@ -267,17 +270,62 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   };
 }
 
+/** Optional guidance from the real native WAV library. Start a single read
+ * alongside preparation; a slow disk or lost callback cannot delay music.
+ * Each subsequent composition may refresh the confirmed snapshot. Never
+ * admit a late result into another session, and expire stale guidance.
+ */
+export function createSessionFavoriteSource(
+  read:()=>Promise<Result<ClipMeta[]>>,isActive:()=>boolean,now:()=>number=()=>performance.now(),
+):()=>ClipMeta[]{
+  const refreshMs=30_000,expiryMs=60_000;
+  let lastStarted=-Infinity,lastConfirmed=-Infinity,pending=false;
+  let snapshot:ClipMeta[]=[];
+  const refresh=()=>{
+    if(!isActive()||pending||now()-lastStarted<refreshMs)return;
+    lastStarted=now();pending=true;
+    void Promise.resolve().then(()=>isActive()?read():null).then(result=>{
+      if(!isActive())return;
+      // A failed read is unknown, not a dislike or a fabricated favorite.
+      if(!result?.ok||!Array.isArray(result.value)){
+        snapshot=[];lastConfirmed=-Infinity;return;
+      }
+      const seen=new Set<string>();
+      const next:ClipMeta[]=[];
+      for(const clip of result.value){
+        if(!clip||clip.favorite!==true||typeof clip.id!=="string"||!clip.id||
+           seen.has(clip.id)||!Array.isArray(clip.genreIds)||
+           !clip.genreIds.every(id=>typeof id==="string"))continue;
+        seen.add(clip.id);
+        next.push({...clip,genreIds:[...new Set(clip.genreIds)]});
+      }
+      snapshot=next;lastConfirmed=now();
+    }).catch(()=>{
+      if(isActive()){snapshot=[];lastConfirmed=-Infinity;}
+    }).finally(()=>{pending=false;});
+  };
+  refresh();
+  return ()=>{
+    if(!isActive())return [];
+    refresh();
+    if(now()-lastConfirmed>=expiryMs)return [];
+    return snapshot.map(clip=>({...clip,genreIds:[...clip.genreIds]}));
+  };
+}
+
 /** Explicit production integration entry, not registered in the diagnostic
  * Android shell. The caller must provide the independently reviewed table;
  * neither a guessed calibration nor the APK inventory alone is an approval.
  * Every Play/availability call independently checks the current native package.
  */
 export function createReviewedFermataSessionEngine(
-  approvedCalibration:readonly number[],favorites:()=>ClipMeta[],
+  approvedCalibration:readonly number[],favorites?:()=>ClipMeta[],
 ):MusicEngine{
   const calibration=freezeFermataVelocityCalibration(approvedCalibration);
   return createFermataSessionEngine({
     authorize:()=>authorizeReviewedCompatibleFermataDecoder(calibration),
-    favorites,
+    favorites:favorites??(()=>[]),
+    ...(!favorites?{createFavorites:(isActive:()=>boolean)=>
+      createSessionFavoriteSource(()=>getAdapters().library.listFavorites(),isActive)}:{}),
   });
 }

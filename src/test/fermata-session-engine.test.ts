@@ -1,11 +1,12 @@
 import {describe,it,expect,vi} from "vitest";
-import {createFermataSessionEngine,createReviewedFermataSessionEngine} from "../lib/sw/fermata-session-engine";
+import {createFermataSessionEngine,createReviewedFermataSessionEngine,createSessionFavoriteSource} from "../lib/sw/fermata-session-engine";
 import * as nativeFermata from "../lib/sw/fermata-native";
 import * as nativeSession from "../lib/sw/fermata-session";
 import type {OriginalFermataDecoder} from "../lib/sw/fermata-session";
 import type {FermataPackageStatus} from "../lib/sw/fermata-native";
 import type {SequenceOutcome} from "../lib/sw/continuous-midi-scores";
-import type {SessionState,Result} from "../lib/sw/engine";
+import type {SessionState,Result,ClipMeta} from "../lib/sw/engine";
+import {getAdapters} from "../lib/sw/engine";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
 import {confirmedPlaybackFrames,confirmedAudioDrain,validPlaybackObservation,confirmedNativeAudioStart} from "../lib/sw/native-pcm";
 const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"]};
@@ -440,5 +441,61 @@ describe("explicit reviewed production engine integration",()=>{
     const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>unreviewed,favorites:()=>[],run});
     expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"UNAVAILABLE"});
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("real local favorite guidance for admitted music",()=>{
+  const clip:ClipMeta={id:"fixture",createdAt:1,durationSec:120,genreIds:["g02-s01"],mood:0,speed:1,favorite:true};
+  const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+  it("starts immediately without waiting for disk and refreshes confirmed favorites only once per interval",async()=>{
+    let now=0,active=true;
+    let finish!:(r:Result<ClipMeta[]>)=>void;
+    const read=vi.fn(()=>new Promise<Result<ClipMeta[]>>(resolve=>{finish=resolve;}));
+    const favorites=createSessionFavoriteSource(read,()=>active,()=>now);
+    expect(favorites()).toEqual([]);
+    await flush();expect(read).toHaveBeenCalledTimes(1);
+    finish({ok:true,value:[clip,{...clip,genreIds:["g01-s01"]},{...clip,id:"not-favorite",favorite:false}]});
+    await flush();
+    expect(favorites().map(c=>c.genreIds)).toEqual([["g02-s01"]]);
+    favorites()[0]!.genreIds.push("g01-s01");
+    expect(favorites()[0]!.genreIds).toEqual(["g02-s01"]);
+    now=30000;expect(favorites()).toHaveLength(1);
+    await flush();expect(read).toHaveBeenCalledTimes(2);
+    now=60000;expect(favorites()).toEqual([]);await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    active=false;finish({ok:true,value:[clip]});await flush();
+    expect(favorites()).toEqual([]);
+  });
+  it("a successful empty read removes stale favorite guidance and a failed read does not block generation",async()=>{
+    let now=0;
+    const read=vi.fn<()=>Promise<Result<ClipMeta[]>>>()
+      .mockResolvedValueOnce({ok:true,value:[clip]})
+      .mockResolvedValueOnce({ok:true,value:[]})
+      .mockRejectedValueOnce(Error("disk unavailable"));
+    const favorites=createSessionFavoriteSource(read,()=>true,()=>now);
+    await flush();expect(favorites()).toHaveLength(1);
+    now=30000;favorites();await flush();expect(favorites()).toEqual([]);
+    now=60000;favorites();await flush();expect(favorites()).toEqual([]);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+  it("the reviewed engine reads the actual library only after admitted Play, not while checking availability",async()=>{
+    const inspect=vi.spyOn(nativeFermata,"inspectFermataPackage").mockResolvedValue(pack);
+    const read=vi.spyOn(getAdapters().library,"listFavorites").mockResolvedValue({ok:true,value:[clip]});
+    let finish!:(value:SequenceOutcome)=>void;
+    let favorites!:()=>ClipMeta[];
+    const run=vi.spyOn(nativeSession,"runFermataWithLiveInputs").mockImplementation(async(_s,_g,f)=>{
+      favorites=f;return new Promise(resolve=>{finish=resolve;});
+    });
+    try{
+      const engine=createReviewedFermataSessionEngine(calibration);
+      expect(await engine.checkAvailability()).toMatchObject({ok:true});
+      expect(read).not.toHaveBeenCalled();
+      expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+      await flush();expect(read).toHaveBeenCalledTimes(1);
+      expect(favorites()).toEqual([clip]);
+      const stopping=engine.stopLiveSession();finish(stopped);expect(await stopping).toMatchObject({ok:true});
+      expect(favorites()).toEqual([]);
+    }finally{inspect.mockRestore();read.mockRestore();run.mockRestore();}
   });
 });
