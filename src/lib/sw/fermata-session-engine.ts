@@ -10,6 +10,7 @@ import {authorizeReviewedCompatibleFermataDecoder} from "./fermata-session-decod
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import type {FermataLiveControls} from "./fermata-live-inputs";
 import type {RetainedPlaybackControls} from "./retained-playback-gate";
+import {withNativeDeadline} from "./native-call-deadline";
 
 type Owner={
   abort:AbortController;
@@ -278,16 +279,24 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
 export function createSessionFavoriteSource(
   read:()=>Promise<Result<ClipMeta[]>>,isActive:()=>boolean,now:()=>number=()=>performance.now(),
 ):()=>ClipMeta[]{
-  const refreshMs=30_000,expiryMs=60_000;
-  let lastStarted=-Infinity,lastConfirmed=-Infinity,pending=false;
+  const refreshMs=30_000,expiryMs=60_000,readTimeoutMs=10_000;
+  // A lost native callback may leave real work outstanding. Permit one
+  // recovery attempt, but never enqueue an unlimited number of disk reads.
+  const maxOutstanding=2;
+  let lastStarted=-Infinity,lastConfirmed=-Infinity,pending=false,outstanding=0;
   let snapshot:ClipMeta[]=[];
   const refresh=()=>{
-    if(!isActive()||pending||now()-lastStarted<refreshMs)return;
+    if(!isActive()||pending||outstanding>=maxOutstanding||now()-lastStarted<refreshMs)return;
     lastStarted=now();pending=true;
-    void Promise.resolve().then(()=>isActive()?read():null).then(result=>{
+    const expires=lastStarted+readTimeoutMs;
+    void withNativeDeadline(async()=>{
+      if(!isActive()||now()>=expires)return null;
+      outstanding++;
+      try{return await read();}finally{outstanding--;}
+    },readTimeoutMs).then(result=>{
       if(!isActive())return;
-      // A failed read is unknown, not a dislike or a fabricated favorite.
-      if(!result?.ok||!Array.isArray(result.value)){
+      // A failed or expired read is unknown, not a dislike or a fabricated favorite.
+      if(now()>=expires||!result?.ok||!Array.isArray(result.value)){
         snapshot=[];lastConfirmed=-Infinity;return;
       }
       const seen=new Set<string>();

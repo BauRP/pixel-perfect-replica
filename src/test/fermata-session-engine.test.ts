@@ -447,7 +447,7 @@ describe("explicit reviewed production engine integration",()=>{
 
 describe("real local favorite guidance for admitted music",()=>{
   const clip:ClipMeta={id:"fixture",createdAt:1,durationSec:120,genreIds:["g02-s01"],mood:0,speed:1,favorite:true};
-  const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+  const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
   it("starts immediately without waiting for disk and refreshes confirmed favorites only once per interval",async()=>{
     let now=0,active=true;
     let finish!:(r:Result<ClipMeta[]>)=>void;
@@ -478,6 +478,41 @@ describe("real local favorite guidance for admitted music",()=>{
     now=30000;favorites();await flush();expect(favorites()).toEqual([]);
     now=60000;favorites();await flush();expect(favorites()).toEqual([]);
     expect(read).toHaveBeenCalledTimes(3);
+  });
+  it("recovers from a lost native favorite callback and ignores its expired receipt",async()=>{
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+    try{
+      let late!:(r:Result<ClipMeta[]>)=>void;
+      const read=vi.fn<()=>Promise<Result<ClipMeta[]>>>()
+        .mockImplementationOnce(()=>new Promise(resolve=>{late=resolve;}))
+        .mockResolvedValue({ok:true,value:[{...clip,id:"fresh"}]});
+      const favorites=createSessionFavoriteSource(read,()=>true);
+      await flush();expect(read).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(favorites()).toEqual([]);await flush();
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(favorites().map(c=>c.id)).toEqual(["fresh"]);
+      late({ok:true,value:[clip]});await flush();
+      expect(favorites().map(c=>c.id)).toEqual(["fresh"]);
+    }finally{vi.useRealTimers();}
+  });
+  it("limits unresolved native reads and recovers when an expired call actually settles",async()=>{
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+    try{
+      let release!:(r:Result<ClipMeta[]>)=>void;
+      const read=vi.fn<()=>Promise<Result<ClipMeta[]>>>()
+        .mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}))
+        .mockImplementationOnce(()=>new Promise(()=>{}))
+        .mockResolvedValue({ok:true,value:[clip]});
+      const favorites=createSessionFavoriteSource(read,()=>true);
+      await flush();
+      await vi.advanceTimersByTimeAsync(30_000);favorites();await flush();
+      await vi.advanceTimersByTimeAsync(30_000);favorites();await flush();
+      expect(read).toHaveBeenCalledTimes(2);expect(favorites()).toEqual([]);
+      release({ok:true,value:[{...clip,id:"expired"}]});await flush();
+      expect(favorites()).toEqual([]);await flush();
+      expect(read).toHaveBeenCalledTimes(3);expect(favorites()).toEqual([clip]);
+    }finally{vi.useRealTimers();}
   });
   it("the reviewed engine reads the actual library only after admitted Play, not while checking availability",async()=>{
     const inspect=vi.spyOn(nativeFermata,"inspectFermataPackage").mockResolvedValue(pack);

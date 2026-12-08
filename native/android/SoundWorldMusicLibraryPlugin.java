@@ -332,10 +332,12 @@ public class SoundWorldMusicLibraryPlugin extends Plugin {
         for (JSONObject item:sorted) {
           String id=item.optString("id","");
           if (!validId(id) || !seen.add(id)) continue;
-          // A file with a matching name may be truncated/corrupt after a crash.
+          // Favorite guidance must not open every unrelated WAV on the
+          // same serial worker that writes the ongoing music.
+          if("favorites".equals(filter) && !item.optBoolean("favorite")) continue;
+          // Every returned file still needs the same strict integrity check.
           try { verifyWavFile(clipFile(id)); }
           catch (Exception invalidFile) { continue; }
-          if("favorites".equals(filter) && !item.optBoolean("favorite")) continue;
           if("exports".equals(filter) && (
                !item.has("exportedUri") ||
                !exportedCopyMatches(clipFile(id),
