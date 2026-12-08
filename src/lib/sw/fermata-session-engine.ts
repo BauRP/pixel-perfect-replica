@@ -73,16 +73,40 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       if(signal.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
       if(performance.now()>=deadline)return admissionTimeout();
       if(!allowed.ok)return allowed;
-      if(allowed.value.diagnosticOnly===true)
+      const decoder=allowed.value;
+      if(decoder.diagnosticOnly===true)
         return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен"};
-      const calibration=freezeFermataVelocityCalibration(allowed.value.velocityCalibration);
+      const calibration=freezeFermataVelocityCalibration(decoder.velocityCalibration);
+      // Bind this admission to one decoder implementation. The authorization
+      // provider may retain and mutate its original object during inspection.
+      const decode=decoder.decode;
+      const decodeSequence=decoder.decodeSequence;
+      const decodeValidatedContext=decoder.decodeValidatedContext;
+      if(typeof decode!=="function"||
+         (decodeSequence!==undefined&&typeof decodeSequence!=="function")||
+         (decodeValidatedContext!==undefined&&typeof decodeValidatedContext!=="function"))
+        return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён декодер Fermata"};
       if(performance.now()>=deadline)return admissionTimeout();
       const pack=await inspect();
       if(signal.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
       if(performance.now()>=deadline)return admissionTimeout();
       if(!matchesReviewedFermataCalibration(pack,calibration))
         return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён полный музыкальный пакет"};
-      return allowed;
+      const currentCalibration=freezeFermataVelocityCalibration(decoder.velocityCalibration);
+      if((decoder as OriginalFermataDecoder).diagnosticOnly===true||
+         decoder.decode!==decode||decoder.decodeSequence!==decodeSequence||
+         decoder.decodeValidatedContext!==decodeValidatedContext||
+         !calibration.every((value,index)=>value===currentCalibration[index]))
+        return {ok:false,code:"UNAVAILABLE",message:"Декодер Fermata изменился во время допуска"};
+      // Only these functions and this immutable calibration can be handed
+      // to the session. Every decoded note is still independently verified.
+      const admitted:OriginalFermataDecoder=Object.freeze({
+        velocityCalibration:calibration,
+        decode:decode.bind(decoder),
+        ...(decodeSequence?{decodeSequence:decodeSequence.bind(decoder)}:{}),
+        ...(decodeValidatedContext?{decodeValidatedContext:decodeValidatedContext.bind(decoder)}:{}),
+      });
+      return {ok:true,value:admitted};
     }catch(e){return {ok:false,code:"UNAVAILABLE",message:e instanceof Error?e.message:"Нет допуска Fermata"};}
   };
   // Admission is read-only. Cancellation revokes its result immediately,

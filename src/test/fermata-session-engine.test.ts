@@ -338,3 +338,53 @@ it("keeps the previous confirmed playback state if final drain declines a pause"
   expect(states.at(-1)).toBe("LIVE");
   const stopping=engine.stopLiveSession();finish(stopped);expect(await stopping).toMatchObject({ok:true});
 });
+
+
+it("rejects replacement of the original decoder or calibration during package inspection",async()=>{
+  for(const change of ["calibration","implementation","diagnostic"] as const){
+    const values=Array.from(calibration);
+    const candidate:{velocityCalibration:number[];decode:OriginalFermataDecoder["decode"];diagnosticOnly?:true}={
+      velocityCalibration:values,decode:async()=>null,
+    };
+    const run=vi.fn(async()=>stopped);
+    const engine=createFermataSessionEngine({
+      authorize:async()=>({ok:true,value:candidate}),favorites:()=>[],run,
+      inspect:async()=>{
+        if(change==="calibration")values[15]=127;
+        if(change==="implementation")candidate.decode=async()=>"replacement";
+        if(change==="diagnostic")candidate.diagnosticOnly=true;
+        return pack;
+      },
+    });
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(run).not.toHaveBeenCalled();
+  }
+});
+
+it("hands the session a frozen admitted calibration and fixed decoder methods",async()=>{
+  const values=Array.from(calibration);
+  const original=vi.fn(async()=>null);
+  const candidate={velocityCalibration:values,decode:original};
+  let admitted!:OriginalFermataDecoder;
+  let finish!:(value:SequenceOutcome)=>void;
+  const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=async(_s,_g,_f,d)=>{
+    admitted=d;
+    return new Promise(resolve=>{finish=resolve;});
+  };
+  const engine=createFermataSessionEngine({authorize:async()=>({ok:true,value:candidate}),inspect:async()=>pack,favorites:()=>[],run});
+  expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+  try{
+    const replacement=vi.fn(async()=>null);
+    candidate.decode=replacement;
+    values[15]=127;
+    expect(Object.isFrozen(admitted)).toBe(true);
+    expect(Object.isFrozen(admitted.velocityCalibration)).toBe(true);
+    expect(admitted.velocityCalibration).toEqual(calibration);
+    await Reflect.apply(admitted.decode,admitted,[]);
+    expect(original).toHaveBeenCalledTimes(1);
+    expect(replacement).not.toHaveBeenCalled();
+  }finally{
+    const stopping=engine.stopLiveSession();finish(stopped);
+    expect(await stopping).toMatchObject({ok:true});
+  }
+});
