@@ -18,6 +18,7 @@ import { HISTORY_DISK_SCAN_TIMEOUT_MS } from "@/lib/sw/history-loading";
 import { PlaybackEventOrder, reconcileHistoryPlayback } from "@/lib/sw/history-wav-seek";
 import { AmbientStabilizer, StepPaceEstimator, type Atmosphere } from "@/lib/sw/environment-smoothing";
 import { SoundRouteFence } from "@/lib/sw/sound-route-fence";
+import {primaryPlayerAction,primaryPlayerShowsPause,runPlayerPrimary} from "@/lib/sw/player-primary-command";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -188,9 +189,10 @@ function Player() {
   };
 
   const { engine, library } = getAdapters();
-  const playing = state === "LIVE" || state === "HISTORY" || state === "RESERVE";
   const live = state === "LIVE";
   const latestClip = latestRealClip(recentClips);
+  const primaryAction=primaryPlayerAction(state,storedPlayback,latestClip?.id);
+  const primaryPause=primaryPlayerShowsPause(primaryAction);
   const currentClip = recentClips.find(c=>c.id===storedPlayback.clipId) ?? latestClip;
   const previousClip = previousRealClip(recentClips,storedPlayback.clipId);
   const nextClip = nextRealClip(recentClips,storedPlayback.clipId);
@@ -203,16 +205,8 @@ function Player() {
   const healthWarnings = significantPlayerHealthAlerts(health);
 
   const onPlay = () => run(async () => {
-    const playSaved = !playing && storedPlayback.state==="stopped" &&
-      state==="UNAVAILABLE" && latestClip;
-    const r = storedPlayback.state==="playing"
-      ? await withTimeout(library.pauseStoredClip())
-      : storedPlayback.state==="paused" && storedPlayback.clipId
-        ? await withTimeout(library.playStoredClip(storedPlayback.clipId))
-        : playSaved
-          ? await withTimeout(library.playStoredClip(latestClip.id))
-          : await withTimeout(playing ? engine.pauseSession() : engine.startLiveSession(s));
-    notify.result(r, playSaved?"Воспроизведение сохранённого WAV":playing?"Пауза":"Запуск сессии");
+    const receipt=await runPlayerPrimary(primaryAction,engine,library,s,storedPlayback.clipId,latestClip?.id);
+    notify.result(receipt.result,receipt.label);
   });
   const onNext = () => run(async () => {
     if(state==="UNAVAILABLE"){
@@ -301,8 +295,8 @@ function Player() {
         })} className="grid size-11 place-items-center rounded-full text-foreground disabled:opacity-35">
           <SkipBack className="size-5" fill="currentColor" />
         </button>
-        <button aria-label={playing || storedPlayback.state==="playing" ? "Пауза" : "Играть"} disabled={busy||storedPlayback.state==="preparing"} onClick={onPlay} className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-play transition-transform active:scale-95 disabled:opacity-70">
-          {playing || storedPlayback.state==="playing" ? <Pause className="size-6" fill="currentColor" /> : <Play className="ml-1 size-6" fill="currentColor" />}
+        <button aria-label={primaryPause ? "Пауза" : "Играть"} disabled={busy||primaryAction==="blocked"} onClick={onPlay} className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-play transition-transform active:scale-95 disabled:opacity-70">
+          {primaryPause ? <Pause className="size-6" fill="currentColor" /> : <Play className="ml-1 size-6" fill="currentColor" />}
         </button>
         <button aria-label={state==="UNAVAILABLE"?"Следующий сохранённый фрагмент":"Следующая вариация"} disabled={busy||(state==="UNAVAILABLE"&&!nextClip)} onClick={onNext} className="grid size-11 place-items-center rounded-full text-foreground">
           <SkipForward className="size-5" fill="currentColor" />
@@ -327,7 +321,7 @@ function Player() {
         </div>}
       {!hasClip && <p className="mt-1 text-center text-xs text-muted-foreground">Предыдущих фрагментов пока нет</p>}
       {state==="UNAVAILABLE" && hasClip &&
-        <p className="mt-1 text-center text-xs text-muted-foreground">Нейросеть пока не подключена. Кнопка Play воспроизводит последний настоящий WAV.</p>}
+        <p className="mt-1 text-center text-xs text-muted-foreground">Если музыкальный движок недоступен, Play воспроизведёт последний настоящий WAV.</p>}
 
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         {[

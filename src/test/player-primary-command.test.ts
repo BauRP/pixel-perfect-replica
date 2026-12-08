@@ -1,0 +1,54 @@
+import {describe,it,expect,vi} from "vitest";
+import {primaryPlayerAction,primaryPlayerShowsPause,runPlayerPrimary} from "../lib/sw/player-primary-command";
+import {unavailableAdapters,type Result} from "../lib/sw/engine";
+import {DEFAULT_SETTINGS} from "../lib/sw/settings";
+const stopped={state:"stopped" as const,clipId:""};
+const ok=():Result=>({ok:true,value:undefined});
+const rig=()=>{
+  const engine={...unavailableAdapters.engine,
+    checkAvailability:vi.fn(async():Promise<Result<{model:string}>>=>({ok:true,value:{model:"Fermata"}})),
+    startLiveSession:vi.fn(async()=>ok()),pauseSession:vi.fn(async()=>ok()),resumeSession:vi.fn(async()=>ok())};
+  const library={...unavailableAdapters.library,playStoredClip:vi.fn(async(_id:string)=>ok()),pauseStoredClip:vi.fn(async()=>ok())};
+  return {engine,library};
+};
+describe("primary player command for admitted real music",()=>{
+  it("pauses preparation and resumes the retained owner rather than starting again",async()=>{
+    const {engine,library}=rig();
+    const pause=primaryPlayerAction("PREPARING",stopped);
+    expect(primaryPlayerShowsPause(pause)).toBe(true);
+    await runPlayerPrimary(pause,engine,library,DEFAULT_SETTINGS,"");
+    await runPlayerPrimary(primaryPlayerAction("PAUSED",stopped),engine,library,DEFAULT_SETTINGS,"");
+    expect(engine.pauseSession).toHaveBeenCalledTimes(1);
+    expect(engine.resumeSession).toHaveBeenCalledTimes(1);
+    expect(engine.startLiveSession).not.toHaveBeenCalled();
+  });
+  it("chooses the real live engine over a previously saved clip after actual admission",async()=>{
+    const {engine,library}=rig();
+    await runPlayerPrimary(primaryPlayerAction("UNAVAILABLE",stopped,"saved"),engine,library,DEFAULT_SETTINGS,"","saved");
+    expect(engine.checkAvailability).toHaveBeenCalledTimes(1);
+    expect(engine.startLiveSession).toHaveBeenCalledTimes(1);
+    expect(library.playStoredClip).not.toHaveBeenCalled();
+  });
+  it("falls back only on unavailable, not timeouts or failed admitted Play",async()=>{
+    const {engine,library}=rig();
+    const action=primaryPlayerAction("UNAVAILABLE",stopped,"saved");
+    engine.checkAvailability.mockResolvedValueOnce({ok:false,code:"UNAVAILABLE",message:"blocked"});
+    await runPlayerPrimary(action,engine,library,DEFAULT_SETTINGS,"","saved");
+    expect(library.playStoredClip).toHaveBeenCalledExactlyOnceWith("saved");
+    engine.checkAvailability.mockResolvedValueOnce({ok:false,code:"TIMEOUT",message:"unknown"});
+    expect((await runPlayerPrimary(action,engine,library,DEFAULT_SETTINGS,"","saved")).result).toMatchObject({ok:false,code:"TIMEOUT"});
+    engine.startLiveSession.mockResolvedValueOnce({ok:false,code:"UNAVAILABLE",message:"revoked"});
+    expect((await runPlayerPrimary(action,engine,library,DEFAULT_SETTINGS,"","saved")).result).toMatchObject({ok:false});
+    expect(library.playStoredClip).toHaveBeenCalledTimes(1);
+  });
+  it("preserves saved WAV ownership and blocks overlapping transitions",async()=>{
+    const {engine,library}=rig();
+    await runPlayerPrimary(primaryPlayerAction("PAUSED",{state:"playing",clipId:"saved"}),engine,library,DEFAULT_SETTINGS,"saved");
+    await runPlayerPrimary(primaryPlayerAction("PAUSED",{state:"paused",clipId:"saved"}),engine,library,DEFAULT_SETTINGS,"saved");
+    expect(library.pauseStoredClip).toHaveBeenCalledTimes(1);
+    expect(library.playStoredClip).toHaveBeenCalledExactlyOnceWith("saved");
+    expect(primaryPlayerAction("RECOVERING",stopped)).toBe("blocked");
+    expect(primaryPlayerAction("IDLE",{state:"preparing",clipId:"saved"})).toBe("blocked");
+    expect(engine.resumeSession).not.toHaveBeenCalled();
+  });
+});
