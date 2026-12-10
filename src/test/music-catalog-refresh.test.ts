@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createMusicCatalogRefresh,observeMusicCatalogChanges,publishCommittedMusic,trackMusicCatalogMutation} from "../lib/sw/music-catalog-refresh";
+import {createMusicCatalogRefresh,observeMusicCatalogChanges,publishCommittedMusic,trackMusicCatalogMutation,currentMusicFavoriteRevision} from "../lib/sw/music-catalog-refresh";
 
 describe("committed music refresh",()=>{
   it("coalesces repeated completion events and refuses stale snapshots",async()=>{
@@ -68,6 +68,15 @@ describe("committed music refresh",()=>{
       await expect(trackMusicCatalogMutation(Promise.reject(Error("native")))).rejects.toThrow("native");
       expect(current).toHaveBeenCalledTimes(1);
     }finally{offCurrent();}
+  });
+  it("increments preference revision only after a confirmed favorite mutation",async()=>{
+    const start=currentMusicFavoriteRevision();
+    await trackMusicCatalogMutation(Promise.resolve({ok:false}),true);
+    await trackMusicCatalogMutation(Promise.resolve({ok:true}));
+    publishCommittedMusic();
+    expect(currentMusicFavoriteRevision()).toBe(start);
+    await trackMusicCatalogMutation(Promise.resolve({ok:true}),true);
+    expect(currentMusicFavoriteRevision()).toBe(start+1);
   });
   it("waiting for a mutation refresh does not schedule a second disk scan",async()=>{
     let release!:()=>void;

@@ -1,5 +1,7 @@
 /** In-process invalidation for confirmed changes to the retained WAV catalog. */
 const listeners=new Set<()=>void>();
+let favoriteRevision=0;
+export function currentMusicFavoriteRevision():number{return favoriteRevision;}
 export function observeMusicCatalogChanges(listener:()=>void):()=>void{
   listeners.add(listener);
   return ()=>{listeners.delete(listener);};
@@ -14,8 +16,9 @@ function invalidateMusicCatalog():void{
 export function publishCommittedMusic():void{invalidateMusicCatalog();}
 /** Only a real positive mutation receipt invalidates the catalog, even when
  * the requesting screen has closed or its UI timeout has already expired. */
-export async function trackMusicCatalogMutation<T extends {ok:boolean}>(operation:Promise<T>):Promise<T>{
+export async function trackMusicCatalogMutation<T extends {ok:boolean}>(operation:Promise<T>,favoriteChanged=false):Promise<T>{
   const result=await operation;
+  if(result.ok&&favoriteChanged)favoriteRevision++;
   if(result.ok)invalidateMusicCatalog();
   return result;
 }

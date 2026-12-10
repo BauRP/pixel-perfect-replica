@@ -467,6 +467,24 @@ describe("real local favorite guidance for admitted music",()=>{
     active=false;finish({ok:true,value:[clip]});await flush();
     expect(favorites()).toEqual([]);
   });
+  it("drops old favorite guidance immediately and refuses a late pre-change disk receipt",async()=>{
+    let revision=0,active=true;
+    let finish!:(r:Result<ClipMeta[]>)=>void;
+    const read=vi.fn(()=>new Promise<Result<ClipMeta[]>>(resolve=>{finish=resolve;}));
+    const favorites=createSessionFavoriteSource(read,()=>active,()=>0,()=>revision);
+    await flush();finish({ok:true,value:[clip]});await flush();
+    expect(favorites()).toEqual([clip]);
+    revision++;expect(favorites()).toEqual([]);await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    revision++;expect(favorites()).toEqual([]);
+    finish({ok:true,value:[clip]});await flush();
+    expect(favorites()).toEqual([]);await flush();
+    expect(read).toHaveBeenCalledTimes(3);
+    finish({ok:true,value:[]});await flush();
+    expect(favorites()).toEqual([]);
+    active=false;revision++;expect(favorites()).toEqual([]);await flush();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
   it("a successful empty read removes stale favorite guidance and a failed read does not block generation",async()=>{
     let now=0;
     const read=vi.fn<()=>Promise<Result<ClipMeta[]>>>()

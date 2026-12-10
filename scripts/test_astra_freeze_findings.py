@@ -41,7 +41,7 @@ class AstraFreezeFindings(unittest.TestCase):
         self.assertIn("while(!closed&&dirty)",refresh)
         self.assertIn("!closed&&ticket===version",refresh)
         self.assertIn("if(!closed&&dirty)return request();",refresh)
-        self.assertIn("refreshAfter?trackMusicCatalogMutation(operation):operation",h)
+        self.assertIn("refreshAfter?trackMusicCatalogMutation(operation,refreshAfter===\"favorite\"):operation",h)
         self.assertIn("refreshCatalog.current?.settled()",h)
         self.assertIn("trackMusicCatalogMutation(library.markFavorite(",player)
         self.assertIn("trackMusicCatalogMutation(library.exportRealAudio(",player)

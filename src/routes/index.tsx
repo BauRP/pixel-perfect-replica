@@ -235,7 +235,7 @@ function Player() {
   const onHeart = () => run(async () => {
     if(!currentClip)return;
     const favorite=!currentClip.favorite;
-    const r=await withTimeout(trackMusicCatalogMutation(library.markFavorite(currentClip.id,favorite)));
+    const r=await withTimeout(trackMusicCatalogMutation(library.markFavorite(currentClip.id,favorite),true));
     if(r.ok)setRecentClips(prev=>prev.map(c=>c.id===currentClip.id?{...c,favorite}:c));
     if(r.ok)notify.saved("Избранное обновлено");else notify.result(r,"");
   });

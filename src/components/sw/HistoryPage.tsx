@@ -127,7 +127,7 @@ export default function HistoryPage(){
     return ()=>{alive=false;window.clearInterval(interval)};
   },[playback.clipId,playback.state]);
   const execute=async<T,>(action:()=>Promise<import("@/lib/sw/engine").Result<T>>,
-    message:string,refreshAfter=true,timeoutMs=5000)=>{
+    message:string,refreshAfter:"catalog"|"favorite"|false="catalog",timeoutMs=5000)=>{
     if(busyRef.current)return;
     busyRef.current=true;
     setBusy(true);
@@ -136,7 +136,7 @@ export default function HistoryPage(){
       // 48kHz stereo PCM. The normal 5s action timeout is far too short:
       // it caused false failures followed by duplicate export requests.
       const operation=action();
-      const result=await withTimeout(refreshAfter?trackMusicCatalogMutation(operation):operation,timeoutMs);
+      const result=await withTimeout(refreshAfter?trackMusicCatalogMutation(operation,refreshAfter==="favorite"):operation,timeoutMs);
       if(!result.ok){notify.result(result,"");setError(result.message);}
       else{if(message)notify.saved(message);if(refreshAfter)await refreshCatalog.current?.settled();}
     }catch(e){const m=e instanceof Error?e.message:"Неизвестная ошибка";setError(m);notify.error(m);}
@@ -179,11 +179,11 @@ export default function HistoryPage(){
           </button>}
           <button disabled={busy} aria-label={c.favorite?"Убрать из избранного":"В избранное"} aria-pressed={c.favorite}
             className="flex min-h-11 items-center gap-1 rounded-lg border border-border px-3 disabled:opacity-50"
-            onClick={()=>void execute(()=>library.markFavorite(c.id,!c.favorite),c.favorite?"Убрано из избранного":"Добавлено в избранное")}>
+            onClick={()=>void execute(()=>library.markFavorite(c.id,!c.favorite),c.favorite?"Убрано из избранного":"Добавлено в избранное","favorite")}>
             <Heart className={c.favorite?"size-4 fill-current text-rose-500":"size-4"}/>{c.favorite?"В избранном":"Нравится"}
           </button>
           <button disabled={busy} className="flex min-h-11 items-center gap-1 rounded-lg border border-border px-3 disabled:opacity-50"
-            onClick={()=>void execute(()=>library.exportRealAudio(c.id),"Файл сохранён на телефон",true,120000)}>
+            onClick={()=>void execute(()=>library.exportRealAudio(c.id),"Файл сохранён на телефон","catalog",120000)}>
             <Download className="size-4"/>Сохранить
           </button>
         </div>

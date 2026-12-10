@@ -11,6 +11,7 @@ import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import type {FermataLiveControls} from "./fermata-live-inputs";
 import type {RetainedPlaybackControls} from "./retained-playback-gate";
 import {withNativeDeadline} from "./native-call-deadline";
+import {currentMusicFavoriteRevision} from "./music-catalog-refresh";
 
 type Owner={
   abort:AbortController;
@@ -278,23 +279,27 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
  */
 export function createSessionFavoriteSource(
   read:()=>Promise<Result<ClipMeta[]>>,isActive:()=>boolean,now:()=>number=()=>performance.now(),
+  revision:()=>number=()=>0,
 ):()=>ClipMeta[]{
   const refreshMs=30_000,expiryMs=60_000,readTimeoutMs=10_000;
   // A lost native callback may leave real work outstanding. Permit one
   // recovery attempt, but never enqueue an unlimited number of disk reads.
   const maxOutstanding=2;
   let lastStarted=-Infinity,lastConfirmed=-Infinity,pending=false,outstanding=0;
+  let lastStartedRevision=-1,snapshotRevision=-1;
   let snapshot:ClipMeta[]=[];
   const refresh=()=>{
-    if(!isActive()||pending||outstanding>=maxOutstanding||now()-lastStarted<refreshMs)return;
-    lastStarted=now();pending=true;
+    const requestedRevision=revision();
+    if(!isActive()||pending||outstanding>=maxOutstanding||
+       (lastStartedRevision===requestedRevision&&now()-lastStarted<refreshMs))return;
+    lastStarted=now();lastStartedRevision=requestedRevision;pending=true;
     const expires=lastStarted+readTimeoutMs;
     void withNativeDeadline(async()=>{
-      if(!isActive()||now()>=expires)return null;
+      if(!isActive()||now()>=expires||revision()!==requestedRevision)return null;
       outstanding++;
       try{return await read();}finally{outstanding--;}
     },readTimeoutMs).then(result=>{
-      if(!isActive())return;
+      if(!isActive()||revision()!==requestedRevision)return;
       // A failed or expired read is unknown, not a dislike or a fabricated favorite.
       if(now()>=expires||!result?.ok||!Array.isArray(result.value)){
         snapshot=[];lastConfirmed=-Infinity;return;
@@ -308,16 +313,16 @@ export function createSessionFavoriteSource(
         seen.add(clip.id);
         next.push({...clip,genreIds:[...new Set(clip.genreIds)]});
       }
-      snapshot=next;lastConfirmed=now();
+      snapshot=next;lastConfirmed=now();snapshotRevision=requestedRevision;
     }).catch(()=>{
-      if(isActive()){snapshot=[];lastConfirmed=-Infinity;}
+      if(isActive()&&revision()===requestedRevision){snapshot=[];lastConfirmed=-Infinity;}
     }).finally(()=>{pending=false;});
   };
   refresh();
   return ()=>{
     if(!isActive())return [];
     refresh();
-    if(now()-lastConfirmed>=expiryMs)return [];
+    if(snapshotRevision!==revision()||now()-lastConfirmed>=expiryMs)return [];
     return snapshot.map(clip=>({...clip,genreIds:[...clip.genreIds]}));
   };
 }
@@ -335,6 +340,6 @@ export function createReviewedFermataSessionEngine(
     authorize:()=>authorizeReviewedCompatibleFermataDecoder(calibration),
     favorites:favorites??(()=>[]),
     ...(!favorites?{createFavorites:(isActive:()=>boolean)=>
-      createSessionFavoriteSource(()=>getAdapters().library.listFavorites(),isActive)}:{}),
+      createSessionFavoriteSource(()=>getAdapters().library.listFavorites(),isActive,undefined,currentMusicFavoriteRevision)}:{}),
   });
 }
