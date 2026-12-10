@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createMusicCatalogRefresh,observeCommittedMusic,publishCommittedMusic} from "../lib/sw/music-catalog-refresh";
+import {createMusicCatalogRefresh,observeMusicCatalogChanges,publishCommittedMusic,trackMusicCatalogMutation} from "../lib/sw/music-catalog-refresh";
 
 describe("committed music refresh",()=>{
   it("coalesces repeated completion events and refuses stale snapshots",async()=>{
@@ -42,14 +42,46 @@ describe("committed music refresh",()=>{
   });
   it("isolates listener errors and stops notifying closed screens",()=>{
     const good=vi.fn();
-    const offBad=observeCommittedMusic(()=>{throw Error("fixture");});
-    const offGood=observeCommittedMusic(good);
+    const offBad=observeMusicCatalogChanges(()=>{throw Error("fixture");});
+    const offGood=observeMusicCatalogChanges(good);
     try{
       publishCommittedMusic();
       expect(good).toHaveBeenCalledTimes(1);
       offGood();publishCommittedMusic();
       expect(good).toHaveBeenCalledTimes(1);
     }finally{offBad();offGood();}
+  });
+  it("publishes only a positive mutation receipt to the currently open screen",async()=>{
+    const old=vi.fn(),current=vi.fn();
+    let confirm!:(r:{ok:boolean;value?:number})=>void;
+    const offOld=observeMusicCatalogChanges(old);
+    const pending=trackMusicCatalogMutation(new Promise<{ok:boolean;value?:number}>(resolve=>{confirm=resolve;}));
+    offOld();
+    const offCurrent=observeMusicCatalogChanges(current);
+    try{
+      expect(current).not.toHaveBeenCalled();
+      confirm({ok:true,value:42});
+      expect(await pending).toEqual({ok:true,value:42});
+      expect(old).not.toHaveBeenCalled();
+      expect(current).toHaveBeenCalledTimes(1);
+      await trackMusicCatalogMutation(Promise.resolve({ok:false}));
+      await expect(trackMusicCatalogMutation(Promise.reject(Error("native")))).rejects.toThrow("native");
+      expect(current).toHaveBeenCalledTimes(1);
+    }finally{offCurrent();}
+  });
+  it("waiting for a mutation refresh does not schedule a second disk scan",async()=>{
+    let release!:()=>void;
+    const read=vi.fn(async()=>{await new Promise<void>(resolve=>{release=resolve;});});
+    const refresh=createMusicCatalogRefresh(read);
+    const off=observeMusicCatalogChanges(()=>{void refresh.request();});
+    try{
+      await trackMusicCatalogMutation(Promise.resolve({ok:true}));
+      expect(read).toHaveBeenCalledTimes(1);
+      const pending=refresh.settled();
+      expect(refresh.settled()).toBe(pending);
+      release();await pending;
+      expect(read).toHaveBeenCalledTimes(1);
+    }finally{off();refresh.dispose();}
   });
   it("reports current read errors and permits a later explicit refresh",async()=>{
     let fail=true;

@@ -1,18 +1,24 @@
-/** In-process signal for a successfully committed native generated WAV.
- * It is an invalidation, not an invented history item. No polling or native
- * listener is needed. Subscribers always read the actual retained catalog. */
+/** In-process invalidation for confirmed changes to the retained WAV catalog. */
 const listeners=new Set<()=>void>();
-export function observeCommittedMusic(listener:()=>void):()=>void{
+export function observeMusicCatalogChanges(listener:()=>void):()=>void{
   listeners.add(listener);
   return ()=>{listeners.delete(listener);};
 }
-export function publishCommittedMusic():void{
+function invalidateMusicCatalog():void{
   for(const listener of [...listeners]){
     if(!listeners.has(listener))continue;
     try{listener();}catch{/* A screen cannot break the audio writer. */}
   }
 }
 
+export function publishCommittedMusic():void{invalidateMusicCatalog();}
+/** Only a real positive mutation receipt invalidates the catalog, even when
+ * the requesting screen has closed or its UI timeout has already expired. */
+export async function trackMusicCatalogMutation<T extends {ok:boolean}>(operation:Promise<T>):Promise<T>{
+  const result=await operation;
+  if(result.ok)invalidateMusicCatalog();
+  return result;
+}
 /** Coalesce notifications during an outstanding catalog read. A newer
  * request invalidates the previous snapshot and schedules one fresh read.
  * Disposing a page revokes both outstanding and queued results. */
@@ -43,5 +49,5 @@ export function createMusicCatalogRefresh(
     });
     return active;
   };
-  return {request,dispose:()=>{closed=true;dirty=false;version++;}};
+  return {request,settled:()=>active??Promise.resolve(),dispose:()=>{closed=true;dirty=false;version++;}};
 }

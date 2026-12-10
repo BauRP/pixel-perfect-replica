@@ -20,7 +20,7 @@ import { AmbientStabilizer, StepPaceEstimator, type Atmosphere } from "@/lib/sw/
 import { SoundRouteFence } from "@/lib/sw/sound-route-fence";
 import {primaryPlayerAction,primaryPlayerShowsPause,runPlayerPrimary} from "@/lib/sw/player-primary-command";
 import {canReturnToLive,playStoredAfterLiveRelease,returnToLive} from "@/lib/sw/player-handoff";
-import {createMusicCatalogRefresh,observeCommittedMusic} from "@/lib/sw/music-catalog-refresh";
+import {createMusicCatalogRefresh,observeMusicCatalogChanges,trackMusicCatalogMutation} from "@/lib/sw/music-catalog-refresh";
 import {normalizeHistoryClips} from "@/lib/sw/history-metadata";
 
 export const Route = createFileRoute("/")({
@@ -47,7 +47,6 @@ function Player() {
   const [state, setState] = useState<SessionState>("IDLE");
   const [busy, setBusy] = useState(false);
   const [recentClips,setRecentClips]=useState<ClipMeta[]>([]);
-  const refreshCatalog=useRef<ReturnType<typeof createMusicCatalogRefresh>|null>(null);
   const [storedPlayback,setStoredPlayback]=useState<{state:"playing"|"paused"|"stopped"|"preparing";clipId:string}>({state:"stopped",clipId:""});
   const busyRef = useRef(false);
   const playbackOrder = useRef(new PlaybackEventOrder());
@@ -91,8 +90,7 @@ function Player() {
       const r=await withTimeout(lib.listJourney(),HISTORY_DISK_SCAN_TIMEOUT_MS);
       if(isCurrent()&&r.ok)setRecentClips(normalizeHistoryClips(r.value).clips);
     });
-    refreshCatalog.current=refresh;
-    const offCommitted=observeCommittedMusic(()=>{void refresh.request();});
+    const offCommitted=observeMusicCatalogChanges(()=>{void refresh.request();});
     // Recover completed WAVs whose catalog update was interrupted by a crash.
     void (async()=>{
       await withTimeout(lib.recoverLocalMetadata(),HISTORY_DISK_SCAN_TIMEOUT_MS);
@@ -109,7 +107,7 @@ function Player() {
         if(v.error)notify.error(v.error);
       }
     });
-    return ()=>{mounted=false;offCommitted();refresh.dispose();if(refreshCatalog.current===refresh)refreshCatalog.current=null;off()};
+    return ()=>{mounted=false;offCommitted();refresh.dispose();off()};
   },[]);
   useEffect(()=>{
     if(storedPlayback.state==="stopped"){
@@ -236,17 +234,18 @@ function Player() {
   };
   const onHeart = () => run(async () => {
     if(!currentClip)return;
-    const r=await withTimeout(library.markFavorite(currentClip.id,!currentClip.favorite));
-    if(r.ok)setRecentClips(prev=>prev.map(c=>c.id===currentClip.id?{...c,favorite:!c.favorite}:c));
-    if(r.ok){void refreshCatalog.current?.request();notify.saved("Избранное обновлено");}else notify.result(r,"");
+    const favorite=!currentClip.favorite;
+    const r=await withTimeout(trackMusicCatalogMutation(library.markFavorite(currentClip.id,favorite)));
+    if(r.ok)setRecentClips(prev=>prev.map(c=>c.id===currentClip.id?{...c,favorite}:c));
+    if(r.ok)notify.saved("Избранное обновлено");else notify.result(r,"");
   });
   const onExport = () => run(async () => {
     if(!currentClip)return;
     // The native MediaStore read-back may hash up to two minutes of WAV.
     // The old 5-second timeout falsely reported export failures and invited
     // duplicate user taps even when Android completed the file correctly.
-    const r = await withTimeout(library.exportRealAudio(currentClip.id),120_000);
-    if (r.ok){void refreshCatalog.current?.request();notify.saved("Файл сохранён на телефон");} else notify.result(r, "");
+    const r = await withTimeout(trackMusicCatalogMutation(library.exportRealAudio(currentClip.id)),120_000);
+    if (r.ok)notify.saved("Файл сохранён на телефон"); else notify.result(r, "");
   });
 
   const dirs = effectiveDirections(s);

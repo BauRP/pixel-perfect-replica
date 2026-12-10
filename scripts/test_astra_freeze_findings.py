@@ -29,8 +29,23 @@ class AstraFreezeFindings(unittest.TestCase):
 
     def test_07_history_refresh_single_flight(self):
         h = src("src/components/sw/HistoryPage.tsx")
-        self.assertIn("if(reloadInFlight.current)return reloadInFlight.current;",h)
-        self.assertIn("reloadInFlight.current=joined;",h)
+        refresh = src("src/lib/sw/music-catalog-refresh.ts")
+        player = src("src/routes/index.tsx")
+        for page in (h, player):
+            self.assertIn("createMusicCatalogRefresh(",page)
+            self.assertIn("observeMusicCatalogChanges(()=>{void refresh.request();})",page)
+            self.assertIn("offCommitted();refresh.dispose()",page)
+        self.assertIn("refreshCatalog.current?.request()",h)
+        self.assertIn("if(active)return active;",refresh)
+        self.assertIn("active=loop.finally(",refresh)
+        self.assertIn("while(!closed&&dirty)",refresh)
+        self.assertIn("!closed&&ticket===version",refresh)
+        self.assertIn("if(!closed&&dirty)return request();",refresh)
+        self.assertIn("refreshAfter?trackMusicCatalogMutation(operation):operation",h)
+        self.assertIn("refreshCatalog.current?.settled()",h)
+        self.assertIn("trackMusicCatalogMutation(library.markFavorite(",player)
+        self.assertIn("trackMusicCatalogMutation(library.exportRealAudio(",player)
+        self.assertIn("if(result.ok)invalidateMusicCatalog();",refresh)
 
     def test_08_microphone_commands_are_bounded(self):
         j = src("native/android/SoundWorldSensorsPlugin.java")

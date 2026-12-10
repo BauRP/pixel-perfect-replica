@@ -12,7 +12,7 @@ import { wavTimestamp, type WavProgress } from "@/lib/sw/wav-progress";
 import { verifiedHistoryProgress, verifiedHistorySeek, reconcileHistoryPlayback, PlaybackEventOrder, LatestHistoryRequest, historyClipCanStop } from "@/lib/sw/history-wav-seek";
 import { HISTORY_DISK_SCAN_TIMEOUT_MS, historyIsEmpty, type HistoryLoadPhase } from "@/lib/sw/history-loading";
 import { normalizeHistoryClips } from "@/lib/sw/history-metadata";
-import {createMusicCatalogRefresh,observeCommittedMusic} from "@/lib/sw/music-catalog-refresh";
+import {createMusicCatalogRefresh,observeMusicCatalogChanges,trackMusicCatalogMutation} from "@/lib/sw/music-catalog-refresh";
 
 type LibraryData={last:ClipMeta[];fav:ClipMeta[];exp:ClipMeta[];journey:ClipMeta[]};
 type Playback={state:"playing"|"paused"|"stopped"|"preparing";clipId:string};
@@ -77,7 +77,7 @@ export default function HistoryPage(){
       setLoadPhase("error");
     });
     refreshCatalog.current=refresh;
-    const offCommitted=observeCommittedMusic(()=>{void refresh.request();});
+    const offCommitted=observeMusicCatalogChanges(()=>{void refresh.request();});
     void withTimeout(library.recoverLocalMetadata(),HISTORY_DISK_SCAN_TIMEOUT_MS).then(r=>{if(mounted){if(!r.ok)setError(r.message);void refresh.request();}});
     // Capture the event revision BEFORE the async native read. A newer
     // MediaPlayer callback always wins over a late initial snapshot.
@@ -135,9 +135,10 @@ export default function HistoryPage(){
       // Native MediaStore export hashes and reads back up to 120 seconds of
       // 48kHz stereo PCM. The normal 5s action timeout is far too short:
       // it caused false failures followed by duplicate export requests.
-      const result=await withTimeout(action(),timeoutMs);
+      const operation=action();
+      const result=await withTimeout(refreshAfter?trackMusicCatalogMutation(operation):operation,timeoutMs);
       if(!result.ok){notify.result(result,"");setError(result.message);}
-      else{if(message)notify.saved(message);if(refreshAfter)await reload();}
+      else{if(message)notify.saved(message);if(refreshAfter)await refreshCatalog.current?.settled();}
     }catch(e){const m=e instanceof Error?e.message:"Неизвестная ошибка";setError(m);notify.error(m);}
     finally{busyRef.current=false;setBusy(false);}
   };
