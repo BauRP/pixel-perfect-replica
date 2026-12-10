@@ -20,6 +20,8 @@ import { AmbientStabilizer, StepPaceEstimator, type Atmosphere } from "@/lib/sw/
 import { SoundRouteFence } from "@/lib/sw/sound-route-fence";
 import {primaryPlayerAction,primaryPlayerShowsPause,runPlayerPrimary} from "@/lib/sw/player-primary-command";
 import {canReturnToLive,playStoredAfterLiveRelease,returnToLive} from "@/lib/sw/player-handoff";
+import {createMusicCatalogRefresh,observeCommittedMusic} from "@/lib/sw/music-catalog-refresh";
+import {normalizeHistoryClips} from "@/lib/sw/history-metadata";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -45,6 +47,7 @@ function Player() {
   const [state, setState] = useState<SessionState>("IDLE");
   const [busy, setBusy] = useState(false);
   const [recentClips,setRecentClips]=useState<ClipMeta[]>([]);
+  const refreshCatalog=useRef<ReturnType<typeof createMusicCatalogRefresh>|null>(null);
   const [storedPlayback,setStoredPlayback]=useState<{state:"playing"|"paused"|"stopped"|"preparing";clipId:string}>({state:"stopped",clipId:""});
   const busyRef = useRef(false);
   const playbackOrder = useRef(new PlaybackEventOrder());
@@ -82,15 +85,18 @@ function Player() {
   useEffect(()=>{
     const lib=getAdapters().library;
     let mounted=true;
-    // Recover completed WAVs whose catalog update was interrupted by a crash.
-    // Native recovery runs on the disk worker, never on the Android UI thread.
-    void (async()=>{
-      // Android uses a serial disk worker; validating large genuine WAV
-      // libraries must not time out after 5 seconds on the home Player.
-      await withTimeout(lib.recoverLocalMetadata(),HISTORY_DISK_SCAN_TIMEOUT_MS);
-      if(!mounted)return;
+    // Subscribe before recovery: a confirmed generation completion may
+    // arrive while the first catalog read is still pending.
+    const refresh=createMusicCatalogRefresh(async isCurrent=>{
       const r=await withTimeout(lib.listJourney(),HISTORY_DISK_SCAN_TIMEOUT_MS);
-      if(mounted&&r.ok)setRecentClips(r.value);
+      if(isCurrent()&&r.ok)setRecentClips(normalizeHistoryClips(r.value).clips);
+    });
+    refreshCatalog.current=refresh;
+    const offCommitted=observeCommittedMusic(()=>{void refresh.request();});
+    // Recover completed WAVs whose catalog update was interrupted by a crash.
+    void (async()=>{
+      await withTimeout(lib.recoverLocalMetadata(),HISTORY_DISK_SCAN_TIMEOUT_MS);
+      if(mounted)await refresh.request();
     })();
     const revision=playbackOrder.current.snapshot();
     void currentStoredPlayback().then(x=>{
@@ -103,7 +109,7 @@ function Player() {
         if(v.error)notify.error(v.error);
       }
     });
-    return ()=>{mounted=false;off()};
+    return ()=>{mounted=false;offCommitted();refresh.dispose();if(refreshCatalog.current===refresh)refreshCatalog.current=null;off()};
   },[]);
   useEffect(()=>{
     if(storedPlayback.state==="stopped"){
@@ -196,9 +202,12 @@ function Player() {
   const primaryPause=primaryPlayerShowsPause(primaryAction);
   const storedNavigation=storedPlayback.state!=="stopped"||state==="UNAVAILABLE";
   const canReturn=canReturnToLive(state,storedPlayback);
-  const currentClip = recentClips.find(c=>c.id===storedPlayback.clipId) ?? latestClip;
-  const previousClip = previousRealClip(recentClips,storedPlayback.clipId);
-  const nextClip = nextRealClip(recentClips,storedPlayback.clipId);
+  // A playing WAV that is not yet in the catalog must never let Heart or
+  // Export target a different, older file while the refresh is pending.
+  const currentClip = storedPlayback.clipId?latestRealClip(recentClips.filter(c=>c.id===storedPlayback.clipId)):latestClip;
+  const knownSelection=!storedPlayback.clipId||currentClip!==null;
+  const previousClip = knownSelection?previousRealClip(recentClips,storedPlayback.clipId):null;
+  const nextClip = knownSelection?nextRealClip(recentClips,storedPlayback.clipId):null;
   const hasClip = !!currentClip; // only real, verified and completed files
   // Hide any cached sensor display immediately when user enables the
   // no-analysis privacy mode, not five seconds after the last callback.
@@ -229,7 +238,7 @@ function Player() {
     if(!currentClip)return;
     const r=await withTimeout(library.markFavorite(currentClip.id,!currentClip.favorite));
     if(r.ok)setRecentClips(prev=>prev.map(c=>c.id===currentClip.id?{...c,favorite:!c.favorite}:c));
-    if(r.ok)notify.saved("Избранное обновлено");else notify.result(r,"");
+    if(r.ok){void refreshCatalog.current?.request();notify.saved("Избранное обновлено");}else notify.result(r,"");
   });
   const onExport = () => run(async () => {
     if(!currentClip)return;
@@ -237,7 +246,7 @@ function Player() {
     // The old 5-second timeout falsely reported export failures and invited
     // duplicate user taps even when Android completed the file correctly.
     const r = await withTimeout(library.exportRealAudio(currentClip.id),120_000);
-    if (r.ok) notify.saved("Файл сохранён на телефон"); else notify.result(r, "");
+    if (r.ok){void refreshCatalog.current?.request();notify.saved("Файл сохранён на телефон");} else notify.result(r, "");
   });
 
   const dirs = effectiveDirections(s);

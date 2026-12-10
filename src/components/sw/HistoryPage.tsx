@@ -12,6 +12,7 @@ import { wavTimestamp, type WavProgress } from "@/lib/sw/wav-progress";
 import { verifiedHistoryProgress, verifiedHistorySeek, reconcileHistoryPlayback, PlaybackEventOrder, LatestHistoryRequest, historyClipCanStop } from "@/lib/sw/history-wav-seek";
 import { HISTORY_DISK_SCAN_TIMEOUT_MS, historyIsEmpty, type HistoryLoadPhase } from "@/lib/sw/history-loading";
 import { normalizeHistoryClips } from "@/lib/sw/history-metadata";
+import {createMusicCatalogRefresh,observeCommittedMusic} from "@/lib/sw/music-catalog-refresh";
 
 type LibraryData={last:ClipMeta[];fav:ClipMeta[];exp:ClipMeta[];journey:ClipMeta[]};
 type Playback={state:"playing"|"paused"|"stopped"|"preparing";clipId:string};
@@ -31,16 +32,14 @@ export default function HistoryPage(){
   const busyRef=useRef(false);
   const playbackOrder=useRef(new PlaybackEventOrder());
   const loadOrder=useRef(new LatestHistoryRequest());
-  const reloadInFlight=useRef<Promise<void>|null>(null);
+  const refreshCatalog=useRef<ReturnType<typeof createMusicCatalogRefresh>|null>(null);
   const stopInFlight=useRef(false);
   const [error,setError]=useState("");
   const [playback,setPlayback]=useState<Playback>({state:"stopped",clipId:""});
   const [measured,setMeasured]=useState<{clipId:string;progress:WavProgress}|null>(null);
   const [seekDraft,setSeekDraft]=useState<{clipId:string;positionMs:number}|null>(null);
   const library=getAdapters().library;
-  const reload=useCallback(():Promise<void>=>{
-    if(reloadInFlight.current)return reloadInFlight.current;
-    const work=(async()=>{
+  const readCatalog=useCallback(async (isCurrent:()=>boolean):Promise<void>=>{
     const ticket=loadOrder.current.begin();
     setLoadPhase("loading");
     // All four native list requests use ONE serial disk queue. The exported
@@ -52,7 +51,7 @@ export default function HistoryPage(){
       withTimeout(library.listExports(),HISTORY_DISK_SCAN_TIMEOUT_MS),
       withTimeout(library.listJourney(),HISTORY_DISK_SCAN_TIMEOUT_MS),
     ]);
-    if(!loadOrder.current.accepts(ticket))return;
+    if(!isCurrent()||!loadOrder.current.accepts(ticket))return;
     const errorResult=results.find(r=>!r.ok);
     if(errorResult && !errorResult.ok){
       setError(errorResult.message);
@@ -69,14 +68,17 @@ export default function HistoryPage(){
     const skipped = last.skipped + fav.skipped + exp.skipped + journey.skipped;
     setError(skipped ? `Не удалось показать ${skipped} записей с повреждёнными идентификаторами. Файлы не удалены.` : "");
     setLoadPhase(skipped ? "error" : "ready");
-    })();
-    const joined=work.finally(()=>{if(reloadInFlight.current===joined)reloadInFlight.current=null;});
-    reloadInFlight.current=joined;
-    return joined;
   },[library]);
+  const reload=useCallback(()=>refreshCatalog.current?.request()??Promise.resolve(),[]);
   useEffect(()=>{
     let mounted=true;
-    void withTimeout(library.recoverLocalMetadata(),HISTORY_DISK_SCAN_TIMEOUT_MS).then(r=>{if(mounted){if(!r.ok)setError(r.message);void reload();}});
+    const refresh=createMusicCatalogRefresh(readCatalog,error=>{
+      setError(error instanceof Error?error.message:"Не удалось обновить историю");
+      setLoadPhase("error");
+    });
+    refreshCatalog.current=refresh;
+    const offCommitted=observeCommittedMusic(()=>{void refresh.request();});
+    void withTimeout(library.recoverLocalMetadata(),HISTORY_DISK_SCAN_TIMEOUT_MS).then(r=>{if(mounted){if(!r.ok)setError(r.message);void refresh.request();}});
     // Capture the event revision BEFORE the async native read. A newer
     // MediaPlayer callback always wins over a late initial snapshot.
     const initialRevision=playbackOrder.current.snapshot();
@@ -90,8 +92,8 @@ export default function HistoryPage(){
         if(state.error){setError(state.error);notify.error(state.error)}
       }
     });
-    return ()=>{mounted=false;loadOrder.current.cancel();unsubscribe();};
-  },[library,reload]);
+    return ()=>{mounted=false;offCommitted();refresh.dispose();if(refreshCatalog.current===refresh)refreshCatalog.current=null;loadOrder.current.cancel();unsubscribe();};
+  },[library,readCatalog]);
   // Poll only while the History page is open and a real native WAV is active.
   // Never estimate playback time from a timer or a saved clip's metadata.
   useEffect(()=>{

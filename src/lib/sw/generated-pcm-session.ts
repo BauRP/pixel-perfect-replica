@@ -7,6 +7,7 @@
 import type { ClipMeta, Result } from "./engine";
 import type { Settings } from "./settings";
 import {isPcmRevoked,revokedPcm} from "./pcm-admission";
+import {publishCommittedMusic} from "./music-catalog-refresh";
 
 export const PCM_BYTES_PER_SECOND = 48000 * 2 * 2;
 export const PCM_SEGMENT_BYTES = PCM_BYTES_PER_SECOND * 120;
@@ -48,7 +49,8 @@ export class GeneratedPcmSession {
   private readonly operationTimeoutMs = 12000;
 
   constructor(private readonly sink: AudioSink, private readonly store: ClipStore,
-    private readonly settings: Settings, private readonly genres: string[]) {}
+    private readonly settings: Settings, private readonly genres: string[],
+    private readonly onCommitted?:()=>void) {}
 
   get status() { return { state: this.state, bytesInCurrentClip: this.bytes,
     completedClips: this.completed, pendingPackets: this.pending, error: this.lastFailure }; }
@@ -155,6 +157,9 @@ export class GeneratedPcmSession {
     this.completed++;
     this.id = null;
     this.bytes = 0;
+    // Only a successful, non-revoked finish may invalidate the real catalog.
+    // Screen callbacks never participate in the storage transaction.
+    try{this.onCommitted?.();}catch{/* observer isolation */}
     return {ok:true,value:undefined};
   }
 
@@ -335,5 +340,5 @@ export function createNativeGeneratedPcmSession(settings:Settings,genres:string[
     abort:async(id)=> (await library()).abortGenuineClip(id),
     discardFinished:async(id)=> (await library()).discardGenuineFinishedClip(id),
   };
-  return new GeneratedPcmSession(sink,store,settings,genres);
+  return new GeneratedPcmSession(sink,store,settings,genres,publishCommittedMusic);
 }

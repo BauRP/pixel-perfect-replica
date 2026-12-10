@@ -33,13 +33,14 @@ describe("real PCM stream without fabricated audio",()=>{
     expect(r.recorded).toHaveLength(0);
   });
   it("writes exact PCM frames in order and finishes only an existing clip",async()=>{
-    const r=rig();const p=new GeneratedPcmSession(r.sink,r.store,DEFAULT_SETTINGS,[]);
+    const r=rig();const committed=vi.fn();const p=new GeneratedPcmSession(r.sink,r.store,DEFAULT_SETTINGS,[],committed);
     const b=new Uint8Array(240);
     expect((await p.submit(b)).ok).toBe(true);
     expect((await p.submit(b)).ok).toBe(true);
     expect((await p.stop()).ok).toBe(true);
     expect(r.recorded).toEqual([{id:"1",length:480,finished:false,aborted:true}]);
     expect(p.status.completedClips).toBe(0);
+    expect(committed).not.toHaveBeenCalled();
   });
   it("checks admission after waiting behind an earlier packet",async()=>{
     const r=rig();let release:()=>void=()=>{};
@@ -149,7 +150,8 @@ describe("real PCM stream without fabricated audio",()=>{
   it("two concurrent stops never finish the same WAV twice",async()=>{
     const r=rig();let finishes=0;
     const store={...r.store,finish:async(id:string)=>{finishes++;return r.store.finish(id);}};
-    const p=new GeneratedPcmSession(r.sink,store,DEFAULT_SETTINGS,[]);
+    const committed=vi.fn();
+    const p=new GeneratedPcmSession(r.sink,store,DEFAULT_SETTINGS,[],committed);
     const chunk=new Uint8Array(PCM_TRANSFER_BYTES*16);
     for(let i=0;i<PCM_MINIMUM_SAVE_BYTES/chunk.length;i++)
       expect((await p.submit(chunk)).ok).toBe(true);
@@ -157,6 +159,7 @@ describe("real PCM stream without fabricated audio",()=>{
     expect(a.ok&&b.ok).toBe(true);
     expect(finishes).toBe(1);
     expect(p.status.completedClips).toBe(1);
+    expect(committed).toHaveBeenCalledTimes(1);
   });
   it("a disk failure stops audible output as well as aborting the incomplete WAV",async()=>{
     const r=rig();let stops=0;
