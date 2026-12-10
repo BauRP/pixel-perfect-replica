@@ -4,6 +4,7 @@ import {NativeSensorOperations} from "./serial-native-operations";
 import {withNativeDeadline} from "./native-call-deadline";
 import {MusicControlPlanner} from "./music-control";
 import {musicSettingsRevisionKey} from "./music-preferences";
+import {createFavoriteAwareRevision} from "./music-catalog-refresh";
 import type {Atmosphere} from "./environment-smoothing";
 import type {LiveMusicRequestInputs} from "./adaptive-midi-source";
 
@@ -25,6 +26,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const planner=new MusicControlPlanner();
   const cleanup:Unsubscribe[]=[];
   let closed=false,revision=0,lastBird=0,lastBirdObservation=0;
+  const requestRevision=createFavoriteAwareRevision(()=>revision);
   const lifecycle=new NativeSensorOperations();
   let requested=false,captureEnabled=false,ownsMic=false,ownsSteps=false;
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0,stepsFaultVersion=0;
@@ -410,5 +412,5 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   return {inputs:{currentSettings:getSettingsSnapshot,
     currentPlan:()=>planner.plan(getSettingsSnapshot(),Date.now()),
     currentFavorites:()=>favorites().slice(),
-    revision:()=>revision},close,activateMusic,startCapture,stopCapture,suspendCapture};
+    revision:requestRevision},close,activateMusic,startCapture,stopCapture,suspendCapture};
 }

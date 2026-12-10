@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createMusicCatalogRefresh,observeMusicCatalogChanges,publishCommittedMusic,trackMusicCatalogMutation,currentMusicFavoriteRevision} from "../lib/sw/music-catalog-refresh";
+import {createMusicCatalogRefresh,observeMusicCatalogChanges,publishCommittedMusic,trackMusicCatalogMutation,currentMusicFavoriteRevision,createFavoriteAwareRevision} from "../lib/sw/music-catalog-refresh";
 
 describe("committed music refresh",()=>{
   it("coalesces repeated completion events and refuses stale snapshots",async()=>{
@@ -77,6 +77,22 @@ describe("committed music refresh",()=>{
     expect(currentMusicFavoriteRevision()).toBe(start);
     await trackMusicCatalogMutation(Promise.resolve({ok:true}),true);
     expect(currentMusicFavoriteRevision()).toBe(start+1);
+  });
+  it("combines session-local revision with confirmed favorite changes without inheriting old events",async()=>{
+    await trackMusicCatalogMutation(Promise.resolve({ok:true}),true);
+    let local=0;
+    const revision=createFavoriteAwareRevision(()=>local);
+    expect(revision()).toBe(0);
+    local++;expect(revision()).toBe(1);
+    await trackMusicCatalogMutation(Promise.resolve({ok:false}),true);
+    await trackMusicCatalogMutation(Promise.resolve({ok:true}));
+    publishCommittedMusic();
+    expect(revision()).toBe(1);
+    await trackMusicCatalogMutation(Promise.resolve({ok:true}),true);
+    await trackMusicCatalogMutation(Promise.resolve({ok:true}),true);
+    expect(revision()).toBe(3);
+    local++;expect(revision()).toBe(4);
+    expect(createFavoriteAwareRevision(()=>0)()).toBe(0);
   });
   it("waiting for a mutation refresh does not schedule a second disk scan",async()=>{
     let release!:()=>void;

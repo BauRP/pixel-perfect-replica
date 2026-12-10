@@ -2,6 +2,12 @@
 const listeners=new Set<()=>void>();
 let favoriteRevision=0;
 export function currentMusicFavoriteRevision():number{return favoriteRevision;}
+/** A session's own settings/sensor revision and explicit favorite changes
+ * share the existing unplayed-score fence. No observer or extra disk read. */
+export function createFavoriteAwareRevision(localRevision:()=>number):()=>number{
+  const initialFavoriteRevision=currentMusicFavoriteRevision();
+  return ()=>localRevision()+currentMusicFavoriteRevision()-initialFavoriteRevision;
+}
 export function observeMusicCatalogChanges(listener:()=>void):()=>void{
   listeners.add(listener);
   return ()=>{listeners.delete(listener);};

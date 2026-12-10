@@ -2,11 +2,31 @@ import {describe,it,expect,vi,afterEach} from "vitest";
 import {getAdapters,registerAdapters,type EnvironmentEvent,type Result} from "../lib/sw/engine";
 import {getSettingsSnapshot,updateSettings,DEFAULT_SETTINGS} from "../lib/sw/settings";
 import {createLiveFermataInputs,type FermataLiveControls} from "../lib/sw/fermata-live-inputs";
+import {trackMusicCatalogMutation,publishCommittedMusic} from "../lib/sw/music-catalog-refresh";
 const previous=getAdapters();
 const saved=getSettingsSnapshot();
 const ok=():Result=>({ok:true,value:undefined});
 afterEach(()=>{registerAdapters(previous);updateSettings(()=>saved);vi.restoreAllMocks();});
 describe("live musical context lifecycle",()=>{
+  it("fences prepared music on confirmed favorite changes without opening either sensor",async()=>{
+    const startMic=vi.fn(async()=>ok()),startMotion=vi.fn(async()=>ok());
+    registerAdapters({environment:{...previous.environment,startCapture:startMic},activity:{...previous.activity,startCapture:startMotion}});
+    const live=createLiveFermataInputs(()=>[]);
+    try{
+      live.activateMusic();
+      const initial=live.inputs.revision();
+      await trackMusicCatalogMutation(Promise.resolve({ok:false}),true);
+      await trackMusicCatalogMutation(Promise.resolve({ok:true}));
+      publishCommittedMusic();
+      expect(live.inputs.revision()).toBe(initial);
+      await trackMusicCatalogMutation(Promise.resolve({ok:true}),true);
+      expect(live.inputs.revision()).toBe(initial+1);
+      updateSettings(s=>({...s,speed:s.speed===3?2:3}));
+      expect(live.inputs.revision()).toBe(initial+2);
+      expect(startMic).not.toHaveBeenCalled();
+      expect(startMotion).not.toHaveBeenCalled();
+    }finally{await live.close();}
+  });
   it("starts with user preferences and does not need either sensor permission",async()=>{
     vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
     updateSettings(()=>({...DEFAULT_SETTINGS,speed:2}));
