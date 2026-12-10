@@ -77,6 +77,32 @@ class SigningTests(unittest.TestCase):
                 run.assert_not_called()
             self.assertFalse((root/"out.aab").exists())
 
+    def test_signing_requires_exact_reviewed_unsigned_aab_sha256(self):
+        from scripts.test_aab_manifest import manifest
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            source=root/"unsigned.aab"
+            key=root/"test.p12"
+            key.touch()
+            with zipfile.ZipFile(source,"w") as bundle:
+                bundle.writestr("base/manifest/AndroidManifest.xml",manifest())
+                bundle.writestr("base/assets/offline-music/tokenizer/codec.json",'{"decoderStatus":"verified-original"}')
+            digest=hashlib.sha256(source.read_bytes()).hexdigest()
+            with patch.object(signing,"verify"), patch.object(signing.subprocess,"run") as run:
+                for invalid in (None,"bad","0"*64):
+                    with self.subTest(digest=invalid), self.assertRaisesRegex(ValueError,"AAB SHA-256"):
+                        signing.sign(source,root/"out.aab",key,"fixture","a"*64,(42,"1.2.3"),invalid)
+                run.assert_not_called()
+            # A second bundle can have the same version but different bytes.
+            with zipfile.ZipFile(source,"a") as bundle:
+                bundle.writestr("base/assets/extra.txt",b"changed after review")
+            with patch.object(signing,"verify"), patch.object(signing.subprocess,"run") as run:
+                with self.assertRaisesRegex(ValueError,"differs from verified build"):
+                    signing.sign(source,root/"out.aab",key,"fixture","a"*64,(42,"1.2.3"),digest)
+                run.assert_not_called()
+            self.assertFalse((root/"out.aab").exists())
+            signing.verify_source_sha256(source,hashlib.sha256(source.read_bytes()).hexdigest().upper())
+
     def test_rejects_unsafe_bundle_entries_before_signing(self):
         with tempfile.TemporaryDirectory() as tmp:
             source=Path(tmp)/"fixture.aab"

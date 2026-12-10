@@ -113,6 +113,7 @@
 §228: APK №287 (48623637836) success для §227. №2: закрыт конкретный разрыв release identity: прежде явные release versionCode/versionName проверялись только у APK, а AAB сравнивался по offline payload. Добавлен ограниченный reader корневого compiled protobuf manifest AAPT2 (официальная Resources.proto), проверяет package, точные versionCode/versionName и отсутствие неожиданного versionCodeMajor, отклоняет повреждённые/дублированные/неоднозначные поля и ссылки. Reviewed AAB workflow теперь передаёт ту же explicit версию в проверку реально собранного AAB; локальный signing требует explicit version-code/version-name и проверяет их на неизменяемой копии до jarsigner. Existing license/decoder/native/web/signature gates не изменены. Новые 4 unittest methods с 9 отрицательными protobuf cases и ZIP fixture реально выполнены локально (подставные AAB, не реальный Android bundle); добавлена regression signing, изменён CI contract. Полный новый CI и reviewed release-format сборка ещё не подтверждены. Предварительно №2 99,85→99,9 (+0,05 п.п.) за связанный release identity до сборки и подписи; №15 99,99%, №14 99,9%, №4 97,7%, 11 завершённых направлений неизменны, общий 99,832667% (1497,49/15), прирост +0,003333 п.п. Независимые velocity и license/decoder review отсутствуют, BLOCKED, generationReady=false, LIVE off, require_music_bundle=false; production APK/AAB не допущены. Ручная приёмка отдельно.
 §229: APK №288 (48625144592) in_progress, Fermata №146 (48625144695) queued для §228 на момент сверки; APK №287 success для §227. №15: закрыта связь между подтверждённым избранным в Player/History и реальным адаптивным Fermata source: успешная favorite mutation увеличивает отдельную in-process revision, export и WAV finish её не меняют. Следующий запрос preferences сразу исключает устаревший snapshot, может перечитать реальное избранное до прежнего 30s interval; запоздалое чтение предыдущей revision не публикуется. Сохранены nonblocking startup, expiry, max 2 outstanding, no periodic polling, no listener leak. Изолированная строгая типизация двух изменённых helpers с подставными типами/дедлайном и 5 поведенческих сценариев Node реально выполнены, добавлены 2 Vitest scenarios и актуализирован source contract; полный новый CI не подтверждён. №15 остаётся 99,99%, №2 99,9%, №14 99,9%, №4 97,7%, 11 готовых направлений неизменны, общий 99,832667% (1497,49/15), прирост 0 п.п. Независимые velocity и license/decoder review отсутствуют, BLOCKED, generationReady=false, LIVE off, require_music_bundle=false; production release не допущен. Ручная приёмка отдельно, не создавать искусственные пакеты.
 §230: APK №289 (48625996773) success для §229; APK №288 (48625144592) и Fermata №146 (48625144695) success для §228. №15: завершена функциональная связь explicit favorite mutation → session-local request revision → существующий AdaptiveMidiSource/continuous-midi-scores fence для in-flight и unplayed подготовленных партитур. Каждая новая сессия берёт исходное значение общего счётчика; не наследует старые события. Успешные изменения favorite складываются с действующими settings/sensor revisions; export, WAV finish и отрицательные receipts не меняют musical revision. Нет нового polling, listener, доступа к датчикам, немедленного Stop/flush принятого PCM или ослабления существующего bounded recovery. Следующая генерация использует текущий подтверждённый favorite snapshot, а при недоступном чтении нейтральный запрос; частые изменения по-прежнему ограничены существующим budget recovery. Изолированный tsc с strict/noImplicitReturns/noUncheckedIndexedAccess/exactOptionalPropertyTypes и 6/6 Node assertions для exact нового helper с действующим revision/mutation code реально выполнены; добавлены 2 Vitest tests, полный новый CI не подтверждён. №15 99,99%, №2 99,9%, №14 99,9%, №4 97,7%, 11 готовых направлений неизменны, общий 99,832667% (1497,49/15), прирост 0 п.п. Независимая оригинальная velocity mapping и exact license/decoder review отсутствуют, BLOCKED, generationReady=false, LIVE off, require_music_bundle=false; полный музыкальный выпуск не допущен. Не создавать искусственные пакеты при отсутствии конкретных функциональных задач или новых внешних доказательств. Ручная приёмка отдельно.
+§231: APK №290 (48628580823) success для §230. №15: новый подтверждённый favorite revision теперь может немедленно начать независимое чтение, не ожидая устаревшего callback, в пределах прежних двух зарезервированных слотов. Reservation до dispatch, ticket-scoped release, запрет старого результата и нейтральный запрос без ожидания сохранены. №2: локальная подпись reviewed AAB теперь требует --source-sha256 из сводки подтверждённой сборки; потоковый SHA-256 проверяется на той же неизменяемой частной копии перед jarsigner, в дополнение к package/version, license, decoder и certificate gates. Добавлены Vitest и Python regression tests. Изолированный TS helper с подставными типами/дедлайном: strict/noImplicitReturns/noUncheckedIndexedAccess/exactOptionalPropertyTypes и 9 Node assertions прошли; точный новый Python digest helper — 6 сценариев прошли. Полный проектный CI §231 пока не подтверждён, локальная полная сборка недоступна. №15 99,99%, №2 99,9%, №14 99,9%, №4 97,7%, 11 готовых направлений неизменны; общий 99,832667% (1497,49/15), прирост 0 п.п. Остаток production зависит от независимых оригинальной velocity mapping и exact license/decoder review; BLOCKED, generationReady=false, LIVE off, require_music_bundle=false. Не создавать искусственные пакеты, ручная приёмка отдельно.
 <!-- CURRENT-WORK:END -->
 
 **Текущий ускоренный порядок завершения (2026-12-03):** §17 уточняет §13: крупные функциональные блоки, 80/20, временное перераспределение по доступным направлениям, целевой CI и точное переиспользование результатов. Прежняя последовательная очередность от 2026-12-02 не действует.
@@ -1319,6 +1320,37 @@
 <!-- PROGRESS-GRAPH:BEGIN -->
 **Готовность всех 15 направлений: 99,83%** · завершено 11 из 15.  
 Прирост справа — пакет §230 11.12.2026; APK №289 success для §229; confirmed favorite revision → unplayed score fence; общий прирост 0 п.п.
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | 🟢 **Android 12–17** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 12 | Автономная и адаптивная генерация музыки | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,99% | 0 |
+| 13 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 14 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 15 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,7% | 0 |
+
+Зелёные полосы и названия — подтверждённые 100%; незавершённые нейтральные. В чате непрерывные полосы около 4 px, читаемый small, компактные интервалы; номера отображения 1–15 после сортировки, постоянные ID неизменны. Источник чисел — последняя запись PROGRESS.md.
+<!-- PROGRESS-GRAPH:END -->
+
+---
+
+## 11.12.2026 — §231. Refresh superseded favorites and bind the exact reviewed AAB
+
+§231: APK №290 (48628580823) success для §230. №15: новый подтверждённый favorite revision теперь может немедленно начать независимое чтение, не ожидая устаревшего callback, в пределах прежних двух зарезервированных слотов. Reservation до dispatch, ticket-scoped release, запрет старого результата и нейтральный запрос без ожидания сохранены. №2: локальная подпись reviewed AAB теперь требует --source-sha256 из сводки подтверждённой сборки; потоковый SHA-256 проверяется на той же неизменяемой частной копии перед jarsigner, в дополнение к package/version, license, decoder и certificate gates. Добавлены Vitest и Python regression tests. Изолированный TS helper с подставными типами/дедлайном: strict/noImplicitReturns/noUncheckedIndexedAccess/exactOptionalPropertyTypes и 9 Node assertions прошли; точный новый Python digest helper — 6 сценариев прошли. Полный проектный CI §231 пока не подтверждён, локальная полная сборка недоступна. №15 99,99%, №2 99,9%, №14 99,9%, №4 97,7%, 11 готовых направлений неизменны; общий 99,832667% (1497,49/15), прирост 0 п.п. Остаток production зависит от независимых оригинальной velocity mapping и exact license/decoder review; BLOCKED, generationReady=false, LIVE off, require_music_bundle=false. Не создавать искусственные пакеты, ручная приёмка отдельно.
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 15 направлений: 99,83%** · завершено 11 из 15.  
+Прирост справа — пакет §231 11.12.2026; APK №290 success для §230; favorite read supersession и reviewed AAB digest; общий прирост 0 п.п.
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|

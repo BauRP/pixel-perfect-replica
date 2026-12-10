@@ -285,21 +285,29 @@ export function createSessionFavoriteSource(
   // A lost native callback may leave real work outstanding. Permit one
   // recovery attempt, but never enqueue an unlimited number of disk reads.
   const maxOutstanding=2;
-  let lastStarted=-Infinity,lastConfirmed=-Infinity,pending=false,outstanding=0;
+  let lastStarted=-Infinity,lastConfirmed=-Infinity,outstanding=0;
   let lastStartedRevision=-1,snapshotRevision=-1;
+  let pendingRevision:number|null=null,readTicket=0;
   let snapshot:ClipMeta[]=[];
   const refresh=()=>{
     const requestedRevision=revision();
-    if(!isActive()||pending||outstanding>=maxOutstanding||
+    if(!isActive()||pendingRevision===requestedRevision||outstanding>=maxOutstanding||
        (lastStartedRevision===requestedRevision&&now()-lastStarted<refreshMs))return;
-    lastStarted=now();lastStartedRevision=requestedRevision;pending=true;
+    lastStarted=now();lastStartedRevision=requestedRevision;pendingRevision=requestedRevision;
+    const ticket=++readTicket;
     const expires=lastStarted+readTimeoutMs;
+    let invoked=false;
+    // Reserve before dispatch: a confirmed change may supersede a slow
+    // read, but even synchronous repeated revisions cannot exceed two slots.
+    outstanding++;
     void withNativeDeadline(async()=>{
-      if(!isActive()||now()>=expires||revision()!==requestedRevision)return null;
-      outstanding++;
-      try{return await read();}finally{outstanding--;}
+      invoked=true;
+      try{
+        if(!isActive()||now()>=expires||revision()!==requestedRevision)return null;
+        return await read();
+      }finally{outstanding--;}
     },readTimeoutMs).then(result=>{
-      if(!isActive()||revision()!==requestedRevision)return;
+      if(!isActive()||revision()!==requestedRevision||ticket!==readTicket)return;
       // A failed or expired read is unknown, not a dislike or a fabricated favorite.
       if(now()>=expires||!result?.ok||!Array.isArray(result.value)){
         snapshot=[];lastConfirmed=-Infinity;return;
@@ -315,8 +323,12 @@ export function createSessionFavoriteSource(
       }
       snapshot=next;lastConfirmed=now();snapshotRevision=requestedRevision;
     }).catch(()=>{
-      if(isActive()&&revision()===requestedRevision){snapshot=[];lastConfirmed=-Infinity;}
-    }).finally(()=>{pending=false;});
+      if(isActive()&&revision()===requestedRevision&&ticket===readTicket){snapshot=[];lastConfirmed=-Infinity;}
+    }).finally(()=>{
+      // If the deadline prevented dispatch, release the reservation here.
+      if(!invoked)outstanding--;
+      if(ticket===readTicket)pendingRevision=null;
+    });
   };
   refresh();
   return ()=>{

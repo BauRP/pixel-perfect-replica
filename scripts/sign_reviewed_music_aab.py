@@ -47,7 +47,18 @@ def verify_signed_payload(path, original, fingerprint):
     helper = Path(__file__).with_name("VerifyAabSigner.java")
     subprocess.run(["java", str(helper), str(path), fingerprint], check=True)
 
-def sign(source, output, keystore, alias, fingerprint, expected_version=None):
+def verify_source_sha256(path, expected_sha256):
+    if not isinstance(expected_sha256, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
+        raise ValueError("Explicit verified unsigned AAB SHA-256 is required")
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    if h.hexdigest() != expected_sha256.lower():
+        raise ValueError("Unsigned AAB SHA-256 differs from verified build")
+
+
+def sign(source, output, keystore, alias, fingerprint, expected_version=None, expected_sha256=None):
     fingerprint = fingerprint.lower().replace(":", "")
     if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
         raise ValueError("A pinned upload certificate SHA-256 is required")
@@ -73,6 +84,9 @@ def sign(source, output, keystore, alias, fingerprint, expected_version=None):
             raise ValueError("Explicit reviewed AAB release version is required")
         expected_version=validate_version(str(expected_version[0]),expected_version[1])
         verify_aab_version(unsigned,expected_version)
+        # The operator pins the digest printed for the reviewed CI AAB.
+        # Compare the same private copy that will actually be signed.
+        verify_source_sha256(unsigned, expected_sha256)
         original = payload_hashes(unsigned)
         if not os.environ.get("SOUNDWORLD_AAB_STOREPASS"):
             raise ValueError("Provide the existing keystore password via environment, not command arguments")
@@ -95,10 +109,12 @@ def main():
     parser.add_argument("--certificate-sha256", required=True)
     parser.add_argument("--version-code", required=True)
     parser.add_argument("--version-name", required=True)
+    parser.add_argument("--source-sha256", required=True,
+                        help="SHA-256 of the reviewed unsigned AAB from the verified build summary")
     args = parser.parse_args()
     expected=validate_version(args.version_code,args.version_name)
     sign(args.source.resolve(), args.output.absolute(), args.keystore.resolve(),
-         args.alias, args.certificate_sha256, expected)
+         args.alias, args.certificate_sha256, expected, args.source_sha256)
 
 if __name__ == "__main__":
     main()

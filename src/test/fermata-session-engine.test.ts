@@ -485,6 +485,25 @@ describe("real local favorite guidance for admitted music",()=>{
     active=false;revision++;expect(favorites()).toEqual([]);await flush();
     expect(read).toHaveBeenCalledTimes(3);
   });
+  it("refreshes a confirmed favorite revision before a stale read settles, with only two reserved slots",async()=>{
+    let revision=0,active=true;
+    const receipts:Array<(r:Result<ClipMeta[]>)=>void>=[];
+    const read=vi.fn(()=>new Promise<Result<ClipMeta[]>>(resolve=>receipts.push(resolve)));
+    const favorites=createSessionFavoriteSource(read,()=>active,()=>0,()=>revision);
+    await flush();expect(read).toHaveBeenCalledTimes(1);
+    revision++;expect(favorites()).toEqual([]);await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    revision++;expect(favorites()).toEqual([]);await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    receipts[0]!({ok:true,value:[{...clip,id:"stale-first"}]});await flush();
+    expect(favorites()).toEqual([]);await flush();
+    expect(read).toHaveBeenCalledTimes(3);
+    receipts[2]!({ok:true,value:[{...clip,id:"current"}]});await flush();
+    expect(favorites().map(c=>c.id)).toEqual(["current"]);
+    receipts[1]!({ok:true,value:[{...clip,id:"stale-second"}]});await flush();
+    expect(favorites().map(c=>c.id)).toEqual(["current"]);
+    active=false;expect(favorites()).toEqual([]);
+  });
   it("a successful empty read removes stale favorite guidance and a failed read does not block generation",async()=>{
     let now=0;
     const read=vi.fn<()=>Promise<Result<ClipMeta[]>>>()
