@@ -215,7 +215,7 @@ function Player() {
   const healthWarnings = significantPlayerHealthAlerts(health);
 
   const onPlay = () => run(async () => {
-    const receipt=await runPlayerPrimary(primaryAction,engine,library,s,storedPlayback.clipId,latestClip?.id);
+    const receipt=await runPlayerPrimary(primaryAction,engine,library,s,currentStoredPlayback,storedPlayback.clipId,latestClip?.id);
     notify.result(receipt.result,receipt.label);
   });
   const onNext = () => run(async () => {
