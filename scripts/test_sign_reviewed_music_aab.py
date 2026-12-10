@@ -60,6 +60,23 @@ class SigningTests(unittest.TestCase):
                 run.assert_not_called()
             self.assertFalse((root/"out.aab").exists())
 
+    def test_signing_rejects_wrong_or_missing_actual_release_version(self):
+        from scripts.test_aab_manifest import manifest
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            source=root/"unsigned.aab"
+            key=root/"test.p12"
+            key.touch()
+            with zipfile.ZipFile(source,"w") as bundle:
+                bundle.writestr("base/manifest/AndroidManifest.xml",manifest())
+                bundle.writestr("base/assets/offline-music/tokenizer/codec.json",'{"decoderStatus":"verified-original"}')
+            with patch.object(signing,"verify"), patch.object(signing.subprocess,"run") as run:
+                for version in (None,(43,"1.2.3"),(42,"1.2.4")):
+                    with self.subTest(version=version), self.assertRaisesRegex(ValueError,"release version"):
+                        signing.sign(source,root/"out.aab",key,"fixture","a"*64,version)
+                run.assert_not_called()
+            self.assertFalse((root/"out.aab").exists())
+
     def test_rejects_unsafe_bundle_entries_before_signing(self):
         with tempfile.TemporaryDirectory() as tmp:
             source=Path(tmp)/"fixture.aab"

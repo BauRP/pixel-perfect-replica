@@ -12,8 +12,12 @@ import tempfile
 import zipfile
 if __package__:
     from .verify_diagnostic_aab import verify, verified_bundle_entries
+    from .aab_manifest import verify_aab_version
+    from .configure_android_release_version import validate_version
 else:
     from verify_diagnostic_aab import verify, verified_bundle_entries
+    from aab_manifest import verify_aab_version
+    from configure_android_release_version import validate_version
 
 SIGNATURE = re.compile(r"META-INF/[A-Z0-9_-]{1,8}\.(SF|RSA|DSA|EC)")
 
@@ -43,7 +47,7 @@ def verify_signed_payload(path, original, fingerprint):
     helper = Path(__file__).with_name("VerifyAabSigner.java")
     subprocess.run(["java", str(helper), str(path), fingerprint], check=True)
 
-def sign(source, output, keystore, alias, fingerprint):
+def sign(source, output, keystore, alias, fingerprint, expected_version=None):
     fingerprint = fingerprint.lower().replace(":", "")
     if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
         raise ValueError("A pinned upload certificate SHA-256 is required")
@@ -65,6 +69,10 @@ def sign(source, output, keystore, alias, fingerprint):
         # Set only after the original decoder is integrated and verified.
         if codec.get("decoderStatus") != "verified-original":
             raise ValueError("Original REMI+ decoder has not been verified for release")
+        if expected_version is None:
+            raise ValueError("Explicit reviewed AAB release version is required")
+        expected_version=validate_version(str(expected_version[0]),expected_version[1])
+        verify_aab_version(unsigned,expected_version)
         original = payload_hashes(unsigned)
         if not os.environ.get("SOUNDWORLD_AAB_STOREPASS"):
             raise ValueError("Provide the existing keystore password via environment, not command arguments")
@@ -85,9 +93,12 @@ def main():
         parser.add_argument("--"+name, type=Path, required=True)
     parser.add_argument("--alias", required=True)
     parser.add_argument("--certificate-sha256", required=True)
+    parser.add_argument("--version-code", required=True)
+    parser.add_argument("--version-name", required=True)
     args = parser.parse_args()
+    expected=validate_version(args.version_code,args.version_name)
     sign(args.source.resolve(), args.output.absolute(), args.keystore.resolve(),
-         args.alias, args.certificate_sha256)
+         args.alias, args.certificate_sha256, expected)
 
 if __name__ == "__main__":
     main()

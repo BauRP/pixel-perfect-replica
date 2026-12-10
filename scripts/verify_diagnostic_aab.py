@@ -5,8 +5,12 @@ import stat
 import sys
 import zipfile
 try:
+    from .aab_manifest import verify_aab_version
+    from .configure_android_release_version import validate_version
     from .verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music, native_abi_inventory, verify_native_abis, verify_packaged_elf_abis
 except ImportError:
+    from aab_manifest import verify_aab_version
+    from configure_android_release_version import validate_version
     from verify_android_apk import elf_load_alignment, packaged_music_entries, verify_packaged_music, native_abi_inventory, verify_native_abis, verify_packaged_elf_abis
 
 def verified_bundle_entries(bundle):
@@ -123,7 +127,15 @@ if __name__=="__main__":
     parser.add_argument("aab")
     parser.add_argument("--require-music",action="store_true")
     parser.add_argument("--matching-apk",help="Compare exact offline payload with the verified APK")
+    parser.add_argument("--version-code")
+    parser.add_argument("--version-name")
     args=parser.parse_args()
+    expected=None
+    if args.require_music or args.version_code is not None or args.version_name is not None:
+        expected=validate_version(args.version_code,args.version_name)
     verify(args.aab,args.require_music)
+    if expected is not None:
+        verify_aab_version(args.aab,expected)
+        print("Verified exact AAB package and release version:", *expected)
     if args.matching_apk:
         verify_matching_offline_assets(args.matching_apk,args.aab)

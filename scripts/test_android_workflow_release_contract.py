@@ -106,6 +106,9 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertNotIn("gh release upload",source)
         self.assertNotIn("jarsigner",source)
         self.assertNotIn("install -m 0644 app/build/outputs/bundle",source)
+        reviewed=source.split("name: Check reviewed-music AAB without distributing it",1)[1].split("      - name:",1)[0]
+        self.assertIn('--version-code "$RELEASE_VERSION_CODE" --version-name "$RELEASE_VERSION_NAME"',reviewed)
+        self.assertIn("scripts.test_aab_manifest",source)
 
     def test_reviewed_web_entry_is_compiled_only_after_reviewed_assembly(self):
         source=APK_WORKFLOW.read_text(encoding="utf-8")
