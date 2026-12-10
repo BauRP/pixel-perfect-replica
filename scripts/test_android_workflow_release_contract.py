@@ -137,12 +137,33 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
     def test_music_abi_filter_is_bound_to_staged_verified_package(self):
         source=APK_WORKFLOW.read_text(encoding="utf-8")
         gate='if [[ -f android/app/src/main/assets/offline-music/manifest.json ]]; then'
-        self.assertEqual(source.count("abiFilters.add('arm64-v8a')"),1)
-        self.assertLess(source.index('node scripts/validate-offline-music-assets.mjs "${args[@]}"'),source.index(gate))
-        block=source.split(gate,1)[1].split("          fi",1)[0]
+        native=(APK_WORKFLOW.parents[2]/"scripts/install_android_native_host.sh").read_text()
+        call="run: bash scripts/install_android_native_host.sh"
+        self.assertEqual(native.count("abiFilters.add('arm64-v8a')"),1)
+        self.assertLess(source.index('node scripts/validate-offline-music-assets.mjs "${args[@]}"'),source.index(call))
+        block=native.split(gate,1)[1].split("\nfi",1)[0]
         self.assertIn("abiFilters.clear()",block)
         self.assertIn("abiFilters.add('arm64-v8a')",block)
-        self.assertLess(source.index(gate),source.index("name: Build debug APK"))
+        self.assertLess(source.index(call),source.index("name: Build debug APK"))
+
+    def test_private_local_host_uses_same_native_install_after_review_and_stage(self):
+        root=APK_WORKFLOW.parents[2]
+        local=(root/"scripts/prepare_local_reviewed_host.sh").read_text()
+        native=(root/"scripts/install_android_native_host.sh").read_text()
+        self.assertIn("run: bash scripts/install_android_native_host.sh",APK_WORKFLOW.read_text())
+        for script in (local,native):
+            result=subprocess.run(["bash","-n"],input=script,text=True,capture_output=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+        ordered=("if [[ -e android || -L android ]]","require_review(ROOT)",
+                 "node scripts/validate-offline-music-assets.mjs --require-complete",
+                 "bun install --frozen-lockfile","SOUNDWORLD_REVIEWED_MUSIC_BUILD=1",
+                 "test -s dist-android/reviewed-music-web.json","npx cap add android",
+                 "npx cap sync android","--stage android/app/src/main --require-complete",
+                 "bash scripts/install_android_native_host.sh")
+        indices=[local.index(item) for item in ordered]
+        self.assertEqual(indices,sorted(indices))
+        self.assertNotIn("publish",local)
+        self.assertNotIn("jarsigner",local)
 
     def test_reviewed_music_build_requires_fresh_bound_evidence_and_stays_private(self):
         source=APK_WORKFLOW.read_text(encoding="utf-8")

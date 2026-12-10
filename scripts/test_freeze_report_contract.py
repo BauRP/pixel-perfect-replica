@@ -22,8 +22,10 @@ class FreezeReportContract(unittest.TestCase):
 
     def test_android_build_includes_monitor_and_bridge(self):
         workflow=self.read(".github/workflows/android_build.yml")
+        self.assertIn("run: bash scripts/install_android_native_host.sh",workflow)
+        native=self.read("scripts/install_android_native_host.sh")
         for path in ("SoundWorldFreezeMonitor.java","SoundWorldFreezePlugin.java"):
-            self.assertIn("cp native/android/"+path,workflow)
+            self.assertIn("cp native/android/"+path,native)
 
     def test_report_is_final_settings_item(self):
         src=self.read("src/routes/settings.index.tsx")

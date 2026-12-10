@@ -97,6 +97,9 @@ class AstraFreezeFindings(unittest.TestCase):
         for path in ("codemagic.yaml",".github/workflows/android_build.yml",
                      ".github/workflows/soundworld-android.yml"):
             source=src(path)
+            if path==".github/workflows/android_build.yml":
+                self.assertIn("run: bash scripts/install_android_native_host.sh",source)
+                source=src("scripts/install_android_native_host.sh")
             self.assertIn("cp native/android/SoundWorldFreezeMonitor.java",source)
             self.assertIn("cp native/android/SoundWorldFreezePlugin.java",source)
 

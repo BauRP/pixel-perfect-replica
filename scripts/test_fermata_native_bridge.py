@@ -5,6 +5,13 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 def src(path):return (ROOT/path).read_text(encoding="utf-8")
 
+def native_install_src(path):
+    source=src(path)
+    if path==".github/workflows/android_build.yml":
+        assert "run: bash scripts/install_android_native_host.sh" in source
+        return src("scripts/install_android_native_host.sh")
+    return source
+
 class FermataNativeContract(unittest.TestCase):
     def test_optional_capture_starts_only_inside_the_first_valid_model_request(self):
         session=src("src/lib/sw/fermata-session.ts")
@@ -76,7 +83,7 @@ class FermataNativeContract(unittest.TestCase):
                       src("native/android/MainActivity.java"))
         for path in ("codemagic.yaml",".github/workflows/android_build.yml",
                      ".github/workflows/soundworld-android.yml"):
-            self.assertIn("cp native/android/SoundWorldFermataPlugin.java",src(path))
+            self.assertIn("cp native/android/SoundWorldFermataPlugin.java",native_install_src(path))
     def test_verified_local_package_not_fake_music(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         for text in ('offline-music/manifest.json', 'haster/Fermata-0.2B-v1',
@@ -358,7 +365,7 @@ class FermataNativeContract(unittest.TestCase):
                         native.index('midi=File.createTempFile("score-",".mid",dir)'))
         for path in ("codemagic.yaml",".github/workflows/android_build.yml",
                      ".github/workflows/soundworld-android.yml"):
-            self.assertIn("cp native/android/SoundWorldSynthMidiPolicy.java",src(path))
+            self.assertIn("cp native/android/SoundWorldSynthMidiPolicy.java",native_install_src(path))
 
     def test_runtime_requires_real_review_and_hash_verified_notice_coverage(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
@@ -445,7 +452,7 @@ class FermataNativeContract(unittest.TestCase):
         for workflow in (".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml"):
             source=src(workflow)
             self.assertIn("SoundWorldNativeLibraryIntegrityTest",source)
-            self.assertIn('cp native/android/SoundWorldNativeLibraryIntegrity.java "$target/SoundWorldNativeLibraryIntegrity.java"',source)
+            self.assertIn('cp native/android/SoundWorldNativeLibraryIntegrity.java "$target/SoundWorldNativeLibraryIntegrity.java"',native_install_src(workflow))
 
     def test_rendered_pcm_read_requires_exact_completed_score(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
@@ -689,7 +696,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("approved.contains(file.getName())",cache)
         self.assertIn("Files.deleteIfExists(file.toPath())",cache)
         for path in ("codemagic.yaml",".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml"):
-            self.assertIn("cp native/android/SoundWorldModelCache.java",src(path))
+            self.assertIn("cp native/android/SoundWorldModelCache.java",native_install_src(path))
 
     def test_complete_model_space_is_reserved_before_copying(self):
         model=src("native/android/SoundWorldFermataPlugin.java")
@@ -823,7 +830,7 @@ class FermataNativeContract(unittest.TestCase):
         for workflow in (".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml"):
             source=src(workflow)
             self.assertIn("SoundWorldFermataPromptPolicyTest",source)
-            self.assertIn('cp native/android/SoundWorldFermataPromptPolicy.java "$target/SoundWorldFermataPromptPolicy.java"',source)
+            self.assertIn('cp native/android/SoundWorldFermataPromptPolicy.java "$target/SoundWorldFermataPromptPolicy.java"',native_install_src(workflow))
 
     def test_repeated_stop_is_idempotent_only_after_session_revoked(self):
         plugin=src("native/android/SoundWorldPlaybackPlugin.java")

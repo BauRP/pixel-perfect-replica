@@ -116,6 +116,7 @@
 §231: APK №290 (48628580823) success для §230. №15: новый подтверждённый favorite revision теперь может немедленно начать независимое чтение, не ожидая устаревшего callback, в пределах прежних двух зарезервированных слотов. Reservation до dispatch, ticket-scoped release, запрет старого результата и нейтральный запрос без ожидания сохранены. №2: локальная подпись reviewed AAB теперь требует --source-sha256 из сводки подтверждённой сборки; потоковый SHA-256 проверяется на той же неизменяемой частной копии перед jarsigner, в дополнение к package/version, license, decoder и certificate gates. Добавлены Vitest и Python regression tests. Изолированный TS helper с подставными типами/дедлайном: strict/noImplicitReturns/noUncheckedIndexedAccess/exactOptionalPropertyTypes и 9 Node assertions прошли; точный новый Python digest helper — 6 сценариев прошли. Полный проектный CI §231 пока не подтверждён, локальная полная сборка недоступна. №15 99,99%, №2 99,9%, №14 99,9%, №4 97,7%, 11 готовых направлений неизменны; общий 99,832667% (1497,49/15), прирост 0 п.п. Остаток production зависит от независимых оригинальной velocity mapping и exact license/decoder review; BLOCKED, generationReady=false, LIVE off, require_music_bundle=false. Не создавать искусственные пакеты, ручная приёмка отдельно.
 11.12.2026 — сверка §231 и release handoff: APK №291 (48635726489) success для §231, без повторного запуска. Исправлена устаревшая инструкция docs/PHASE2_ANDROID.md: действующий workflow, Fermata, explicit reviewed inputs, фактическая версия AAB и обязательный --source-sha256 при локальной подписи. Выявлена оставшаяся граница №2: reviewed AAB существует только на runner, summary SHA-256 не предоставляет сами байты; для выпуска требуется разрешённый способ получения именно проверенного файла или подтверждённая локальная сборка. Не публиковать reviewed AAB автоматически. Независимые velocity и license/decoder review не получены, разрешения не изменены. Это документационное уточнение, не новый функциональный пакет; код и оценки не изменены. 99,832667%, 11/15, прирост 0 п.п. Ручная приёмка отдельно.
 §232: APK №292 (48638235454) success для документационной сверки после §231; APK №291 success для §231. №2: реализован недостающий локальный путь сохранения reviewed unsigned AAB без автоматической публикации: scripts.prepare_local_reviewed_aab проверяет прежний независимый review/policy/velocity до Gradle, принимает явно заданную версию и SDK build-tools 36.0.0, собирает APK/AAB из уже подготовленного reviewed Android host; на частных копиях вызывает существующие inventory/manifest/ABI/подпись APK/zipalign/version/offline parity gates, сохраняет exact AAB и verification.json (SHA-256 AAB и matching APK, размер, версия) вне checkout в новом каталоге. Не подписывает, не публикует, не создаёт approvals и не готовит host с нуля. Добавлены четыре unittest scenarios, локально реально выполнены 4/4 изолированных теста с подставными Gradle и project-level gates, реальные файлы fixtures, проверка SHA-256 и no-overwrite; Python compile прошёл. Тесты включены в существующий APK CI. Полная reviewed сборка и CI §232 не подтверждены. №2 99,9%, №15 99,99%, №14 99,9%, №4 97,7%, 11 готовых направлений сохранены, общая 99,832667%, прирост 0 п.п. До независимых оригинальной velocity mapping и exact license/decoder review BLOCKED, generationReady=false, LIVE off, require_music_bundle=false; production AAB и сквозной звук не допущены. Никаких новых лицензий или внешних передач. Ручная приёмка отдельно.
+§233: APK №293 (48646285534) success для §232. №2: завершена отсутствовавшая локальная подготовка свежего Android host из уже assembled independently reviewed offline-music и review manifest: scripts/prepare_local_reviewed_host.sh выполняет прежний review и complete validator до установки зависимостей, frozen-lockfile, reviewed web compilation с обязательной receipt, Capacitor add/sync, Android 12 minSdk, complete asset staging и тот же shared native install, который теперь вызывает Android APK CI (scripts/install_android_native_host.sh — исходное тело CI без функциональных изменений). Не перезаписывает существующий android, не скачивает неподтверждённые модели, не подписывает/публикует и не создаёт допуски. Обновлены связанные source contracts и инструкция private local release; один связанный пакет. Реально локально выполнены bash -n нового host wrapper и 5/5 поведенческих сценариев wrapper с подставными командами: успех/blocked review/существующий host/нет web receipt/отказ staging. Shared native body перенесён без изменения кроме cwd; полный проектный CI §233 и реальная reviewed сборка не подтверждены. Полный локальный checkout недоступен из-за DNS GitHub. №2 99,9%, №15 99,99%, №14 99,9%, №4 97,7%, 11 готовых направлений, общий 99,832667%, прирост 0 п.п. Независимые оригинальная velocity и exact license/decoder review не получены, BLOCKED, generationReady=false, LIVE off, require_music_bundle=false; полный музыкальный выпуск не допущен. Ручная приёмка отдельно. После этого не создавать новые упаковочные задачи без конкретной регрессии.
 <!-- CURRENT-WORK:END -->
 
 **Текущий ускоренный порядок завершения (2026-12-03):** §17 уточняет §13: крупные функциональные блоки, 80/20, временное перераспределение по доступным направлениям, целевой CI и точное переиспользование результатов. Прежняя последовательная очередность от 2026-12-02 не действует.
@@ -1388,6 +1389,37 @@
 <!-- PROGRESS-GRAPH:BEGIN -->
 **Готовность всех 15 направлений: 99,83%** · завершено 11 из 15.  
 Прирост справа — пакет §232 11.12.2026; APK №292 success; private local reviewed AAB handoff; общий прирост 0 п.п.
+
+| № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
+|---:|---|---|---:|---:|
+| 1 | 🟢 **Студия и интерфейс** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 2 | 🟢 **YAMNet** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 3 | 🟢 **Микрофоны и маршрутизация** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 4 | 🟢 **Шаги и активность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 5 | 🟢 **Музыкальный режиссёр** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 6 | 🟢 **Непрерывное PCM / MIDI** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 7 | 🟢 **WAV, история и экспорт** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 8 | 🟢 **Звонки, Bluetooth и фон** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 9 | 🟢 **Стабильность** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 10 | 🟢 **Батарея, память и нагрев** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 11 | 🟢 **Android 12–17** | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **100%** | 0 |
+| 12 | Автономная и адаптивная генерация музыки | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,99% | 0 |
+| 13 | Приватность и лицензии | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 14 | Android APK и сборка | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 99,9% | 0 |
+| 15 | Fermata / MNN | ⬜⬜⬜⬜⬜⬜⬜⬜⬜▪️ | 97,7% | 0 |
+
+Зелёные полосы и названия — подтверждённые 100%; незавершённые нейтральные. В чате непрерывные полосы около 4 px, читаемый small, компактные интервалы; номера отображения 1–15 после сортировки, постоянные ID неизменны. Источник чисел — последняя запись PROGRESS.md.
+<!-- PROGRESS-GRAPH:END -->
+
+---
+
+## 11.12.2026 — §233. Prepare a fresh reviewed Android host using shared native installation
+
+§233: APK №293 (48646285534) success для §232. №2: завершена отсутствовавшая локальная подготовка свежего Android host из уже assembled independently reviewed offline-music и review manifest: scripts/prepare_local_reviewed_host.sh выполняет прежний review и complete validator до установки зависимостей, frozen-lockfile, reviewed web compilation с обязательной receipt, Capacitor add/sync, Android 12 minSdk, complete asset staging и тот же shared native install, который теперь вызывает Android APK CI (scripts/install_android_native_host.sh — исходное тело CI без функциональных изменений). Не перезаписывает существующий android, не скачивает неподтверждённые модели, не подписывает/публикует и не создаёт допуски. Обновлены связанные source contracts и инструкция private local release; один связанный пакет. Реально локально выполнены bash -n нового host wrapper и 5/5 поведенческих сценариев wrapper с подставными командами: успех/blocked review/существующий host/нет web receipt/отказ staging. Shared native body перенесён без изменения кроме cwd; полный проектный CI §233 и реальная reviewed сборка не подтверждены. Полный локальный checkout недоступен из-за DNS GitHub. №2 99,9%, №15 99,99%, №14 99,9%, №4 97,7%, 11 готовых направлений, общий 99,832667%, прирост 0 п.п. Независимые оригинальная velocity и exact license/decoder review не получены, BLOCKED, generationReady=false, LIVE off, require_music_bundle=false; полный музыкальный выпуск не допущен. Ручная приёмка отдельно. После этого не создавать новые упаковочные задачи без конкретной регрессии.
+
+<!-- PROGRESS-GRAPH:BEGIN -->
+**Готовность всех 15 направлений: 99,83%** · завершено 11 из 15.  
+Прирост справа — пакет §233 11.12.2026; APK №293 success для §232; shared native host preparation; общий прирост 0 п.п.
 
 | № | Направление | Полоса готовности | Готовность | Прирост, п.п. |
 |---:|---|---|---:|---:|

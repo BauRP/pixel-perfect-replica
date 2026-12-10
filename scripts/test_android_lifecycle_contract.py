@@ -320,8 +320,12 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         root=MAIN.parents[2]
         for name in (".github/workflows/android_build.yml",".github/workflows/soundworld-android.yml","codemagic.yaml"):
             content=(root/name).read_text(encoding="utf-8")
-            self.assertIn("python3 scripts/configure_android_manifest.py android/app/src/main/AndroidManifest.xml",content)
-            self.assertNotIn("text.replace('</application>'",content)
+            native=content
+            if name==".github/workflows/android_build.yml":
+                self.assertIn("run: bash scripts/install_android_native_host.sh",content)
+                native=(root/"scripts/install_android_native_host.sh").read_text()
+            self.assertIn("python3 scripts/configure_android_manifest.py android/app/src/main/AndroidManifest.xml",native)
+            self.assertNotIn("text.replace('</application>'",native)
             self.assertIn('python3 -m scripts.verify_compiled_android_manifest "$apk"',content)
 
     def test_compiled_manifest_checks_actual_typed_service_attributes(self):

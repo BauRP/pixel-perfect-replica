@@ -48,9 +48,25 @@ obtain those exact verified bytes (or a verified local build and its own
 digest) is still required. Never publish a reviewed bundle automatically or
 substitute a different file with the same version.
 
-For the local route, once the independently reviewed package and Android host
-have already been prepared using the same assembly, reviewed web compilation,
-asset staging and native configuration as CI, run from the checkout:
+For the local route, start from a fresh checkout with the already assembled,
+independently reviewed offline package and its independent review manifest.
+With Bash (Linux or a compatible local Bash environment), Bun, Node 22,
+Python 3, Java 21, Android SDK 36/build-tools 36.0.0, curl and GNU shell
+utilities available, prepare the Android host from the checkout:
+
+```sh
+bash scripts/prepare_local_reviewed_host.sh
+```
+
+This checks the existing clearance before dependency installation, builds
+the reviewed web entry, creates the fresh Capacitor host, stages the
+reviewed assets and runs the same native installation script as APK CI.
+It refuses to overwrite an existing Android host; after a failed
+preparation inspect the error and use a fresh checkout rather than
+rerunning over a partially prepared host. It does not obtain original
+evidence or assemble the reviewed model package by itself.
+
+Once the reviewed Android host is prepared, run:
 
 ```sh
 python -m scripts.prepare_local_reviewed_aab --output-dir /private/new-release-dir --build-tools /path/to/Android/Sdk/build-tools/36.0.0 --version-code UNUSED_VERSION_CODE --version-name RELEASE_VERSION_NAME
@@ -61,8 +77,8 @@ rebuilds both formats, verifies their actual version, inventory, APK signature,
 alignment and matching offline payload, then saves `soundworld-unsigned.aab`
 and `verification.json` outside the checkout. Use `aabSha256` from the local
 receipt for the signing command below, never the hash of another CI build.
-This does not prepare an Android host from scratch, fetch evidence or approve
-licenses, and cannot run until independent gates are satisfied. Use a private
+The build command uses the prepared host; neither command fetches independent
+evidence or approves licenses. Both remain blocked until the gates are satisfied. Use a private
 local directory not synced to a public location.
 
 After original decoder integration and independent release clearance, use
