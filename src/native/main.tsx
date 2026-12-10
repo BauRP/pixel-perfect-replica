@@ -6,15 +6,25 @@ import "../styles.css";
 import { installNativeSensorAdapters } from "../lib/sw/native-sensors";
 import { installNativeMusicLibraryAdapter } from "../lib/sw/native-music-library";
 import { installNativeFermataAdapter } from "../lib/sw/fermata-native";
+import { createReviewedFermataSessionEngine } from "../lib/sw/fermata-session-engine";
+import { registerAdapters } from "../lib/sw/engine";
+
+declare const __SW_REVIEWED_MUSIC_CALIBRATION__:readonly number[]|null;
 
 const root = document.getElementById("root");
 if (!root) throw new Error("SoundWorld AR: root element not found");
 
 // The native shell shares the same pages, state, and honest unavailable adapters.
-// Register real native adapters before enabling a LIVE session in a later phase.
+// The normal build receives null; only an explicit independently reviewed
+// build can compose the real engine. Construction never starts audio.
 installNativeSensorAdapters();
 installNativeMusicLibraryAdapter();
 installNativeFermataAdapter();
+if(__SW_REVIEWED_MUSIC_CALIBRATION__!==null){
+  // Every actual Play still performs the independent native package/decoder
+  // admission. This does not set generationReady or publish LIVE.
+  registerAdapters({engine:createReviewedFermataSessionEngine(__SW_REVIEWED_MUSIC_CALIBRATION__)});
+}
 createRoot(root).render(
   <React.StrictMode>
     <RouterProvider router={getRouter()} />

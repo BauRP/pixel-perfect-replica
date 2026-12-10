@@ -7,6 +7,8 @@ rather than depending on aapt2's version-specific human-readable output.
 import struct
 import hashlib
 import json
+import re
+from html.parser import HTMLParser
 import sys
 import zipfile
 try:
@@ -88,6 +90,46 @@ def packaged_music_entries(names,app_bundle=False):
             entries.append(name)
     return entries
 
+def verify_reviewed_web_entry(z,manifest_raw,codec_raw,values,root=""):
+    """Bind the compiled reviewed web entry to the exact bundled review bytes.
+    This is an inventory/build receipt, not proof of successful real playback.
+    """
+    prefix=root+"assets/public/"
+    name=prefix+"reviewed-music-web.json"
+    if name not in z.namelist() or not 0<z.getinfo(name).file_size<=4096:
+        raise ValueError("Missing compiled reviewed Android music entry receipt")
+    receipt=json.loads(z.read(name))
+    digest=lambda data:hashlib.sha256(data).hexdigest()
+    if (not isinstance(receipt,dict) or type(receipt.get("schemaVersion")) is not int or receipt["schemaVersion"]!=1
+        or receipt.get("manifestSha256")!=digest(manifest_raw) or receipt.get("codecSha256")!=digest(codec_raw)
+        or not isinstance(receipt.get("calibration"),list)
+        or any(type(value) is not int for value in receipt["calibration"])
+        or receipt["calibration"]!=values):
+        raise ValueError("Compiled reviewed music entry differs from the exact package review")
+    entry=receipt.get("entry")
+    if not isinstance(entry,str) or not re.fullmatch(r"assets/[A-Za-z0-9_.-]+\.js",entry):
+        raise ValueError("Invalid compiled reviewed Android entry path")
+    path=prefix+entry
+    if path not in z.namelist() or not 0<z.getinfo(path).file_size<=32*1024*1024:
+        raise ValueError("Compiled reviewed Android entry is missing")
+    if digest(z.read(path))!=receipt.get("entrySha256"):
+        raise ValueError("Compiled reviewed Android entry bytes differ")
+    class EntryScripts(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.sources=[]
+        def handle_starttag(self,tag,attrs):
+            if tag=="script":
+                a=dict(attrs)
+                if a.get("type")=="module":self.sources.append(a.get("src"))
+    index=prefix+"index.html"
+    if index not in z.namelist() or not 0<z.getinfo(index).file_size<=256*1024:
+        raise ValueError("Missing reviewed Android entry HTML")
+    parser=EntryScripts()
+    parser.feed(z.read(index).decode("utf-8"))
+    if parser.sources!=["/"+entry]:
+        raise ValueError("Reviewed Android HTML does not load the bound module")
+
 def verify_packaged_music(z,music_entries,root=""):
     """Verify a complete reviewed archive, without granting generation readiness."""
     policy=require_music_license_clearance()
@@ -96,14 +138,19 @@ def verify_packaged_music(z,music_entries,root=""):
         raise ValueError("Music runtime packaged without reviewed manifest")
     if z.getinfo(manifest_name).file_size>256*1024:
         raise ValueError("Oversized packaged music manifest")
-    manifest=json.loads(z.read(manifest_name))
+    manifest_raw=z.read(manifest_name)
+    manifest=json.loads(manifest_raw)
     inventory=verify_music_inventory(z,manifest,music_entries,root)
     require_candidate_variant_clearance(manifest,policy)
-    require_reviewed_velocity_calibration(manifest)
+    values=require_reviewed_velocity_calibration(manifest)
     codec_name=root+"assets/offline-music/tokenizer/codec.json"
     if z.getinfo(codec_name).file_size>4*1024*1024:
         raise ValueError("Oversized packaged codec descriptor")
-    require_reviewed_codec_descriptor(manifest,z.read(codec_name))
+    codec_raw=z.read(codec_name)
+    require_reviewed_codec_descriptor(manifest,codec_raw)
+    if json.loads(codec_raw).get("decoderStatus")!="verified-original":
+        raise ValueError("Original REMI+ decoder has not been verified for the compiled music entry")
+    verify_reviewed_web_entry(z,manifest_raw,codec_raw,values,root)
     for item in inventory.values():
         name=packaged_music_path(item,root)
         if z.getinfo(name).file_size!=item["sizeBytes"]:
@@ -195,6 +242,8 @@ def verify(path,require_music=False):
         music_entries=packaged_music_entries(names)
         if music_entries:
             verify_packaged_music(z,music_entries)
+        elif "assets/public/reviewed-music-web.json" in names:
+            raise ValueError("Reviewed music entry in diagnostic APK")
         libs_by_abi=native_abi_inventory(names)
         verify_native_abis(libs_by_abi,bool(music_entries) or require_music)
         verify_packaged_elf_abis(z,names)

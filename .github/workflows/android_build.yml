@@ -239,6 +239,16 @@ jobs:
             --bank-evidence "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json" \
             --synth-evidence "$RUNNER_TEMP/sonivox-arm64/evidence"
 
+      - name: Compile reviewed Android music entry after exact package assembly
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
+        env:
+          SOUNDWORLD_REVIEWED_MUSIC_BUILD: "1"
+        run: |
+          set -euo pipefail
+          bun run build:android:web
+          test -s dist-android/reviewed-music-web.json
+          npx cap copy android
+
       - name: Stage optional verified Fermata/MNN/music assets into Android package
         env:
           REQUIRE_MUSIC_BUNDLE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_music_bundle }}

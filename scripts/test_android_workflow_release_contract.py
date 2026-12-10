@@ -107,6 +107,22 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertNotIn("jarsigner",source)
         self.assertNotIn("install -m 0644 app/build/outputs/bundle",source)
 
+    def test_reviewed_web_entry_is_compiled_only_after_reviewed_assembly(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        step=source.split("name: Compile reviewed Android music entry",1)[1].split("name: Stage optional",1)[0]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle",step)
+        self.assertIn('SOUNDWORLD_REVIEWED_MUSIC_BUILD: "1"',step)
+        self.assertLess(source.index("name: Assemble reviewed offline package"),source.index("name: Compile reviewed Android music entry"))
+        self.assertLess(step.index("bun run build:android:web"),step.index("npx cap copy android"))
+        self.assertIn("test -s dist-android/reviewed-music-web.json",step)
+        config=(APK_WORKFLOW.parents[2]/"vite.android.config.ts").read_text()
+        self.assertIn('process.env.SOUNDWORLD_REVIEWED_MUSIC_BUILD!=="1"',config)
+        self.assertIn('"--require-complete"',config)
+        self.assertIn('decoderStatus!=="verified-original"',config)
+        main=(APK_WORKFLOW.parents[2]/"src/native/main.tsx").read_text()
+        self.assertIn("if(__SW_REVIEWED_MUSIC_CALIBRATION__!==null)",main)
+        self.assertLess(main.index("installNativeFermataAdapter()"),main.index("registerAdapters({engine:"))
+
     def test_required_music_flag_reaches_final_apk_verification(self):
         source=APK_WORKFLOW.read_text(encoding="utf-8")
         verify=source.split("name: Verify offline model and supported Android floor in built APK",1)[1].split("name: Compile unsigned diagnostic Android App Bundle",1)[0]

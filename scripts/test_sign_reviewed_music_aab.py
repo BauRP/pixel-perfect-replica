@@ -9,6 +9,8 @@ from unittest.mock import patch
 import zipfile
 from scripts import sign_reviewed_music_aab as signing
 from scripts.verify_diagnostic_aab import verify_single_base_module, verify_matching_offline_assets
+from scripts.verify_android_apk import verify_reviewed_web_entry
+import json
 
 class SigningTests(unittest.TestCase):
     def test_signature_covers_exact_payload_and_pinned_certificate(self):
@@ -122,6 +124,36 @@ class SigningTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError,"offline assets differ"):
                             verify_matching_offline_assets(apk,aab)
                     else:verify_matching_offline_assets(apk,aab)
+
+    def test_reviewed_web_entry_binds_manifest_codec_calibration_and_actual_module(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/"fixture.aab"
+            raw=b"fixture review"
+            codec=b"fixture codec"
+            values=list(range(1,17))
+            entry="assets/music-entry.js"
+            code=b"fixture compiled module"
+            digest=lambda data:hashlib.sha256(data).hexdigest()
+            receipt=dict(schemaVersion=1,manifestSha256=digest(raw),codecSha256=digest(codec),
+                         calibration=values,entry=entry,entrySha256=digest(code))
+            prefix="base/assets/public/"
+            for change in (None,"missing","manifest","codec","calibration","entry","bytes","html"):
+                with self.subTest(change=change):
+                    modified=dict(receipt)
+                    if change=="manifest":modified["manifestSha256"]="0"*64
+                    if change=="codec":modified["codecSha256"]="0"*64
+                    if change=="calibration":modified["calibration"]=[2]*16
+                    if change=="entry":modified["entry"]="../music-entry.js"
+                    with zipfile.ZipFile(source,"w") as bundle:
+                        if change!="missing":bundle.writestr(prefix+"reviewed-music-web.json",json.dumps(modified))
+                        bundle.writestr(prefix+entry,b"changed" if change=="bytes" else code)
+                        bundle.writestr(prefix+"index.html",'<script type="module" src="/'+
+                            ("assets/other.js" if change=="html" else entry)+'"></script>')
+                    with zipfile.ZipFile(source) as bundle:
+                        if change:
+                            with self.assertRaises(ValueError):
+                                verify_reviewed_web_entry(bundle,raw,codec,values,"base/")
+                        else:verify_reviewed_web_entry(bundle,raw,codec,values,"base/")
 
     def test_existing_output_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:

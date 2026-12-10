@@ -95,7 +95,7 @@ def verify(path,require_music=False):
             if "base/assets/offline-music/manifest.json" not in names:
                 raise ValueError("Required reviewed music bundle is missing from the final AAB")
             verify_packaged_music(bundle,music_entries,root="base/")
-        elif music_entries:
+        elif music_entries or "base/assets/public/reviewed-music-web.json" in names:
             raise ValueError("Unapproved music runtime in diagnostic bundle")
         libraries=native_abi_inventory(names,app_bundle=True)
         verify_native_abis(libraries,require_music)
