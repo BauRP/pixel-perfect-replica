@@ -3,15 +3,20 @@ import type {Settings} from "./settings";
 import {withNativeDeadline} from "./native-call-deadline";
 type StoredStatus={state:"playing"|"paused"|"preparing"|"stopped";clipId:string};
 type ReadStored=()=>Promise<StoredStatus|null>;
-const unavailable=(message:string):Result=>({ok:false,code:"UNAVAILABLE",message});
+type SourceFailure=Extract<Result,{ok:false}>;
+const unavailable=(message:string):SourceFailure=>({ok:false,code:"UNAVAILABLE",message});
 const transitionBusy=()=>unavailable("Предыдущая команда переключения музыки ещё выполняется");
 let switching=false;
-async function handoff(work:()=>Promise<Result>):Promise<Result>{
-  if(switching)return transitionBusy();
+/** Shared across mounted screens and primary commands. Emergency Stop remains independent. */
+export async function withMusicSourceHandoff<T>(work:()=>Promise<T>,failed:(result:SourceFailure)=>T):Promise<T>{
+  if(switching)return failed(transitionBusy());
   switching=true;
   try{return await work();}
-  catch(error){return {ok:false,code:"ERROR",message:error instanceof Error?error.message:"Не удалось переключить музыку"};}
+  catch(error){return failed({ok:false,code:"ERROR",message:error instanceof Error?error.message:"Не удалось переключить музыку"});}
   finally{switching=false;}
+}
+function handoff(work:()=>Promise<Result>):Promise<Result>{
+  return withMusicSourceHandoff(work,result=>result);
 }
 function currentPhase(engine:MusicEngine):SessionState|undefined{
   let phase:SessionState|undefined;

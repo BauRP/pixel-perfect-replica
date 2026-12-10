@@ -1,5 +1,6 @@
 import {withTimeout,type MusicEngine,type MusicLibrary,type Result,type SessionState} from "./engine";
 import type {Settings} from "./settings";
+import {withMusicSourceHandoff} from "./player-handoff";
 
 type StoredPlayback={state:"playing"|"paused"|"stopped"|"preparing";clipId:string};
 type PrimaryAction="pause-stored"|"resume-stored"|"pause-live"|"resume-live"|"start-live"|"check-live-or-saved"|"blocked";
@@ -22,29 +23,31 @@ export async function runPlayerPrimary(
   action:PrimaryAction,engine:MusicEngine,library:MusicLibrary,settings:Settings,
   storedClipId:string,latestClipId?:string,
 ):Promise<CommandReceipt>{
-  switch(action){
-    case "pause-stored":
-      return {result:await withTimeout(library.pauseStoredClip()),label:"Пауза WAV"};
-    case "resume-stored":
-      return {result:await withTimeout(library.playStoredClip(storedClipId)),label:"Продолжение WAV"};
-    case "pause-live":
-      return {result:await withTimeout(engine.pauseSession(),25_000),label:"Пауза"};
-    case "resume-live":
-      return {result:await withTimeout(engine.resumeSession(),12_000),label:"Продолжение сессии"};
-    case "check-live-or-saved":{
-      const available=await withTimeout(engine.checkAvailability(),12_000);
-      if(!available.ok){
-        if(available.code==="UNAVAILABLE"&&latestClipId)
-          return {result:await withTimeout(library.playStoredClip(latestClipId)),label:"Воспроизведение сохранённого WAV"};
-        return {result:available,label:"Запуск сессии"};
+  return withMusicSourceHandoff(async():Promise<CommandReceipt>=>{
+    switch(action){
+      case "pause-stored":
+        return {result:await withTimeout(library.pauseStoredClip()),label:"Пауза WAV"};
+      case "resume-stored":
+        return {result:await withTimeout(library.playStoredClip(storedClipId)),label:"Продолжение WAV"};
+      case "pause-live":
+        return {result:await withTimeout(engine.pauseSession(),25_000),label:"Пауза"};
+      case "resume-live":
+        return {result:await withTimeout(engine.resumeSession(),12_000),label:"Продолжение сессии"};
+      case "check-live-or-saved":{
+        const available=await withTimeout(engine.checkAvailability(),12_000);
+        if(!available.ok){
+          if(available.code==="UNAVAILABLE"&&latestClipId)
+            return {result:await withTimeout(library.playStoredClip(latestClipId)),label:"Воспроизведение сохранённого WAV"};
+          return {result:available,label:"Запуск сессии"};
+        }
+        // Read-only availability is not audible success. Play still owns its
+        // separate package admission and must never fall back on a failed start.
+        return {result:await withTimeout(engine.startLiveSession(settings),12_000),label:"Запуск сессии"};
       }
-      // Read-only availability is not audible success. Play still owns its
-      // separate package admission and must never fall back on a failed start.
-      return {result:await withTimeout(engine.startLiveSession(settings),12_000),label:"Запуск сессии"};
+      case "start-live":
+        return {result:await withTimeout(engine.startLiveSession(settings),12_000),label:"Запуск сессии"};
+      case "blocked":
+        return {result:{ok:false,code:"UNAVAILABLE",message:"Дождитесь завершения текущей команды"},label:""};
     }
-    case "start-live":
-      return {result:await withTimeout(engine.startLiveSession(settings),12_000),label:"Запуск сессии"};
-    case "blocked":
-      return {result:{ok:false,code:"UNAVAILABLE",message:"Дождитесь завершения текущей команды"},label:""};
-  }
+  },result=>({result,label:""}));
 }

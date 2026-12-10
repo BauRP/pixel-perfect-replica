@@ -46,6 +46,7 @@ export function createMusicCatalogRefresh(
       // A request arriving between the loop's last iteration and this
       // microtask must not disappear.
       if(!closed&&dirty)return request();
+      return undefined;
     });
     return active;
   };

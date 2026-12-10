@@ -2,6 +2,7 @@ import {describe,it,expect,vi} from "vitest";
 import {primaryPlayerAction,primaryPlayerShowsPause,runPlayerPrimary} from "../lib/sw/player-primary-command";
 import {unavailableAdapters,type Result} from "../lib/sw/engine";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
+import {playStoredAfterLiveRelease,returnToLive} from "../lib/sw/player-handoff";
 const stopped={state:"stopped" as const,clipId:""};
 const ok=():Result=>({ok:true,value:undefined});
 const rig=()=>{
@@ -40,6 +41,33 @@ describe("primary player command for admitted real music",()=>{
     engine.startLiveSession.mockResolvedValueOnce({ok:false,code:"UNAVAILABLE",message:"revoked"});
     expect((await runPlayerPrimary(action,engine,library,DEFAULT_SETTINGS,"","saved")).result).toMatchObject({ok:false});
     expect(library.playStoredClip).toHaveBeenCalledTimes(1);
+  });
+  it("blocks a primary start while History is releasing the live owner",async()=>{
+    const {engine,library}=rig();
+    let phase:import("../lib/sw/engine").SessionState="LIVE";
+    let release!:()=>void;
+    engine.observeEngineState=cb=>{cb(phase);return ()=>{};};
+    engine.stopLiveSession=vi.fn(async()=>{await new Promise<void>(resolve=>{release=resolve;});phase="IDLE";return ok();});
+    const pending=playStoredAfterLiveRelease(engine,library,"saved");
+    try{
+      const denied=await runPlayerPrimary("start-live",engine,library,DEFAULT_SETTINGS,"");
+      expect(denied.result).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(engine.startLiveSession).not.toHaveBeenCalled();
+      expect(library.playStoredClip).not.toHaveBeenCalled();
+    }finally{release();await pending;}
+    expect(library.playStoredClip).toHaveBeenCalledExactlyOnceWith("saved");
+  });
+  it("blocks other source commands during primary start and releases the lock on failure",async()=>{
+    const {engine,library}=rig();
+    let complete!:(r:Result)=>void;
+    engine.startLiveSession.mockImplementationOnce(()=>new Promise<Result>(resolve=>{complete=resolve;}));
+    const pending=runPlayerPrimary("start-live",engine,library,DEFAULT_SETTINGS,"");
+    try{
+      expect(await playStoredAfterLiveRelease(engine,library,"saved")).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(await returnToLive(engine,library,DEFAULT_SETTINGS,async()=>stopped)).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(library.playStoredClip).not.toHaveBeenCalled();
+    }finally{complete({ok:false,code:"ERROR",message:"fixture"});await pending;}
+    expect(await playStoredAfterLiveRelease(engine,library,"saved")).toMatchObject({ok:true});
   });
   it("preserves saved WAV ownership and blocks overlapping transitions",async()=>{
     const {engine,library}=rig();
