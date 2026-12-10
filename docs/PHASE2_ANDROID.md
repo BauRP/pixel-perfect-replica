@@ -48,6 +48,23 @@ obtain those exact verified bytes (or a verified local build and its own
 digest) is still required. Never publish a reviewed bundle automatically or
 substitute a different file with the same version.
 
+For the local route, once the independently reviewed package and Android host
+have already been prepared using the same assembly, reviewed web compilation,
+asset staging and native configuration as CI, run from the checkout:
+
+```sh
+python -m scripts.prepare_local_reviewed_aab --output-dir /private/new-release-dir --build-tools /path/to/Android/Sdk/build-tools/36.0.0 --version-code UNUSED_VERSION_CODE --version-name RELEASE_VERSION_NAME
+```
+
+The command requires the existing review, uses the pinned Android SDK tools,
+rebuilds both formats, verifies their actual version, inventory, APK signature,
+alignment and matching offline payload, then saves `soundworld-unsigned.aab`
+and `verification.json` outside the checkout. Use `aabSha256` from the local
+receipt for the signing command below, never the hash of another CI build.
+This does not prepare an Android host from scratch, fetch evidence or approve
+licenses, and cannot run until independent gates are satisfied. Use a private
+local directory not synced to a public location.
+
 After original decoder integration and independent release clearance, use
 the existing upload key locally. The signer requires the actual verified
 unsigned AAB SHA-256, the pinned upload certificate fingerprint and the same
