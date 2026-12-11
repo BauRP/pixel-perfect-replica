@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 77211e20177f673807d8505394a309f719b87f39
-request: §288 — correct actual PCM backpressure deadline and Stop regression
+source-code-commit: 80c3ced950736b767ffd09d96f7cf8806dac631c
+request: §289 — distinguish first hardware sound, preserve audio errors and revoke OOM writer
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
