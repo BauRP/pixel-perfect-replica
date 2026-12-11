@@ -94,8 +94,11 @@ export async function runNativeFermataSession(
   options.signal?.addEventListener("abort",externalAbort,{once:true});
   if(options.signal?.aborted)externalAbort();
   const externalCancelled=options.isCancelled;
+  let firstHardwareConfirmed=false;
+  const firstDeadline=()=>firstHardwareConfirmed?undefined:options.firstSoundDeadline;
   const cancelled=()=>{
-    if(externalCancelled?.()===true)sessionAbort.abort();
+    const deadline=firstDeadline();
+    if(externalCancelled?.()===true||(deadline!==undefined&&(!Number.isFinite(deadline)||performance.now()>=deadline)))sessionAbort.abort();
     return interrupted||sessionAbort.signal.aborted;
   };
   // Resource measurements are asynchronous and never delay audio admission.
@@ -141,7 +144,7 @@ export async function runNativeFermataSession(
     let prepareTimer:ReturnType<typeof setTimeout>|undefined;
     let preparePoll:ReturnType<typeof setInterval>|undefined;
     const preparationController=new AbortController();
-    const preparationDeadline=performance.now()+120_000;
+    const preparationDeadline=Math.min(performance.now()+120_000,firstDeadline()??Infinity);
     let rejectPreparation:((error:Error)=>void)|undefined;
     const abortPreparation=()=>{
       preparationController.abort();
@@ -155,7 +158,7 @@ export async function runNativeFermataSession(
         prepareTimer=setTimeout(()=>{
           preparationController.abort();
           reject(new Error("Подготовка модели не завершилась вовремя"));
-        },120_000);
+        },Math.max(0,preparationDeadline-performance.now()));
         preparePoll=setInterval(()=>{if(cancelled())abortPreparation();},100);
       });
       options.onStartupStage?.("подготовка модели");
@@ -182,8 +185,11 @@ export async function runNativeFermataSession(
     const startCaptureAfterFirstSound=captureSchedule.forComposition();
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const source=new AdaptiveMidiSource({
-      generate:async(request,signal,header,compositionDeadline,assertNativeDispatch)=>{
+      generate:async(request,signal,header,scoreDeadline,assertNativeDispatch)=>{
         if(signal.aborted||cancelled())throw new Error("Генерация остановлена");
+        // The first inference, retry and decoder share the remaining Play budget.
+        // Subsequent compositions keep their normal independent score deadline.
+        const compositionDeadline=Math.min(scoreDeadline,firstDeadline()??Infinity);
         const scheduleCapture=captureSchedule.forComposition();
         // Each independent empty-prefix sample needs fresh admission at
         // actual native dispatch, including the internal malformed-start
@@ -351,6 +357,7 @@ export async function runNativeFermataSession(
                 // the nullable counter through a boolean helper.
                 if(played===null){interrupt();return;}
                 lastConfirmedFrames=played;
+                if(played>0)firstHardwareConfirmed=true;
                 // Never bypass the producer's packet/WAV lease from a native
                 // notification. Native independently expires an unhandled request.
                 if(status.systemPauseRequested===true&&observedPhase.phase==="open"&&!cancelled()){

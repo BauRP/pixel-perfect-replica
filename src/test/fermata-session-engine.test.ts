@@ -49,6 +49,37 @@ describe("typed admitted Fermata session ownership",()=>{
       expect(observer.mock.calls.filter(c=>c[0]==="ERROR")).toHaveLength(1);
     }finally{vi.useRealTimers();}
   });
+  it("rejects overdue first sound callbacks even before the delayed watchdog runs",async()=>{
+    for(const callback of ["audible","frames"] as const){
+      let now=100;
+      const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+      let finish!:(v:SequenceOutcome)=>void;
+      let audible!:(v:boolean)=>void;
+      let frames!:(v:number)=>void;
+      let signal:AbortSignal|undefined;
+      const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+        async(_s,_g,_f,_d,options,_controls,onAudible,onPlayed)=>{
+          expect(options?.firstSoundDeadline).toBe(100+FIRST_SOUND_TIMEOUT_MS);
+          signal=options?.signal;audible=onAudible!;frames=onPlayed!;
+          options?.onStartupStage?.("генерация нот");
+          return new Promise(resolve=>{finish=resolve;});
+        };
+      try{
+        const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+        const states=vi.fn(),positions=vi.fn();
+        engine.observeEngineState(states);engine.observePlaybackState(positions);
+        expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+        now+=FIRST_SOUND_TIMEOUT_MS;
+        if(callback==="audible")audible(true);else frames(48000);
+        expect(signal?.aborted).toBe(true);
+        expect(states).toHaveBeenLastCalledWith("ERROR",expect.stringContaining("90 секунд"));
+        expect(positions).not.toHaveBeenCalled();
+        expect(await engine.startLiveSession(settings)).toMatchObject({ok:false});
+        finish(stopped);
+        await Promise.resolve();await Promise.resolve();
+      }finally{clock.mockRestore();}
+    }
+  });
   it("reports a native failure after admission instead of silently leaving preparation",async()=>{
     let finish!:(v:SequenceOutcome)=>void;
     const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=

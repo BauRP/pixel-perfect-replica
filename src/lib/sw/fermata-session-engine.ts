@@ -25,6 +25,7 @@ type Owner={
   playedFrames?:number;
   everAudible?:boolean;
   admitted?:boolean;
+  startupDeadline:number;
   startupTimedOut?:boolean;
   startupStage?:FirstSoundStage;
   startupTimer?:ReturnType<typeof setTimeout>;
@@ -57,12 +58,22 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   const clearStartup=(current:Owner)=>{
     if(current.startupTimer!==undefined){clearTimeout(current.startupTimer);delete current.startupTimer;}
   };
+  // A suspended WebView may deliver a callback before its overdue timer.
+  // Never admit late first-sound evidence or grant a fresh startup budget.
+  const expireStartup=(current:Owner,timerExpired=false):boolean=>{
+    if(owner!==current||current.abort.signal.aborted||current.everAudible)return false;
+    if(!timerExpired&&performance.now()<current.startupDeadline)return false;
+    current.startupTimedOut=true;clearStartup(current);
+    current.abort.abort();publish("ERROR",firstSoundTimeoutMessage(current));
+    return true;
+  };
   const confirmFirstSound=(current:Owner)=>{current.everAudible=true;clearStartup(current);};
   type Playback=Parameters<Parameters<MusicEngine["observePlaybackState"]>[0]>[0];
   const playbackListeners=new Set<(p:Playback)=>void>();
   const playbackAt=(frames:number):Playback=>({positionSec:((frames-1)%(120*48000)+1)/48000,segmentSec:120});
   const emitPosition=(current:Owner,frames:number)=>{
     if(owner!==current||current.abort.signal.aborted||!Number.isSafeInteger(frames)||frames<=0||frames<=(current.playedFrames??0))return;
+    if(expireStartup(current))return;
     current.playedFrames=frames;
     confirmFirstSound(current); // Matching hardware frames remain evidence during buffering.
     for(const cb of [...playbackListeners]){
@@ -175,18 +186,15 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     const abort=new AbortController();
     let accept!:(result:Result)=>void;
     const accepted=new Promise<Result>(resolve=>{accept=resolve;});
-    const current:Owner={abort,target:"IDLE",done:Promise.resolve(ok())};
+    const current:Owner={abort,target:"IDLE",startupDeadline:performance.now()+FIRST_SOUND_TIMEOUT_MS,done:Promise.resolve(ok())};
     owner=current;
     // One watchdog for admission, extraction, inference and render. Keep native ownership through cleanup.
-    current.startupTimer=setTimeout(()=>{
-      if(owner!==current||abort.signal.aborted||current.everAudible)return;
-      current.startupTimedOut=true;clearStartup(current);
-      abort.abort();publish("ERROR",firstSoundTimeoutMessage(current));
-    },FIRST_SOUND_TIMEOUT_MS);
+    current.startupTimer=setTimeout(()=>{expireStartup(current,true);},FIRST_SOUND_TIMEOUT_MS);
     // Assign the completion promise before notifying observers (which may Stop).
     current.done=Promise.resolve().then(async():Promise<Result>=>{
       if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
       const admission=await cancellableAdmission(abort.signal);
+      expireStartup(current);
       if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
       if(!admission.ok){accept(admission);return admission;}
       const genres=effectiveDirections(settings);
@@ -196,12 +204,12 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       const favorites=deps.createFavorites?.(()=>owner===current&&!abort.signal.aborted)??deps.favorites;
       current.admitted=true;
       accept(ok()); // accepted Play, NOT audible success
-      const result=await run(settings,genres,favorites,admission.value,{signal:abort.signal,onStartupStage:stage=>{
-          if(owner===current&&!abort.signal.aborted&&!current.everAudible)current.startupStage=stage;
+      const result=await run(settings,genres,favorites,admission.value,{signal:abort.signal,firstSoundDeadline:current.startupDeadline,onStartupStage:stage=>{
+          if(owner===current&&!abort.signal.aborted&&!current.everAudible&&!expireStartup(current))current.startupStage=stage;
         }},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
         audible=>{
-          if(owner!==current||abort.signal.aborted)return;
+          if(owner!==current||abort.signal.aborted||expireStartup(current))return;
           // The matching native gate can open before the typed Resume receipt.
           if(current.holdState==="resuming"){current.resumeAudible=audible;return;}
           if(current.holdState)return;
@@ -216,6 +224,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       if(abort.signal.aborted&&result.code==="UNAVAILABLE")return ok();
       return result;
     }).catch(e=>{const result=failure(e);accept(result);return result;}).then(result=>{
+      expireStartup(current);
       clearStartup(current);
       const final:Result=current.startupTimedOut?{ok:false,code:"TIMEOUT",message:firstSoundTimeoutMessage(current)}:result;
       if(owner===current){

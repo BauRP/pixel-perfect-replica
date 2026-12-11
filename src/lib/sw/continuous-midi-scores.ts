@@ -34,6 +34,8 @@ export type FirstSoundStage="проверка музыкального комп�
 export type SequenceOptions=Readonly<{
   /** Only the current explicit Play owner receives these stage observations. */
   onStartupStage?:(stage:FirstSoundStage)=>void;
+  /** Absolute monotonic deadline of the explicit Play owner, until first verified hardware frames. */
+  firstSoundDeadline?:number;
   signal?:AbortSignal;
   isCancelled?:()=>boolean;
   onProgress?:(progress:SequenceProgress)=>void;

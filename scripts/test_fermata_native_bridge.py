@@ -276,6 +276,19 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(render.index("if(cancelled.get()||destroyed)",render.index("actual=renderSonivoxFile")),render.index("renderedPcm=output"))
         self.assertIn("if(output!=null)output.delete()",render)
 
+    def test_first_sound_uses_one_absolute_play_deadline(self):
+        engine=src("src/lib/sw/fermata-session-engine.ts")
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertIn("startupDeadline:performance.now()+FIRST_SOUND_TIMEOUT_MS",engine)
+        self.assertIn("firstSoundDeadline:current.startupDeadline",engine)
+        self.assertLess(engine.index("if(expireStartup(current))return;"),engine.index("current.playedFrames=frames;"))
+        self.assertIn("abort.signal.aborted||expireStartup(current)",engine)
+        self.assertIn("Math.min(performance.now()+120_000,firstDeadline()??Infinity)",session)
+        self.assertIn("Math.min(scoreDeadline,firstDeadline()??Infinity)",session)
+        self.assertIn("if(played>0)firstHardwareConfirmed=true;",session)
+        self.assertIn("firstHardwareConfirmed?undefined:options.firstSoundDeadline",session)
+        self.assertIn("performance.now()>=deadline",session)
+
     def test_model_preparation_is_cancellable_and_exclusive(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         adapter=src("src/lib/sw/fermata-native.ts")
