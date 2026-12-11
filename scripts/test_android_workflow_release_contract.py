@@ -384,6 +384,14 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertNotIn("--offline",build)
         self.assertIn("Gradle failed for a non-download reason",build)
 
+    def test_exact_candidate_review_changes_trigger_technical_then_apk(self):
+        android=APK_WORKFLOW.read_text(encoding="utf-8").split("  workflow_run:",1)[0]
+        fermata=(APK_WORKFLOW.parent/"fermata-mnn.yml").read_text(encoding="utf-8").split("  workflow_dispatch:",1)[0]
+        for path in ("scripts/fermata_compatible_review_input.py",
+                     "docs/fermata-license-review/recovered-run-9/candidate-unapproved.json"):
+            self.assertIn("      - '"+path+"'\n",android)
+            self.assertIn("      - '"+path+"'\n",fermata)
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)
