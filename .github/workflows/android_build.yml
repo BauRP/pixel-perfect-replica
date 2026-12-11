@@ -226,6 +226,8 @@ jobs:
           java -cp /tmp/soundworld-prompt-tests kz.soundworld.ar.SoundWorldFermataPromptPolicyTest
           javac -d /tmp/soundworld-integrity-tests native/android/SoundWorldNativeLibraryIntegrity.java scripts/SoundWorldNativeLibraryIntegrityTest.java
           java -cp /tmp/soundworld-integrity-tests kz.soundworld.ar.SoundWorldNativeLibraryIntegrityTest
+      - name: Verify music asset license and notice contract
+        run: node --test scripts/validate-offline-music-assets.test.mjs
       - name: Verify APK publication contract
         run: python3 -m unittest scripts.test_publish_apk_release scripts.test_publish_codemagic_release
 
