@@ -289,6 +289,7 @@ jobs:
 
       - name: Restore reviewed model conversion
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
+        id: reviewed_model
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -297,6 +298,63 @@ jobs:
             fermata-conversion/FERMATA_UPSTREAM_README.md
             fermata-conversion/MNN_LICENSE
           key: fermata-int8-18b6470-mnn-3.6.1-${{ hashFiles('scripts/prepare_fermata_mnn.py') }}
+      # A missing cache is not permission to use a different model.
+      # Rebuild only the exact pinned conversion, then let assembly bind all
+      # bytes and upstream evidence to the independent review as before.
+      - name: Setup Python for missing reviewed model conversion
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_model.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reconstruct pinned INT8 model on a reviewed cache miss
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_model.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          # Never reuse partial or ambiguous restored files.
+          test ! -e fermata-conversion && test ! -L fermata-conversion
+          source="$RUNNER_TEMP/reviewed-model-MNN"
+          git clone --depth 1 --branch 3.6.1 https://github.com/alibaba/MNN.git "$source"
+          test "$(git -C "$source" rev-parse HEAD)" = d407447ed56c4121a11ccbd266dc184ca1ead0c2
+          python -m pip install 'mnn==3.6.1'
+          sudo apt-get update -qq
+          sudo apt-get install -y patchelf
+          site_packages="$(python -c 'import site; print(site.getsitepackages()[0])')"
+          python scripts/patch_mnn_wheel_execstack.py --site-packages "$site_packages"
+          python -c 'import MNN; from MNN.tools import mnnconvert'
+          python -m pip install -r "$source/transformers/llm/export/requirements.txt"
+          python -m pip install 'mnn==3.6.1' huggingface_hub tokenizers transformers
+          python scripts/prepare_fermata_mnn.py --mnn-source "$source" --output fermata-conversion
+      - name: Verify selected reviewed model before native music preparation
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
+        env:
+          REVIEWED_MANIFEST_SHA256: ${{ steps.reviewed_music_variant.outputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          from scripts.prepare_fermata_mnn import read_json, verify_conversion_files
+          root=Path("fermata-conversion")
+          raw=Path("offline-music-review/manifest.json").read_bytes()
+          if hashlib.sha256(raw).hexdigest()!=os.environ["REVIEWED_MANIFEST_SHA256"]:
+              raise ValueError("Independent review changed")
+          review=json.loads(raw)
+          metadata=read_json(root/"conversion.json")
+          verify_conversion_files(root/"mnn",metadata)
+          for field in ("sourceWeightsSha256","sourceVocabularySha256","mnnRevision"):
+              key="sourceVocabSha256" if field=="sourceVocabularySha256" else field
+              if review[field]!=metadata[key]:
+                  raise ValueError("Restored model differs from review: "+field)
+          for item in review["files"]:
+              if item["role"]=="model":
+                  path=root/"mnn"/item["path"].removeprefix("model/")
+                  if not path.is_file() or path.stat().st_size!=item["sizeBytes"]:
+                      raise ValueError("Reviewed model size differs")
+                  with path.open("rb") as stream:
+                      actual=hashlib.file_digest(stream,"sha256").hexdigest()
+                  if actual!=item["sha256"]:
+                      raise ValueError("Reviewed model bytes differ")
+          PY
       - name: Restore exact ARM64 MNN runtime
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_music_variant.outputs.variant == 'ordinary'
         uses: actions/cache/restore@v4
