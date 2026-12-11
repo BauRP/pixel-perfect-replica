@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: b22f83e7ba2096398c0169af60994678f1b0950d
-request: §275 — prompt cancellation of obsolete native synthesis before first PCM, confirmed cleanup before replacement
+source-code-commit: 7588d41f44893d7a04c85f89ec68637236c17cc1
+request: §276 — first queue receipt triggers independent hardware observation before WAV persistence; corrected stale source contract
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
