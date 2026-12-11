@@ -9,6 +9,7 @@ on:
       - 'scripts/test_patch_mnn_wheel_execstack.py'
       - 'scripts/test_fermata_codec_manifest.py'
       - 'scripts/run_fermata_mnn.py'
+      - 'scripts/fermata_fresh_host_pcm.py'
       - 'scripts/test_run_fermata_mnn.py'
       - 'scripts/fermata_decoder_evidence.py'
       - 'scripts/fermata_author_velocity_evidence.py'
@@ -238,6 +239,24 @@ jobs:
           cat "$RUNNER_TEMP/fermata-ensemble-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/fermata-drum-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
           echo 'Host-only real PCM with diagnostic velocity; no Android or distribution approval.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install MNN for explicit fresh musical inference on cache hit
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[fresh-music]') && steps.weights.outputs.cache-hit == 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install 'mnn==3.6.1'
+          sudo apt-get update -qq
+          sudo apt-get install -y patchelf
+          site_packages="$(python -c 'import site; print(site.getsitepackages()[0])')"
+          python scripts/patch_mnn_wheel_execstack.py --site-packages "$site_packages"
+          python -c 'import MNN; from MNN.tools import mnnconvert'
+      - name: Generate fresh Fermata composition and actual Sonivox PCM
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[fresh-music]')
+        run: |
+          set -euo pipefail
+          python -m scripts.fermata_fresh_host_pcm fermata-conversion/mnn \
+            "$RUNNER_TEMP/sonivox-host-build/soundworld-sonivox-host" \
+            "$RUNNER_TEMP/fermata-fresh-pcm" | tee -a "$GITHUB_STEP_SUMMARY"
 
   android-runtime:
     runs-on: ubuntu-latest
