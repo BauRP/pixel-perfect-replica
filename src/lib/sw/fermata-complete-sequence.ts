@@ -98,7 +98,9 @@ export function prepareFermataCompleteScoresFromReceipt(
     safe.push(latestEnd<=tick);indices.push(noteIndex);ends.push(latestEnd);
   }
   const last=boundaries.length-1;
-  // Prefer the longest feasible first part, but follow only the path
+  // Normally prefer the longest feasible part; cold Play may prioritize
+  // the shortest feasible opening to reduce work before genuine PCM.
+  // In either mode, follow only the path
   // reached from tick zero. An explicit stack avoids recursion depth and
   // stores only scores for the current candidate path.
   const furthest=(i:number)=>{
@@ -126,17 +128,23 @@ export function prepareFermataCompleteScoresFromReceipt(
   // A suffix rejected with a smaller allowance may succeed with more.
   const dead=new Map<number,number>();
   const parts:FermataScorePart[]=[];
-  const stack=[{i:0,j:furthest(0)}];
+  const shortOpening=budget?.preferShortOpening===true;
+  const rootLimit=furthest(0);
+  // At cold Play, try legal opening boundaries in ascending order. All
+  // suffixes still use the existing complete longest-first backtracking.
+  const rootStart=shortOpening?boundaries.findIndex((tick,i)=>i>0&&atUs(tick)>=60_000_000):rootLimit;
+  const stack=[{i:0,j:rootStart}];
   let attempts=0;
   let complete=false;
   while(stack.length){
     assertFermataDecodeBudget(budget);
     const frame=stack[stack.length-1]!;
-    const i=frame.i,j=frame.j--;
+    const i=frame.i,j=frame.j;
+    frame.j+=i===0&&shortOpening?1:-1;
     const remaining=MAX_FERMATA_SCORE_PARTS-parts.length;
     const start=boundaries[i]!;
-    if(j<=i||atUs(boundaries[j]!-start)<60_000_000){
-      // All longer alternatives at this start were exhausted. Its
+    if(j<=i||(i===0&&j>rootLimit)||atUs(boundaries[j]!-start)<60_000_000){
+      // All duration-legal alternatives at this start were exhausted. Its
       // independent suffix cannot be made playable by a different prefix.
       dead.set(i,Math.max(dead.get(i)??0,remaining));
       stack.pop();

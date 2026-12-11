@@ -568,7 +568,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertEqual(session.count("request.preferredInstruments.length>0,async (tokens,timeline)=>"),2)
         self.assertEqual(session.count("collectFermataPlayableResult(header,generate,signal,"),3)
         self.assertIn("request.preferredInstruments.length>0,async (_tokens,timeline,receipt)=>",session)
-        self.assertIn("const decodeBudget:FermataDecodeBudget={signal,deadline:compositionDeadline}",session)
+        self.assertIn("const decodeBudget:FermataDecodeBudget={signal,deadline:compositionDeadline,",session)
+        self.assertIn("preferShortOpening:!firstSoundConfirmed",session)
         receipt_branch=session.split("if(decoder.decodeValidatedContext)",1)[1].split("if(decoder.decodeSequence)",1)[0]
         sequence_branch=session.split("if(decoder.decodeSequence)",1)[1].split("// The older single-score decoder",1)[0]
         for branch,call in ((receipt_branch,"await decode(receipt,decodeBudget)"),

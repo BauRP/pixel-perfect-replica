@@ -21,7 +21,7 @@ export function fermataNativeSamplingDeadline(started:number,compositionDeadline
 }
 
 /** Optional original composition budget for synchronous decoding work. */
-export type FermataDecodeBudget=Readonly<{signal:AbortSignal;deadline:number}>;
+export type FermataDecodeBudget=Readonly<{signal:AbortSignal;deadline:number;preferShortOpening?:boolean}>;
 export function assertFermataDecodeBudget(budget?:FermataDecodeBudget):void{
   if(!budget)return;
   if(budget.signal.aborted)throw Error("Fermata generation cancelled");

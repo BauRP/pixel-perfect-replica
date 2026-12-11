@@ -29,6 +29,33 @@ const header=h.value;
 const bar=(duration=72)=>["<BAR>","<TRK_0>","<BEAT_0>","<SUBPOS_0>","<PITCH_60>",`<DURATION_${duration}>`,"<VELOCITY_9>"];
 const many=(n:number)=>Array.from({length:n},()=>bar()).flat();
 describe("complete Fermata sequence without a discarded suffix",()=>{
+  it("cold Play renders the shortest safe opening while retaining the exact whole composition",()=>{
+    const raw=[...many(60),"<EOS>"];
+    const receipt=createFermataContextReceipt(raw,header);
+    const ordinary=prepareFermataCompleteScoresFromReceipt(receipt,calibration);
+    const opening=prepareFermataCompleteScoresFromReceipt(receipt,calibration,{
+      signal:new AbortController().signal,deadline:performance.now()+10000,preferShortOpening:true,
+    });
+    expect(ordinary.parts.map(p=>p.score.durationUs)).toEqual([120_000_000,60_000_000]);
+    expect(opening.parts.map(p=>p.score.durationUs)).toEqual([60_000_000,120_000_000]);
+    expect(opening.parts.flatMap(p=>raw.slice(p.fromToken,p.throughToken))).toEqual(raw);
+    expect(opening.noteCount).toBe(ordinary.noteCount);
+    expect(verifyFermataDecodedParts(receipt.timeline,opening.parts.map(p=>p.score),calibration)).toHaveLength(2);
+  });
+  it("cold Play preserves an actual 252-second receipt and never drops a suffix",()=>{
+    const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:45,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!h.ok)throw Error(h.reason);
+    const raw=run43.sequenceEvidence[1]!.tokens;
+    const receipt=createFermataContextReceipt(raw,h.value);
+    const fast=prepareFermataCompleteScoresFromReceipt(receipt,calibration,{
+      signal:new AbortController().signal,deadline:performance.now()+10000,preferShortOpening:true,
+    });
+    expect(fast.parts[0]!.score.durationUs).toBeLessThan(120_000_000);
+    expect(fast.parts.every(p=>p.score.durationUs>=60_000_000&&p.score.durationUs<=120_000_000)).toBe(true);
+    expect(fast.parts.flatMap(p=>raw.slice(p.fromToken,p.throughToken))).toEqual(raw);
+    expect(fast.parts.reduce((n,p)=>n+p.score.notes.length,0)).toBe(136);
+    expect(verifyFermataDecodedParts(receipt.timeline,fast.parts.map(p=>p.score),calibration)).toHaveLength(fast.parts.length);
+  });
   it("preserves all 570 actual notes and original 114s timing",async()=>{
     const x=prepareFermataCompleteSequence(fermataRun39.tokens,header,calibration);
     expect(x.parts).toHaveLength(1);

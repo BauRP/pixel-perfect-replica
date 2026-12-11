@@ -28,8 +28,9 @@ it("bounds terminal sensor cleanup without blocking the next base decoder admiss
   const receipt=new Promise<void>(resolve=>{finish=resolve;});
   const oldClose=vi.fn(()=>receipt);
   const newClose=vi.fn(async()=>{});
-  driver.create.mockReset().mockReturnValueOnce({close:oldClose,inputs})
-    .mockReturnValueOnce({close:newClose,inputs});
+  const activateMusic=vi.fn();
+  driver.create.mockReset().mockReturnValueOnce({close:oldClose,inputs,activateMusic})
+    .mockReturnValueOnce({close:newClose,inputs,activateMusic});
   const play=()=>runFermataWithLiveInputs(DEFAULT_SETTINGS,[],()=>[],diagnostic);
   try{
     const first=play();

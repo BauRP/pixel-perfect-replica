@@ -202,7 +202,8 @@ export async function runNativeFermataSession(
           return generateNativeFermataTokens(header,budget,request.diversity,abort,
             inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline,beforeInference);
         };
-        const decodeBudget:FermataDecodeBudget={signal,deadline:compositionDeadline};
+        const decodeBudget:FermataDecodeBudget={signal,deadline:compositionDeadline,
+          preferShortOpening:!firstSoundConfirmed};
         // Sequence decoding requires the actual full context, never an
         // intermediate playable BAR or a manufactured ending.
         if(decoder.decodeValidatedContext){
