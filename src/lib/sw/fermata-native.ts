@@ -237,8 +237,15 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   const combined=Object.freeze([...prefix,...decoded]);
   // Validate the first result as well as continuations. In particular,
   // never turn a real but mid-note initial sample into an invented BAR.
-  if(prefix.length===0&&decoded[0]!=="<BAR>"&&attempt===0&&
-     performance.now()-samplingStarted<=10_000&&!signal?.aborted)continue;
+  if(prefix.length===0&&decoded[0]!=="<BAR>"&&attempt===0&&!signal?.aborted){
+    // Model loading can itself exceed the legacy ten-second diagnostic cutoff.
+    // For an explicit live composition, allow the one fresh retry only if
+    // at least 30 seconds remain in the SAME native sampling budget.
+    const now=performance.now();
+    const mayRetry=compositionDeadline===undefined?now-samplingStarted<=10_000:
+      samplingDeadline-now>=30_000;
+    if(mayRetry)continue;
+  }
   splitFermataAtomicBars(combined);
   return combined;
   }
@@ -292,7 +299,13 @@ export async function recoverNativeSonivoxRelease(signal?:AbortSignal,isCancelle
     if(poll!==undefined)clearInterval(poll);
   }
 }
-export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):VerifiedMidiRenderer&{bindAudioSession(id:number):Promise<void>} {
+export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
+    sessionPackage?:Readonly<FermataPackageStatus>):VerifiedMidiRenderer&{bindAudioSession(id:number):Promise<void>} {
+  // The explicit Play session already inspected and admitted this installed
+  // package. Keep only its parsed snapshot, never a global cache or a claim
+  // of audible success. Android renderMidi still independently checks the
+  // complete package and verified native library on every actual render.
+  const admittedPackage=sessionPackage===undefined?undefined:parseFermataPackageStatus(sessionPackage);
   const owner=Symbol("Sonivox session");
   let total=0;
   let renderId:string|null=null;
@@ -306,7 +319,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0):Ver
   };
   const renderer:VerifiedMidiRenderer&{bindAudioSession(id:number):Promise<void>}={
     ready:async()=>{
-      const state=await inspectFermataPackage();
+      const state=admittedPackage===undefined?await inspectFermataPackage():admittedPackage;
       return state?.packageComplete===true&&state.arm64Supported;
     },
     beginScore:async(score,frames)=>{

@@ -246,7 +246,7 @@ export async function runNativeFermataSession(
           },compositionDeadline);
       },
     },inputs,options.maxScoreWaitMs??120_000);
-    const renderer=createNativeSonivoxRenderer(()=>nativeSessionId??0);
+    const renderer=createNativeSonivoxRenderer(()=>nativeSessionId??0,packageState);
     // Do not start a foreground audio service while the first composition
     // is still being generated. Start only when genuine PCM is ready.
     const result=await renderContinuousVerifiedMidiToPcm(source,renderer,{

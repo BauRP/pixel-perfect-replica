@@ -1,11 +1,11 @@
 import {it,expect,vi} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
-import {generateNativeFermataTokens} from "../lib/sw/fermata-native";
+import {createNativeSonivoxRenderer,generateNativeFermataTokens,parseFermataPackageStatus} from "../lib/sw/fermata-native";
 import {MusicDispatchDeferredError} from "../lib/sw/continuous-midi-scores";
-const driver=vi.hoisted(()=>({encode:vi.fn(),generate:vi.fn(),cancel:vi.fn()}));
+const driver=vi.hoisted(()=>({encode:vi.fn(),generate:vi.fn(),cancel:vi.fn(),inspect:vi.fn()}));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
-  registerPlugin:()=>({encodeHeader:driver.encode,generateIds:driver.generate,cancelGeneration:driver.cancel}),
+  registerPlugin:()=>({encodeHeader:driver.encode,generateIds:driver.generate,cancelGeneration:driver.cancel,inspect:driver.inspect}),
 }));
 const header=()=>{
   const result=createFermataHeader({genre:"jazz",ensemble:"solo",tempoBpm:100,keySignature:0,mode:"major",
@@ -47,4 +47,51 @@ it("does not invoke native inference after cancellation during the tokenizer cal
   await expect(pending).rejects.toThrow("остановлена");
   expect(admission).not.toHaveBeenCalled();
   expect(driver.generate).not.toHaveBeenCalled();
+});
+
+
+it("allows one genuine fresh opening retry after slow load only within the shared live budget",async()=>{
+  const h=header();
+  let now=100;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  try{
+    driver.encode.mockReset().mockResolvedValue({tokenIds:h.tokens.map(()=>1)});
+    driver.generate.mockReset().mockImplementationOnce(async({operationId})=>{
+      now+=15_000;
+      return {operationId,tokenIds:[1],tokens:["<EOS>"]};
+    }).mockImplementationOnce(async({operationId})=>({operationId,tokenIds:[2,1],tokens:["<BAR>","<EOS>"]}));
+    await expect(generateNativeFermataTokens(h,16,"moderate",undefined,false,[],0,true,100_100))
+      .resolves.toEqual(["<BAR>","<EOS>"]);
+    expect(driver.generate).toHaveBeenCalledTimes(2);
+    const first=driver.generate.mock.calls[0]![0];
+    const second=driver.generate.mock.calls[1]![0];
+    expect(second.operationId).not.toBe(first.operationId);
+    expect(second.timeoutMs).toBe(first.timeoutMs-15_000);
+    for(const deadline of [undefined,now+40_000]){
+      driver.generate.mockReset().mockImplementationOnce(async({operationId})=>{
+        now+=15_000;
+        return {operationId,tokenIds:[1],tokens:["<EOS>"]};
+      });
+      await expect(generateNativeFermataTokens(h,16,"moderate",undefined,false,[],0,true,deadline)).rejects.toThrow();
+      expect(driver.generate).toHaveBeenCalledTimes(1);
+    }
+  }finally{clock.mockRestore();}
+});
+
+it("reuses only the explicit Play package snapshot, retaining standalone inspection",async()=>{
+  const valid={model:"haster/Fermata-0.2B-v1",runtime:"Alibaba/MNN",
+    manifestPresent:true,modelPackaged:true,tokenizerPackaged:true,mnnPackaged:true,
+    synthPackaged:true,soundbankPackaged:true,licenseEvidencePackaged:true,
+    packageComplete:true,arm64Supported:true,generationReady:false};
+  const receipt=parseFermataPackageStatus(valid)!;
+  driver.inspect.mockReset().mockResolvedValue(valid);
+  const admitted=createNativeSonivoxRenderer(()=>0,receipt);
+  await expect(admitted.ready()).resolves.toBe(true);
+  await expect(admitted.ready()).resolves.toBe(true);
+  expect(driver.inspect).not.toHaveBeenCalled();
+  await expect(createNativeSonivoxRenderer(()=>0,{...receipt,arm64Supported:false}).ready()).resolves.toBe(false);
+  await expect(createNativeSonivoxRenderer(()=>0,{...receipt,synthPackaged:false}).ready()).resolves.toBe(false);
+  expect(driver.inspect).not.toHaveBeenCalled();
+  await expect(createNativeSonivoxRenderer().ready()).resolves.toBe(true);
+  expect(driver.inspect).toHaveBeenCalledTimes(1);
 });
