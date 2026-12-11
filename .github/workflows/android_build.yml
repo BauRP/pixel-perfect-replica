@@ -311,7 +311,10 @@ jobs:
         run: |
           set -euo pipefail
           # Never reuse partial or ambiguous restored files.
-          test ! -e fermata-conversion && test ! -L fermata-conversion
+          if [[ -e fermata-conversion || -L fermata-conversion ]]; then
+            echo "::error::Unexpected partial model directory on cache miss"
+            exit 1
+          fi
           source="$RUNNER_TEMP/reviewed-model-MNN"
           git clone --depth 1 --branch 3.6.1 https://github.com/alibaba/MNN.git "$source"
           test "$(git -C "$source" rev-parse HEAD)" = d407447ed56c4121a11ccbd266dc184ca1ead0c2
@@ -381,9 +384,15 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_synth.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          test ! -e "$RUNNER_TEMP/sonivox-arm64" && test ! -L "$RUNNER_TEMP/sonivox-arm64"
+          if [[ -e "$RUNNER_TEMP/sonivox-arm64" || -L "$RUNNER_TEMP/sonivox-arm64" ]]; then
+            echo "::error::Unexpected partial Sonivox directory on cache miss"
+            exit 1
+          fi
           for path in sw-android-sdk android-cli android-cli.zip; do
-            test ! -e "$RUNNER_TEMP/$path" && test ! -L "$RUNNER_TEMP/$path"
+            if [[ -e "$RUNNER_TEMP/$path" || -L "$RUNNER_TEMP/$path" ]]; then
+              echo "::error::Native build temporary path is not clean: $path"
+              exit 1
+            fi
           done
           bash scripts/build_sonivox_arm64.sh
           # A second native build must start with a clean dedicated SDK.
@@ -402,7 +411,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_music_variant.outputs.variant == 'ordinary' && steps.reviewed_mnn.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          test ! -e "$RUNNER_TEMP/fermata-arm64" && test ! -L "$RUNNER_TEMP/fermata-arm64"
+          if [[ -e "$RUNNER_TEMP/fermata-arm64" || -L "$RUNNER_TEMP/fermata-arm64" ]]; then
+            echo "::error::Unexpected partial ordinary MNN directory on cache miss"
+            exit 1
+          fi
           bash scripts/build_ordinary_fermata_arm64.sh
       - name: Verify recovered or cached ordinary MNN before assembly
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_music_variant.outputs.variant == 'ordinary'
