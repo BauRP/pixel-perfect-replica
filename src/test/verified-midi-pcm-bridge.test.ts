@@ -29,6 +29,56 @@ describe("genuine licensed MIDI synthesizer bridge (no fake production audio)",(
     expect(submit).not.toHaveBeenCalled();
     expect(endScore).toHaveBeenCalledTimes(1);
   });
+  it("cancels obsolete in-flight preparation promptly but waits for exact cleanup before replacement",async()=>{
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","performance"]});
+    let current=true,finishNative!:()=>void,finishCleanup!:()=>void,settled=false;
+    const native=new Promise<void>(resolve=>{finishNative=resolve;});
+    const cleanup=new Promise<void>(resolve=>{finishCleanup=resolve;});
+    const beginScore=vi.fn(()=>native),endScore=vi.fn(()=>cleanup),render=vi.fn(),submit=vi.fn();
+    try{
+      const pending=renderVerifiedMidiToPcm(valid(),{
+        ready:async()=>true,beginScore,endScore,render,
+      },{submit},{isCurrent:()=>current}).then(result=>{settled=true;return result;});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(beginScore).toHaveBeenCalledTimes(1);
+      current=false;
+      await vi.advanceTimersByTimeAsync(100);
+      expect(endScore).toHaveBeenCalledTimes(1);
+      expect(settled).toBe(false);
+      expect(render).not.toHaveBeenCalled();expect(submit).not.toHaveBeenCalled();
+      finishNative();finishCleanup();
+      expect(await pending).toEqual(revokedPcm());
+      expect(render).not.toHaveBeenCalled();expect(submit).not.toHaveBeenCalled();
+    }finally{finishNative();finishCleanup();vi.useRealTimers();}
+  });
+  it("does not replace a revoked pending render if exact cleanup fails",async()=>{
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","performance"]});
+    let current=true,finishNative!:()=>void;
+    const native=new Promise<void>(resolve=>{finishNative=resolve;});
+    const submit=vi.fn(),render=vi.fn(),endScore=vi.fn(async()=>{throw Error("cleanup failed");});
+    try{
+      const pending=renderVerifiedMidiToPcm(valid(),{ready:async()=>true,beginScore:()=>native,endScore,render},
+        {submit},{isCurrent:()=>current});
+      await vi.advanceTimersByTimeAsync(0);current=false;
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await pending).toEqual({ok:false,code:"ERROR",message:"cleanup failed"});
+      expect(endScore).toHaveBeenCalledTimes(1);expect(render).not.toHaveBeenCalled();expect(submit).not.toHaveBeenCalled();
+    }finally{finishNative();vi.useRealTimers();}
+  });
+  it("keeps Stop authoritative if preferences change during native preparation",async()=>{
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","performance"]});
+    let current=true,stopped=false,finishNative!:()=>void;
+    const native=new Promise<void>(resolve=>{finishNative=resolve;});
+    const endScore=vi.fn(async()=>{}),render=vi.fn(),submit=vi.fn();
+    try{
+      const pending=renderVerifiedMidiToPcm(valid(),{ready:async()=>true,beginScore:()=>native,endScore,render},
+        {submit},{isCurrent:()=>current,isCancelled:()=>stopped});
+      await vi.advanceTimersByTimeAsync(0);current=false;stopped=true;
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await pending).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(endScore).toHaveBeenCalledTimes(1);expect(submit).not.toHaveBeenCalled();
+    }finally{finishNative();vi.useRealTimers();}
+  });
   it("rejects revocation during the first native PCM read",async()=>{
     let current=true;
     const submit=vi.fn();

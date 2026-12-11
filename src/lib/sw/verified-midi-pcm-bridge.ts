@@ -40,9 +40,11 @@ export type RenderOutcome =
 const FRAMES_PER_CHUNK=PCM_TRANSFER_BYTES/4; // 250ms, 48k stereo 16-bit
 const RATE=48000;
 const MIDI_EXTERNAL_DEADLINE_MS=12000;
+class MidiPreparationRevoked extends Error {}
 /** Bounds external native calls; late results are never enqueued after cancel. */
 async function awaitMidiExternal<T>(
   action:()=>Promise<T>, isCancelled?:()=>boolean, timeoutMs=MIDI_EXTERNAL_DEADLINE_MS,
+  isPreparationRevoked?:()=>boolean,
 ):Promise<T> {
   if(isCancelled?.())throw new Error("Рендер музыки остановлен");
   const expires=performance.now()+timeoutMs;
@@ -54,8 +56,13 @@ async function awaitMidiExternal<T>(
   let poll:ReturnType<typeof setInterval>|undefined;
   const guard=new Promise<never>((_,reject)=>{
     timer=setTimeout(()=>reject(new Error("Синтезатор не ответил вовремя")),timeoutMs);
-    if(isCancelled)poll=setInterval(()=>{
-      if(isCancelled())reject(new Error("Рендер музыки остановлен"));
+    if(isCancelled||isPreparationRevoked)poll=setInterval(()=>{
+      try{
+        // Stop and the original deadline take precedence over a settings
+        // revision. Only an in-flight, zero-delivery preparation is revocable.
+        assertCurrent();
+        if(isPreparationRevoked?.())reject(new MidiPreparationRevoked("Настройки музыки изменились"));
+      }catch(error){reject(error);}
     },100);
   });
   try{
@@ -117,7 +124,8 @@ export async function renderVerifiedMidiToPcm(
         beginAttempted=true;
         await renderer.beginScore!(score,total);
         return true;
-      },options?.isCancelled,120_000);
+      },options?.isCancelled,120_000,
+        renderer.endScore?()=>beginAttempted&&options?.isCurrent?.()===false:undefined);
       if(!began)return revokedPcm();
     }
     // A real native renderer can take time to prepare the entire score.
@@ -180,6 +188,9 @@ export async function renderVerifiedMidiToPcm(
     return {ok:true,frames:total};
   }catch(e){
     const cancelled=options?.isCancelled?.()===true;
+    // Only the explicit polling receipt is eligible for replacement.
+    // A native rejection/timeout is still a failure, even if settings changed.
+    if(!cancelled&&e instanceof MidiPreparationRevoked)return revokedPcm();
     return {ok:false,code:cancelled?"UNAVAILABLE":"ERROR",
       message:e instanceof Error?e.message:"Ошибка MIDI-рендера"};
   }
