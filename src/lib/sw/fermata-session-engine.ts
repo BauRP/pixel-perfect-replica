@@ -8,6 +8,7 @@ import {runFermataWithLiveInputs,type OriginalFermataDecoder} from "./fermata-se
 import {inspectFermataPackage,matchesReviewedFermataDecoder} from "./fermata-native";
 import {authorizeReviewedCompatibleFermataDecoder} from "./fermata-session-decoder";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
+import type {FermataDecoderStatus} from "./fermata-velocity-profile";
 import type {FermataLiveControls} from "./fermata-live-inputs";
 import type {RetainedPlaybackControls} from "./retained-playback-gate";
 import {withNativeDeadline} from "./native-call-deadline";
@@ -84,6 +85,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       const calibration=freezeFermataVelocityCalibration(decoder.velocityCalibration);
       // Bind this admission to one decoder implementation. The authorization
       // provider may retain and mutate its original object during inspection.
+      const decoderStatus=decoder.decoderStatus;
       const decode=decoder.decode;
       const decodeSequence=decoder.decodeSequence;
       const decodeValidatedContext=decoder.decodeValidatedContext;
@@ -95,11 +97,11 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       const pack=await inspect();
       if(signal.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
       if(performance.now()>=deadline)return admissionTimeout();
-      if(!matchesReviewedFermataDecoder(pack,calibration))
+      if(!matchesReviewedFermataDecoder(pack,calibration,decoderStatus))
         return {ok:false,code:"UNAVAILABLE",message:"Не подтверждены полный музыкальный пакет и оригинальный декодер"};
       const currentCalibration=freezeFermataVelocityCalibration(decoder.velocityCalibration);
       if((decoder as OriginalFermataDecoder).diagnosticOnly===true||
-         decoder.decode!==decode||decoder.decodeSequence!==decodeSequence||
+         decoder.decoderStatus!==decoderStatus||decoder.decode!==decode||decoder.decodeSequence!==decodeSequence||
          decoder.decodeValidatedContext!==decodeValidatedContext||
          !calibration.every((value,index)=>value===currentCalibration[index]))
         return {ok:false,code:"UNAVAILABLE",message:"Декодер Fermata изменился во время допуска"};
@@ -107,6 +109,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       // to the session. Every decoded note is still independently verified.
       const admitted:OriginalFermataDecoder=Object.freeze({
         velocityCalibration:calibration,
+        ...(decoderStatus?{decoderStatus}:{}),
         decode:decode.bind(decoder),
         ...(decodeSequence?{decodeSequence:decodeSequence.bind(decoder)}:{}),
         ...(decodeValidatedContext?{decodeValidatedContext:decodeValidatedContext.bind(decoder)}:{}),
@@ -345,11 +348,11 @@ export function createSessionFavoriteSource(
  * Every Play/availability call independently checks the current native package.
  */
 export function createReviewedFermataSessionEngine(
-  approvedCalibration:readonly number[],favorites?:()=>ClipMeta[],
+  approvedCalibration:readonly number[],favorites?:()=>ClipMeta[],mode:FermataDecoderStatus="verified-original",
 ):MusicEngine{
   const calibration=freezeFermataVelocityCalibration(approvedCalibration);
   return createFermataSessionEngine({
-    authorize:()=>authorizeReviewedCompatibleFermataDecoder(calibration),
+    authorize:()=>authorizeReviewedCompatibleFermataDecoder(calibration,mode),
     favorites:favorites??(()=>[]),
     ...(!favorites?{createFavorites:(isActive:()=>boolean)=>
       createSessionFavoriteSource(()=>getAdapters().library.listFavorites(),isActive,undefined,currentMusicFavoriteRevision)}:{}),

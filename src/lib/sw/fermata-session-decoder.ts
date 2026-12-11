@@ -8,14 +8,16 @@ import {prepareFermataDiagnosticSegment} from "./fermata-score-segment";
 import {prepareFermataCompleteSequence,prepareFermataCompleteScores,prepareFermataCompleteScoresFromReceipt} from "./fermata-complete-sequence";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import type {Result} from "./engine";
+import {matchesProjectFermataVelocity,type FermataDecoderStatus} from "./fermata-velocity-profile";
 
-function createOriginalFormatDecoder(calibration:readonly number[]){
+function createOriginalFormatDecoder(calibration:readonly number[],decoderStatus?:FermataDecoderStatus){
   const frozen=freezeFermataVelocityCalibration(calibration);
   const prepare=(tokens:readonly string[],header:Readonly<FermataHeader>)=>
     prepareFermataDiagnosticSegment(tokens,header,frozen);
   const prepareSequence=(tokens:readonly string[],header:Readonly<FermataHeader>)=>prepareFermataCompleteSequence(tokens,header,frozen);
   const decoder:OriginalFermataDecoder={
     velocityCalibration:frozen,
+    ...(decoderStatus?{decoderStatus}:{}),
     async decodeValidatedContext(receipt,budget){
       const sequence=prepareFermataCompleteScoresFromReceipt(receipt,frozen,budget);
       return Object.freeze(sequence.parts.map(part=>part.score));
@@ -46,11 +48,17 @@ export function createCompatibleFermataSessionDecoder(calibration:readonly numbe
 /** Future explicit admission entry: requires an independently approved table
  * and actual reviewed packaged codec. No automatic registration or playback.
  * Keep the host diagnostic implementation independent of the Android bridge. */
-export async function authorizeReviewedCompatibleFermataDecoder(approvedCalibration:readonly number[]):Promise<Result<OriginalFermataDecoder>>{
+export async function authorizeReviewedCompatibleFermataDecoder(approvedCalibration:readonly number[],mode:FermataDecoderStatus="verified-original"):Promise<Result<OriginalFermataDecoder>>{
   try{
     const calibration=freezeFermataVelocityCalibration(approvedCalibration);
     const {inspectFermataPackage,matchesReviewedFermataDecoder}=await import("./fermata-native");
     const pack=await inspectFermataPackage();
+    if(mode==="verified-compatible-v1"){
+      if(!matchesProjectFermataVelocity(calibration)||!matchesReviewedFermataDecoder(pack,calibration,mode))
+        return {ok:false,code:"UNAVAILABLE",message:"Не допущена совместимая шкала SoundWorld"};
+      return {ok:true,value:createOriginalFormatDecoder(calibration,mode)};
+    }
+    if(mode!=="verified-original")return {ok:false,code:"UNAVAILABLE",message:"Неизвестный режим декодера"};
     if(!matchesReviewedFermataDecoder(pack,calibration))
       return {ok:false,code:"UNAVAILABLE",message:"Не подтверждены оригинальный декодер и независимая калибровка Fermata"};
     return {ok:true,value:createOriginalFormatDecoder(calibration)};

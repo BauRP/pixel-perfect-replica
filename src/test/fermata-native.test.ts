@@ -81,3 +81,18 @@ it("requires independent codec approval in addition to calibration",()=>{
   expect(matchesReviewedFermataDecoder(reviewed,values.map(x=>x+1))).toBe(false);
   expect(reviewed?.generationReady).toBe(false);
 });
+
+it("keeps the authorized SoundWorld velocity profile separate from original decoder admission",()=>{
+  const values=[4,12,20,28,36,44,52,60,68,76,84,92,100,108,116,124];
+  const base={model:"haster/Fermata-0.2B-v1",runtime:"Alibaba/MNN",manifestPresent:true,modelPackaged:true,
+    tokenizerPackaged:true,mnnPackaged:true,synthPackaged:true,soundbankPackaged:true,licenseEvidencePackaged:true,
+    packageComplete:true,arm64Supported:true,velocityCalibration:values,decoderStatus:"verified-compatible-v1"};
+  const compatible=parseFermataPackageStatus(base);
+  expect(compatible?.decoderStatus).toBe("verified-compatible-v1");
+  expect(matchesReviewedFermataDecoder(compatible,values,"verified-compatible-v1")).toBe(true);
+  expect(matchesReviewedFermataDecoder(compatible,values)).toBe(false);
+  expect(matchesReviewedFermataDecoder(parseFermataPackageStatus({...base,decoderStatus:"verified-original"}),values,"verified-compatible-v1")).toBe(false);
+  expect(parseFermataPackageStatus({...base,velocityCalibration:values.map(v=>v-1)})).toBeNull();
+  expect(parseFermataPackageStatus({...base,packageComplete:false})).toBeNull();
+  expect(compatible?.generationReady).toBe(false);
+});

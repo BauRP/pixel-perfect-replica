@@ -255,16 +255,25 @@ public final class SoundWorldFermataPlugin extends Plugin {
     if(!"haster/Fermata-0.2B-v1".equals(report.optString("model"))||
        !"18b647098f579ee41db67c0ad4c7f7f39ce0eac1".equals(report.optString("revision"))||
        !"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224".equals(report.optString("originalVocabularySha256"))||
-       !"paired-midi-arithmetic-candidate".equals(report.optString("scope"))||
+       (!"paired-midi-arithmetic-candidate".equals(report.optString("scope"))&&
+        !"project-compatible-velocity-v1".equals(report.optString("scope")))||
        !Boolean.FALSE.equals(report.opt("provenanceVerified"))||!Boolean.FALSE.equals(report.opt("productionApproved")))return null;
     JSONArray values=report.optJSONArray("values"),receipts=report.optJSONArray("receipts");
-    if(values==null||values.length()!=16||receipts==null||receipts.length()<1||receipts.length()>64)return null;
+    if(values==null||values.length()!=16)return null;
     int previous=0;
     for(int i=0;i<values.length();i++){
       Object value=values.opt(i);
       if(!(value instanceof Integer)||(Integer)value<=previous||(Integer)value>127)return null;
       previous=(Integer)value;
     }
+    if("project-compatible-velocity-v1".equals(report.optString("scope"))){
+      if(!"soundworld-linear-midpoints-v1".equals(report.optString("profile"))||
+         !"2026-12-11".equals(report.optString("userAuthorizationDate"))||
+         !Boolean.FALSE.equals(report.opt("originalCalibration"))||report.has("receipts"))return null;
+      for(int i=0;i<16;i++)if(values.getInt(i)!=4+8*i)return null;
+      return values;
+    }
+    if(receipts==null||receipts.length()<1||receipts.length()>64)return null;
     Set<String> seen=new HashSet<>(),seenMidi=new HashSet<>();
     for(int i=0;i<receipts.length();i++){
       JSONObject item=receipts.optJSONObject(i);
@@ -426,8 +435,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(cancelled!=null&&cancelled.get())return out;
           JSONObject codec=new JSONObject(new String(
             readVerifiedTokenizer(context,files,"tokenizer/codec.json",4*1024*1024),StandardCharsets.UTF_8));
+          JSONObject velocityReport=new JSONObject(manifest.getJSONObject("velocityCalibration").getString("reportJson"));
+          boolean compatible="project-compatible-velocity-v1".equals(velocityReport.optString("scope"));
           if((cancelled==null||!cancelled.get())&&
-             "verified-original".equals(codec.optString("decoderStatus"))&&
+             (compatible?"verified-compatible-v1".equals(codec.optString("decoderStatus")):
+             "verified-original".equals(codec.optString("decoderStatus")))&&
              "haster/Fermata-0.2B-v1".equals(codec.optString("model"))&&
              "18b647098f579ee41db67c0ad4c7f7f39ce0eac1".equals(codec.optString("revision"))&&
              codec.optInt("schemaVersion")==1&&codec.optInt("vocabularySize")==9507&&
@@ -435,8 +447,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
              "40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224".equals(codec.optString("originalVocabularySha256"))&&
              "edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09".equals(codec.optString("originalBpeSha256"))&&
              "atomic".equals(codec.optString("tokenizationForCheckpoint"))&&
-             Boolean.FALSE.equals(codec.opt("bpeMergesAppliedDuringTraining")))
-            out.put("decoderStatus","verified-original");
+             Boolean.FALSE.equals(codec.opt("bpeMergesAppliedDuringTraining"))){
+            if(compatible)out.put("decoderStatus","verified-compatible-v1");
+            else out.put("decoderStatus","verified-original");
+          }
         }
       }
     }catch(Exception ignored) {

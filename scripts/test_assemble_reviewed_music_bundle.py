@@ -21,6 +21,26 @@ def reviewed_fixture():
             for path,role in paths.items()]}
 
 class BundlePreflight(unittest.TestCase):
+    def test_user_authorized_project_velocity_is_not_original_evidence(self):
+        from scripts.assemble_reviewed_music_bundle import reviewed_decoder_status
+        report=json.loads((Path(__file__).parent/"fermata_project_velocity_v1.json").read_text())
+        manifest=reviewed_fixture()
+        def bind():
+            raw=json.dumps(report)
+            manifest["velocityCalibration"]={"schemaVersion":1,"reviewedBy":"test-only","reviewedAt":"2026-12-11",
+                "reportJson":raw,"reviewedReportSha256":hashlib.sha256(raw.encode()).hexdigest()}
+        bind()
+        self.assertEqual(require_reviewed_velocity_calibration(manifest),list(range(4,125,8)))
+        self.assertEqual(reviewed_decoder_status(manifest),"verified-compatible-v1")
+        for key,value in (("originalCalibration",True),("values",list(range(1,17))),("receipts",[]),
+                          ("userAuthorizationDate","2026-12-10"),("scope","paired-midi-arithmetic-candidate")):
+            previous=report.get(key)
+            report[key]=value
+            bind()
+            with self.assertRaises(ValueError):require_reviewed_velocity_calibration(manifest)
+            if previous is None:del report[key]
+            else:report[key]=previous
+
     def test_actual_elf_load_alignment_requires_power_of_two_and_congruence(self):
         def elf(align,offset,address):
             header=bytearray(64)

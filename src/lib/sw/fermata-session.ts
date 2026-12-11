@@ -11,6 +11,7 @@ import {collectFermataPlayableResult} from "./fermata-diagnostic-collection";
 import type {FermataContextReceipt} from "./fermata-compatible-timeline";
 import {assertFermataDecodeBudget,type FermataDecodeBudget} from "./fermata-generation-deadline";
 import {verifyFermataDecodedParts,freezeFermataVelocityCalibration} from "./fermata-score-integrity";
+import type {FermataDecoderStatus} from "./fermata-velocity-profile";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
@@ -29,6 +30,7 @@ export interface OriginalFermataDecoder {
   /** An independently verified table must be supplied before any future
    * production decoder can be used. The table itself is not authorization. */
   readonly velocityCalibration?:readonly number[];
+  readonly decoderStatus?:FermataDecoderStatus;
   decode(tokens:readonly string[], header:Readonly<FermataHeader>, structure:AtomicFermataSequence, notes:FermataAtomicNotes):Promise<unknown>;
   /** Fast path for the already validated immutable original receipt.
    * Every returned note is still independently compared before playback. */
@@ -125,7 +127,7 @@ export async function runNativeFermataSession(
     const packageState=await inspectFermataPackage();
     if(!packageState?.packageComplete||!packageState.arm64Supported)
       return {ok:false,code:"UNAVAILABLE",message:"Полный локальный музыкальный пакет отсутствует",completedScores:0,totalFrames:0};
-    if(!matchesReviewedFermataDecoder(packageState,calibration))
+    if(!matchesReviewedFermataDecoder(packageState,calibration,decoder.decoderStatus))
       return {ok:false,code:"UNAVAILABLE",message:"Не подтверждены оригинальный декодер и его шкала громкости для локального пакета",completedScores:0,totalFrames:0};
     // Reclaim only an explicitly ended renderer with its original operation ID.
     // Never start MNN work while a previous native synthesizer is still owned.

@@ -15,13 +15,15 @@ function reviewedMusicBuild(){
   const raw=readFileSync("offline-music/manifest.json");
   const codec=readFileSync("offline-music/tokenizer/codec.json");
   const manifest=JSON.parse(raw.toString("utf8"));
-  if(JSON.parse(codec.toString("utf8")).decoderStatus!=="verified-original"||!manifest.decoderReview)
+  const descriptor=JSON.parse(codec.toString("utf8"));
+  const decoderStatus=descriptor.decoderStatus;
+  if((descriptor.decoderStatus!=="verified-original"&&decoderStatus!=="verified-compatible-v1")||!manifest.decoderReview)
     throw Error("Independently reviewed original Fermata decoder required for the Android music entry");
   const values:unknown=JSON.parse(manifest.velocityCalibration.reportJson).values;
   if(!Array.isArray(values)||values.length!==16||values.some((v,i)=>!Number.isInteger(v)||v<1||v>127||(i>0&&v<=values[i-1])))
     throw Error("Invalid approved Fermata velocity calibration");
   const hash=(data:Buffer|string)=>createHash("sha256").update(data).digest("hex");
-  return {values:values as number[],manifestSha256:hash(raw),codecSha256:hash(codec)};
+  return {values:values as number[],decoderStatus,manifestSha256:hash(raw),codecSha256:hash(codec)};
 }
 const reviewed=reviewedMusicBuild();
 function reviewedWebReceipt():Plugin{
@@ -39,7 +41,7 @@ function reviewedWebReceipt():Plugin{
         // A build/byte binding, NOT evidence of actual inference or audio.
         this.emitFile({type:"asset",fileName:"reviewed-music-web.json",source:JSON.stringify({
           schemaVersion:1,manifestSha256:reviewed.manifestSha256,codecSha256:reviewed.codecSha256,
-          calibration:reviewed.values,entry:entry.fileName,
+          calibration:reviewed.values,decoderStatus:reviewed.decoderStatus,entry:entry.fileName,
           entrySha256:createHash("sha256").update(entry.code).digest("hex"),
         })});
       },
@@ -52,7 +54,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), tsconfigPaths(), ...(reviewed?[reviewedWebReceipt()]:[])],
   base: "/",
   define: { "import.meta.env.VITE_ANDROID_BUILD": JSON.stringify(true),
-    __SW_REVIEWED_MUSIC_CALIBRATION__:JSON.stringify(reviewed?.values??null) },
+    __SW_REVIEWED_MUSIC_CALIBRATION__:JSON.stringify(reviewed?.values??null),
+    __SW_REVIEWED_MUSIC_DECODER_STATUS__:JSON.stringify(reviewed?.decoderStatus??null) },
   // Android 12's bundled WebView may be older than Tailwind CSS v4's
   // Chrome 111 minimum. Lower the compiled CSS for Chrome 91 without
   // changing the website theme, source styles, or design token values.

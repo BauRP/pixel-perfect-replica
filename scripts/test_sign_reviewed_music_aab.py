@@ -172,7 +172,7 @@ class SigningTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source=Path(tmp)/"fixture.aab"
             raw=b"fixture review"
-            codec=b"fixture codec"
+            codec=b'{"decoderStatus":"verified-original"}'
             values=list(range(1,17))
             entry="assets/music-entry.js"
             code=b"fixture compiled module"

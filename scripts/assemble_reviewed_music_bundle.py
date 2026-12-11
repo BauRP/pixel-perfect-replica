@@ -96,6 +96,18 @@ def preflight(data):
                 raise ValueError("License evidence does not cover declared terms: "+name)
     return inventory
 
+PROJECT_VELOCITY_SCOPE="project-compatible-velocity-v1"
+PROJECT_VELOCITY_VALUES=list(range(4,125,8))
+
+def reviewed_decoder_status(manifest):
+    """The compatible profile must never be represented as original evidence."""
+    review=manifest.get("velocityCalibration")
+    raw=review.get("reportJson") if isinstance(review,dict) else None
+    doc=json.loads(raw) if isinstance(raw,str) else None
+    if isinstance(doc,dict) and doc.get("scope")==PROJECT_VELOCITY_SCOPE:
+        return "verified-compatible-v1"
+    return "verified-original"
+
 def require_reviewed_velocity_calibration(manifest):
     """Bind independently reviewed calibration to the exact original pair report.
     Arithmetic candidate flags stay false; only a human reviewer can establish
@@ -117,7 +129,7 @@ def require_reviewed_velocity_calibration(manifest):
     if (not isinstance(report,dict) or report.get("model")!="haster/Fermata-0.2B-v1"
         or report.get("revision")!="18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
         or report.get("originalVocabularySha256")!=vocab
-        or report.get("scope")!="paired-midi-arithmetic-candidate"
+        or report.get("scope") not in ("paired-midi-arithmetic-candidate",PROJECT_VELOCITY_SCOPE)
         or report.get("provenanceVerified") is not False or report.get("productionApproved") is not False):
         raise ValueError("Fermata velocity report does not identify original evidence")
     values=report.get("values")
@@ -125,6 +137,12 @@ def require_reviewed_velocity_calibration(manifest):
         or any(type(v) is not int or not 1<=v<=127 for v in values)
         or any(a>=b for a,b in zip(values,values[1:]))):
         raise ValueError("Invalid original Fermata velocity values")
+    if report.get("scope")==PROJECT_VELOCITY_SCOPE:
+        if (values!=PROJECT_VELOCITY_VALUES or report.get("profile")!="soundworld-linear-midpoints-v1"
+            or report.get("userAuthorizationDate")!="2026-12-11"
+            or report.get("originalCalibration") is not False or "receipts" in report):
+            raise ValueError("Invalid SoundWorld compatible velocity profile")
+        return values
     receipts=report.get("receipts")
     if not isinstance(receipts,list) or not 1<=len(receipts)<=64:
         raise ValueError("Missing original paired velocity evidence")
@@ -215,10 +233,14 @@ def require_reviewed_codec_descriptor(review,raw):
     if not isinstance(codec,dict):
         raise ValueError("Invalid Fermata codec descriptor")
     evidence=review.get("decoderReview")
-    if codec.get("decoderStatus")!="verified-original":
+    if codec.get("decoderStatus") not in ("verified-original","verified-compatible-v1"):
         if evidence is not None:
             raise ValueError("Reviewed decoder descriptor is not verified-original")
         return
+    if codec.get("decoderStatus")!=reviewed_decoder_status(review):
+        raise ValueError("Decoder status differs from reviewed velocity profile")
+    if codec.get("decoderStatus")=="verified-compatible-v1":
+        require_reviewed_velocity_calibration(review)
     entry=runtime_inventory(review).get(CODEC_PATH,{})
     velocity=review.get("velocityCalibration")
     if (not isinstance(evidence,dict) or type(evidence.get("schemaVersion")) is not int
@@ -252,7 +274,8 @@ def prepare_reviewed_codec(review,candidate,original):
     if (not isinstance(codec,dict) or codec.get("decoderStatus")!="not-implemented"
         or original.count(marker)!=1):
         raise ValueError("Expected original diagnostic codec descriptor")
-    derived=original.replace(marker,b'"decoderStatus":"verified-original"',1)
+    decoder_status=reviewed_decoder_status(review)
+    derived=original.replace(marker,('"decoderStatus":"'+decoder_status+'"').encode("ascii"),1)
     require_reviewed_codec_descriptor(review,derived)
     return derived
 

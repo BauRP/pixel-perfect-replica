@@ -201,6 +201,24 @@ class CandidateTests(TestCase):
         self.assertEqual(require_matching_build_review(review,actual,original),derived)
         require_reviewed_codec_descriptor(review,derived)
         self.assertEqual(actual["files"][0]["sha256"],sha(original))
+        # A separate user-authorized compatible report requires the distinct
+        # marker. Original and compatible approvals cannot be interchanged.
+        profile=json.loads((Path(__file__).parent/"fermata_project_velocity_v1.json").read_text())
+        compatible=original.replace(b'not-implemented',b'verified-compatible-v1',1)
+        raw=json.dumps(profile)
+        project=copy.deepcopy(review)
+        project["velocityCalibration"]={"schemaVersion":1,"reviewedBy":"test-only","reviewedAt":"2026-12-11",
+            "reportJson":raw,"reviewedReportSha256":sha(raw.encode())}
+        project["files"][0].update(sizeBytes=len(compatible),sha256=sha(compatible))
+        project["decoderReview"].update(reviewedCodecSha256=sha(compatible),
+            reviewedVelocityReportSha256=sha(raw.encode()))
+        self.assertEqual(require_matching_build_review(project,actual,original),compatible)
+        require_reviewed_codec_descriptor(project,compatible)
+        with self.assertRaisesRegex(ValueError,"status differs"):
+            require_reviewed_codec_descriptor(project,derived)
+        with self.assertRaisesRegex(ValueError,"status differs"):
+            require_reviewed_codec_descriptor(review,compatible)
+
         for key in ("originalCodecSha256","reviewedCodecSha256","reviewedVelocityReportSha256","reviewedBuildEvidenceSha256"):
             changed=copy.deepcopy(review)
             changed["decoderReview"][key]="0"*64

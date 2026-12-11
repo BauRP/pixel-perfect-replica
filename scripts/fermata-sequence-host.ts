@@ -4,6 +4,7 @@ import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {join} from "node:path";
 import {createFermataHeader} from "../src/lib/sw/fermata-conditioning";
+import {PROJECT_FERMATA_VELOCITY} from "../src/lib/sw/fermata-velocity-profile";
 import {prepareFermataCompleteSequence} from "../src/lib/sw/fermata-complete-sequence";
 import {missingFermataPlanParts} from "../src/lib/sw/fermata-plan-coverage";
 
@@ -36,7 +37,7 @@ for(const [index,probe] of probes.entries()){
     if(raw.status!=="raw-output"||!Array.isArray(raw.tokens)||!Array.isArray(raw.ids)||
        raw.tokens.length!==raw.ids.length||raw.ids.some((id:unknown)=>typeof id!=="number"||!Number.isSafeInteger(id)||id<0||id>=9507))
       throw Error("No valid original model receipt");
-    seq=prepareFermataCompleteSequence(raw.tokens,header.value,Array.from({length:16},(_,i)=>4+8*i));
+    seq=prepareFermataCompleteSequence(raw.tokens,header.value,PROJECT_FERMATA_VELOCITY);
     if(mode===undefined&&seq.parts.length<2)throw Error("Original complete score does not require multiple parts");
     if(mode!==undefined&&missingFermataPlanParts(header.value,seq.parts.flatMap(p=>p.score.notes)).length)
       throw Error("Original composition omitted a planned instrument or drum part");

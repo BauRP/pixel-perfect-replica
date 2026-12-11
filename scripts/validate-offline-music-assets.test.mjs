@@ -198,3 +198,19 @@ test("reviewed original velocity evidence is exact, immutable and never auto-app
   report.receipts.push(report.receipts[0]);
   assert.throws(()=>requireReviewedVelocityCalibration(bind()),/invalid paired evidence receipt/);
 });
+
+// The project profile is a separate, exact-byte reviewed candidate, not an original pair report.
+test("compatible velocity profile requires exact review and never claims original evidence", async()=>{
+  const {readFileSync}=await import("node:fs");
+  const {createHash}=await import("node:crypto");
+  const {requireReviewedVelocityCalibration,reviewedDecoderStatus}=await import("./fermata-velocity-review.mjs");
+  const report=JSON.parse(readFileSync(new URL("./fermata_project_velocity_v1.json",import.meta.url),"utf8"));
+  const bind=()=>{const reportJson=JSON.stringify(report);return {velocityCalibration:{schemaVersion:1,
+    reviewedBy:"test-only",reviewedAt:"2026-12-11",reportJson,reviewedReportSha256:createHash("sha256").update(reportJson).digest("hex")}}};
+  assert.deepEqual(requireReviewedVelocityCalibration(bind()),[4,12,20,28,36,44,52,60,68,76,84,92,100,108,116,124]);
+  assert.equal(reviewedDecoderStatus(bind()),"verified-compatible-v1");
+  report.originalCalibration=true;
+  assert.throws(()=>requireReviewedVelocityCalibration(bind()),/compatible velocity profile/);
+  report.originalCalibration=false;report.values[0]=1;
+  assert.throws(()=>requireReviewedVelocityCalibration(bind()),/compatible velocity profile/);
+});

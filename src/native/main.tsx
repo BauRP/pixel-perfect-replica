@@ -10,6 +10,7 @@ import { createReviewedFermataSessionEngine } from "../lib/sw/fermata-session-en
 import { registerAdapters } from "../lib/sw/engine";
 
 declare const __SW_REVIEWED_MUSIC_CALIBRATION__:readonly number[]|null;
+declare const __SW_REVIEWED_MUSIC_DECODER_STATUS__:"verified-original"|"verified-compatible-v1"|null;
 
 const root = document.getElementById("root");
 if (!root) throw new Error("SoundWorld AR: root element not found");
@@ -23,7 +24,8 @@ installNativeFermataAdapter();
 if(__SW_REVIEWED_MUSIC_CALIBRATION__!==null){
   // Every actual Play still performs the independent native package/decoder
   // admission. This does not set generationReady or publish LIVE.
-  registerAdapters({engine:createReviewedFermataSessionEngine(__SW_REVIEWED_MUSIC_CALIBRATION__)});
+  if(__SW_REVIEWED_MUSIC_DECODER_STATUS__===null)throw Error("Missing reviewed Fermata decoder mode");
+  registerAdapters({engine:createReviewedFermataSessionEngine(__SW_REVIEWED_MUSIC_CALIBRATION__,undefined,__SW_REVIEWED_MUSIC_DECODER_STATUS__)});
 }
 createRoot(root).render(
   <React.StrictMode>

@@ -12,9 +12,9 @@ from html.parser import HTMLParser
 import sys
 import zipfile
 try:
-    from .assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor
+    from .assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor, reviewed_decoder_status
 except ImportError:
-    from assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor
+    from assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor, reviewed_decoder_status
 
 def u16(b,p): return struct.unpack_from("<H",b,p)[0]
 def u32(b,p): return struct.unpack_from("<I",b,p)[0]
@@ -106,6 +106,9 @@ def verify_reviewed_web_entry(z,manifest_raw,codec_raw,values,root=""):
         or any(type(value) is not int for value in receipt["calibration"])
         or receipt["calibration"]!=values):
         raise ValueError("Compiled reviewed music entry differs from the exact package review")
+    mode=json.loads(codec_raw).get("decoderStatus")
+    if (mode=="verified-compatible-v1" or "decoderStatus" in receipt) and receipt.get("decoderStatus")!=mode:
+        raise ValueError("Compiled decoder mode differs from review")
     entry=receipt.get("entry")
     if not isinstance(entry,str) or not re.fullmatch(r"assets/[A-Za-z0-9_.-]+\.js",entry):
         raise ValueError("Invalid compiled reviewed Android entry path")
@@ -148,7 +151,7 @@ def verify_packaged_music(z,music_entries,root=""):
         raise ValueError("Oversized packaged codec descriptor")
     codec_raw=z.read(codec_name)
     require_reviewed_codec_descriptor(manifest,codec_raw)
-    if json.loads(codec_raw).get("decoderStatus")!="verified-original":
+    if json.loads(codec_raw).get("decoderStatus")!=reviewed_decoder_status(manifest):
         raise ValueError("Original REMI+ decoder has not been verified for the compiled music entry")
     verify_reviewed_web_entry(z,manifest_raw,codec_raw,values,root)
     for item in inventory.values():

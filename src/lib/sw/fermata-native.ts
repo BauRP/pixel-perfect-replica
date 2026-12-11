@@ -12,6 +12,7 @@ import {splitFermataAtomicBars} from "./fermata-atomic-bars";
 import {collectFermataDiagnosticSegment, type FermataDiagnosticCollection} from "./fermata-diagnostic-collection";
 import {consumePreparedFermataMidi} from "./fermata-prepared-midi";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
+import {matchesProjectFermataVelocity,type FermataDecoderStatus} from "./fermata-velocity-profile";
 import {readNativeFermataGenerationReceipt} from "./fermata-generation-receipt";
 import {remainingFermataGenerationMs,fermataNativeSamplingDeadline} from "./fermata-generation-deadline";
 import type { VerifiedMidiRenderer } from "./verified-midi-pcm-bridge";
@@ -32,7 +33,7 @@ export type FermataPackageStatus = {
   /** Present only after independent calibration review, not Play readiness. */
   velocityCalibration?:readonly number[];
   /** Present only for the independently reviewed, hash-bound codec descriptor. */
-  decoderStatus?:"verified-original";
+  decoderStatus?:FermataDecoderStatus;
 };
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string;audioSessionId:number}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string;audioSessionId:number;timeoutMs:number}):Promise<unknown>;
   cancelGeneration(input:{operationId:string}):Promise<void>;
@@ -80,8 +81,9 @@ export function parseFermataPackageStatus(value:unknown):FermataPackageStatus|nu
     catch{return null;}
   }
   if(data["decoderStatus"]!==undefined){
-    if(data["decoderStatus"]!=="verified-original"||status["packageComplete"]!==true||status["velocityCalibration"]===undefined)return null;
-    status["decoderStatus"]="verified-original";
+    if((data["decoderStatus"]!=="verified-original"&&data["decoderStatus"]!=="verified-compatible-v1")||status["packageComplete"]!==true||status["velocityCalibration"]===undefined)return null;
+    if(data["decoderStatus"]==="verified-compatible-v1"&&!matchesProjectFermataVelocity(status["velocityCalibration"] as readonly number[]))return null;
+    status["decoderStatus"]=data["decoderStatus"];
   }
   // A malicious/broken bridge claiming "generationReady" must never
   // enable AI until genuine model inference and PCM are integrated.
@@ -96,7 +98,10 @@ export function matchesReviewedFermataCalibration(status:FermataPackageStatus|nu
 }
 
 /** Separate codec approval from a reviewed table and from actual playback. */
-export function matchesReviewedFermataDecoder(status:FermataPackageStatus|null,values:readonly number[]):boolean{
+export function matchesReviewedFermataDecoder(status:FermataPackageStatus|null,values:readonly number[],mode:FermataDecoderStatus="verified-original"):boolean{
+  if(mode==="verified-compatible-v1")
+    return status?.decoderStatus===mode&&matchesProjectFermataVelocity(values)&&matchesReviewedFermataCalibration(status,values);
+  if(mode!=="verified-original")return false;
   return status?.decoderStatus==="verified-original"&&matchesReviewedFermataCalibration(status,values);
 }
 

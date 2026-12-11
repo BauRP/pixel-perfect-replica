@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, mkdirSync, copyFileSync, createReadStream, openSync, readSync, closeSync } from "node:fs";
 import { join, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { requireReviewedVelocityCalibration } from "./fermata-velocity-review.mjs";
+import { requireReviewedVelocityCalibration, reviewedDecoderStatus } from "./fermata-velocity-review.mjs";
 
 const root = resolve("offline-music");
 const manifestFile = join(root, "manifest.json");
@@ -174,7 +174,8 @@ if (requireComplete || targetIndex !== -1) {
   const codecBytes=readFileSync(codecFile);
   const codec=JSON.parse(codecBytes.toString("utf8"));
   const review=manifest.decoderReview;
-  if(codec.decoderStatus==="verified-original"){
+  if(codec.decoderStatus==="verified-original"||codec.decoderStatus==="verified-compatible-v1"){
+    if(codec.decoderStatus!==reviewedDecoderStatus(manifest))fail("decoder status differs from reviewed velocity profile");
     const item=manifest.files.find(item=>item.path==="tokenizer/codec.json");
     if(!review||review.schemaVersion!==1||
        typeof review.reviewedBy!=="string"||!review.reviewedBy.trim()||

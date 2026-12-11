@@ -1,0 +1,29 @@
+{
+  "model": "haster/Fermata-0.2B-v1",
+  "revision": "18b647098f579ee41db67c0ad4c7f7f39ce0eac1",
+  "originalVocabularySha256": "40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224",
+  "scope": "project-compatible-velocity-v1",
+  "profile": "soundworld-linear-midpoints-v1",
+  "userAuthorizationDate": "2026-12-11",
+  "originalCalibration": false,
+  "provenanceVerified": false,
+  "productionApproved": false,
+  "values": [
+    4,
+    12,
+    20,
+    28,
+    36,
+    44,
+    52,
+    60,
+    68,
+    76,
+    84,
+    92,
+    100,
+    108,
+    116,
+    124
+  ]
+}

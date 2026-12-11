@@ -4,6 +4,7 @@ import {openSync,closeSync,readSync,statSync,readFileSync} from "node:fs";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {createFermataHeader} from "../src/lib/sw/fermata-conditioning";
+import {PROJECT_FERMATA_VELOCITY} from "../src/lib/sw/fermata-velocity-profile";
 import {prepareFermataCompleteSequence,createFermataDiagnosticSequenceSource} from "../src/lib/sw/fermata-complete-sequence";
 import {encodeDecodedMidiFile} from "../src/lib/sw/decoded-midi-events";
 import {renderContinuousVerifiedMidiToPcm,type VerifiedMidiRenderer} from "../src/lib/sw/verified-midi-pcm-bridge";
@@ -15,14 +16,14 @@ const raw=JSON.parse(readFileSync(input,"utf8")).sequenceEvidence?.[1];
 const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:45,numerator:3,denominator:4,keySignature:0,mode:"major",programs:[0],drums:false});
 if(!h.ok)throw Error(h.reason);
 if(raw?.case!=="sequence-3-4-45"||JSON.stringify(raw.header)!==JSON.stringify(h.value.tokens))throw Error("Unexpected saved original header");
-const sequence=prepareFermataCompleteSequence(raw.tokens,h.value,Array.from({length:16},(_,i)=>4+8*i));
+const sequence=prepareFermataCompleteSequence(raw.tokens,h.value,PROJECT_FERMATA_VELOCITY);
 if(sequence.parts.length!==3||sequence.noteCount!==136||sequence.durationTicks!==4536)throw Error("Saved sequence changed");
 const jazzRaw=JSON.parse(readFileSync(jazzInput,"utf8")).sequenceEvidence?.[1];
 const j=createFermataHeader({genre:"jazz",ensemble:"band",tempoBpm:50,numerator:4,denominator:4,keySignature:0,mode:"major",programs:[0,33],drums:true});
 if(!j.ok)throw Error(j.reason);
 if(jazzRaw?.case!=="drum-jazz-4-4-50"||JSON.stringify(jazzRaw.header)!==JSON.stringify(j.value.tokens))
   throw Error("Unexpected original jazz header");
-const jazz=prepareFermataCompleteSequence(jazzRaw.tokens,j.value,Array.from({length:16},(_,i)=>4+8*i));
+const jazz=prepareFermataCompleteSequence(jazzRaw.tokens,j.value,PROJECT_FERMATA_VELOCITY);
 if(jazz.noteCount!==516||jazz.durationTicks!==2256||
    !jazz.parts.some(part=>part.score.notes.some(note=>note.channel===9)))
   throw Error("Saved jazz score changed");
