@@ -41,6 +41,8 @@ on:
       - 'scripts/fermata-velocity-pairs.ts'
       - 'scripts/fermata_author_velocity_evidence.py'
       - 'scripts/fermata_decoder_evidence.py'
+      - 'scripts/fermata_compatible_review_input.py'
+      - 'docs/fermata-license-review/recovered-run-9/candidate-unapproved.json'
       - 'scripts/fermata_host_compare.py'
       - 'scripts/fermata_text_only_confirmed_evidence.json'
       - 'scripts/fermata_text_only_evidence.py'
