@@ -16,6 +16,7 @@ on:
       - '.github/workflows/fermata-host-compare.yml'
       - '.github/workflows/fermata-mnn.yml'
       - '.github/workflows/fermata-text-only-candidate.yml'
+      - 'scripts/music-draft-handoff.txt'
       - 'native/android/SoundWorldSynthMidiPolicy.java'
       - 'native/android/fermata-mnn/**'
       - 'native/android/sonivox/**'

@@ -417,6 +417,25 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertIn("GH_TOKEN: ${{ github.token }}",workflow[delivery:])
         self.assertIn("--deliver-private",workflow[delivery:])
 
+    def test_stable_music_handoff_path_does_not_rewrite_workflow_or_authorize_publication(self):
+        root=APK_WORKFLOW.parents[2]
+        marker="scripts/music-draft-handoff.txt"
+        path="      - '"+marker+"'\n"
+        android=APK_WORKFLOW.read_text(encoding="utf-8").split("  workflow_run:",1)[0]
+        candidate=(APK_WORKFLOW.parent/"fermata-text-only-candidate.yml").read_text(encoding="utf-8")
+        self.assertIn(path,android)
+        self.assertIn(path,candidate.split("  workflow_dispatch:",1)[0])
+        for other in ("fermata-mnn.yml","fermata-host-compare.yml"):
+            self.assertNotIn(path,(APK_WORKFLOW.parent/other).read_text(encoding="utf-8"))
+        self.assertRegex((root/marker).read_text(encoding="utf-8"),r"(?m)^source-code-commit: [a-f0-9]{40}$")
+        delivery=candidate.split("name: Save verified music test APK",1)[1]
+        self.assertIn("contains(github.event.head_commit.message, '[music-draft-handoff]')",delivery)
+        self.assertIn("inputs.music_draft_handoff",delivery)
+        self.assertIn("--source-commit \"$GITHUB_SHA\"",delivery)
+        self.assertIn("--deliver-private",delivery)
+        self.assertIn('d["downloadVerified"] is True',delivery)
+        self.assertIn('d["published"] is False',delivery)
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)

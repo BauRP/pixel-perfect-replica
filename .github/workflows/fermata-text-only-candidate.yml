@@ -1,7 +1,8 @@
 name: Fermata text-only licensing candidate
 run-name: ${{ (contains(github.event.head_commit.message, '[music-draft-handoff]') || (github.event_name == 'workflow_dispatch' && inputs.music_draft_handoff)) && 'Скачать музыкальную APK SoundWorld AR (тестовая)' || 'Fermata text-only licensing candidate' }} — №${{ github.run_number }}
 # Isolated evidence; explicit owner-private test can compile an unpublished APK.
-# §269: rebuild full owner test with the shared monotonic first-Play deadline.
+# For an explicit owner test handoff, update scripts/music-draft-handoff.txt
+# in a final commit with [music-draft-handoff]; do not rewrite this workflow per build.
 on:
   push:
     branches: [main]
@@ -19,6 +20,7 @@ on:
       - 'scripts/test_gradle_central_fallback.py'
       - 'scripts/prepare_local_reviewed_aab.py'
       - 'src/lib/sw/fermata-diagnostic-collection.ts'
+      - 'scripts/music-draft-handoff.txt'
       - '.github/workflows/fermata-text-only-candidate.yml'
   workflow_dispatch:
     inputs:

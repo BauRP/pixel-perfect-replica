@@ -1,0 +1,4 @@
+SoundWorld AR explicit owner-private music APK handoff
+source-code-commit: 2761df0c4452aaf0ea9ade61e3504efd32be97df
+request: §270 — parallel exact START status and score binding
+Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
