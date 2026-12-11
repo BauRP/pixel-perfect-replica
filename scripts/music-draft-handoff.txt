@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: c46347268a2c98b8d2c5452b223e3ad11bf43ee2
-request: §285 — correct premature composite PCM deadline and fence expired submission
+source-code-commit: 564777157499c9b5d2f20d32b24f5144cc36b4fe
+request: §286 — honor Android START deadline and preserve exact native failure receipts
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
