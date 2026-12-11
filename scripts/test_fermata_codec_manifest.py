@@ -120,5 +120,52 @@ class FermataCodecManifestTests(unittest.TestCase):
             build_codec_manifest(vocab, bpe)
 
 
+
+class CompatibleReviewInputTests(unittest.TestCase):
+    def test_review_input_is_exact_and_does_not_approve_or_write_codec(self):
+        import hashlib
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from scripts import fermata_compatible_review_input as module
+        from scripts.assemble_reviewed_music_bundle import build_evidence_fingerprint
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            model=root/"mnn"
+            (model/"tokenizer").mkdir(parents=True)
+            codec=model/"tokenizer/codec.json"
+            original=b'{"decoderStatus":"not-implemented","vocab":9507}'
+            codec.write_bytes(original)
+            metadata={"sourceWeightsSha256":"a"*64}
+            meta=root/"conversion.json"
+            meta.write_text(json.dumps(metadata))
+            pin={"conversionSha256":hashlib.sha256(meta.read_bytes()).hexdigest(),
+                 "arm64LibrarySha256":"b"*64}
+            candidate={"schemaVersion":1,"model":module.MODEL,"runtime":"Alibaba/MNN",
+                "reviewStatus":"UNAPPROVED","reviewedBy":None,"reviewedAt":None,
+                "candidateVariant":"isolated-text-only-mnn","sourceWeightsSha256":"a"*64,
+                "sourceVocabularySha256":module.VOCAB_SHA,"mnnRevision":"c"*40,
+                "bankEvidence":{},"upstreamEvidence":[],"nativeBuildEvidence":{},
+                "files":[{"path":"tokenizer/codec.json","role":"tokenizer",
+                          "sha256":hashlib.sha256(original).hexdigest(),"sizeBytes":len(original)},
+                         {"path":"libsoundworld_fermata_mnn.so","role":"mnn-arm64",
+                          "sha256":"b"*64,"sizeBytes":1}]}
+            candidate["buildEvidenceSha256"]=build_evidence_fingerprint(candidate)
+            cp=root/"candidate.json"
+            cp.write_text(json.dumps(candidate))
+            def read(path):
+                return pin if path.name=="fermata_text_only_confirmed_evidence.json" else json.loads(path.read_text())
+            with patch.object(module,"read_json",side_effect=read),patch.object(module,"verify_conversion_files"):
+                result=module.build_review_input(model,cp)
+                self.assertEqual(result["proposedCodecSha256"],hashlib.sha256(
+                    original.replace(b"not-implemented",b"verified-compatible-v1")).hexdigest())
+                self.assertEqual(json.loads(result["velocityReportJson"])["values"],list(range(4,125,8)))
+                self.assertFalse(result["independentReviewVerified"] or result["licenseApproved"] or result["productionApproved"])
+                self.assertEqual(codec.read_bytes(),original)
+                codec.write_bytes(original+b" ")
+                with self.assertRaisesRegex(ValueError,"descriptor differs"):
+                    module.build_review_input(model,cp)
+
 if __name__ == "__main__":
     unittest.main()
