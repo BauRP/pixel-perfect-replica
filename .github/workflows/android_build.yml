@@ -172,7 +172,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
+          import hashlib, json
           from pathlib import Path
           from scripts.assemble_reviewed_music_bundle import (
               preflight, require_music_license_clearance, require_candidate_variant_clearance,
@@ -181,12 +181,14 @@ jobs:
           review=Path("offline-music-review/manifest.json")
           if not review.is_file() or review.is_symlink():
               raise SystemExit("The independently reviewed offline music package is not yet available")
-          data=json.loads(review.read_text(encoding="utf-8"))
+          raw=review.read_bytes()
+          data=json.loads(raw.decode("utf-8"))
           preflight(data)
           policy=require_music_license_clearance()
           require_candidate_variant_clearance(data,policy)
           require_reviewed_velocity_calibration(data)
           print("variant="+("text-only" if data.get("candidateVariant")==TEXT_ONLY_VARIANT else "ordinary"))
+          print("manifest_sha256="+hashlib.sha256(raw).hexdigest())
           PY
 
       - name: Setup Bun
@@ -351,8 +353,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
         env:
           SOUNDWORLD_REVIEWED_MUSIC_BUILD: "1"
+          REVIEWED_MANIFEST_SHA256: ${{ steps.reviewed_music_variant.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
+          test "$(sha256sum offline-music-review/manifest.json | cut -d ' ' -f 1)" = "$REVIEWED_MANIFEST_SHA256"
+          cmp -s offline-music-review/manifest.json offline-music/manifest.json
           bun run build:android:web
           test -s dist-android/reviewed-music-web.json
           npx cap copy android
@@ -416,6 +421,7 @@ jobs:
         env:
           REQUIRE_MUSIC_BUNDLE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_music_bundle }}
           REVIEWED_RELEASE_FORMAT: ${{ github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && inputs.build_release_format }}
+          REVIEWED_MANIFEST_SHA256: ${{ steps.reviewed_music_variant.outputs.manifest_sha256 }}
           RELEASE_VERSION_CODE: ${{ inputs.release_version_code }}
           RELEASE_VERSION_NAME: ${{ inputs.release_version_name }}
         run: |
@@ -435,6 +441,20 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 31 --verbose "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"
           sha256sum "$apk" > /tmp/soundworld-verified-apk.sha256
+          if [[ "$REQUIRE_MUSIC_BUNDLE" == true ]]; then
+            python3 - "$apk" "$REVIEWED_MANIFEST_SHA256" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          from pathlib import Path
+          from scripts.prepare_local_reviewed_aab import require_selected_apk_review
+          receipt = require_selected_apk_review(Path(sys.argv[1]), Path.cwd(), sys.argv[2])
+          receipt.update(apkSignatureVerified=True, playbackVerified=False, published=False)
+          print("\n### Complete reviewed music APK — package verification only\n")
+          print("```json")
+          print(json.dumps(receipt, indent=2))
+          print("```")
+          PY
+            sha256sum --check /tmp/soundworld-verified-apk.sha256
+          fi
       # An explicit commit marker also permits a single release-format build
       # on main without requiring workflow_dispatch access. Ordinary pushes
       # still build just the diagnostic APK; music clearance is unchanged.
