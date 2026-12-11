@@ -1,0 +1,16 @@
+{
+  "candidateBuildEvidenceSha256": "9ad04bd5b62e10b905b2d58933be0d9995628414e24bc70533e626ea950bdc80",
+  "independentReviewVerified": false,
+  "licenseApproved": false,
+  "originalCodecSha256": "98c20a386548f66b071c2cfd3b3ce19165e6788b9b431480f57743a04242d0cf",
+  "originalCodecSizeBytes": 445430,
+  "productionApproved": false,
+  "proposedCodecSha256": "60c232dd6071c09d9b5a69828d4814bcf6810bf7fde4f7cdebc4e4380458dfbb",
+  "proposedCodecSizeBytes": 445437,
+  "proposedStatus": "verified-compatible-v1",
+  "reviewStatus": "UNAPPROVED",
+  "schemaVersion": 1,
+  "scope": "compatible-decoder-review-input-not-approval",
+  "velocityReportJson": "{\"model\":\"haster/Fermata-0.2B-v1\",\"originalCalibration\":false,\"originalVocabularySha256\":\"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224\",\"productionApproved\":false,\"profile\":\"soundworld-linear-midpoints-v1\",\"provenanceVerified\":false,\"revision\":\"18b647098f579ee41db67c0ad4c7f7f39ce0eac1\",\"scope\":\"project-compatible-velocity-v1\",\"userAuthorizationDate\":\"2026-12-11\",\"values\":[4,12,20,28,36,44,52,60,68,76,84,92,100,108,116,124]}",
+  "velocityReportSha256": "5e6ff097250a98167ca1fb568d9294d4b9d97de49dd0a58cefa4a95386e76584"
+}
