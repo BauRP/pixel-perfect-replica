@@ -13,6 +13,10 @@ on:
       - 'scripts/create_text_only_music_review.py'
       - 'scripts/test_create_text_only_music_review.py'
       - 'scripts/create_music_review_candidate.py'
+      - 'scripts/gradle_central_fallback.py'
+      - 'scripts/maven-central-mirror.init.gradle'
+      - 'scripts/test_gradle_central_fallback.py'
+      - 'scripts/prepare_local_reviewed_aab.py'
       - 'src/lib/sw/fermata-diagnostic-collection.ts'
       - '.github/workflows/fermata-text-only-candidate.yml'
   workflow_dispatch:
@@ -36,6 +40,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Test bounded Maven Central mirror recovery
+        run: python3 -m unittest scripts.test_gradle_central_fallback scripts.test_prepare_local_reviewed_aab
       - name: Restore exact original INT8 conversion for combined review
         id: candidate_model
         uses: actions/cache/restore@v4

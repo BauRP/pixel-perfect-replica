@@ -13,6 +13,8 @@ import subprocess
 import tempfile
 import zipfile
 
+from scripts.gradle_central_fallback import run_gradle
+
 from scripts.assemble_reviewed_music_bundle import (
     digest, preflight, require_music_license_clearance, PRIVATE_TEST_MANIFEST,
     require_candidate_variant_clearance, require_reviewed_velocity_calibration,
@@ -101,8 +103,7 @@ def prepare(root, output, build_tools, version_code, version_name, *, apk_only=F
     tasks = ["clean", "assembleDebug"]
     if not apk_only:
         tasks.append("bundleRelease")
-    subprocess.run(command + tasks + ["--no-daemon", "--no-parallel"],
-                   cwd=android, check=True)
+    run_gradle(command + tasks + ["--no-daemon", "--no-parallel"], cwd=android)
     apk = android / "app/build/outputs/apk/debug/app-debug.apk"
     aab = android / "app/build/outputs/bundle/release/app-release.aab"
     # Use the exact private copies throughout verification and local delivery.

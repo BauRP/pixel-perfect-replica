@@ -1,0 +1,30 @@
+// Only redirect Maven Central; keep Google's Android Maven and other repos unchanged.
+// The mirror selector is fixed and scoped to this invocation, not the generated host.
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+def mirrors = [
+    'google-us': 'https://maven-central.storage-download.googleapis.com/maven2/',
+    'google-eu': 'https://maven-central-eu.storage-download.googleapis.com/maven2/'
+]
+def mirror = mirrors[System.getProperty('soundworld.maven.mirror')]
+if (mirror == null) {
+    throw new GradleException('Unknown SoundWorld Maven Central mirror')
+}
+def redirectCentral = { repositories ->
+    repositories.withType(MavenArtifactRepository).all { repository ->
+        def original = repository.url
+        if (original != null && original.scheme == 'https' &&
+            original.host in ['repo.maven.apache.org', 'repo1.maven.org'] &&
+            original.path in ['/maven2', '/maven2/']) {
+            repository.setUrl(mirror)
+        }
+    }
+}
+gradle.beforeSettings { settings ->
+    redirectCentral(settings.pluginManagement.repositories)
+    redirectCentral(settings.dependencyResolutionManagement.repositories)
+}
+gradle.beforeProject { project ->
+    redirectCentral(project.buildscript.repositories)
+    redirectCentral(project.repositories)
+}
