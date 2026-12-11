@@ -1,0 +1,23 @@
+MNN 3.6.1 - Sound World AR text-only modifications
+Upstream: https://github.com/alibaba/MNN/tree/d407447ed56c4121a11ccbd266dc184ca1ead0c2
+Modified by the Sound World AR project to exclude image/CV code.
+Original license and third-party notices remain applicable.
+This notice describes modifications only; it is not license approval.
+ARM64 library SHA-256: 8110cc24b8016ba1f637e6701aa27d8f742613c51d8f08978dcc6edcfb85b182
+
+express/NeuralNetWorkOp.cpp
+  original SHA-256: c92ec7bf71deb7ffb71d85a6cd7e0eee8bc18afe8141f293918732fea1b362e8
+  modified SHA-256: 9754b759052632eef0aa43a600f55bea966f97da39eb1df66142a3774e158b03
+include/MNN/expr/NeuralNetWorkOp.hpp
+  original SHA-256: 8319e2a61ce0ce0dcca93298a34f89fde69438aa8804a2d21eed05fa02e55687
+  modified SHA-256: 70f16323fab7dd2a82725200f78949cf74fa44d36e33c979c93234357ca6b0f7
+source/backend/cpu/CPUOPRegister.cpp
+  original SHA-256: 30256da6c1387e7e447476731e17267912d92629d0c91f9aa4f4ec642ca9abf4
+  modified SHA-256: dcafd05be77032b16a0d412b3b075d2ca6e29022ac590d5eb9f185dfbae996a1
+source/backend/cpu/compute/CommonOptFunction.cpp
+  original SHA-256: cce7b52b512fc050b69bb8a82054a2628a6f72dc445ec80b13f0a2afe059069d
+  modified SHA-256: 7d9e5aaf7c8b3028b788a2dd6abd17326cf036658eb11caacc55b155f495e189
+source/backend/cpu/compute/CommonOptFunction.h
+  original SHA-256: fe968b006693ee971eb4d887ce9ac03af691dd65256d3d1e7e01e30182d59946
+  modified SHA-256: 17cf703001557d3f55f490686931cc388b078b0045551e17724ca586c69d9efa
+Derived registration: exactly two image registration lines removed.
