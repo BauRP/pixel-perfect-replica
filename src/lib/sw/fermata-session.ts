@@ -99,6 +99,13 @@ export async function runNativeFermataSession(
   options.signal?.addEventListener("abort",externalAbort,{once:true});
   if(options.signal?.aborted)externalAbort();
   const externalCancelled=options.isCancelled;
+  // Native failure can abort the internal owner during production or final drain.
+  // Preserve its first concrete cause unless the caller explicitly stopped.
+  const preserveInterruption=(result:SequenceOutcome):SequenceOutcome=>{
+    if(interruptionReason&&!options.signal?.aborted&&!externalCancelled?.()&&(!result.ok&&result.code==="UNAVAILABLE"))
+      return {ok:false,code:"ERROR",message:interruptionReason,completedScores:result.completedScores,totalFrames:result.totalFrames};
+    return result;
+  };
   let firstHardwareConfirmed=false;
   const firstDeadline=()=>firstHardwareConfirmed?undefined:options.firstSoundDeadline;
   const cancelled=()=>{
@@ -289,7 +296,7 @@ export async function runNativeFermataSession(
           nativeSessionId=authorizedNativeAudioSessionId();
           nativeStartRequestId=authorizedNativeAudioStartRequestId();
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
-          if(nativeSessionId===null||nativeStartRequestId===null){interrupt();return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};}
+          if(nativeSessionId===null||nativeStartRequestId===null){interrupt("Android потерял музыкальный сеанс");return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};}
           // Native event delivery complements polling when a WebView timer
           // is delayed. Polling still detects lost callbacks and stale service.
           try{removeStopObserver=observeNativeAudioStop(()=>interrupt("Android остановил аудиовыход"));}
@@ -310,11 +317,11 @@ export async function runNativeFermataSession(
           if(!first?.readyForPcm||!matchesAuthorizedNativeAudioStatus(first)||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0||
              first.sessionId!==nativeSessionId||first.sessionId!==authorizedNativeAudioSessionId()||
              first.startRequestId!==nativeStartRequestId||first.startRequestId!==authorizedNativeAudioStartRequestId()){
-            interrupt();
+            interrupt(first?.lastAudioError||"Android потерял музыкальный сеанс");
             return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};
           }
           if(!bound){
-            interrupt();
+            interrupt("Не подтверждён аудиосеанс партитуры");
             return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён аудиосеанс партитуры"};
           }
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
@@ -361,16 +368,16 @@ export async function runNativeFermataSession(
               else {
                 missed=0;
                 if(status.retainedPause!==(observedPhase.phase==="held")){
-                  interrupt();return;
+                  interrupt("Android сообщил неверное состояние паузы");return;
                 }
                 nativeSessionId=status.sessionId;
                 const played=confirmedPlaybackFrames(status,nativeSessionId);
                 if(!validPlaybackObservation(played,lastConfirmedFrames,status.audible)){
-                  interrupt();return;
+                  interrupt("Android сообщил неверную позицию воспроизведения");return;
                 }
                 // The observation is validated above; TS does not narrow
                 // the nullable counter through a boolean helper.
-                if(played===null){interrupt();return;}
+                if(played===null){interrupt("Android не подтвердил позицию воспроизведения");return;}
                 lastConfirmedFrames=played;
                 if(played>0)firstHardwareConfirmed=true;
                 // Never bypass the producer's packet/WAV lease from a native
@@ -438,20 +445,16 @@ export async function runNativeFermataSession(
     stopCapture();
     if(result.ok&&opened){
       try{await playbackGate.finishProducing();}
-      catch{return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:result.completedScores,totalFrames:result.totalFrames};}
+      catch{return preserveInterruption({ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:result.completedScores,totalFrames:result.totalFrames});}
       const drained=await drainNativeAudioSink(result.totalFrames,
         cancelled);
-      if(!drained.ok)return {ok:false,code:drained.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR",
-        message:drained.message,completedScores:result.completedScores,totalFrames:result.totalFrames};
+      if(!drained.ok)return preserveInterruption({ok:false,code:drained.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR",
+        message:drained.message,completedScores:result.completedScores,totalFrames:result.totalFrames});
       const stopped=await session.stop();
       if(!stopped.ok)return {ok:false,code:"ERROR",message:stopped.message,
         completedScores:result.completedScores,totalFrames:result.totalFrames};
     }
-    // Internal Android interruption is not a user Stop. Preserve its cause
-    // even when cancellation caused the generic sequence to return UNAVAILABLE.
-    if(interruptionReason&&!options.signal?.aborted&&!externalCancelled?.()&&(!result.ok&&result.code==="UNAVAILABLE"))
-      return {ok:false,code:"ERROR",message:interruptionReason,completedScores:result.completedScores,totalFrames:result.totalFrames};
-    return result;
+    return preserveInterruption(result);
   }finally{
     if(monitor!==undefined)clearInterval(monitor);
     options.signal?.removeEventListener("abort",externalAbort);
