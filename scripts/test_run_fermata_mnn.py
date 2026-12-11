@@ -113,5 +113,49 @@ class FreshRecoveryTests(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 fresh.remaining_timeout(100,300)
 
+
+class NativeFreshInputTests(unittest.TestCase):
+    def test_native_output_is_bound_to_original_prompts_and_vocabulary(self):
+        from scripts import fermata_fresh_host_pcm as fresh
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            executable=root/"native"
+            executable.write_bytes(b"fixture executable, not real inference")
+            model=root/"model"
+            model.mkdir()
+            cases=(("native-a",("<BOS>",),4095),("native-b",("<BOS>","<BAR>"),4094))
+            vocab={"<BOS>":0,"<BAR>":1,"<EOS>":2}
+            output=root/"fresh.json"
+            def run(args,**kwargs):
+                self.assertEqual(args[-2:],["--fresh","1"])
+                self.assertEqual(Path(args[2]).read_text(),"0\n0 1\n")
+                self.assertEqual(kwargs["check"],True)
+                Path(args[3]).write_text("1 2\n1 2\n")
+                return subprocess.CompletedProcess(args,0)
+            with mock.patch.object(fresh.subprocess,"run",side_effect=run):
+                fresh.collect_native_fresh(model,executable,vocab,cases,output,fresh.time.monotonic()+60)
+            raw=json.loads(output.read_text())
+            self.assertEqual(raw["sequenceEvidence"][0]["tokens"],["<BAR>","<EOS>"])
+            self.assertEqual(raw["sequenceEvidence"][1]["header"],["<BOS>","<BAR>"])
+            self.assertEqual(raw["nativeExecutableSha256"],fresh.sha(executable))
+            self.assertEqual(raw["nativeOutputSha256"],fresh.sha(output.with_suffix(".native.ids")))
+            self.assertFalse(raw["androidInferenceVerified"])
+
+    def test_native_invalid_ids_cannot_be_repaired(self):
+        from scripts import fermata_fresh_host_pcm as fresh
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            executable=root/"native"
+            executable.touch()
+            cases=(("native",("<BAR>",),4095),)
+            def run(args,**kwargs):
+                Path(args[3]).write_text("9999\n")
+                return subprocess.CompletedProcess(args,0)
+            output=root/"fresh.json"
+            with mock.patch.object(fresh.subprocess,"run",side_effect=run):
+                with self.assertRaisesRegex(ValueError,"Invalid original native IDs"):
+                    fresh.collect_native_fresh(root,executable,{"<BAR>":1},cases,output,fresh.time.monotonic()+60)
+            self.assertFalse(output.exists())
+
 if __name__=="__main__":
     unittest.main()
