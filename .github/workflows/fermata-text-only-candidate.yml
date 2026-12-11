@@ -14,11 +14,6 @@ on:
       - 'scripts/create_music_review_candidate.py'
       - '.github/workflows/fermata-text-only-candidate.yml'
   workflow_dispatch:
-    inputs:
-      private_delivery:
-        description: 'Build and deliver only to the dedicated owner-only private repository'
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
@@ -31,18 +26,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Check explicit owner-only delivery destination before building
-        if: github.event_name == 'workflow_dispatch' && inputs.private_delivery
-        env:
-          GH_TOKEN: ${{ secrets.SOUNDWORLD_PRIVATE_DELIVERY_TOKEN }}
-          TRIGGER_ACTOR: ${{ github.triggering_actor }}
-        run: |
-          set -euo pipefail
-          test "$GITHUB_ACTOR" = BauRP
-          test "$TRIGGER_ACTOR" = BauRP
-          test "$GITHUB_REF" = refs/heads/main
-          test -n "$GH_TOKEN"
-          python3 -m scripts.publish_private_music_apk --check-destination
       - name: Restore exact original INT8 conversion for combined review
         uses: actions/cache/restore@v4
         with:
@@ -91,15 +74,15 @@ jobs:
           echo 'END UNAPPROVED TEXT-ONLY REVIEW INVENTORY'
           echo 'Diagnostic candidate only. Full source and distribution provenance, real inference and independent license clearance remain mandatory.' >> "$GITHUB_STEP_SUMMARY"
       - uses: oven-sh/setup-bun@v2
-        if: contains(github.event.head_commit.message, '[private-music-test]') || (github.event_name == 'workflow_dispatch' && inputs.private_delivery)
+        if: contains(github.event.head_commit.message, '[private-music-test]')
         with:
           bun-version: "1.4.4"
       - uses: actions/setup-node@v4
-        if: contains(github.event.head_commit.message, '[private-music-test]') || (github.event_name == 'workflow_dispatch' && inputs.private_delivery)
+        if: contains(github.event.head_commit.message, '[private-music-test]')
         with:
           node-version: "22"
       - name: Compile actual owner-authorized private music test APK (never publish)
-        if: contains(github.event.head_commit.message, '[private-music-test]') || (github.event_name == 'workflow_dispatch' && inputs.private_delivery)
+        if: contains(github.event.head_commit.message, '[private-music-test]')
         run: |
           set -euo pipefail
           export ANDROID_HOME="$RUNNER_TEMP/sw-android-sdk"
@@ -117,20 +100,4 @@ jobs:
             --output-dir "$RUNNER_TEMP/owner-private-test" --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
             --source-commit "$GITHUB_SHA" --review-sha256 "$sha" --version-code 1 --version-name 0.0.1-private-test
           cat "$RUNNER_TEMP/owner-private-test/verification.json" >> "$GITHUB_STEP_SUMMARY"
-          # Default and push-triggered builds keep APK bytes on the runner.
-      - name: Deliver only to dedicated private owner draft (manual owner request)
-        if: github.event_name == 'workflow_dispatch' && inputs.private_delivery
-        env:
-          GH_TOKEN: ${{ secrets.SOUNDWORLD_PRIVATE_DELIVERY_TOKEN }}
-          TRIGGER_ACTOR: ${{ github.triggering_actor }}
-        run: |
-          set -euo pipefail
-          test "$GITHUB_ACTOR" = BauRP
-          test "$TRIGGER_ACTOR" = BauRP
-          test "$GITHUB_REF" = refs/heads/main
-          test -n "$GH_TOKEN"
-          python3 -m scripts.publish_private_music_apk --deliver-private \
-            --apk "$RUNNER_TEMP/owner-private-test/soundworld-private-music-test.apk" \
-            --receipt "$RUNNER_TEMP/owner-private-test/verification.json" \
-            --build-tools "$RUNNER_TEMP/sw-android-sdk/build-tools/36.0.0" \
-            --source-commit "$GITHUB_SHA"
+          # Neither the APK nor model bytes may leave this runner.
