@@ -324,6 +324,35 @@ class ReviewedMusicDeliveryTests(unittest.TestCase):
 
 class OwnerPrivateMusicDeliveryTests(unittest.TestCase):
 
+
+    def test_machine_receipt_is_pure_json_despite_noisy_verification_stdout(self):
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from scripts import publish_private_music_apk as private
+        import sys
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            output=root/"result.json"
+            expected={"downloadVerified":True,"draft":True,"published":False,
+                      "privateReleasePage":"https://github.com/"+private.DEST+"/releases/tag/test"}
+            def noisy(*args):
+                print("VERIFIED: actual staged music files preserved")
+                return expected
+            argv=["publish_private_music_apk","--deliver-private","--apk",str(root/"a.apk"),
+                  "--receipt",str(root/"receipt.json"),"--build-tools",str(root/"36.0.0"),
+                  "--source-commit","a"*40,"--result-json",str(output)]
+            with patch.object(sys,"argv",argv),patch.object(private,"deliver",side_effect=noisy) as delivery:
+                with redirect_stdout(StringIO()) as logs:
+                    private.main()
+                self.assertIn("VERIFIED:",logs.getvalue())
+                self.assertEqual(json.loads(output.read_text()),expected)
+                delivery.assert_called_once()
+                with redirect_stdout(StringIO()),self.assertRaises(SystemExit):
+                    private.main()
+                delivery.assert_called_once()
+                self.assertEqual(json.loads(output.read_text()),expected)
+
     def test_draft_create_reports_actual_denial_and_does_not_retry_write(self):
         from unittest.mock import patch
         from scripts import publish_private_music_apk as private

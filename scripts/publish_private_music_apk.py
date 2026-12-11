@@ -206,12 +206,24 @@ def main():
     for key in ("apk", "receipt", "build-tools"):
         parser.add_argument("--" + key, type=Path)
     parser.add_argument("--source-commit")
+    parser.add_argument("--result-json", type=Path, help="New machine-readable delivery receipt; separate from diagnostic stdout")
     args = parser.parse_args()
     if not args.deliver_private:
         parser.error("Explicit --deliver-private required; draft only")
     if any(value is None for value in (args.apk, args.receipt, args.build_tools, args.source_commit)):
         parser.error("Exact verified private build inputs required")
-    print(json.dumps(deliver(args.apk, args.receipt, args.build_tools, args.source_commit), indent=2))
+    if args.result_json is not None and (
+        args.result_json.exists() or args.result_json.is_symlink() or not args.result_json.parent.is_dir()
+    ):
+        parser.error("Delivery receipt must be a new file in an existing directory")
+    result = deliver(args.apk, args.receipt, args.build_tools, args.source_commit)
+    encoded = json.dumps(result, indent=2) + "\n"
+    if args.result_json is not None:
+        # Never parse mixed validator/gh stdout as JSON. Retain the exact
+        # verified release receipt independently of human-readable logging.
+        with args.result_json.open("x", encoding="utf-8") as stream:
+            stream.write(encoded)
+    print(encoded, end="")
 
 
 if __name__ == "__main__":
