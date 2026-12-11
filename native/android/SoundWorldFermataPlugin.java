@@ -691,7 +691,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
           JSObject result=new JSObject();
           result.put("tokenIds",ids);
           call.resolve(result);
-        }catch(Exception e){call.reject("Оригинальный словарь Fermata недоступен или несовместим");}
+        }catch(OutOfMemoryError exhausted){call.reject("Недостаточно оперативной памяти для словаря Fermata");}
+        catch(Exception e){call.reject("Оригинальный словарь Fermata недоступен или несовместим");}
       });
     }catch(RejectedExecutionException e){call.reject("Музыкальный токенизатор занят");}
   }
@@ -724,7 +725,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
           JSObject result=new JSObject();
           result.put("tokens",tokens);
           call.resolve(result);
-        }catch(Exception e){call.reject("Не удалось прочитать оригинальные музыкальные токены");}
+        }catch(OutOfMemoryError exhausted){call.reject("Недостаточно оперативной памяти для музыкальных токенов");}
+        catch(Exception e){call.reject("Не удалось прочитать оригинальные музыкальные токены");}
       });
     }catch(RejectedExecutionException e){call.reject("Музыкальный токенизатор занят");}
   }
@@ -914,6 +916,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
           result.put("generationReady",false);
           response=result;
         }catch(InsufficientModelStorage e){failure=e.getMessage();}
+        catch(OutOfMemoryError exhausted){
+          // Settle the exact request after releasing MODEL_OWNER, even if
+          // Java allocation failed before a native receipt could be created.
+          preparedModelDirectory=null;
+          preparedFileStamps.clear();
+          failure="Недостаточно оперативной памяти для подготовки Fermata";
+        }
         catch(Exception e){failure="Не удалось подготовить Fermata: "+stage;}
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
@@ -923,7 +932,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           request.checkAudioSession();
           if(destroyed||cancelled.get())call.reject("Подготовка модели остановлена");
           else if(response!=null)call.resolve(response);
-          else if(failure!=null)call.reject(failure);
+          else call.reject(failure!=null?failure:"Подготовка Fermata не завершилась");
         }
       });
     }catch(RejectedExecutionException e){
@@ -1147,6 +1156,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new SoundWorldNativeLibraryIntegrity.DeadlineExpired();
           response=result;
         }catch(SoundWorldNativeLibraryIntegrity.DeadlineExpired e){failure="Истекло время музыкальной генерации";}
+        catch(OutOfMemoryError exhausted){
+          // The worker has returned from the failed allocation. Keep the
+          // normal finally/owner release and do not retry as a bad candidate.
+          failure="Недостаточно оперативной памяти для генерации Fermata";
+        }
         catch(SoundWorldFermataPromptPolicy.GeneratedCandidateRejected e){
           if(android.os.SystemClock.elapsedRealtime()-generationStarted>=timeoutMs)failure="Истекло время музыкальной генерации";
           else{failure="Fermata создала недопустимую последовательность нот";failureCode="FERMATA_CANDIDATE_REJECTED";}
@@ -1382,6 +1396,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
           result.put("operationId",operationId);
           if(firstPacket!=null)result.put("firstPacket",firstPacket);
           call.resolve(result);
+        }catch(OutOfMemoryError exhausted){
+          // Revoke this render so the existing finally removes any partially
+          // published PCM and releases only this operation's synth owner.
+          cancelled.set(true);
+          call.reject("Недостаточно оперативной памяти для синтеза музыки");
         }catch(Exception | LinkageError e){
           String reason=resourceFailure.get(),detail=e.getMessage();
           if(reason!=null)call.reject(reason);
@@ -1491,6 +1510,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
             result.put("frameCount",count);
             call.resolve(result);
           }finally{java.util.Arrays.fill(data,(byte)0);}
+        }catch(OutOfMemoryError exhausted){
+          RenderRequest request=renderedRequest;
+          if(request!=null&&requestId.equals(renderedId)&&SYNTH_OWNER.get()==this)request.cancelled.set(true);
+          call.reject("Недостаточно оперативной памяти для передачи звука");
         }catch(Exception e){call.reject("Не удалось прочитать реальные PCM");}
         finally{
           if(destroyed&&SYNTH_OWNER.get()==this&&clearRenderedFile())
@@ -1529,6 +1552,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(destroyed)throw new IllegalStateException("Destroyed package");
           call.resolve(inspectPackage(context));
         }
+        catch(OutOfMemoryError exhausted){call.reject("Недостаточно оперативной памяти для проверки Fermata");}
         catch(Exception ignored){call.reject("Не удалось проверить пакет Fermata");}
       });
     }catch(RejectedExecutionException ignored) {

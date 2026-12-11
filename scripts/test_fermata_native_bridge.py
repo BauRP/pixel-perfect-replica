@@ -320,6 +320,25 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('state==="PREPARING"&&hasPlayed?"Буферизация…"',player)
         self.assertIn("if(stage!==null)setHasPlayed(false)",player)
 
+
+    def test_music_worker_allocation_failure_settles_exact_request(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        prepare=native.split("@PluginMethod public void prepareModel(",1)[1].split("@PluginMethod public void cancelPreparation",1)[0]
+        self.assertIn("catch(OutOfMemoryError exhausted)",prepare)
+        self.assertIn("preparedModelDirectory=null;",prepare.split("catch(OutOfMemoryError exhausted)",1)[1])
+        self.assertIn("else call.reject(failure!=null?failure:",prepare)
+        self.assertLess(prepare.index("MODEL_OWNER.unlock()"),prepare.index("else call.reject(failure!=null?failure:"))
+        generate=native.split("@PluginMethod public void generateIds(",1)[1].split("@PluginMethod public void cancelGeneration",1)[0]
+        self.assertIn('failure="Недостаточно оперативной памяти для генерации Fermata"',generate)
+        self.assertLess(generate.index("MODEL_OWNER.unlock()"),generate.index("else if(response!=null)call.resolve(response)"))
+        render=native.split("@PluginMethod public void renderMidi(",1)[1].split("@PluginMethod public void cancelMidiRender",1)[0]
+        self.assertIn('cancelled.set(true);\n          call.reject("Недостаточно оперативной памяти для синтеза музыки")',render)
+        self.assertIn("if(destroyed||cancelled.get())clearRenderedFile()",render)
+        read=native.split("@PluginMethod public void readMidiPcm(",1)[1].split("@PluginMethod public void releaseMidiPcm",1)[0]
+        self.assertIn("requestId.equals(renderedId)&&SYNTH_OWNER.get()==this",read)
+        self.assertIn('call.reject("Недостаточно оперативной памяти для передачи звука")',read)
+        self.assertIn("discardStoppedRenderedScore();",read)
+
     def test_temporary_audio_buffers_are_wiped_on_failure(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         self.assertIn("}finally{java.util.Arrays.fill(bytes,(byte)0);}",native)
