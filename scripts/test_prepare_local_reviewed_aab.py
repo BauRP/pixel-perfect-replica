@@ -81,6 +81,32 @@ class LocalReviewedAabTests(unittest.TestCase):
         self.assertNotEqual(self.match.call_args.args[0], self.apk)
         self.assertNotEqual(self.match.call_args.args[1], self.aab)
 
+    def test_selected_cloud_review_binds_exact_apk_bytes(self):
+        self.apk.parent.mkdir(parents=True)
+        self.apk.write_bytes(self.apk_bytes)
+        expected = hashlib.sha256(self.review_bytes).hexdigest()
+        receipt = local.require_selected_apk_review(self.apk, self.root, expected)
+        self.assertEqual(receipt, {"reviewManifestSha256": expected,
+                                  "apkSha256": hashlib.sha256(self.apk_bytes).hexdigest(),
+                                  "apkBytes": len(self.apk_bytes)})
+
+    def test_selected_cloud_review_rejects_changed_review(self):
+        self.apk.parent.mkdir(parents=True)
+        self.apk.write_bytes(self.apk_bytes)
+        self.review.return_value = b'{"review":"changed"}'
+        with self.assertRaisesRegex(ValueError, "changed after preflight"):
+            local.require_selected_apk_review(
+                self.apk, self.root, hashlib.sha256(self.review_bytes).hexdigest())
+
+    def test_selected_cloud_review_rejects_other_packaged_manifest(self):
+        self.apk.parent.mkdir(parents=True)
+        self.apk.write_bytes(self.apk_bytes)
+        other = b'{"review":"other"}'
+        self.review.return_value = other
+        with self.assertRaisesRegex(ValueError, "differs from selected independent review"):
+            local.require_selected_apk_review(
+                self.apk, self.root, hashlib.sha256(other).hexdigest())
+
     def test_apk_only_retains_installable_bytes_without_aab(self):
         receipt = local.prepare(self.root, self.output, self.tools, "42", "1.2.3",
                                 apk_only=True)
