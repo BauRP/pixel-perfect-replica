@@ -229,6 +229,8 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
           if(current.holdState==="resuming"){current.resumeAudible=audible;return;}
           if(current.holdState)return;
           if(audible)confirmFirstSound(current);
+          // Startup-stage observers can synchronously stop or pause this owner.
+          if(owner!==current||abort.signal.aborted||current.holdState)return;
           publish(audible?"LIVE":"PREPARING");
         },
         frames=>emitPosition(current,frames),

@@ -693,3 +693,27 @@ it("reports an unsupported emulator architecture explicitly instead of silent un
   expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"UNAVAILABLE",message:expect.stringContaining("ARM64")});
   expect(run).not.toHaveBeenCalled();
 });
+
+it("does not publish LIVE after a startup-stage observer synchronously stops the owner",async()=>{
+  let finish!:(value:SequenceOutcome)=>void;
+  let audible!:(value:boolean)=>void;
+  let stopping:Promise<Result>|undefined;
+  const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+    async(_s,_g,_f,_d,options,_controls,onAudible)=>{
+      options?.onStartupStage?.("генерация нот");
+      audible=onAudible!;
+      return new Promise(resolve=>{finish=resolve;});
+    };
+  const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+  const states:SessionState[]=[];
+  engine.observeEngineState(s=>states.push(s));
+  let armed=false;
+  engine.observeStartupStage!(stage=>{if(armed&&stage===null)stopping=engine.stopLiveSession();});
+  expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+  armed=true;
+  audible(true);
+  expect(states.at(-1)).toBe("RECOVERING");
+  expect(states).not.toContain("LIVE");
+  finish(stopped);
+  await expect(stopping).resolves.toMatchObject({ok:true});
+});

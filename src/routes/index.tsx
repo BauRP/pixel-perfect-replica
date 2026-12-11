@@ -292,7 +292,7 @@ function Player() {
 
       {state==="PREPARING"&&storedPlayback.state==="stopped"&&
         <p role="status" className="mt-1 text-xs" style={{color:"#b7ddfa"}}>
-          Этап: {startupStage??"проверка музыкального комплекта"}. Музыка ещё не звучит.
+          {startupStage?`Этап: ${startupStage}. Музыка ещё не звучит.`:"Подготовка звука…"}
         </p>}
       {playError&&<p role="alert" className="mt-2 rounded-lg p-2 text-xs"
         style={{color:"#ffd5a0",backgroundColor:"#38251a",border:"1px solid #9d6b38"}}>{playError}</p>}
