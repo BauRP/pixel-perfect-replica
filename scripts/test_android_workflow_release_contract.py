@@ -392,6 +392,31 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
             self.assertIn("      - '"+path+"'\n",android)
             self.assertIn("      - '"+path+"'\n",fermata)
 
+
+    def test_music_draft_can_be_rebuilt_without_cache_or_new_commit(self):
+        workflow=(APK_WORKFLOW.parent/"fermata-text-only-candidate.yml").read_text(encoding="utf-8")
+        self.assertIn("music_draft_handoff:",workflow)
+        self.assertIn("inputs.music_draft_handoff",workflow)
+        self.assertIn("Скачать музыкальную APK SoundWorld AR",workflow)
+        self.assertIn("github.repository == 'BauRP/pixel-perfect-replica' && github.ref == 'refs/heads/main'",workflow)
+        self.assertNotIn("fail-on-cache-miss: true",workflow)
+        restore=workflow.index("name: Restore exact original INT8 conversion")
+        rebuild=workflow.index("name: Reconstruct pinned INT8 model on a candidate cache miss")
+        actual=workflow.index("name: Build isolated ARM64 candidate")
+        delivery=workflow.index("name: Save verified music test APK")
+        self.assertLess(restore,rebuild)
+        self.assertLess(rebuild,actual)
+        self.assertLess(actual,delivery)
+        cold=workflow[rebuild:actual]
+        for value in ("steps.candidate_model.outputs.cache-hit != 'true'",
+                      "Unexpected partial model directory", "d407447ed56c4121a11ccbd266dc184ca1ead0c2",
+                      "patch_mnn_wheel_execstack.py", "prepare_fermata_mnn.py --mnn-source"):
+            self.assertIn(value,cold)
+        self.assertNotIn("actions/cache/save",cold)
+        self.assertIn("inputs.music_draft_handoff",workflow[delivery:])
+        self.assertIn("GH_TOKEN: ${{ github.token }}",workflow[delivery:])
+        self.assertIn("--deliver-private",workflow[delivery:])
+
     def test_public_repo_builds_on_main_push_with_github_runner(self):
         source = APK_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\n  push:\n", source)

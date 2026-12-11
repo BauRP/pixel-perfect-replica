@@ -1,4 +1,5 @@
 name: Fermata text-only licensing candidate
+run-name: ${{ (contains(github.event.head_commit.message, '[music-draft-handoff]') || (github.event_name == 'workflow_dispatch' && inputs.music_draft_handoff)) && 'Скачать музыкальную APK SoundWorld AR (тестовая)' || 'Fermata text-only licensing candidate' }} — №${{ github.run_number }}
 # Isolated evidence; explicit owner-private test can compile an unpublished APK.
 on:
   push:
@@ -14,12 +15,18 @@ on:
       - 'scripts/create_music_review_candidate.py'
       - '.github/workflows/fermata-text-only-candidate.yml'
   workflow_dispatch:
+    inputs:
+      music_draft_handoff:
+        description: 'Собрать музыкальную APK и сохранить в Releases этого репозитория (черновик)'
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
   candidate:
+    if: github.repository == 'BauRP/pixel-perfect-replica' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +36,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Restore exact original INT8 conversion for combined review
+        id: candidate_model
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -37,7 +45,32 @@ jobs:
             fermata-conversion/FERMATA_UPSTREAM_README.md
             fermata-conversion/MNN_LICENSE
           key: fermata-int8-18b6470-mnn-3.6.1-${{ hashFiles('scripts/prepare_fermata_mnn.py') }}
-          fail-on-cache-miss: true
+      - name: Setup Python for missing candidate model conversion
+        if: steps.candidate_model.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reconstruct pinned INT8 model on a candidate cache miss
+        if: steps.candidate_model.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          # Never reuse partial or ambiguous restored files.
+          if [[ -e fermata-conversion || -L fermata-conversion ]]; then
+            echo "::error::Unexpected partial model directory on cache miss"
+            exit 1
+          fi
+          source="$RUNNER_TEMP/candidate-model-MNN"
+          git clone --depth 1 --branch 3.6.1 https://github.com/alibaba/MNN.git "$source"
+          test "$(git -C "$source" rev-parse HEAD)" = d407447ed56c4121a11ccbd266dc184ca1ead0c2
+          python -m pip install 'mnn==3.6.1'
+          sudo apt-get update -qq
+          sudo apt-get install -y patchelf
+          site_packages="$(python -c 'import site; print(site.getsitepackages()[0])')"
+          python scripts/patch_mnn_wheel_execstack.py --site-packages "$site_packages"
+          python -c 'import MNN; from MNN.tools import mnnconvert'
+          python -m pip install -r "$source/transformers/llm/export/requirements.txt"
+          python -m pip install 'mnn==3.6.1' huggingface_hub tokenizers transformers
+          python scripts/prepare_fermata_mnn.py --mnn-source "$source" --output fermata-conversion
       - name: Restore exact Sonivox build and embedded bank for combined review
         id: synth_runtime
         uses: actions/cache/restore@v4
@@ -76,15 +109,15 @@ jobs:
           echo 'END UNAPPROVED TEXT-ONLY REVIEW INVENTORY'
           echo 'Diagnostic candidate only. Full source and distribution provenance, real inference and independent license clearance remain mandatory.' >> "$GITHUB_STEP_SUMMARY"
       - uses: oven-sh/setup-bun@v2
-        if: (contains(github.event.head_commit.message, '[private-music-test]') || contains(github.event.head_commit.message, '[music-draft-handoff]'))
+        if: (contains(github.event.head_commit.message, '[private-music-test]') || contains(github.event.head_commit.message, '[music-draft-handoff]') || (github.event_name == 'workflow_dispatch' && inputs.music_draft_handoff))
         with:
           bun-version: "1.4.4"
       - uses: actions/setup-node@v4
-        if: (contains(github.event.head_commit.message, '[private-music-test]') || contains(github.event.head_commit.message, '[music-draft-handoff]'))
+        if: (contains(github.event.head_commit.message, '[private-music-test]') || contains(github.event.head_commit.message, '[music-draft-handoff]') || (github.event_name == 'workflow_dispatch' && inputs.music_draft_handoff))
         with:
           node-version: "22"
       - name: Compile actual owner-authorized private music test APK (never publish)
-        if: (contains(github.event.head_commit.message, '[private-music-test]') || contains(github.event.head_commit.message, '[music-draft-handoff]'))
+        if: (contains(github.event.head_commit.message, '[private-music-test]') || contains(github.event.head_commit.message, '[music-draft-handoff]') || (github.event_name == 'workflow_dispatch' && inputs.music_draft_handoff))
         run: |
           set -euo pipefail
           export ANDROID_HOME="$RUNNER_TEMP/sw-android-sdk"
@@ -104,7 +137,7 @@ jobs:
           cat "$RUNNER_TEMP/owner-private-test/verification.json" >> "$GITHUB_STEP_SUMMARY"
           # Ordinary private test builds retain bytes only on the runner.
       - name: Save verified music test APK in this repository's Releases draft
-        if: github.repository == 'BauRP/pixel-perfect-replica' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[music-draft-handoff]')
+        if: github.repository == 'BauRP/pixel-perfect-replica' && github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, '[music-draft-handoff]') || (github.event_name == 'workflow_dispatch' && inputs.music_draft_handoff))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
