@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: a36aacc90e5826c6714708039ea2f7a43f3d45f4
-request: §279 — reuse exact validated production score snapshot before MIDI serialization
+source-code-commit: 40fae3d0beef5c287510b8861eea4938819ced0c
+request: §280 — reduce original-grid MIDI voice assignment allocations
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
