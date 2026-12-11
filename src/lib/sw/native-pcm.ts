@@ -12,7 +12,7 @@ import { SerialNativeOperations } from "./serial-native-operations";
 import {manageNativeListener} from "./native-listener";
 
 interface PCMPlugin {
-  addListener(event:"sessionStopped",listener:(event:{sessionId:number;startRequestId:number})=>void):Promise<PluginListenerHandle>;
+  addListener(event:"sessionStopped",listener:(event:{sessionId:number;startRequestId:number;reason?:unknown})=>void):Promise<PluginListenerHandle>;
   start(args:{clientRequestId:string}): Promise<{preparing:boolean;startRequestId:number;clientRequestId:string}>;
   cancelStart(args:{clientRequestId:string}):Promise<{requested:boolean}>;
   appendPcm(args:{base64:string;sessionId:number;startRequestId:number}): Promise<{queued:boolean;backpressure?:boolean}>;
@@ -21,7 +21,7 @@ interface PCMPlugin {
   resumeRetained(args:{sessionId:number;startRequestId:number}):Promise<{sessionId:number;startRequestId:number;held:boolean}>;
   stop(): Promise<{requested:boolean}>;
   retryRelease(args:{sessionId:number;startRequestId:number}):Promise<{sessionId:number;startRequestId:number;requested:boolean}>;
-  status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;writerActive?:boolean;retainedPause?:boolean;systemPauseRequested?:boolean;drained?:boolean}>;
+  status(): Promise<{audible:boolean;queuedChunks:number;serviceActive:boolean;readyForPcm:boolean;sessionId:number;startRequestId:number;underruns:number;lastAudioError:string;failedStartRequestId?:number;startFailure?:string;acceptedFrames?:number;writtenFrames?:number;playedFrames?:number;writerActive?:boolean;retainedPause?:boolean;systemPauseRequested?:boolean;drained?:boolean}>;
 }
 const native = registerPlugin<PCMPlugin>("SoundWorldPlayback");
 // A process-wide PCM bridge is allowed to write only to the foreground
@@ -78,7 +78,7 @@ const unavailable = (msg:string):{ok:false;code:"UNAVAILABLE";message:string} =>
 /** Subscribe only to the currently authorized native session. Registration
  * and removal are optional observation, not audio admission or release.
  * Return the disposal owner immediately even if Capacitor never settles. */
-export function observeNativeAudioStop(onStop:(id:number)=>void):()=>void{
+export function observeNativeAudioStop(onStop:(id:number,reason:string)=>void):()=>void{
   const id=activeSessionId,start=activeStartRequestId;
   if(id===null||start===null||Capacitor.getPlatform()!=="android")throw new Error("Нет аудиосеанса");
   let closed=false;
@@ -91,7 +91,7 @@ export function observeNativeAudioStop(onStop:(id:number)=>void):()=>void{
     delivered=true;
     activeSessionId=null;activeStartRequestId=null;retainedHold=retainedTransition=false;
     clearAudioAbort();
-    try{onStop(id);}catch{/* A callback cannot break the native bridge. */}
+    try{onStop(id,typeof event.reason==="string"&&event.reason.trim()?event.reason:"Android остановил аудиовыход");}catch{/* A callback cannot break the native bridge. */}
   }));
   return ()=>{
     if(closed)return;
@@ -117,6 +117,12 @@ export function confirmedNativeAudioStart(status:Awaited<ReturnType<typeof curre
     status.lastAudioError===""&&status.audible===false&&status.retainedPause===false&&
     status.systemPauseRequested===false&&status.queuedChunks===0&&
     status.acceptedFrames===0&&status.writtenFrames===0&&status.playedFrames===0;
+}
+
+/** A failure receipt remains diagnostic only and must match this exact START. */
+export function nativeStartFailure(status:{failedStartRequestId?:number;startFailure?:string}|null,request:number):string|null{
+  return Number.isSafeInteger(request)&&request>0&&status?.failedStartRequestId===request&&
+    typeof status.startFailure==="string"&&status.startFailure.trim()?status.startFailure:null;
 }
 
 /**
@@ -180,7 +186,7 @@ export function requestNativeAudioSink(signal?:AbortSignal,admit?:()=>boolean):P
     // ContextCompat.startForegroundService only REQUESTS startup; Android
     // invokes onStartCommand later. Do not send music to an unready service.
     const statusDeadline=performance.now()+4500;
-    for(let attempt=0;attempt<24;attempt++) {
+    while(performance.now()<statusDeadline) {
       const remaining=statusDeadline-performance.now();
       if(remaining<=0)break;
       const status=await currentAudioSinkStatus(Math.min(1200,remaining));
@@ -194,9 +200,11 @@ export function requestNativeAudioSink(signal?:AbortSignal,admit?:()=>boolean):P
         confirmed=true;
         return {ok:true,value:"preparing"};
       }
+      const startupFailure=nativeStartFailure(status,startRequestId);
+      if(startupFailure)return {ok:false,code:"ERROR",message:startupFailure};
       if(status?.startRequestId===startRequestId&&status.lastAudioError)
         return {ok:false,code:"ERROR",message:status.lastAudioError};
-      await new Promise<void>(resolve=>setTimeout(resolve,100));
+      await new Promise<void>(resolve=>setTimeout(resolve,Math.min(100,Math.max(0,statusDeadline-performance.now()))));
     }
     return {ok:false,code:"TIMEOUT",message:"Android не подготовил аудиослужбу за 4,5 секунды"};
     } catch(e){

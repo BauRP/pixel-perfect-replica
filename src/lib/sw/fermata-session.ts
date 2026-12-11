@@ -304,7 +304,7 @@ export async function runNativeFermataSession(
           if(nativeSessionId===null||nativeStartRequestId===null){interrupt("Android потерял музыкальный сеанс");return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};}
           // Native event delivery complements polling when a WebView timer
           // is delayed. Polling still detects lost callbacks and stale service.
-          try{removeStopObserver=observeNativeAudioStop(()=>interrupt("Android остановил аудиовыход"));}
+          try{removeStopObserver=observeNativeAudioStop((_id,reason)=>interrupt(reason));}
           catch{/* Keep the existing status polling fallback. */}
           // Registration never holds first PCM. The disposer also owns a
           // late native handle, including Stop during registration.

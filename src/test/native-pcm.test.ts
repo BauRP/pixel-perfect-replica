@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {validatePcmChunk,positivePcmAcknowledgment,retryablePcmBackpressure,confirmedAudioStop,matchingPcmSession} from "../lib/sw/native-pcm";
+import {validatePcmChunk,positivePcmAcknowledgment,retryablePcmBackpressure,confirmedAudioStop,matchingPcmSession,nativeStartFailure} from "../lib/sw/native-pcm";
 describe("real PCM output buffer validation",()=>{
   it("accepts only a positive native PCM queue confirmation",()=>{
     expect(positivePcmAcknowledgment({queued:true})).toBe(true);
@@ -35,4 +35,14 @@ describe("real PCM output buffer validation",()=>{
     expect(validatePcmChunk(new Uint8Array(192004))).toBe(false);
     expect(validatePcmChunk(new Uint8Array(192000))).toBe(true);
   });
+});
+
+
+it("reports a failed foreground START only for its exact positive request",()=>{
+  const receipt={failedStartRequestId:17,startFailure:"Android отказал в запуске"};
+  expect(nativeStartFailure(receipt,17)).toBe(receipt.startFailure);
+  expect(nativeStartFailure(receipt,18)).toBeNull();
+  expect(nativeStartFailure({failedStartRequestId:0,startFailure:"old"},0)).toBeNull();
+  expect(nativeStartFailure({failedStartRequestId:17,startFailure:" "},17)).toBeNull();
+  expect(nativeStartFailure(null,17)).toBeNull();
 });

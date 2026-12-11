@@ -51,6 +51,23 @@ public final class SoundWorldPlaybackService extends Service {
   // A reservation covers the gap before Android calls onCreate/onStartCommand.
   // A fresh Play must never adopt or invalidate an existing service or writer.
   private static int pendingStartRequest=0;
+  // A failed foreground promotion can disappear before the WebView polls.
+  // Keep one immutable failure receipt, scoped to its exact START request.
+  private static final class StartupFailure {
+    final int request; final String reason;
+    StartupFailure(int request,String reason){this.request=request;this.reason=reason;}
+  }
+  private static volatile StartupFailure startupFailure;
+  private static void recordStartupFailure(int request,String reason){
+    if(currentStartRequest(request))startupFailure=new StartupFailure(request,reason);
+  }
+  static void appendStartupFailure(com.getcapacitor.JSObject result){
+    StartupFailure failure=startupFailure;
+    if(failure!=null&&currentStartRequest(failure.request)){
+      result.put("failedStartRequestId",failure.request);
+      result.put("startFailure",failure.reason);
+    }
+  }
   private static long pendingStartDeadline=0;
   private static final long START_RESERVATION_TIMEOUT_MS=15_000L;
   private static void clearStartReservation(){
@@ -68,6 +85,7 @@ public final class SoundWorldPlaybackService extends Service {
     expireStartReservation();
     if(active!=null||hasOutputOwner()||pendingStartRequest!=0)return 0;
     pendingStartRequest=START_REQUEST.incrementAndGet();
+    startupFailure=null;
     pendingStartDeadline=SystemClock.elapsedRealtime()+START_RESERVATION_TIMEOUT_MS;
     return pendingStartRequest;
   }
@@ -160,7 +178,7 @@ public final class SoundWorldPlaybackService extends Service {
   // Report actual native termination with the old session ID, never the
   // next session. Deliver outside the service's synchronization lock.
   interface StopObserver { void stopped(int sessionId); }
-  interface SessionStopObserver { void stopped(int sessionId,int startRequestId); }
+  interface SessionStopObserver { void stopped(int sessionId,int startRequestId,String reason); }
   private static final java.util.concurrent.CopyOnWriteArraySet<SessionStopObserver> STOP_OBSERVERS=
     new java.util.concurrent.CopyOnWriteArraySet<>();
   static void addStopObserver(SessionStopObserver observer){STOP_OBSERVERS.add(observer);}
@@ -180,9 +198,10 @@ public final class SoundWorldPlaybackService extends Service {
   }
   private void announceStopped(int stoppedSession,int stoppedStart){
     if(stoppedSession<=0||stoppedStart<=0)return;
+    final String stoppedReason=lastAudioError;
     idleHandler.post(()->{
       for(SessionStopObserver observer:STOP_OBSERVERS){
-        try{observer.stopped(stoppedSession,stoppedStart);}catch(RuntimeException ignored){}
+        try{observer.stopped(stoppedSession,stoppedStart,stoppedReason);}catch(RuntimeException ignored){}
       }
     });
   }
@@ -325,6 +344,7 @@ public final class SoundWorldPlaybackService extends Service {
       return START_NOT_STICKY;
     if(!SoundWorldPcmLifecyclePolicy.canStartFresh(writerActive.get())){
       lastAudioError="Предыдущий аудиовыход ещё освобождается";
+      recordStartupFailure(requestedStart,lastAudioError);
       pauseAudio();
       stopSelf(startId);
       return START_NOT_STICKY;
@@ -357,6 +377,7 @@ public final class SoundWorldPlaybackService extends Service {
       idleHandler.postDelayed(noFirstPcm, NEVER_FED_TIMEOUT_MS);
     } catch (RuntimeException ex) {
       lastAudioError = "Android отказал в запуске фонового звука: " + ex.getMessage();
+      recordStartupFailure(requestedStart,lastAudioError);
       pauseAudio();
       stopSelf(startId);
     }

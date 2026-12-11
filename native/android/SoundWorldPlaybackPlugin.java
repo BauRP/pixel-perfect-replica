@@ -19,11 +19,12 @@ public class SoundWorldPlaybackPlugin extends Plugin {
 
   private volatile boolean observingStops=false;
   private volatile boolean destroyed=false;
-  private final SoundWorldPlaybackService.SessionStopObserver stopObserver=(sessionId,startRequestId)->{
+  private final SoundWorldPlaybackService.SessionStopObserver stopObserver=(sessionId,startRequestId,reason)->{
     if(destroyed||!observingStops)return;
     JSObject event=new JSObject();
     event.put("sessionId",sessionId);
     event.put("startRequestId",startRequestId);
+    event.put("reason",reason);
     notifyListeners("sessionStopped",event);
   };
   @Override public void load(){
@@ -214,13 +215,14 @@ public class SoundWorldPlaybackPlugin extends Plugin {
   @PluginMethod public void status(PluginCall call) {
     if(destroyed){call.reject("Activity уничтожена");return;}
     SoundWorldPlaybackService s=SoundWorldPlaybackService.current();
-    if(s!=null){call.resolve(s.statusSnapshot());return;}
+    if(s!=null){JSObject r=s.statusSnapshot();SoundWorldPlaybackService.appendStartupFailure(r);call.resolve(r);return;}
     JSObject r=new JSObject();
     r.put("audible",false);r.put("queuedChunks",0);r.put("serviceActive",false);
     r.put("readyForPcm",false);r.put("sessionId",0);r.put("startRequestId",0);
     r.put("underruns",-1);r.put("acceptedFrames",0);r.put("writtenFrames",0);
     r.put("drained",false);r.put("lastAudioError","");
     r.put("playedFrames",0);r.put("writerActive",SoundWorldPlaybackService.hasOutputOwner());r.put("retainedPause",false);r.put("systemPauseRequested",false);
+    SoundWorldPlaybackService.appendStartupFailure(r);
     call.resolve(r);
   }
 }
