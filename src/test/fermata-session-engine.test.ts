@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createFermataSessionEngine,createReviewedFermataSessionEngine,createSessionFavoriteSource} from "../lib/sw/fermata-session-engine";
+import {FIRST_SOUND_TIMEOUT_MS,createFermataSessionEngine,createReviewedFermataSessionEngine,createSessionFavoriteSource} from "../lib/sw/fermata-session-engine";
 import * as nativeFermata from "../lib/sw/fermata-native";
 import * as nativeSession from "../lib/sw/fermata-session";
 import type {OriginalFermataDecoder} from "../lib/sw/fermata-session";
@@ -21,6 +21,42 @@ const allowed=async():Promise<Result<OriginalFermataDecoder>>=>({ok:true,value:d
 const stopped:SequenceOutcome={ok:false,code:"UNAVAILABLE",message:"stopped",completedScores:0,totalFrames:0};
 
 describe("typed admitted Fermata session ownership",()=>{
+  it("cancels a stalled first sound and retains ownership through cleanup",async()=>{
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+    let finish!:(v:SequenceOutcome)=>void;
+    let signal:AbortSignal|undefined;
+    let audible!:(v:boolean)=>void;
+    const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+      async(_s,_g,_f,_d,options,_controls,onAudible)=>{
+        signal=options?.signal;audible=onAudible!;
+        return new Promise(resolve=>{finish=resolve;});
+      };
+    try{
+      const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+      const observer=vi.fn();engine.observeEngineState(observer);
+      expect(await engine.startLiveSession({...settings,musicOnlyMode:true})).toMatchObject({ok:true});
+      await vi.advanceTimersByTimeAsync(FIRST_SOUND_TIMEOUT_MS-1);
+      expect(signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(signal?.aborted).toBe(true);
+      expect(observer).toHaveBeenLastCalledWith("ERROR",expect.stringContaining("90 секунд"));
+      audible(true);
+      expect(await engine.startLiveSession(settings)).toMatchObject({ok:false});
+      finish(stopped);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(observer.mock.calls.filter(c=>c[0]==="ERROR")).toHaveLength(1);
+    }finally{vi.useRealTimers();}
+  });
+  it("reports a native failure after admission instead of silently leaving preparation",async()=>{
+    let finish!:(v:SequenceOutcome)=>void;
+    const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+      async()=>new Promise(resolve=>{finish=resolve;});
+    const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+    const observer=vi.fn();engine.observeEngineState(observer);
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+    finish({ok:false,code:"ERROR",message:"MNN native error",completedScores:0,totalFrames:0});
+    await vi.waitFor(()=>expect(observer).toHaveBeenLastCalledWith("ERROR","MNN native error"));
+  });
   it("rejects missing admission and diagnostic decoders without starting the native path",async()=>{
     const run=vi.fn(async()=>stopped);
     const engine=createFermataSessionEngine({authorize:async()=>({ok:false,code:"UNAVAILABLE",message:"blocked"}),favorites:()=>[],run});

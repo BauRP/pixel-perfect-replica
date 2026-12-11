@@ -38,7 +38,7 @@ export const Route = createFileRoute("/")({
 });
 
 const STATE_LABEL: Record<SessionState, string> = {
-  IDLE: "Готово", PREPARING: "Подготовка…", LIVE: "Живая музыка", PAUSED: "Пауза", HISTORY: "Воспроизведение из истории",
+  IDLE: "Готово", PREPARING: "Создание музыки…", LIVE: "Живая музыка", PAUSED: "Пауза", HISTORY: "Воспроизведение из истории",
   RESERVE: "Резервный фрагмент", RECOVERING: "Восстановление…", ERROR: "Ошибка", UNAVAILABLE: "Движок не подключён",
 };
 
@@ -67,7 +67,10 @@ function Player() {
     }
   },[s.musicOnlyMode]);
 
-  useEffect(() => getAdapters().engine.observeEngineState(setState), []);
+  useEffect(() => getAdapters().engine.observeEngineState((next,failureMessage)=>{
+    setState(next);
+    if(failureMessage)notify.error(failureMessage);
+  }), []);
   useEffect(()=>{
     let mounted=true,reading=false;
     const refresh=()=>{
@@ -216,7 +219,8 @@ function Player() {
 
   const onPlay = () => run(async () => {
     const receipt=await runPlayerPrimary(primaryAction,engine,library,s,currentStoredPlayback,storedPlayback.clipId,latestClip?.id);
-    notify.result(receipt.result,receipt.label);
+    // Primary transport status is shown by actual engine state, not an admission toast.
+    if(!receipt.result.ok)notify.result(receipt.result,receipt.label);
   });
   const onNext = () => run(async () => {
     if(storedNavigation){

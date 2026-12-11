@@ -176,6 +176,8 @@ export async function runNativeFermataSession(
     // influence it. No permission or capture gates music.
     const captureSchedule=createOptionalCaptureSchedule(onPrepared,()=>cancelled()||!playbackGate.isOpen,
       ()=>shouldRecoverCapture?.()===true);
+    let firstSoundConfirmed=false;
+    const startCaptureAfterFirstSound=captureSchedule.forComposition();
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const source=new AdaptiveMidiSource({
       generate:async(request,signal,header,compositionDeadline,assertNativeDispatch)=>{
@@ -193,7 +195,8 @@ export async function runNativeFermataSession(
               if(signal.aborted||abort.aborted||cancelled())throw new Error("Генерация остановлена");
               // The base request is already frozen. Later compositions
               // may recover only an unresolved previous sensor owner.
-              scheduleCapture();
+              // Optional sensors must not contend with cold inference.
+              if(firstSoundConfirmed)scheduleCapture();
             }
           };
           return generateNativeFermataTokens(header,budget,request.diversity,abort,
@@ -367,7 +370,9 @@ export async function runNativeFermataSession(
                 }
                 // Only the matching Android session can publish playback evidence.
                 if(!cancelled()){
-                  try{onAudible?.(status.audible===true&&status.retainedPause!==true&&playbackGate.isOpen);}catch{/* observer isolation */}
+                  const audible=status.audible===true&&status.retainedPause!==true&&playbackGate.isOpen;
+                  if(audible&&!firstSoundConfirmed){firstSoundConfirmed=true;startCaptureAfterFirstSound();}
+                  try{onAudible?.(audible);}catch{/* observer isolation */}
                   if(!cancelled()&&playbackGate.stableState?.version===observedPhase.version)
                     try{onPlayedFrames?.(played);}catch{/* observer isolation */}
                 }
@@ -472,6 +477,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
       return capture.start();
     };
     const shouldRecoverCapture=()=>!closed&&!captureAttempted&&pendingLiveClose!==undefined&&canRecoverSensors();
+    live.activateMusic(); // Studio controls are independent of capture.
     return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause,shouldRecoverCapture);
   }finally{
     try{

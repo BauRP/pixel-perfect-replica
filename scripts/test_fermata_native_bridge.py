@@ -19,6 +19,10 @@ class FermataNativeContract(unittest.TestCase):
         request=session.split("const source=new AdaptiveMidiSource",1)[1].split("const renderer=",1)[0]
         schedule=src("src/lib/sw/optional-sensor-start.ts").split("export function createOptionalCaptureSchedule",1)[1]
         self.assertEqual(request.count("scheduleCapture();"),1)
+        self.assertIn("if(firstSoundConfirmed)scheduleCapture();",request)
+        self.assertIn("const startCaptureAfterFirstSound=captureSchedule.forComposition();",session)
+        self.assertIn("if(audible&&!firstSoundConfirmed)",session)
+        self.assertLess(session.index("if(audible&&!firstSoundConfirmed)"),session.index("startCaptureAfterFirstSound();"))
         self.assertEqual(session.count("startOptionalSensorCapture(onPrepared,"),1)
         self.assertIn("const scheduleCapture=captureSchedule.forComposition();",request)
         self.assertIn("if(scheduled||cancelled())return;",schedule)

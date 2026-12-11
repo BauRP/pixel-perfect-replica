@@ -23,6 +23,9 @@ type Owner={
   resumeAudible?:boolean;
   playedFrames?:number;
   everAudible?:boolean;
+  admitted?:boolean;
+  startupTimedOut?:boolean;
+  startupTimer?:ReturnType<typeof setTimeout>;
   done:Promise<Result>;
 };
 type Admission=()=>Promise<Result<OriginalFermataDecoder>>;
@@ -39,27 +42,34 @@ const ok=():Result=>({ok:true,value:undefined});
 const unavailable=(message:string):Result=>({ok:false,code:"UNAVAILABLE",message});
 const failure=(e:unknown):Result=>({ok:false,code:"ERROR",message:e instanceof Error?e.message:"Ошибка музыкального сеанса"});
 
+export const FIRST_SOUND_TIMEOUT_MS=90_000;
+const FIRST_SOUND_TIMEOUT_MESSAGE="Не удалось запустить музыку за 90 секунд. Повторите Play после завершения остановки модели.";
+
 export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   const run=deps.run??runFermataWithLiveInputs;
   const inspect=deps.inspect??inspectFermataPackage;
   let owner:Owner|null=null;
   let state:SessionState="UNAVAILABLE";
   let stateVersion=0;
-  const listeners=new Set<(state:SessionState)=>void>();
+  const listeners=new Set<(state:SessionState,failureMessage?:string)=>void>();
+  const clearStartup=(current:Owner)=>{
+    if(current.startupTimer!==undefined){clearTimeout(current.startupTimer);delete current.startupTimer;}
+  };
+  const confirmFirstSound=(current:Owner)=>{current.everAudible=true;clearStartup(current);};
   type Playback=Parameters<Parameters<MusicEngine["observePlaybackState"]>[0]>[0];
   const playbackListeners=new Set<(p:Playback)=>void>();
   const playbackAt=(frames:number):Playback=>({positionSec:((frames-1)%(120*48000)+1)/48000,segmentSec:120});
   const emitPosition=(current:Owner,frames:number)=>{
     if(owner!==current||current.abort.signal.aborted||!Number.isSafeInteger(frames)||frames<=0||frames<=(current.playedFrames??0))return;
     current.playedFrames=frames;
-    current.everAudible=true; // Matching hardware frames remain evidence during buffering.
+    confirmFirstSound(current); // Matching hardware frames remain evidence during buffering.
     for(const cb of [...playbackListeners]){
       if(owner!==current||current.abort.signal.aborted||current.playedFrames!==frames)break;
       if(!playbackListeners.has(cb))continue;
       try{cb(playbackAt(frames));}catch{/* observer isolation */}
     }
   };
-  const publish=(next:SessionState)=>{
+  const publish=(next:SessionState,failureMessage?:string)=>{
     if(state===next)return;
     state=next;
     const version=++stateVersion;
@@ -67,7 +77,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       // A listener may synchronously Stop or start another transition.
       if(stateVersion!==version)break;
       if(!listeners.has(cb))continue;
-      try{cb(next);}catch{/* observer isolation */}
+      try{if(failureMessage)cb(next,failureMessage);else cb(next);}catch{/* observer isolation */}
     }
   };
   const admissionTimeout=():Result<OriginalFermataDecoder>=>({ok:false,code:"TIMEOUT",message:"Не получен допуск Fermata вовремя"});
@@ -153,6 +163,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     // Revoke synchronously; do not release ownership until actual cleanup.
     if(!current.abort.signal.aborted||target==="IDLE")current.target=target;
     delete current.controls;delete current.retained;delete current.holdState;
+    clearStartup(current);delete current.startupTimedOut;
     current.abort.abort();
     publish("RECOVERING");
     return withTimeout(current.done,4000);
@@ -164,6 +175,12 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     const accepted=new Promise<Result>(resolve=>{accept=resolve;});
     const current:Owner={abort,target:"IDLE",done:Promise.resolve(ok())};
     owner=current;
+    // One watchdog for admission, extraction, inference and render. Keep native ownership through cleanup.
+    current.startupTimer=setTimeout(()=>{
+      if(owner!==current||abort.signal.aborted||current.everAudible)return;
+      current.startupTimedOut=true;clearStartup(current);
+      abort.abort();publish("ERROR",FIRST_SOUND_TIMEOUT_MESSAGE);
+    },FIRST_SOUND_TIMEOUT_MS);
     // Assign the completion promise before notifying observers (which may Stop).
     current.done=Promise.resolve().then(async():Promise<Result>=>{
       if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
@@ -175,6 +192,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
         const result=unavailable("Выберите музыкальное направление");accept(result);return result;
       }
       const favorites=deps.createFavorites?.(()=>owner===current&&!abort.signal.aborted)??deps.favorites;
+      current.admitted=true;
       accept(ok()); // accepted Play, NOT audible success
       const result=await run(settings,genres,favorites,admission.value,{signal:abort.signal},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
@@ -183,7 +201,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
           // The matching native gate can open before the typed Resume receipt.
           if(current.holdState==="resuming"){current.resumeAudible=audible;return;}
           if(current.holdState)return;
-          if(audible)current.everAudible=true;
+          if(audible)confirmFirstSound(current);
           publish(audible?"LIVE":"PREPARING");
         },
         frames=>emitPosition(current,frames),
@@ -194,12 +212,15 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       if(abort.signal.aborted&&result.code==="UNAVAILABLE")return ok();
       return result;
     }).catch(e=>{const result=failure(e);accept(result);return result;}).then(result=>{
+      clearStartup(current);
+      const final:Result=current.startupTimedOut?{ok:false,code:"TIMEOUT",message:FIRST_SOUND_TIMEOUT_MESSAGE}:result;
       if(owner===current){
         owner=null;delete current.controls;delete current.retained;delete current.holdState;
-        publish(result.ok?(abort.signal.aborted?current.target:"IDLE"):
-          result.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR");
+        publish(final.ok?(abort.signal.aborted?current.target:"IDLE"):
+          final.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR",
+          !final.ok&&current.admitted&&!abort.signal.aborted?final.message:undefined);
       }
-      return result;
+      return final;
     });
     publish("PREPARING");
     return accepted;

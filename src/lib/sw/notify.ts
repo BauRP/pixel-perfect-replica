@@ -3,7 +3,7 @@ import type { Result } from "./engine";
 
 /** Distinct notification kinds required by spec. Never claim "saved" before a real file exists. */
 export const notify = {
-  queued: (m: string) => toast(m, { description: "Команда принята в очередь" }),
+  queued: (m: string) => toast(m),
   saved: (m: string) => toast.success(m),
   notIntegrated: (m: string) => toast(m, { description: "Функция появится после подключения нативного модуля", icon: "⏳" }),
   permission: (m: string) => toast.warning(m, { description: "Нужно разрешение" }),

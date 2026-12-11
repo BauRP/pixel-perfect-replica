@@ -33,7 +33,7 @@ export interface MusicEngine {
   undoAtmosphereChange(): Promise<Result>;
   lockAtmosphere(locked: boolean): Promise<Result>;
   stopLiveSession(): Promise<Result>;
-  observeEngineState(cb: (s: SessionState) => void): Unsubscribe;
+  observeEngineState(cb: (s: SessionState, failureMessage?:string) => void): Unsubscribe;
   observePlaybackState(cb: (p: { positionSec: number; segmentSec: 120; clipId?: string }) => void): Unsubscribe;
 }
 

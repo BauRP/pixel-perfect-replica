@@ -1051,7 +1051,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
               throw new IllegalStateException("Not enough memory for MNN");
             }
           }
-          int threads=Math.max(1,Math.min(Boolean.TRUE.equals(maxPerformance)?4:2,
+          // Prioritize cold first sound without changing low-battery/thermal safeguards.
+          int threadLimit=Boolean.TRUE.equals(maxPerformance)||audioSessionId==0?4:2;
+          int threads=Math.max(1,Math.min(threadLimit,
               Runtime.getRuntime().availableProcessors()-1));
           android.os.BatteryManager battery=(android.os.BatteryManager)getContext().getSystemService(Context.BATTERY_SERVICE);
           int charge=battery==null?-1:battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
