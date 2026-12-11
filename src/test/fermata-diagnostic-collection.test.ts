@@ -217,6 +217,58 @@ describe("playable original context acquisition",()=>{
 
 
 describe("single composition deadline during collection and admission",()=>{
+  it("allows one fresh live composition after a slow valid rejection when the original deadline permits",async()=>{
+    const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:45,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+    if(!h.ok)throw Error(h.reason);
+    const actual=run43.sequenceEvidence[1]!.tokens;
+    let now=0,calls=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    try{
+      const result=await collectFermataPlayableResult(h.value,async(previous)=>{
+        expect(previous).toEqual([]);
+        if(++calls===1){now=45_000;return [...testBars(2),"<EOS>"];}
+        now=89_000;return actual;
+      },signal(),false,async raw=>raw,120_000);
+      expect(calls).toBe(2);
+      expect(result).toEqual(actual);
+    }finally{clock.mockRestore();}
+  });
+  it("retries a slow exhausted live context only while enough original time remains",async()=>{
+    const full=Array(4096-header.tokens.length).fill("<BAR>");
+    let now=0,calls=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    try{
+      await expect(collectFermataPlayableResult(header,async(previous)=>{
+        expect(previous).toEqual([]);
+        now+=40_000;calls++;
+        return full;
+      },signal(),false,async raw=>raw,120_000)).rejects.toThrow("original window exhausted");
+      expect(calls).toBe(2);
+      now=0;calls=0;
+      await expect(collectFermataPlayableResult(header,async()=>{
+        now=91_000;calls++;return full;
+      },signal(),false,async raw=>raw,120_000)).rejects.toThrow("original window exhausted");
+      expect(calls).toBe(1);
+    }finally{clock.mockRestore();}
+  });
+  it("never retries malformed, cancelled or expired live output just because more time was initially available",async()=>{
+    let now=0,calls=0;
+    const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const controller=new AbortController();
+    const admit=vi.fn(async(raw:readonly string[])=>raw);
+    try{
+      await expect(collectFermataPlayableResult(header,async()=>{
+        calls++;now=40_000;return ["<BAR>","<TRK_1>",...testBar.slice(2),"<EOS>"];
+      },signal(),false,admit,120_000)).rejects.toThrow();
+      expect(calls).toBe(1);
+      await expect(collectFermataPlayableResult(header,async()=>{
+        calls++;controller.abort();return [...testBars(2),"<EOS>"];
+      },controller.signal,false,admit,120_000)).rejects.toThrow("cancelled");
+      expect(calls).toBe(2);
+      expect(admit).not.toHaveBeenCalled();
+    }finally{clock.mockRestore();}
+  });
+
   it("does not start inference on an expired budget",async()=>{
     const clock=vi.spyOn(performance,"now").mockReturnValue(100);
     const generate=vi.fn(async()=>[...testBars(30),"<EOS>"]);

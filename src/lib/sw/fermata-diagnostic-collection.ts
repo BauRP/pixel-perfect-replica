@@ -109,8 +109,10 @@ export async function collectFermataCompleteContext(
 /** Acquire and admit one complete original composition within the existing
  * deadline. A valid but short, incomplete-plan or unrenderable composition
  * or a validated context that filled the entire window without EOS may
- * trigger ONE independent fresh inference, only within the existing 20s
- * retry limit. Never repair, repeat or extend a rejected composition.
+ * trigger ONE independent fresh inference. The live session has a shared
+ * monotonic deadline; slow but valid rejected output can be retried if at
+ * least 30 seconds remain. Standalone diagnostics retain their 20s cutoff.
+ * Never repair, repeat or extend a rejected composition.
  * Native, grammar, programming, cancellation and complexity errors are
  * deliberately not retried. Return the admitted decoded value, not a second
  * projection of the same candidate. */
@@ -120,14 +122,21 @@ export async function collectFermataPlayableResult<T>(
   deadline?:number,
 ):Promise<T>{
   const started=performance.now();
+  const canRetry=(attempt:number)=>{
+    assertCollectionActive(signal,deadline);
+    if(attempt!==0)return false;
+    // The old diagnostic cutoff is inappropriate on a slower ARM64 phone:
+    // do not throw away a still-usable live composition budget.
+    return deadline===undefined?performance.now()-started<=20_000:
+      remainingFermataGenerationMs(deadline)>=30_000;
+  };
   for(let attempt=0;attempt<2;attempt++){
     let receipt:Awaited<ReturnType<typeof collectCompleteReceipt>>;
     try{
       receipt=await collectCompleteReceipt(header,generate,signal,deadline);
     }catch(error){
       if(!(error instanceof FermataContextExhaustedError))throw error;
-      assertCollectionActive(signal,deadline);
-      if(attempt!==0||performance.now()-started>20_000)throw error;
+      if(!canRetry(attempt))throw error;
       continue;
     }
     assertCollectionActive(signal,deadline);
@@ -154,8 +163,7 @@ export async function collectFermataPlayableResult<T>(
         rejection=error;
       }
     }
-    assertCollectionActive(signal,deadline);
-    if(attempt!==0||performance.now()-started>20_000)throw rejection;
+    if(!canRetry(attempt))throw rejection;
     // The next collector starts with an empty original prefix.
   }
   throw Error("Fermata did not return a playable original composition");
