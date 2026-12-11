@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 4dc0cacef396a5ecf87b1132ef709cee7bc0727a
-request: §277 — reuse verified immutable MIDI event schedule at PCM boundary
+source-code-commit: afac1e5f3e7c402fc4331a876ad5049cb014afab
+request: §278 — strict MIDI cache type fix and ordered note-event merge
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
