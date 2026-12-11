@@ -54,6 +54,7 @@ on:
       - 'scripts/remaining_native_compiled_inventory.json'
       - 'scripts/report_fermata_vocabulary.py'
       - 'scripts/run_fermata_mnn.py'
+      - 'scripts/fermata_fresh_host_pcm.py'
       - 'scripts/sonivox-host/**'
       - 'scripts/test_android_workflow_release_contract.py'
       - 'scripts/test_create_music_review_candidate.py'
