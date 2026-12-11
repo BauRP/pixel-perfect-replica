@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 564777157499c9b5d2f20d32b24f5144cc36b4fe
-request: §286 — honor Android START deadline and preserve exact native failure receipts
+source-code-commit: 7977e5cbec8164affc4bbc1f29ce5357f6c6e1a6
+request: §287 — recover from actual native musical candidate rejection, preserve real admission errors
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
