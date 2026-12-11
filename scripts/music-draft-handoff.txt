@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: e9063a39365db6e347d15769503ff291264b3d5d
-request: §271 — overlapping first genuine PCM WAV preparation; includes final monitoring order correction in this handoff commit
+source-code-commit: 1f2abccbcb9bb7d7a965c51012cff96a4ebc7b3a
+request: §272 — immediate owned playback observation after first acknowledged genuine PCM
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
