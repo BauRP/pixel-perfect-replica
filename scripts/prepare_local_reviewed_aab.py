@@ -14,7 +14,7 @@ import tempfile
 import zipfile
 
 from scripts.assemble_reviewed_music_bundle import (
-    digest, preflight, require_music_license_clearance,
+    digest, preflight, require_music_license_clearance, PRIVATE_TEST_MANIFEST,
     require_candidate_variant_clearance, require_reviewed_velocity_calibration,
 )
 from scripts.configure_android_release_version import configure, validate_version
@@ -48,9 +48,15 @@ def require_packaged_review(path, name, expected):
             raise ValueError('Packaged music manifest differs from selected independent review')
 
 
-def require_selected_apk_review(apk, root, expected_sha256):
-    """Bind final APK to the exact independently selected review from preflight."""
-    raw = require_review(root)
+def require_selected_apk_review(apk, root, expected_sha256, *, private_test=False):
+    """Bind the APK to its exact admission scope; public review remains the default."""
+    if private_test:
+        raw = PRIVATE_TEST_MANIFEST.read_bytes()
+        data = json.loads(raw.decode("utf-8"))
+        preflight(data, private_test=True)
+        require_reviewed_velocity_calibration(data)
+    else:
+        raw = require_review(root)
     if hashlib.sha256(raw).hexdigest() != expected_sha256:
         raise ValueError("Selected independent review changed after preflight")
     require_packaged_review(apk, "assets/offline-music/manifest.json", raw)

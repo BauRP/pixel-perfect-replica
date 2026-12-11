@@ -111,8 +111,21 @@ def inspect_wav(path):
             "wavSha256":digest(path),"frames":frames,"nonzeroSamples":nonzero}
 
 
+def require_private_build_receipt(receipt, package, source):
+    """Bind local private observation to the actual built APK, never an approval."""
+    expected = {**package, "schemaVersion": 1, "sourceCommit": source,
+                "reviewScope": "owner-authorized-private-test",
+                "independentReviewVerified": False, "publicDistributionApproved": False,
+                "productionSigned": False, "published": False, "apkSignatureVerified": True}
+    if not isinstance(receipt, dict) or any(
+        type(receipt.get(key)) is not type(value) or receipt.get(key) != value
+        for key, value in expected.items()
+    ):
+        raise ValueError("Private build receipt does not match the exact APK and source")
+
+
 def collect(apk, build_tools, serial, source, review_hash, output, tap_x, tap_y, *,
-            timeout=600, root=ROOT):
+            timeout=600, root=ROOT, private_test=False, build_receipt=None):
     if not re.fullmatch(r"[0-9a-f]{40}",source) or not re.fullmatch(r"[0-9a-f]{64}",review_hash):
         raise ValueError("Exact source commit and independent review digest required")
     if apk.is_symlink() or not apk.is_file():
@@ -123,14 +136,24 @@ def collect(apk, build_tools, serial, source, review_hash, output, tap_x, tap_y,
         raise ValueError("Invalid bounded test parameters")
     if build_tools.name!="36.0.0":
         raise ValueError("Pinned build-tools 36.0.0 required")
-    # Independent admission is mandatory before installation.
+    # Owner-private admission is explicit and never doubles as public review.
+    if private_test != (build_receipt is not None):
+        raise ValueError("Private observation requires its exact local build receipt")
+    if private_test and (build_receipt.is_symlink() or not build_receipt.is_file()):
+        raise ValueError("Missing private build receipt")
+    # Exact package admission is mandatory before installation.
     with tempfile.TemporaryDirectory(prefix="soundworld-device-test-") as directory:
         temp=Path(directory)
         staged=temp/"exact-reviewed.apk"
         import shutil
         shutil.copyfile(apk,staged)
-        package=require_selected_apk_review(staged,root,review_hash)
-        verify_apk_inventory(staged,require_music=True)
+        if private_test:
+            package=require_selected_apk_review(staged,root,review_hash,private_test=True)
+            require_private_build_receipt(json.loads(build_receipt.read_text(encoding="utf-8")),package,source)
+            verify_apk_inventory(staged,require_music=True,private_test=True)
+        else:
+            package=require_selected_apk_review(staged,root,review_hash)
+            verify_apk_inventory(staged,require_music=True)
         verify_apk_manifest(staged)
         command([str((build_tools/"apksigner").resolve()),"verify","--min-sdk-version","31",str(staged)])
         command([str((build_tools/"zipalign").resolve()),"-c","-P","16","4",str(staged)])
@@ -192,6 +215,10 @@ def collect(apk, build_tools, serial, source, review_hash, output, tap_x, tap_y,
                           "freshInstall":True,"freshGenerationObserved":True,
                           "androidPlaybackObserved":True,"independentApproval":False,
                           "productionApproved":False}
+                if private_test:
+                    evidence.update(scope="owner-private-arm64-playback-observation",
+                                    reviewScope="owner-authorized-private-test",
+                                    independentReviewVerified=False,publicDistributionApproved=False)
                 # This observation is deliberately NOT the external review's
                 # release authorization or its independently verified flags.
                 with output.open("x",encoding="utf-8") as stream:
@@ -212,11 +239,14 @@ def main():
     p.add_argument("--play-y",type=int,required=True)
     p.add_argument("--timeout",type=int,default=600)
     p.add_argument("--install-on-clean-test-device",action="store_true")
+    p.add_argument("--private-test",action="store_true")
+    p.add_argument("--build-receipt",type=Path)
     args=p.parse_args()
     if not args.install_on_clean_test_device:
         p.error("Explicit permission for a clean dedicated device installation is required")
     print(json.dumps(collect(args.apk,args.build_tools,args.serial,args.source_commit,args.review_sha256,
-                             args.output,args.play_x,args.play_y,timeout=args.timeout),indent=2))
+                             args.output,args.play_x,args.play_y,timeout=args.timeout,
+                             private_test=args.private_test,build_receipt=args.build_receipt),indent=2))
 
 
 if __name__=="__main__":

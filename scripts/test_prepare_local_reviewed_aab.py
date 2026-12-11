@@ -268,6 +268,41 @@ class AndroidPlaybackObservationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"default route"):
                 device.require_offline()
 
+    def test_private_observation_receipt_exact_identity_and_scope(self):
+        from scripts.collect_reviewed_android_playback import require_private_build_receipt
+        package={"reviewManifestSha256":"b"*64,"apkSha256":"c"*64,"apkBytes":123}
+        receipt={**package,"schemaVersion":1,"sourceCommit":"a"*40,
+                 "reviewScope":"owner-authorized-private-test","independentReviewVerified":False,
+                 "publicDistributionApproved":False,"productionSigned":False,"published":False,
+                 "apkSignatureVerified":True}
+        require_private_build_receipt(receipt,package,"a"*40)
+        for key,value in (("apkSha256","d"*64),("apkBytes",124),("sourceCommit","d"*40),
+                          ("publicDistributionApproved",True),("independentReviewVerified",0),
+                          ("published",True),("reviewScope","public")):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(ValueError,"receipt"):
+                    require_private_build_receipt({**receipt,key:value},package,"a"*40)
+
+    def test_private_observation_without_matching_receipt_never_touches_device(self):
+        from scripts import collect_reviewed_android_playback as observation
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            apk=root/"private.apk"
+            apk.write_bytes(b"fixture")
+            output=root/"evidence.json"
+            receipt=root/"verification.json"
+            receipt.write_text("{}")
+            with patch.object(observation,"Device") as device, patch.object(observation,"require_selected_apk_review",return_value={"apkSha256":"c"*64}) as admission:
+                with self.assertRaisesRegex(ValueError,"receipt"):
+                    observation.collect(apk,root/"36.0.0","test-arm64","a"*40,"b"*64,output,10,10,root=root,private_test=True)
+                admission.assert_not_called()
+                with self.assertRaisesRegex(ValueError,"receipt"):
+                    observation.collect(apk,root/"36.0.0","test-arm64","a"*40,"b"*64,output,10,10,root=root,private_test=True,build_receipt=receipt)
+                admission.assert_called_once()
+                self.assertTrue(admission.call_args.kwargs["private_test"])
+                device.assert_not_called()
+                self.assertFalse(output.exists())
+
     def test_no_device_action_before_independent_review(self):
         from scripts import collect_reviewed_android_playback as observation
         with tempfile.TemporaryDirectory() as directory:
