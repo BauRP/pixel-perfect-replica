@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 1f2abccbcb9bb7d7a965c51012cff96a4ebc7b3a
-request: §272 — immediate owned playback observation after first acknowledged genuine PCM
+source-code-commit: 45286ea3a96998f721f2f70fba9d50571b2ed64d
+request: §273 — overlap cold synth warm with verified MNN library load
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
