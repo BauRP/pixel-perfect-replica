@@ -70,17 +70,20 @@ export function fermataTickAtUs(us:number,tempoBpm:number):number{
 function verifyFermataTiming(input:unknown,durationUs:number,notes:readonly DecodedMidiNote[]):FermataScoreTiming|null{
   if(!input||typeof input!=="object"||Array.isArray(input))return null;
   const raw=input as Partial<FermataScoreTiming>;
-  if(raw.ticksPerQuarter!==24||!inRange(raw.tempoBpm,5,999)||
-    !Array.isArray(raw.meters)||raw.meters.length<1||raw.meters.length>4096)return null;
-  const bpm=raw.tempoBpm;
+  const {ticksPerQuarter,tempoBpm:bpm,meters:rawMeters,keySignature:rawKey}=raw;
+  if(ticksPerQuarter!==24||!inRange(bpm,5,999)||!Array.isArray(rawMeters))return null;
+  const meterCount=rawMeters.length;
+  if(!inRange(meterCount,1,4096))return null;
   const exact=(us:number)=>Math.abs(Math.round(fermataTickAtUs(us,bpm)*60_000_000/(24*bpm))-us)<=1;
   if(!exact(durationUs)||notes.some(n=>!exact(n.startUs)||!exact(n.endUs)))return null;
   const end=fermataTickAtUs(durationUs,bpm);
   let previous=-1,barTicks=0;
   const meters:FermataScoreTiming["meters"][number][]=[];
-  for(const entry of raw.meters){
+  for(let i=0;i<meterCount;i++){
+    const entry=rawMeters[i];
     if(!entry||typeof entry!=="object"||Array.isArray(entry))return null;
-    const m=entry as Partial<FermataScoreTiming["meters"][number]>;
+    const {tick,numerator,denominator}=entry as Partial<FermataScoreTiming["meters"][number]>;
+    const m={tick,numerator,denominator};
     if(!inRange(m.tick,0,end-1)||m.tick<=previous||
       !((m.numerator===2||m.numerator===3||m.numerator===4)&&m.denominator===4||m.numerator===6&&m.denominator===8)||
       (previous<0?m.tick!==0:(m.tick-previous)%barTicks!==0))return null;
@@ -89,17 +92,28 @@ function verifyFermataTiming(input:unknown,durationUs:number,notes:readonly Deco
     meters.push(Object.freeze({tick:m.tick,numerator:m.numerator,denominator:m.denominator}));
   }
   let keySignature:FermataScoreKey|undefined;
-  if(raw.keySignature!==undefined){
-    const key=raw.keySignature;
-    if(!key||typeof key!=="object"||Array.isArray(key)||
-       !inRange(key.fifths,-7,7)||!KEY_MODES.has(key.mode))return null;
-    keySignature=Object.freeze({fifths:key.fifths,mode:key.mode});
+  if(rawKey!==undefined){
+    if(!rawKey||typeof rawKey!=="object"||Array.isArray(rawKey))return null;
+    const {fifths,mode}=rawKey;
+    if(!inRange(fifths,-7,7)||!KEY_MODES.has(mode))return null;
+    keySignature=Object.freeze({fifths,mode});
   }
   return Object.freeze({tempoBpm:bpm,ticksPerQuarter:24,meters:Object.freeze(meters),...(keySignature?{keySignature}:{})});
 }
 
+// Only this module can register a successfully validated, deeply frozen
+// production snapshot. Host-only receipts and arbitrary frozen copies cannot.
+const validatedProductionScores=new WeakSet<DecodedMidiScore>();
+export function readValidatedDecodedMidiScore(input:unknown):DecodedMidiScore|undefined{
+  return input!==null&&typeof input==="object"&&validatedProductionScores.has(input as DecodedMidiScore)?input as DecodedMidiScore:undefined;
+}
+
 export function validateDecodedMidiScore(input: unknown): ScoreCheck {
-  return validateScore(input, MIN_US);
+  // A new validation still mints a distinct snapshot (adaptive revision
+  // ownership relies on that identity). Only the scheduler may reuse it.
+  const checked=validateScore(input, MIN_US);
+  if(checked.ok)validatedProductionScores.add(checked.value);
+  return checked;
 }
 
 /** Build-host diagnostics only; never used by the Android playback gate. */
@@ -111,23 +125,31 @@ function validateScore(input:unknown,minUs:number):ScoreCheck {
   if (!input || typeof input !== "object" || Array.isArray(input))
     return {ok:false,reason:"Missing symbolic score"};
   const raw = input as {durationUs?:unknown;notes?:unknown;fermataTiming?:unknown};
-  if (!inRange(raw.durationUs, minUs, MAX_US))
+  // Capture the same values that will be validated and frozen; do not
+  // read caller-controlled accessors a second time after validation.
+  const {durationUs,notes,fermataTiming}=raw;
+  if (!inRange(durationUs, minUs, MAX_US))
     return {ok:false,reason:minUs===MIN_US?"Score must span 60-120 seconds":"Host diagnostic score must span 1-120 seconds"};
-  if (!Array.isArray(raw.notes) || raw.notes.length < 1 || raw.notes.length > MAX_NOTES)
+  if (!Array.isArray(notes))
+    return {ok:false,reason:"Invalid or unbounded note count"};
+  const count=notes.length;
+  if (!inRange(count,1,MAX_NOTES))
     return {ok:false,reason:"Invalid or unbounded note count"};
 
   const verified: DecodedMidiNote[] = [];
   let previousStart = -1;
   let soundingUntil = 0;
-  for (const entry of raw.notes) {
+  for(let i=0;i<count;i++){
+    const entry=notes[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry))
       return {ok:false,reason:"Malformed MIDI note"};
-    const n = entry as Partial<DecodedMidiNote>;
+    const {track,channel,program,pitch,velocity,startUs,endUs}=entry as Partial<DecodedMidiNote>;
+    const n={track,channel,program,pitch,velocity,startUs,endUs};
     if (!inRange(n.track,0,31) || !inRange(n.channel,0,15) ||
         !inRange(n.program,0,127) || !inRange(n.pitch,0,127) ||
         !inRange(n.velocity,1,127) ||
-        !inRange(n.startUs,0,raw.durationUs) ||
-        !inRange(n.endUs,1,raw.durationUs) ||
+        !inRange(n.startUs,0,durationUs) ||
+        !inRange(n.endUs,1,durationUs) ||
         n.startUs >= n.endUs!)
       return {ok:false,reason:"Invalid MIDI note value or duration"};
     // The consumer can schedule notes without sorting huge untrusted arrays.
@@ -147,14 +169,14 @@ function validateScore(input:unknown,minUs:number):ScoreCheck {
     }));
   }
 
-  if (raw.durationUs - soundingUntil > MAX_EDGE_REST_US)
+  if (durationUs - soundingUntil > MAX_EDGE_REST_US)
     return {ok:false,reason:"Score declares a silent tail as finished music"};
 
-  const timing=raw.fermataTiming===undefined?undefined:verifyFermataTiming(raw.fermataTiming,raw.durationUs,verified);
+  const timing=fermataTiming===undefined?undefined:verifyFermataTiming(fermataTiming,durationUs,verified);
   if(timing===null)return {ok:false,reason:"Invalid original Fermata musical timing"};
   // Copy/freeze so the decoder cannot change an already accepted score
   // while asynchronous native synthesis schedules its notes.
   return {ok:true,value:Object.freeze({
-    durationUs:raw.durationUs,notes:Object.freeze(verified),...(timing?{fermataTiming:timing}:{}),
+    durationUs:durationUs,notes:Object.freeze(verified),...(timing?{fermataTiming:timing}:{}),
   })};
 }

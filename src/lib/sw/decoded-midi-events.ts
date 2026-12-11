@@ -7,7 +7,7 @@
  * Same-timestamp note-offs run BEFORE note-ons to avoid accidentally cutting
  * a repeated pitch; stable ordering preserves track voices.
  */
-import { validateDecodedMidiScore, validateHostDiagnosticMidiScore, fermataTickAtUs, type FermataScoreTiming, type ScoreCheck } from "./decoded-midi-score";
+import { readValidatedDecodedMidiScore, validateDecodedMidiScore, validateHostDiagnosticMidiScore, fermataTickAtUs, type FermataScoreTiming, type ScoreCheck } from "./decoded-midi-score";
 
 export type MidiScheduledEvent = Readonly<{
   atUs:number;
@@ -24,7 +24,8 @@ export type MidiScheduleResult =
   | {ok:false; reason:string};
 
 export function scheduleDecodedMidiNotes(score:unknown):MidiScheduleResult {
-  return scheduleCheckedNotes(validateDecodedMidiScore(score));
+  const verified=readValidatedDecodedMidiScore(score);
+  return scheduleCheckedNotes(verified?{ok:true,value:verified}:validateDecodedMidiScore(score));
 }
 
 function scheduleCheckedNotes(checked:ScoreCheck):MidiScheduleResult {
