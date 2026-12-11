@@ -201,3 +201,78 @@ class LocalReviewedAabTests(unittest.TestCase):
         self.assertEqual((self.output / "existing.txt").read_text(), "preserve")
         self.review.assert_not_called()
         self.assertEqual(self.calls, [])
+
+
+class AndroidPlaybackObservationTests(unittest.TestCase):
+    def test_only_exact_app_playing_session_is_accepted(self):
+        from scripts.collect_reviewed_android_playback import playing_media_session
+        playing="""Sessions Stack - have 2 sessions:
+  SoundWorld AR kz.soundworld.ar (userId=0)
+    package=kz.soundworld.ar
+    state=PlaybackState {state=3, position=-1, speed=1.0}
+  Other Player com.other.app (userId=0)
+    package=com.other.app
+    state=PlaybackState {state=3, position=100, speed=1.0}
+"""
+        self.assertTrue(playing_media_session(playing))
+        self.assertFalse(playing_media_session(playing.replace("state=3","state=2",1)))
+        self.assertFalse(playing_media_session(playing.replace("package=kz.soundworld.ar","package=com.other.app",1)))
+        self.assertFalse(playing_media_session(playing.replace("SoundWorld AR","Other",1)))
+
+    def test_actual_wav_bytes_must_be_complete_and_not_silent(self):
+        import wave
+        from scripts.collect_reviewed_android_playback import inspect_wav
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"fixture.wav"
+            chunk=b"\x01\x00\x02\x00"*48000
+            with wave.open(str(path),"wb") as out:
+                out.setparams((2,2,48000,0,"NONE","not compressed"))
+                for _ in range(60):
+                    out.writeframesraw(chunk)
+            result=inspect_wav(path)
+            self.assertEqual(result["durationSeconds"],60)
+            self.assertEqual(result["pcmSha256"],hashlib.sha256(chunk*60).hexdigest())
+            with path.open("r+b") as stream:
+                stream.truncate(path.stat().st_size-4)
+            with self.assertRaises(ValueError):
+                inspect_wav(path)
+            with wave.open(str(path),"wb") as out:
+                out.setparams((2,2,48000,0,"NONE","not compressed"))
+                for _ in range(60):
+                    out.writeframesraw(bytes(len(chunk)))
+            with self.assertRaisesRegex(ValueError,"silent"):
+                inspect_wav(path)
+
+    def test_offline_gate_rejects_wifi_and_default_routes_without_changing_settings(self):
+        from scripts.collect_reviewed_android_playback import Device
+        device=Device("test-arm64")
+        base={"airplane_mode_on":"1","wifi_on":"0","mobile_data":"0"}
+        def shell(*args):
+            if args[0]=="settings":
+                return base[args[-1]]
+            return ""
+        with patch.object(device,"shell",side_effect=shell):
+            device.require_offline()
+            base["wifi_on"]="1"
+            with self.assertRaisesRegex(ValueError,"airplane mode"):
+                device.require_offline()
+        base["wifi_on"]="0"
+        def wired(*args):
+            return "default via 192.0.2.1 dev eth0" if args[0]=="ip" else base[args[-1]]
+        with patch.object(device,"shell",side_effect=wired):
+            with self.assertRaisesRegex(ValueError,"default route"):
+                device.require_offline()
+
+    def test_no_device_action_before_independent_review(self):
+        from scripts import collect_reviewed_android_playback as observation
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            apk=root/"test.apk"
+            apk.write_bytes(b"not a real apk")
+            output=root/"evidence.json"
+            with patch.object(observation,"require_selected_apk_review",side_effect=ValueError("review blocked")), \
+                 patch.object(observation,"Device") as device:
+                with self.assertRaisesRegex(ValueError,"review blocked"):
+                    observation.collect(apk,root/"36.0.0","test-arm64","a"*40,"b"*64,output,10,10,root=root)
+                device.assert_not_called()
+                self.assertFalse(output.exists())
