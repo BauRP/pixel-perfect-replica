@@ -119,6 +119,26 @@ it("preserves the actual 252-second run43 sequence in three complete parts",asyn
 });
 
 describe("independent original-grid melodic voice allocation",()=>{
+  it("keeps the original score identity unless a melodic transport channel changes",()=>{
+    const raw=prepareFermataCompleteScores([...many(20),"<EOS>"],header,calibration).parts[0]!.score;
+    const result=allocateFermataMidiVoices(raw);
+    expect(result.reassignedNotes).toBe(0);
+    expect(result.score).toBe(raw);
+    expect(result.score.notes).toBe(raw.notes);
+  });
+  it("reuses existing extra voices in original priority order and preserves unchanged note identities",()=>{
+    const raw=prepareFermataCompleteScores([...many(20),"<EOS>"],header,calibration).parts[0]!.score;
+    const first=raw.notes[0]!;
+    const spans=[[0,4],[1,3],[2,3],[3,4],[4,5]] as const;
+    const notes=Object.freeze(spans.map(([start,end])=>Object.freeze({...first,startUs:start*1_000_000,endUs:end*1_000_000})));
+    const result=allocateFermataMidiVoices(Object.freeze({...raw,notes}));
+    expect(result.score.notes.map(n=>n.channel)).toEqual([0,1,2,1,0]);
+    expect(result.reassignedNotes).toBe(3);
+    expect(result.score.notes[0]).toBe(notes[0]);
+    expect(result.score.notes[4]).toBe(notes[4]);
+    expect(Object.isFrozen(result.score.notes)).toBe(true);
+    expect(result.score.notes.map(({channel,...n})=>n)).toEqual(notes.map(({channel,...n})=>n));
+  });
   it("keeps the actual #38 overlapping note and every original note field",()=>{
     const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:90,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
     if(!h.ok)throw Error(h.reason);

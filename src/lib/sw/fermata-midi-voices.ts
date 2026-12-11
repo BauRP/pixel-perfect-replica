@@ -26,24 +26,35 @@ export function allocateFermataMidiVoices(score:DecodedMidiScore):Readonly<{scor
   }
   const extras=new Map<string,number[]>();
   const activeUntil=new Map<string,number>();
-  const notes:DecodedMidiNote[]=[];
+  // Allocate a replacement note array only if a channel actually changes.
+  let notes:DecodedMidiNote[]|undefined;
   let reassignedNotes=0;
-  for(const n of score.notes){
+  for(let i=0;i<score.notes.length;i++){
+    const n=score.notes[i]!;
     const start=fermataTickAtUs(n.startUs,timing.tempoBpm);
     const end=fermataTickAtUs(n.endUs,timing.tempoBpm);
     if(end<=start)throw Error("Original Fermata note shorter than one MIDI tick");
     const key=voiceKey(n),pitchKey=(c:number)=>c+":"+n.pitch;
-    let channel=[n.channel,...(extras.get(key)??[])].find(c=>(activeUntil.get(pitchKey(c))??-1)<=start);
+    // The original channel has priority; only inspect existing extra
+    // channels when its exact pitch is still active.
+    let channel:number|undefined=n.channel;
+    if(!((activeUntil.get(pitchKey(channel))??-1)<=start))
+      channel=extras.get(key)?.find(c=>(activeUntil.get(pitchKey(c))??-1)<=start);
     if(channel===undefined){
       if(n.channel===9)throw new FermataPercussionOverlapError("Overlapping percussion cannot be reassigned");
       channel=MELODIC.find(c=>!reserved.has(c));
       if(channel===undefined)throw new FermataMidiVoiceCapacityError("No free melodic channel for overlapping Fermata note");
       reserved.set(channel,key);
-      extras.set(key,[...(extras.get(key)??[]),channel]);
+      const channels=extras.get(key);
+      if(channels)channels.push(channel);
+      else extras.set(key,[channel]);
     }
     activeUntil.set(pitchKey(channel),end);
-    if(channel!==n.channel)reassignedNotes++;
-    notes.push(channel===n.channel?n:Object.freeze({...n,channel}));
+    if(channel!==n.channel){
+      reassignedNotes++;
+      notes??=score.notes.slice(0,i);
+      notes.push(Object.freeze({...n,channel}));
+    }else notes?.push(n);
   }
-  return Object.freeze({score:reassignedNotes?Object.freeze({...score,notes:Object.freeze(notes)}):score,reassignedNotes});
+  return Object.freeze({score:notes?Object.freeze({...score,notes:Object.freeze(notes)}):score,reassignedNotes});
 }
