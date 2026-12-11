@@ -138,6 +138,11 @@ jobs:
           verify_conversion_files(root/'mnn',read_json(root/'conversion.json'))
           print('Exact original INT8 conversion and codec verified; no runtime or license approval inferred.')
           PY
+      - name: Prepare exact unapproved compatible decoder review inputs
+        run: |
+          set -euo pipefail
+          python -m scripts.fermata_compatible_review_input fermata-conversion/mnn \
+            --output "$RUNNER_TEMP/compatible-decoder-unapproved.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Preserve converted weights before inference
         if: steps.weights.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
