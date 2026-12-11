@@ -347,7 +347,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(missedPhaseVersion!==observedPhase?.version)",session)
         self.assertIn("playbackGate.stableState?.version===observedPhase.version&&++missed>=2",session)
         self.assertIn("if(!status){recordMiss();return;}",session)
-        monitor=session.split("monitor=setInterval(()=>{",1)[1].split("},1000);",1)[0]
+        monitor=session.split("probePlayback=(early=false)=>{",1)[1].split("monitor=setInterval(probePlayback,1000);",1)[0]
         self.assertLess(monitor.index("if(observedPhase===null||checkingPhase===observedPhase.version)return;"),monitor.index("currentAudioSinkStatus()"))
         self.assertIn("checkingPhase=observedPhase.version;",monitor)
         self.assertIn("if(checkingPhase===observedPhase.version)checkingPhase=undefined;",monitor)
@@ -634,16 +634,31 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("const [first,bound,prepared]=await Promise.all([",session)
         self.assertIn("session.prepareFirstPacket(bytes,()=>!cancelled()&&(!admit||admit()))",session)
         self.assertLess(session.index("openingAttempted=true;"),session.index("session.prepareFirstPacket(bytes,"))
-        self.assertLess(session.index("monitor=setInterval(()=>{"),session.index("if(!prepared.ok)return prepared;"))
-        self.assertLess(session.index("if(!prepared.ok)return prepared;"),session.index("return session.submit(bytes,admit,selectedGenre)"))
+        self.assertLess(session.index("monitor=setInterval(probePlayback,1000);"),session.index("if(!prepared.ok)return prepared;"))
+        self.assertLess(session.index("if(!prepared.ok)return prepared;"),session.index("const submitted=await session.submit(bytes,admit,selectedGenre)"))
         pcm=src("src/lib/sw/generated-pcm-session.ts")
         prepare=pcm.split("prepareFirstPacket(",1)[1].split("  submit(",1)[0]
         self.assertIn("this.chain=work.then(()=>undefined,()=>undefined)",prepare)
         self.assertIn("await this.openIfNeeded()",prepare)
         self.assertNotIn("this.sink.append",prepare)
         self.assertIn("first.startRequestId!==nativeStartRequestId",session)
-        self.assertLess(session.index("renderer.bindAudioSession(nativeSessionId,nativeStartRequestId)"),session.index("return session.submit(bytes,admit,selectedGenre)"))
-        self.assertLess(session.index("if(!bound)"),session.index("return session.submit(bytes,admit,selectedGenre)"))
+        self.assertLess(session.index("renderer.bindAudioSession(nativeSessionId,nativeStartRequestId)"),session.index("const submitted=await session.submit(bytes,admit,selectedGenre)"))
+        self.assertLess(session.index("if(!bound)"),session.index("const submitted=await session.submit(bytes,admit,selectedGenre)"))
+
+    def test_first_acknowledged_pcm_requests_early_owned_playback_observation(self):
+        session=src("src/lib/sw/fermata-session.ts")
+        monitor=session.split("probePlayback=(early=false)=>{",1)[1].split("monitor=setInterval(probePlayback,1000);",1)[0]
+        self.assertIn("if(!early&&!cancelled()&&observedPhase!==null&&",monitor)
+        self.assertIn("playbackGate.stableState?.version===observedPhase.version&&++missed>=2",monitor)
+        self.assertIn("if(observedPhase===null||checkingPhase===observedPhase.version)return;",monitor)
+        self.assertIn("!matchesAuthorizedNativeAudioStatus(status)",monitor)
+        self.assertIn("validPlaybackObservation(played,lastConfirmedFrames,status.audible)",monitor)
+        self.assertIn("if(played>0)firstHardwareConfirmed=true;",monitor)
+        submit=session.split("const submitted=await session.submit(bytes,admit,selectedGenre);",1)[1].split("return submitted;",1)[0]
+        self.assertIn("if(submitted.ok&&!firstPacketAcknowledged)",submit)
+        self.assertLess(submit.index("firstPacketAcknowledged=true;"),submit.index("probePlayback?.(true)"))
+        self.assertIn("if(!firstHardwareConfirmed&&!cancelled())probePlayback?.(true);",submit)
+        self.assertNotIn("await probePlayback",submit)
 
     def test_model_cache_rejects_replaced_files_and_symbolic_links(self):
         model=src("native/android/SoundWorldFermataPlugin.java")

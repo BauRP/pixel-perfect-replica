@@ -75,6 +75,8 @@ export async function runNativeFermataSession(
   let opened=false;
   let openingAttempted=false;
   let monitor:ReturnType<typeof setInterval>|undefined;
+  let probePlayback:((early?:boolean)=>void)|undefined;
+  let firstPacketAcknowledged=false;
   let checkingPhase:number|undefined,missed=0,lastConfirmedFrames=0;
   let missedPhaseVersion:number|undefined;
   let nativeSessionId:number|null=null;
@@ -319,8 +321,8 @@ export async function runNativeFermataSession(
           try{removePressureObserver=getAdapters().performance.observeResourcePressure?.(health.invalidate);}
           catch{/* periodic snapshot remains authoritative */}
           refreshHealth();
-          monitor=setInterval(()=>{
-            if(playbackGate.isOpen)refreshHealth();
+          probePlayback=(early=false)=>{
+            if(!early&&playbackGate.isOpen)refreshHealth();
             if(cancelled())return;
             // A transition owns its own native acknowledgment and deadline.
             // A bounded read from the previous phase must not delay the first
@@ -333,7 +335,10 @@ export async function runNativeFermataSession(
               missed=0;missedPhaseVersion=observedPhase?.version;
             }
             const recordMiss=()=>{
-              if(!cancelled()&&observedPhase!==null&&
+              // An extra startup observation must not shorten the normal
+              // two-miss recovery window. Actual invalid owner/frame evidence
+              // remains fatal regardless of the observation source.
+              if(!early&&!cancelled()&&observedPhase!==null&&
                  playbackGate.stableState?.version===observedPhase.version&&++missed>=2)interrupt();
             };
             void Promise.resolve().then(()=>!cancelled()&&playbackGate.stableState?.version===observedPhase.version?
@@ -400,7 +405,8 @@ export async function runNativeFermataSession(
             }).catch(recordMiss).finally(()=>{
               if(checkingPhase===observedPhase.version)checkingPhase=undefined;
             });
-          },1000);
+          };
+          monitor=setInterval(probePlayback,1000);
           // The sink is already owned. Keep its monitoring installed even
           // if preferences revoked this first score during WAV preparation:
           // the next score reuses the sink and must still report real frames.
@@ -410,7 +416,15 @@ export async function runNativeFermataSession(
         // Native sink setup/binding may have taken time after the first PCM
         // was rendered. Revalidate the score before handing it to the queue.
         if(admit&&!admit())return revokedPcm();
-        return session.submit(bytes,admit,selectedGenre);
+        const submitted=await session.submit(bytes,admit,selectedGenre);
+        // A genuine accepted and persisted first packet may already be
+        // playing. Observe it without waiting for the next one-second tick.
+        // The same phase/in-flight fence handles concurrent regular polls.
+        if(submitted.ok&&!firstPacketAcknowledged){
+          firstPacketAcknowledged=true;
+          if(!firstHardwareConfirmed&&!cancelled())probePlayback?.(true);
+        }
+        return submitted;
       },
       // A failed preflight owns neither Android output nor a WAV. The
       // generic renderer failure cleanup must not stop the unknown owner.
