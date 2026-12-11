@@ -19,6 +19,8 @@ from scripts.prepare_fermata_mnn import MODEL, REVISION, read_json, verify_conve
 VOCAB_SHA="40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224"
 ROOT=Path(__file__).resolve().parent.parent
 CANDIDATE=ROOT/"docs/fermata-license-review/recovered-run-9/candidate-unapproved.json"
+# The actual, previously captured combined candidate, not a self-declared hash.
+CANDIDATE_FINGERPRINT="9ad04bd5b62e10b905b2d58933be0d9995628414e24bc70533e626ea950bdc80"
 
 
 def sha(raw):
@@ -27,10 +29,13 @@ def sha(raw):
 
 def build_review_input(model, candidate_path):
     candidate=read_json(candidate_path)
-    if (candidate.get("reviewStatus")!="UNAPPROVED"
+    if (type(candidate.get("schemaVersion")) is not int or candidate["schemaVersion"]!=1
+        or candidate.get("model")!=MODEL or candidate.get("runtime")!="Alibaba/MNN"
+        or candidate.get("reviewStatus")!="UNAPPROVED"
         or candidate.get("candidateVariant")!="isolated-text-only-mnn"
         or candidate.get("reviewedBy") is not None or candidate.get("reviewedAt") is not None
-        or candidate.get("buildEvidenceSha256")!=build_evidence_fingerprint(candidate)):
+        or candidate.get("buildEvidenceSha256")!=CANDIDATE_FINGERPRINT
+        or candidate["buildEvidenceSha256"]!=build_evidence_fingerprint(candidate)):
         raise ValueError("Expected exact unapproved text-only candidate")
     metadata_path=model.parent/"conversion.json"
     metadata=read_json(metadata_path)
