@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and retain an unsigned reviewed AAB from an already prepared local host.
+"""Build and retain an unsigned reviewed AAB or a private reviewed debug APK.
 
 Run as a module from the checkout. No download, signing, publication or approval.
 """
@@ -47,7 +47,7 @@ def require_packaged_review(path, name, expected):
             raise ValueError('Packaged music manifest differs from selected independent review')
 
 
-def prepare(root, output, build_tools, version_code, version_name):
+def prepare(root, output, build_tools, version_code, version_name, *, apk_only=False):
     if not __debug__:
         raise ValueError("Do not disable Python assertions during release verification")
     expected = validate_version(version_code, version_name)
@@ -71,42 +71,62 @@ def prepare(root, output, build_tools, version_code, version_name):
     configure(android / "app/build.gradle", version_code, version_name)
     command = (["cmd.exe", "/d", "/c", "gradlew.bat"] if os.name == "nt"
                else ["bash", "./gradlew"])
-    subprocess.run(command + ["clean", "assembleDebug", "bundleRelease", "--no-daemon", "--no-parallel"],
+    tasks = ["clean", "assembleDebug"]
+    if not apk_only:
+        tasks.append("bundleRelease")
+    subprocess.run(command + tasks + ["--no-daemon", "--no-parallel"],
                    cwd=android, check=True)
     apk = android / "app/build/outputs/apk/debug/app-debug.apk"
     aab = android / "app/build/outputs/bundle/release/app-release.aab"
     # Use the exact private copies throughout verification and local delivery.
     with tempfile.TemporaryDirectory(prefix="soundworld-reviewed-", dir=output.parent) as temp:
-        staged_apk = Path(temp) / "matching.apk"
+        staged_apk = Path(temp) / ("soundworld-reviewed-debug.apk" if apk_only else "matching.apk")
         staged_aab = Path(temp) / "soundworld-unsigned.aab"
         shutil.copyfile(apk, staged_apk)
-        shutil.copyfile(aab, staged_aab)
+        if not apk_only:
+            shutil.copyfile(aab, staged_aab)
         require_packaged_review(staged_apk, "assets/offline-music/manifest.json", review_bytes)
-        require_packaged_review(staged_aab, "base/assets/offline-music/manifest.json", review_bytes)
+        if not apk_only:
+            require_packaged_review(staged_aab, "base/assets/offline-music/manifest.json", review_bytes)
         verify_apk_inventory(staged_apk, require_music=True)
         verify_apk_manifest(staged_apk, expected)
         subprocess.run([str(apksigner.resolve()), "verify", "--min-sdk-version", "31", "--verbose", str(staged_apk)], check=True)
         subprocess.run([str(zipalign.resolve()), "-c", "-P", "16", "-v", "4", str(staged_apk)], check=True)
-        verify_bundle(staged_aab, require_music=True)
-        verify_aab_version(staged_aab, expected)
-        verify_matching_offline_assets(staged_apk, staged_aab)
-        receipt = {
-            "schemaVersion": 1, "package": "kz.soundworld.ar",
-            "versionCode": expected[0], "versionName": expected[1],
-            "reviewManifestSha256": hashlib.sha256(review_bytes).hexdigest(),
-            "aabSha256": digest(staged_aab), "matchingApkSha256": digest(staged_apk),
-            "aabBytes": staged_aab.stat().st_size,
-            "signed": False, "published": False,
-        }
+        if apk_only:
+            # Debug installation package; this is not a playback receipt.
+            deliverable = staged_apk
+            receipt = {
+                "schemaVersion": 1, "package": "kz.soundworld.ar",
+                "versionCode": expected[0], "versionName": expected[1],
+                "reviewManifestSha256": hashlib.sha256(review_bytes).hexdigest(),
+                "apkSha256": digest(staged_apk),
+                "apkBytes": staged_apk.stat().st_size,
+                "apkSignatureVerified": True,
+                "productionSigned": False, "playbackVerified": False,
+                "published": False,
+            }
+        else:
+            deliverable = staged_aab
+            verify_bundle(staged_aab, require_music=True)
+            verify_aab_version(staged_aab, expected)
+            verify_matching_offline_assets(staged_apk, staged_aab)
+            receipt = {
+                "schemaVersion": 1, "package": "kz.soundworld.ar",
+                "versionCode": expected[0], "versionName": expected[1],
+                "reviewManifestSha256": hashlib.sha256(review_bytes).hexdigest(),
+                "aabSha256": digest(staged_aab), "matchingApkSha256": digest(staged_apk),
+                "aabBytes": staged_aab.stat().st_size,
+                "signed": False, "published": False,
+            }
         # Exclusive creation: do not overwrite any user's existing directory.
         output.mkdir(mode=0o700)
         try:
-            os.replace(staged_aab, output / staged_aab.name)
+            os.replace(deliverable, output / deliverable.name)
             with (output / "verification.json").open("x", encoding="utf-8") as stream:
                 json.dump(receipt, stream, indent=2)
                 stream.write("\n")
         except BaseException:
-            (output / staged_aab.name).unlink(missing_ok=True)
+            (output / deliverable.name).unlink(missing_ok=True)
             (output / "verification.json").unlink(missing_ok=True)
             output.rmdir()
             raise
@@ -119,8 +139,11 @@ def main():
     parser.add_argument("--build-tools", required=True, type=Path)
     parser.add_argument("--version-code", required=True)
     parser.add_argument("--version-name", required=True)
+    parser.add_argument("--apk-only", action="store_true",
+                        help="Retain a verified reviewed debug APK privately; no AAB or publication")
     args = parser.parse_args()
-    receipt = prepare(ROOT, args.output_dir, args.build_tools, args.version_code, args.version_name)
+    receipt = prepare(ROOT, args.output_dir, args.build_tools, args.version_code, args.version_name,
+                      apk_only=args.apk_only)
     print(json.dumps(receipt, indent=2))
 
 
