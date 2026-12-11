@@ -290,12 +290,14 @@ export async function runNativeFermataSession(
           // Registration never holds first PCM. The disposer also owns a
           // late native handle, including Stop during registration.
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
-          // START already returned exact empty-sink evidence. Recheck its
-          // status while binding the verified score to the same START on
-          // the synth worker. Both receipts must succeed before any PCM.
-          const [first,bound]=await Promise.all([
+          // START already returned exact empty-sink evidence. Overlap its
+          // fresh status, exact score binding and empty WAV preparation.
+          // The serial PCM owner cleans an empty WAV on failure/Stop;
+          // nothing is queued until all three receipts have succeeded.
+          const [first,bound,prepared]=await Promise.all([
             currentAudioSinkStatus(),
             renderer.bindAudioSession(nativeSessionId,nativeStartRequestId).then(()=>true,()=>false),
+            session.prepareFirstPacket(bytes,()=>!cancelled()&&(!admit||admit())),
           ]);
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           if(!first?.readyForPcm||!matchesAuthorizedNativeAudioStatus(first)||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0||
@@ -308,6 +310,9 @@ export async function runNativeFermataSession(
             interrupt();
             return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён аудиосеанс партитуры"};
           }
+          // A revoked score must be eligible for replacement, not a fake
+          // successful packet or a fatal disk error.
+          if(!prepared.ok)return prepared;
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           // Once sound is active, native focus loss/headphone disconnect
           // must cancel the producer even during a long model calculation.

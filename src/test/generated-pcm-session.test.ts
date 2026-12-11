@@ -32,6 +32,50 @@ describe("real PCM stream without fabricated audio",()=>{
     expect((await p.stop()).ok).toBe(true);
     expect(r.recorded).toHaveLength(0);
   });
+  it("prepares one empty WAV alongside sink admission without sending PCM or duplicating storage",async()=>{
+    const r=rig();
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const begin=vi.fn(async()=>{await gate;return r.store.begin();});
+    const p=new GeneratedPcmSession(r.sink,{...r.store,begin},DEFAULT_SETTINGS,[]);
+    const bytes=new Uint8Array(4);
+    const prepared=p.prepareFirstPacket(bytes);
+    const packet=p.submit(bytes);
+    await Promise.resolve();
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(r.sent).toEqual([]);
+    release();
+    expect(await prepared).toMatchObject({ok:true});
+    expect(await packet).toMatchObject({ok:true,value:4});
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(r.sent).toEqual([4]);
+    expect(await p.stop()).toMatchObject({ok:true});
+    expect(r.recorded).toEqual([{id:"1",length:4,finished:false,aborted:true}]);
+  });
+  it("Stop during first WAV preparation cleans the exact empty recording without audio",async()=>{
+    const r=rig();
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const begin=vi.fn(async()=>{await gate;return r.store.begin();});
+    const p=new GeneratedPcmSession(r.sink,{...r.store,begin},DEFAULT_SETTINGS,[]);
+    const prepared=p.prepareFirstPacket(new Uint8Array(4));
+    await Promise.resolve();
+    expect(begin).toHaveBeenCalledTimes(1);
+    const stopped=p.stop();
+    release();
+    expect(await prepared).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(await stopped).toMatchObject({ok:true});
+    expect(r.sent).toEqual([]);
+    expect(r.recorded).toEqual([{id:"1",length:0,finished:false,aborted:true}]);
+  });
+  it("does not open WAV for invalid or revoked first PCM",async()=>{
+    const r=rig();const p=new GeneratedPcmSession(r.sink,r.store,DEFAULT_SETTINGS,[]);
+    expect(await p.prepareFirstPacket(new Uint8Array(3))).toMatchObject({ok:false});
+    expect(await p.prepareFirstPacket(new Uint8Array(4),()=>false)).toMatchObject({ok:false,preferencesRevoked:true});
+    expect(r.recorded).toEqual([]);
+    expect(r.sent).toEqual([]);
+    await p.stop();
+  });
   it("writes exact PCM frames in order and finishes only an existing clip",async()=>{
     const r=rig();const committed=vi.fn();const p=new GeneratedPcmSession(r.sink,r.store,DEFAULT_SETTINGS,[],committed);
     const b=new Uint8Array(240);

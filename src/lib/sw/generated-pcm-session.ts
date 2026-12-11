@@ -56,6 +56,34 @@ export class GeneratedPcmSession {
     completedClips: this.completed, pendingPackets: this.pending, error: this.lastFailure }; }
 
   /**
+   * Only after verified first PCM exists and this Play owns Android output,
+   * start the empty WAV transaction while the caller confirms the sink.
+   * The serial chain owns it through Stop; no audio or catalog entry is
+   * created here. A late begin is cleaned by openIfNeeded's existing guard.
+   */
+  prepareFirstPacket(pcm:Uint8Array,admit?:()=>boolean):Promise<Result<void>>{
+    if(!(pcm instanceof Uint8Array)||pcm.length===0||pcm.length%4!==0||
+       pcm.length>PCM_TRANSFER_BYTES*16)
+      return Promise.resolve({ok:false,code:"ERROR",message:"Неверный PCM кадр"});
+    if(this.stopRequested||this.invalidated||this.state==="error")
+      return Promise.resolve({ok:false,code:"UNAVAILABLE",message:"Поток остановлен"});
+    const work=this.chain.then(async():Promise<Result<void>>=>{
+      if(this.stopRequested||this.invalidated||this.state==="error")
+        return {ok:false,code:"UNAVAILABLE",message:"Поток остановлен"};
+      if(admit&&!admit())return revokedPcm();
+      const opened=await this.openIfNeeded();
+      if(!opened.ok)return opened;
+      if(this.stopRequested||this.invalidated)
+        return {ok:false,code:"UNAVAILABLE",message:"Поток остановлен"};
+      if(admit&&!admit())return revokedPcm();
+      return {ok:true,value:undefined};
+    }).catch((error:unknown):Result<void>=>({ok:false,code:"ERROR",
+      message:error instanceof Error?error.message:"Ошибка открытия WAV"}));
+    this.chain=work.then(()=>undefined,()=>undefined);
+    return work;
+  }
+
+  /**
    * Serialize every packet, preserving playback order and 120s WAV boundaries.
    * The returned Promise resolves only after actual queue/storage acknowledgement.
    */
