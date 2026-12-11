@@ -57,7 +57,8 @@ def require_selected_apk_review(apk, root, expected_sha256):
             "apkBytes": apk.stat().st_size}
 
 
-def prepare(root, output, build_tools, version_code, version_name, *, apk_only=False):
+def prepare(root, output, build_tools, version_code, version_name, *, apk_only=False,
+            expected_review_sha256=None, source_commit=None):
     if not __debug__:
         raise ValueError("Do not disable Python assertions during release verification")
     expected = validate_version(version_code, version_name)
@@ -68,6 +69,13 @@ def prepare(root, output, build_tools, version_code, version_name, *, apk_only=F
     if output.is_relative_to(root) or not output.parent.is_dir():
         raise ValueError("Output must be outside the checkout in an existing local directory")
     review_bytes = require_review(root)
+    review_sha256 = hashlib.sha256(review_bytes).hexdigest()
+    if expected_review_sha256 is not None and review_sha256 != expected_review_sha256:
+        raise ValueError("Selected independent review changed before local build")
+    if source_commit is not None:
+        import re
+        if not isinstance(source_commit, str) or not re.fullmatch(r"[0-9a-f]{40}", source_commit):
+            raise ValueError("Invalid exact source commit")
     android = root / "android"
     wrapper = android / ("gradlew.bat" if os.name == "nt" else "gradlew")
     if not wrapper.is_file() or not (android / "app/build.gradle").is_file():
@@ -128,6 +136,10 @@ def prepare(root, output, build_tools, version_code, version_name, *, apk_only=F
                 "aabBytes": staged_aab.stat().st_size,
                 "signed": False, "published": False,
             }
+        if expected_review_sha256 is not None and require_review(root) != review_bytes:
+            raise ValueError("Selected independent review changed before private handoff")
+        if source_commit is not None:
+            receipt["sourceCommit"] = source_commit
         # Exclusive creation: do not overwrite any user's existing directory.
         output.mkdir(mode=0o700)
         try:
