@@ -241,10 +241,25 @@ export function NavRow({ to, title, value, icon }: { to: string; title: string; 
   );
 }
 
-export function PendingBadge({ children = "Ожидает подключения" }: { children?: ReactNode }) {
+/** Explicit sRGB foreground and translucent background: older Android
+ * WebViews must not render color-mix utility fallbacks as solid same-color
+ * foreground/background. Preserve the original blue and amber palette. */
+export function StatusBadge({children,tone="blue",dot=false,announce=false}:{
+  children:ReactNode;tone?:"blue"|"amber";dot?:boolean;announce?:boolean;
+}) {
+  const color=tone==="amber"?"#f3b94c":"#7bcaff";
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning">
-      <span className="size-1.5 rounded-full bg-warning" /> {children}
+    <span aria-live={announce?"polite":undefined}
+      className="inline-flex max-w-[55%] shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold"
+      style={{color,WebkitTextFillColor:color,backgroundColor:tone==="amber"?"rgba(243,185,76,0.13)":"rgba(45,166,250,0.15)",
+        border:"1px solid "+(tone==="amber"?"rgba(243,185,76,0.45)":"rgba(45,166,250,0.40)"),
+        lineHeight:1.25,textAlign:"center",whiteSpace:"normal",overflowWrap:"anywhere"}}>
+      {dot&&<span aria-hidden="true" style={{width:6,height:6,flexShrink:0,borderRadius:"50%",backgroundColor:color}}/>}
+      <span>{children}</span>
     </span>
   );
+}
+
+export function PendingBadge({ children = "Ожидает подключения" }: { children?: ReactNode }) {
+  return <StatusBadge tone="amber" dot>{children}</StatusBadge>;
 }

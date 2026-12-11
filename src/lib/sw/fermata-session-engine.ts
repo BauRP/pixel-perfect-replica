@@ -54,6 +54,17 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   let owner:Owner|null=null;
   let state:SessionState="UNAVAILABLE";
   let stateVersion=0;
+  let lastFailure:string|undefined;
+  let startupStage:FirstSoundStage|null=null;
+  const startupListeners=new Set<(stage:FirstSoundStage|null)=>void>();
+  const publishStartup=(stage:FirstSoundStage|null)=>{
+    if(startupStage===stage)return;
+    startupStage=stage;
+    for(const cb of [...startupListeners]){
+      if(startupStage!==stage)break;
+      if(startupListeners.has(cb))try{cb(stage);}catch{/* observer isolation */}
+    }
+  };
   const listeners=new Set<(state:SessionState,failureMessage?:string)=>void>();
   const clearStartup=(current:Owner)=>{
     if(current.startupTimer!==undefined){clearTimeout(current.startupTimer);delete current.startupTimer;}
@@ -67,7 +78,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     current.abort.abort();publish("ERROR",firstSoundTimeoutMessage(current));
     return true;
   };
-  const confirmFirstSound=(current:Owner)=>{current.everAudible=true;clearStartup(current);};
+  const confirmFirstSound=(current:Owner)=>{current.everAudible=true;clearStartup(current);publishStartup(null);};
   type Playback=Parameters<Parameters<MusicEngine["observePlaybackState"]>[0]>[0];
   const playbackListeners=new Set<(p:Playback)=>void>();
   const playbackAt=(frames:number):Playback=>({positionSec:((frames-1)%(120*48000)+1)/48000,segmentSec:120});
@@ -84,7 +95,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   };
   const publish=(next:SessionState,failureMessage?:string)=>{
     if(state===next)return;
-    state=next;
+    state=next;lastFailure=failureMessage;
     const version=++stateVersion;
     for(const cb of [...listeners]){
       // A listener may synchronously Stop or start another transition.
@@ -92,6 +103,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       if(!listeners.has(cb))continue;
       try{if(failureMessage)cb(next,failureMessage);else cb(next);}catch{/* observer isolation */}
     }
+    if(stateVersion===version&&next!=="PREPARING")publishStartup(null);
   };
   const admissionTimeout=():Result<OriginalFermataDecoder>=>({ok:false,code:"TIMEOUT",message:"Не получен допуск Fermata вовремя"});
   const admit=async(signal:AbortSignal,deadline:number):Promise<Result<OriginalFermataDecoder>>=>{
@@ -120,6 +132,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       const pack=await inspect();
       if(signal.aborted)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный сеанс остановлен"};
       if(performance.now()>=deadline)return admissionTimeout();
+      if(pack&&!pack.arm64Supported)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный движок требует ARM64. Этот Android или эмулятор не поддерживает нужную архитектуру."};
       if(!matchesReviewedFermataDecoder(pack,calibration,decoderStatus))
         return {ok:false,code:"UNAVAILABLE",message:"Не подтверждены полный музыкальный пакет и оригинальный декодер"};
       const currentCalibration=freezeFermataVelocityCalibration(decoder.velocityCalibration);
@@ -205,7 +218,9 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       current.admitted=true;
       accept(ok()); // accepted Play, NOT audible success
       const result=await run(settings,genres,favorites,admission.value,{signal:abort.signal,firstSoundDeadline:current.startupDeadline,onStartupStage:stage=>{
-          if(owner===current&&!abort.signal.aborted&&!current.everAudible&&!expireStartup(current))current.startupStage=stage;
+          if(owner===current&&!abort.signal.aborted&&!current.everAudible&&!expireStartup(current)){
+            current.startupStage=stage;publishStartup(stage);
+          }
         }},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
         audible=>{
@@ -236,6 +251,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       return final;
     });
     publish("PREPARING");
+    if(owner===current&&!abort.signal.aborted)publishStartup("проверка музыкального комплекта");
     return accepted;
   };
   const retainedTransition=async(hold:boolean,system=false):Promise<Result>=>{
@@ -297,7 +313,8 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
     requestNextVariation:settings=>owner?.controls?.requestNextVariation(settings)??
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
-    observeEngineState:cb=>{listeners.add(cb);try{cb(state);}catch{/* observer isolation */}return ()=>{listeners.delete(cb);};},
+    observeEngineState:cb=>{listeners.add(cb);try{if(lastFailure)cb(state,lastFailure);else cb(state);}catch{/* observer isolation */}return ()=>{listeners.delete(cb);};},
+    observeStartupStage:cb=>{startupListeners.add(cb);try{cb(startupStage);}catch{/* observer isolation */}return ()=>{startupListeners.delete(cb);};},
     observePlaybackState:cb=>{
       playbackListeners.add(cb);
       const current=owner;

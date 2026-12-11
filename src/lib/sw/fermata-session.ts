@@ -82,6 +82,7 @@ export async function runNativeFermataSession(
   let nativeSessionId:number|null=null;
   let nativeStartRequestId:number|null=null;
   let interrupted=false;
+  let interruptionReason:string|undefined;
   let removeStopObserver:(()=>void)|undefined;
   let removePressureObserver:Unsubscribe|undefined;
   const sessionAbort=new AbortController();
@@ -91,7 +92,9 @@ export async function runNativeFermataSession(
     try{void onStopping?.().catch(()=>undefined);}catch{/* other cleanup still runs */}
   };
   sessionAbort.signal.addEventListener("abort",stopCapture,{once:true});
-  const interrupt=()=>{interrupted=true;sessionAbort.abort();};
+  const interrupt=(reason="Android прервал музыкальный сеанс")=>{
+    interruptionReason??=reason;interrupted=true;sessionAbort.abort();
+  };
   const externalAbort=()=>sessionAbort.abort();
   options.signal?.addEventListener("abort",externalAbort,{once:true});
   if(options.signal?.aborted)externalAbort();
@@ -131,6 +134,8 @@ export async function runNativeFermataSession(
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     options.onStartupStage?.("проверка музыкального комплекта");
     const packageState=await inspectFermataPackage();
+    if(packageState&&!packageState.arm64Supported)
+      return {ok:false,code:"UNAVAILABLE",message:"Для музыкального движка нужен Android ARM64",completedScores:0,totalFrames:0};
     if(!packageState?.packageComplete||!packageState.arm64Supported)
       return {ok:false,code:"UNAVAILABLE",message:"Полный локальный музыкальный пакет отсутствует",completedScores:0,totalFrames:0};
     if(!matchesReviewedFermataDecoder(packageState,calibration,decoder.decoderStatus))
@@ -287,7 +292,7 @@ export async function runNativeFermataSession(
           if(nativeSessionId===null||nativeStartRequestId===null){interrupt();return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};}
           // Native event delivery complements polling when a WebView timer
           // is delayed. Polling still detects lost callbacks and stale service.
-          try{removeStopObserver=observeNativeAudioStop(interrupt);}
+          try{removeStopObserver=observeNativeAudioStop(()=>interrupt("Android остановил аудиовыход"));}
           catch{/* Keep the existing status polling fallback. */}
           // Registration never holds first PCM. The disposer also owns a
           // late native handle, including Stop during registration.
@@ -339,7 +344,7 @@ export async function runNativeFermataSession(
               // two-miss recovery window. Actual invalid owner/frame evidence
               // remains fatal regardless of the observation source.
               if(!early&&!cancelled()&&observedPhase!==null&&
-                 playbackGate.stableState?.version===observedPhase.version&&++missed>=2)interrupt();
+                 playbackGate.stableState?.version===observedPhase.version&&++missed>=2)interrupt("Android перестал отвечать на проверку воспроизведения");
             };
             void Promise.resolve().then(()=>!cancelled()&&playbackGate.stableState?.version===observedPhase.version?
               currentAudioSinkStatus():null).then(async status=>{
@@ -352,7 +357,7 @@ export async function runNativeFermataSession(
               if(!status){recordMiss();return;}
               if(!matchesAuthorizedNativeAudioStatus(status)||!status.serviceActive||!status.readyForPcm||status.lastAudioError||
                  !Number.isSafeInteger(status.sessionId)||status.sessionId<=0||
-                 (nativeSessionId!==null&&nativeSessionId!==status.sessionId))interrupt();
+                 (nativeSessionId!==null&&nativeSessionId!==status.sessionId))interrupt(status.lastAudioError||"Android потерял активный аудиовыход");
               else {
                 missed=0;
                 if(status.retainedPause!==(observedPhase.phase==="held")){
@@ -442,6 +447,10 @@ export async function runNativeFermataSession(
       if(!stopped.ok)return {ok:false,code:"ERROR",message:stopped.message,
         completedScores:result.completedScores,totalFrames:result.totalFrames};
     }
+    // Internal Android interruption is not a user Stop. Preserve its cause
+    // even when cancellation caused the generic sequence to return UNAVAILABLE.
+    if(interruptionReason&&!options.signal?.aborted&&!externalCancelled?.()&&(!result.ok&&result.code==="UNAVAILABLE"))
+      return {ok:false,code:"ERROR",message:interruptionReason,completedScores:result.completedScores,totalFrames:result.totalFrames};
     return result;
   }finally{
     if(monitor!==undefined)clearInterval(monitor);

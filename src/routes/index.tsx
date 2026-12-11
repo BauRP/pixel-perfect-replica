@@ -7,7 +7,8 @@ import { getAdapters, withTimeout, type SessionState, type ClipMeta } from "@/li
 import { notify } from "@/lib/sw/notify";
 import { effectiveDirections, useSettings, getSettingsSnapshot } from "@/lib/sw/settings";
 import { genreNameById } from "@/lib/sw/catalog";
-import { PendingBadge } from "@/components/sw/ui";
+import { StatusBadge } from "@/components/sw/ui";
+import type {FirstSoundStage} from "@/lib/sw/continuous-midi-scores";
 import { cn } from "@/lib/utils";
 import { currentStoredPlayback } from "@/lib/sw/native-music-library";
 import { latestRealClip, previousRealClip, nextRealClip } from "@/lib/sw/stored-clips";
@@ -45,6 +46,8 @@ const STATE_LABEL: Record<SessionState, string> = {
 function Player() {
   const s = useSettings();
   const [state, setState] = useState<SessionState>("IDLE");
+  const [startupStage,setStartupStage]=useState<FirstSoundStage|null>(null);
+  const [playError,setPlayError]=useState<string|null>(null);
   const [busy, setBusy] = useState(false);
   const [recentClips,setRecentClips]=useState<ClipMeta[]>([]);
   const [storedPlayback,setStoredPlayback]=useState<{state:"playing"|"paused"|"stopped"|"preparing";clipId:string}>({state:"stopped",clipId:""});
@@ -69,8 +72,10 @@ function Player() {
 
   useEffect(() => getAdapters().engine.observeEngineState((next,failureMessage)=>{
     setState(next);
-    if(failureMessage)notify.error(failureMessage);
+    if(failureMessage){setPlayError(failureMessage);notify.error(failureMessage);}
+    else if(next!=="ERROR"&&next!=="UNAVAILABLE")setPlayError(null);
   }), []);
+  useEffect(()=>getAdapters().engine.observeStartupStage?.(setStartupStage),[]);
   useEffect(()=>{
     let mounted=true,reading=false;
     const refresh=()=>{
@@ -220,7 +225,7 @@ function Player() {
   const onPlay = () => run(async () => {
     const receipt=await runPlayerPrimary(primaryAction,engine,library,s,currentStoredPlayback,storedPlayback.clipId,latestClip?.id);
     // Primary transport status is shown by actual engine state, not an admission toast.
-    if(!receipt.result.ok)notify.result(receipt.result,receipt.label);
+    if(!receipt.result.ok){setPlayError(receipt.result.message);notify.error(receipt.result.message);}
   });
   const onNext = () => run(async () => {
     if(storedNavigation){
@@ -280,11 +285,17 @@ function Player() {
           <h1 className="truncate text-lg font-semibold">Живая музыка</h1>
           <p className="truncate text-xs text-muted-foreground">{genreSummary} · настроение {s.mood > 0 ? `+${s.mood}` : s.mood}</p>
         </div>
-        <span aria-live="polite" className={cn("mt-0.5 max-w-[50%] shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold", state === "UNAVAILABLE" ? "bg-warning/15 text-warning" : "bg-primary/15 text-primary")}>
+        <StatusBadge tone={state==="UNAVAILABLE"||state==="ERROR"?"amber":"blue"} announce>
           {storedPlayback.state==="playing"?"Воспроизведение WAV":storedPlayback.state==="paused"?"Пауза WAV":storedPlayback.state==="preparing"?"Подготовка WAV…":STATE_LABEL[state]}
-        </span>
+        </StatusBadge>
       </div>
 
+      {state==="PREPARING"&&storedPlayback.state==="stopped"&&
+        <p role="status" className="mt-1 text-xs" style={{color:"#b7ddfa"}}>
+          Этап: {startupStage??"проверка музыкального комплекта"}. Музыка ещё не звучит.
+        </p>}
+      {playError&&<p role="alert" className="mt-2 rounded-lg p-2 text-xs"
+        style={{color:"#ffd5a0",backgroundColor:"#38251a",border:"1px solid #9d6b38"}}>{playError}</p>}
       {healthWarnings.length>0 && <section role="status" aria-label="Состояние устройства Android"
         className="mt-2 rounded-xl border border-warning/40 p-2 text-xs">
         {healthWarnings.map(w=><p key={w.id}
@@ -359,7 +370,9 @@ function Player() {
       <section aria-labelledby="compass" className="mt-2 rounded-xl border border-border bg-surface p-2.5">
         <div className="flex items-center justify-between">
           <h2 id="compass" className="text-sm font-semibold">Музыкальный компас</h2>
-          <PendingBadge />
+          <StatusBadge tone={visibleEnvironment||visibleActivity?"blue":"amber"} dot>
+            {s.musicOnlyMode?"Без анализа":visibleEnvironment||visibleActivity?"Есть данные":visibleMicrophone?"Слушает":"Нет сигнала"}
+          </StatusBadge>
         </div>
         <ul className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
           {[

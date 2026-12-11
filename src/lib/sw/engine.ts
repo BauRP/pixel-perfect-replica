@@ -34,6 +34,8 @@ export interface MusicEngine {
   lockAtmosphere(locked: boolean): Promise<Result>;
   stopLiveSession(): Promise<Result>;
   observeEngineState(cb: (s: SessionState, failureMessage?:string) => void): Unsubscribe;
+  /** Actual startup step, not an estimated percentage or audible success. */
+  observeStartupStage?(cb:(stage:import("./continuous-midi-scores").FirstSoundStage|null)=>void):Unsubscribe;
   observePlaybackState(cb: (p: { positionSec: number; segmentSec: 120; clipId?: string }) => void): Unsubscribe;
 }
 

@@ -661,3 +661,35 @@ describe("real local favorite guidance for admitted music",()=>{
     }finally{inspect.mockRestore();read.mockRestore();run.mockRestore();}
   });
 });
+
+it("publishes actual startup stages without claiming playback and retains the last failure for a reopened Player",async()=>{
+  let finish!:(value:SequenceOutcome)=>void;
+  let report!:NonNullable<import("../lib/sw/continuous-midi-scores").SequenceOptions["onStartupStage"]>;
+  const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
+    async(_s,_g,_f,_d,options)=>{
+      report=options!.onStartupStage!;
+      report("подготовка модели");
+      return new Promise(resolve=>{finish=resolve;});
+    };
+  const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+  const stages=vi.fn(),states=vi.fn();
+  engine.observeStartupStage!(stages);engine.observeEngineState(states);
+  expect(await engine.startLiveSession({...settings,musicOnlyMode:true})).toMatchObject({ok:true});
+  expect(stages).toHaveBeenLastCalledWith("подготовка модели");
+  report("генерация нот");
+  expect(stages).toHaveBeenLastCalledWith("генерация нот");
+  expect(states).toHaveBeenLastCalledWith("PREPARING");
+  finish({ok:false,code:"ERROR",message:"Android потерял активный аудиовыход",completedScores:0,totalFrames:0});
+  await vi.waitFor(()=>expect(states).toHaveBeenLastCalledWith("ERROR","Android потерял активный аудиовыход"));
+  expect(stages).toHaveBeenLastCalledWith(null);
+  report("запуск звука Android");
+  expect(stages).toHaveBeenLastCalledWith(null);
+  const reopened=vi.fn();engine.observeEngineState(reopened);
+  expect(reopened).toHaveBeenCalledWith("ERROR","Android потерял активный аудиовыход");
+});
+it("reports an unsupported emulator architecture explicitly instead of silent unavailability",async()=>{
+  const run=vi.fn(async()=>stopped);
+  const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>({...pack,arm64Supported:false}),favorites:()=>[],run});
+  expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"UNAVAILABLE",message:expect.stringContaining("ARM64")});
+  expect(run).not.toHaveBeenCalled();
+});

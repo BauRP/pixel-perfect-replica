@@ -53,6 +53,7 @@ export async function authorizeReviewedCompatibleFermataDecoder(approvedCalibrat
     const calibration=freezeFermataVelocityCalibration(approvedCalibration);
     const {inspectFermataPackage,matchesReviewedFermataDecoder}=await import("./fermata-native");
     const pack=await inspectFermataPackage();
+    if(pack&&!pack.arm64Supported)return {ok:false,code:"UNAVAILABLE",message:"Музыкальный движок требует ARM64. Этот Android или эмулятор не поддерживает нужную архитектуру."};
     if(mode==="verified-compatible-v1"){
       if(!matchesProjectFermataVelocity(calibration)||!matchesReviewedFermataDecoder(pack,calibration,mode))
         return {ok:false,code:"UNAVAILABLE",message:"Не допущена совместимая шкала SoundWorld"};
