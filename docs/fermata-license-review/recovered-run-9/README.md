@@ -20,3 +20,9 @@ The independently separate [native host workflow №5](https://github.com/BauRP/
 4. Once independently cleared, use the existing integrated private APK build. Actual fresh Android playback and separately authorized public delivery remain distinct from host generation.
 
 No model binary, native library, audio recording, private credentials or license approval has been added to this folder.
+
+## 2026-12-11 — recovered exact materials and compatible decoder result
+
+The `licenses/` directory now holds six original license/notice files recovered from the pinned MNN and Sonivox revisions, plus the deterministically reconstructed modification notice. All seven matched the size and SHA-256 in the actual CI review-input index before being saved. The separate MNN ARM64 receipt is also preserved. Of the 16 indexed inputs, 8 have been recovered (7 notices and the MNN receipt); the remaining 8 original files are not present here: Fermata upstream README, both NDK notices, Sonivox receipt, and both link-evidence files for each native runtime. The preserved MNN receipt is named `mnn-arm64-receipt-unapproved.json` rather than its original indexed path.
+
+[Actual compatible decoder report, Fermata №163](https://github.com/BauRP/pixel-perfect-replica/actions/runs/48714823435/job/149747905222) is saved as `compatible-decoder-unapproved.json`. The convert job succeeded, including 57 unit tests and the exact unapproved input step. Proposed codec SHA-256: `60c232dd6071c09d9b5a69828d4814bcf6810bf7fde4f7cdebc4e4380458dfbb`, 445437 bytes; compatible velocity report SHA-256: `5e6ff097250a98167ca1fb568d9294d4b9d97de49dd0a58cefa4a95386e76584`. No approval flags set. This is the actual report, not a runnable descriptor.
