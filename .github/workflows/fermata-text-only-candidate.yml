@@ -1,6 +1,7 @@
 name: Fermata text-only licensing candidate
 run-name: ${{ (contains(github.event.head_commit.message, '[music-draft-handoff]') || (github.event_name == 'workflow_dispatch' && inputs.music_draft_handoff)) && 'Скачать музыкальную APK SoundWorld AR (тестовая)' || 'Fermata text-only licensing candidate' }} — №${{ github.run_number }}
 # Isolated evidence; explicit owner-private test can compile an unpublished APK.
+# §265: rebuild full owner test after first-sound and sensor isolation changes.
 on:
   push:
     branches: [main]
