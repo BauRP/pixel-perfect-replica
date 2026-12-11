@@ -756,6 +756,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         boolean ownsModel=false;
         JSObject response=null;
         String failure=null;
+        String stage="проверка музыкального комплекта";
         try {
           request.checkAudioSession();
           checkPreparation(cancelled);
@@ -765,6 +766,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           // Direct bridge calls must obey the same full package gate as Play.
           if(!inspectPackage(context,cancelled).optBoolean("packageComplete",false))
             throw new IllegalStateException("Complete reviewed music package required");
+          stage="проверка оригинального словаря";
           loadAtomicVocabulary(context,cancelled);
           checkPreparation(cancelled);
           if(preparedModelDirectory!=null&&preparedFilesUnchanged()){
@@ -776,6 +778,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             result.put("generationReady",false);
             response=result;return;
           }
+          stage="проверка и установка файлов модели";
           preparedModelDirectory=null;
           preparedFileStamps.clear();
           JSONObject manifest=new JSONObject(new String(
@@ -911,7 +914,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           result.put("generationReady",false);
           response=result;
         }catch(InsufficientModelStorage e){failure=e.getMessage();}
-        catch(Exception e){failure="Не удалось подготовить локальные файлы MNN";}
+        catch(Exception e){failure="Не удалось подготовить Fermata: "+stage;}
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
           preparationCancellation.compareAndSet(request,null);
@@ -991,6 +994,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         boolean ownsModel=false;
         JSObject response=null;
         String failure=null;
+        String stage="проверка подготовленной модели";
         final java.util.concurrent.atomic.AtomicReference<String> systemStopReason=new java.util.concurrent.atomic.AtomicReference<>();
         try {
           request.checkAudioSession();
@@ -1005,6 +1009,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             preparedFileStamps.clear();
             throw new IllegalStateException("Model must be verified again");
           }
+          stage="проверка музыкального запроса";
           final int[] ids=new int[input.length()];
           String[] byId=cachedTokensById;
           if(byId==null||byId.length!=9507)throw new IllegalStateException("Original vocabulary unavailable");
@@ -1098,6 +1103,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             // verifies/loads MNN, instead of waiting for that cold-start I/O.
             // Memory/thermal admission and the original owner already hold.
             warmSonivoxForFirstInference(request,generationStarted,timeoutMs);
+            stage="загрузка библиотеки MNN";
             if(!mnnLibraryVerified){
               verifyNativeLibrary(getContext().getApplicationContext(),"libsoundworld_fermata_mnn.so","mnn-arm64",cancelled,expired);
               SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
@@ -1112,6 +1118,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             // Never pass the pre-load remaining time to the actual inference.
             long remaining=timeoutMs-(android.os.SystemClock.elapsedRealtime()-generationStarted);
             if(remaining<1)throw new SoundWorldNativeLibraryIntegrity.DeadlineExpired();
+            stage="загрузка весов и генерация нот";
             output=generateMnnIdsGuarded(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,(int)remaining,cancelled,outputGuard);
           }finally{
             if(memoryWatcher!=null)memoryWatcher.shutdownNow();
@@ -1122,6 +1129,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
           if(output==null||output.length<1||output.length>maximum)
             throw new IllegalStateException("No actual model output");
+          stage="проверка результата модели";
           JSONArray resultIds=new JSONArray(),resultTokens=new JSONArray();
           for(int id:output){
             request.checkAudioSession();
@@ -1138,7 +1146,18 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new SoundWorldNativeLibraryIntegrity.DeadlineExpired();
           response=result;
         }catch(SoundWorldNativeLibraryIntegrity.DeadlineExpired e){failure="Истекло время музыкальной генерации";}
-        catch(Exception | LinkageError e){failure=cancelled.get()?"Музыкальная генерация остановлена":"MNN: локальные вычисления недоступны";}
+        catch(Exception | LinkageError e){
+          // Only fixed, non-sensitive messages from the actual local JNI
+          // implementation are exposed. Never disclose paths or raw exceptions.
+          String detail=e.getMessage();
+          if(cancelled.get())failure="Музыкальная генерация остановлена";
+          else if("MNN invocation exceeded total deadline".equals(detail)||
+                  android.os.SystemClock.elapsedRealtime()-generationStarted>=timeoutMs)
+            failure="Истекло время музыкальной генерации";
+          else if("Cannot load actual weights".equals(detail))failure="MNN: не удалось загрузить веса музыкальной модели";
+          else if("MNN generation failed".equals(detail))failure="MNN: вычисление музыкальных нот завершилось ошибкой";
+          else failure="MNN: "+stage+" — ошибка";
+        }
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
           generationCancellation.compareAndSet(request,null);
@@ -1229,6 +1248,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
       synthWorker.execute(()->{
         File midi=null,output=null;
         boolean ownsRender=false;
+        String stage="проверка синтезатора";
+        final java.util.concurrent.atomic.AtomicReference<String> resourceFailure=new java.util.concurrent.atomic.AtomicReference<>();
         try {
           request.checkAudioSession();
           if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled renderer");
@@ -1248,6 +1269,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
              (!dir.isDirectory()&&!dir.mkdirs()))throw new java.io.IOException("Cannot create audio directory");
           // Also retry startup cleanup if an older plugin still owned a file.
           SoundWorldModelCache.pruneAbandonedAudio(dir);
+          stage="проверка и сохранение MIDI";
           byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP);
           try{
             if(bytes.length<22||bytes.length>1_000_000||bytes[0]!=77||bytes[1]!=84||
@@ -1260,10 +1282,14 @@ public final class SoundWorldFermataPlugin extends Plugin {
             output=File.createTempFile("render-",".pcm",dir);
             try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}
           }finally{java.util.Arrays.fill(bytes,(byte)0);}
+          stage="загрузка библиотеки синтезатора";
           ensureSonivoxLibrary(context,cancelled,()->false);
           android.os.PowerManager power=(android.os.PowerManager)context.getSystemService(Context.POWER_SERVICE);
           android.os.PowerManager.OnThermalStatusChangedListener renderThermal=status->{
-            if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL)cancelled.set(true);
+            if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL&&!cancelled.get()){
+              resourceFailure.compareAndSet(null,"Синтез музыки остановлен из-за перегрева устройства");
+              cancelled.set(true);
+            }
           };
           android.app.ActivityManager renderMemory=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
           boolean thermalRegistered=false;
@@ -1276,6 +1302,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
               android.app.ActivityManager.MemoryInfo initialMemory=new android.app.ActivityManager.MemoryInfo();
               renderMemory.getMemoryInfo(initialMemory);
               if(initialMemory.lowMemory){
+                resourceFailure.compareAndSet(null,"Недостаточно оперативной памяти для синтеза музыки");
                 cancelled.set(true);
                 throw new java.io.IOException("Insufficient memory for synthesis");
               }
@@ -1286,7 +1313,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
                 try{
                   android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
                   renderMemory.getMemoryInfo(info);
-                  if(info.lowMemory)cancelled.set(true);
+                  if(info.lowMemory&&!cancelled.get()){
+                    resourceFailure.compareAndSet(null,"Недостаточно оперативной памяти для синтеза музыки");
+                    cancelled.set(true);
+                  }
                 }catch(RuntimeException ignored){ /* do not invent memory pressure */ }
               },0,1,TimeUnit.SECONDS);
             }
@@ -1302,6 +1332,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             // the remaining PCM reservation immediately before native work.
             if(!SoundWorldModelCache.hasPcmRenderSpace(dir.getUsableSpace(),frames))
               throw new java.io.IOException("Insufficient audio storage before synthesis");
+            stage="преобразование MIDI в звук";
             actual=renderSonivoxFile(midi.getAbsolutePath(),output.getAbsolutePath(),frames,cancelled);
           }finally{
             if(renderMemoryWatcher!=null)renderMemoryWatcher.shutdownNow();
@@ -1309,6 +1340,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           }
           request.checkAudioSession();
           if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
+          stage="проверка готового звука";
           if(actual!=frames||output.length()!=frames*4L)
             throw new java.io.IOException("Incomplete real PCM");
           if(!midi.delete()&&midi.exists())throw new java.io.IOException("Temporary MIDI could not be deleted");
@@ -1344,7 +1376,15 @@ public final class SoundWorldFermataPlugin extends Plugin {
           result.put("operationId",operationId);
           if(firstPacket!=null)result.put("firstPacket",firstPacket);
           call.resolve(result);
-        }catch(Exception | LinkageError e){call.reject("Локальный синтез MIDI недоступен");}
+        }catch(Exception | LinkageError e){
+          String reason=resourceFailure.get(),detail=e.getMessage();
+          if(reason!=null)call.reject(reason);
+          else if(cancelled.get()||destroyed)call.reject("Синтез музыки остановлен");
+          else if("Insufficient audio storage".equals(detail)||"Insufficient audio storage before synthesis".equals(detail))
+            call.reject("Недостаточно свободного места для создания музыки");
+          else if("Incomplete real PCM".equals(detail))call.reject("Синтезатор не создал полный звук композиции");
+          else call.reject("Локальный синтез MIDI: "+stage+" — ошибка");
+        }
         finally{
           if(midi!=null)midi.delete();
           if(output!=null)output.delete();

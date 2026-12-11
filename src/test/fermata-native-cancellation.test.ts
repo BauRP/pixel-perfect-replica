@@ -7,6 +7,7 @@ const driver=vi.hoisted(()=>({
   cancels:[] as string[],
   generationRequests:[] as Array<{operationId:string;audioSessionId:number}>,
   rejectGeneration:false,
+  rejectNativeObject:false,
   outputTokens:["<BAR>","<EOS>"] as string[],
 }));
 vi.mock("@capacitor/core",()=>({
@@ -26,6 +27,7 @@ vi.mock("@capacitor/core",()=>({
     generateIds:async({operationId,audioSessionId}:{operationId:string;audioSessionId:number})=>{
       driver.generationRequests.push({operationId,audioSessionId});
       if(driver.rejectGeneration)throw Error("Model must be verified again");
+      if(driver.rejectNativeObject)throw {message:"MNN: не удалось загрузить веса музыкальной модели"};
       return {operationId,tokenIds:driver.outputTokens.map((_,i)=>100+i),tokens:driver.outputTokens};
     },
     decodeTokens:async()=>({tokens:driver.outputTokens}),
@@ -80,6 +82,11 @@ describe("Fermata operation-scoped cancellation",()=>{
         .rejects.toThrow("Model must be verified again");
       expect(driver.requests).toHaveLength(before+1);
     }finally{driver.rejectGeneration=false;}
+    driver.rejectNativeObject=true;
+    try{
+      await expect(generateNativeFermataTokens(h.value,20,"moderate",signal,false,[],7,true))
+        .rejects.toThrow("MNN: не удалось загрузить веса музыкальной модели");
+    }finally{driver.rejectNativeObject=false;}
     const standalone=generateNativeFermataTokens(h.value,20);
     expect(driver.requests).toHaveLength(before+2);
     driver.releases.shift()!();

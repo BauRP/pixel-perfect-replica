@@ -2,6 +2,7 @@ import {describe,it,expect,vi} from "vitest";
 const driver=vi.hoisted(()=>({
   operations:[] as string[],releases:[] as string[],cancels:[] as string[],
   failRelease:false,
+  failRenderObject:false,
   firstPacket:undefined as unknown,
   reads:[] as Array<{renderId:string;fromFrame:number;frameCount:number}>,
   binds:[] as Array<{renderId:string;audioSessionId:number;startRequestId:number}>,
@@ -12,6 +13,7 @@ vi.mock("@capacitor/core",()=>({
   registerPlugin:()=>({
     renderMidi:async(input:{frames:number;operationId:string})=>{
       driver.operations.push(input.operationId);
+      if(driver.failRenderObject)throw {message:"Недостаточно свободного места для создания музыки"};
       return {frames:input.frames,operationId:input.operationId,renderId:"00000000-0000-0000-0000-000000000001",
         ...(driver.firstPacket===undefined?{}:{firstPacket:driver.firstPacket})};
     },
@@ -152,4 +154,18 @@ it("rejects mismatched cold receipt and never accepts it for an existing audio s
   driver.firstPacket=packet;
   try{await expect(renderer.beginScore!(score(),2_880_000)).rejects.toThrow("Некорректная начальная");}
   finally{driver.firstPacket=undefined;await renderer.endScore!();}
+});
+
+it("preserves a real native render failure and releases its exact owner before retry",async()=>{
+  const renderer=createNativeSonivoxRenderer();
+  driver.failRenderObject=true;
+  try{
+    await expect(renderer.beginScore!(score(),2_880_000)).rejects.toThrow("Недостаточно свободного места");
+    const failed=driver.operations.at(-1);
+    await renderer.endScore!();
+    expect(driver.releases.at(-1)).toBe(failed);
+    driver.failRenderObject=false;
+    await renderer.beginScore!(score(),2_880_000);
+    expect(driver.operations.at(-1)).not.toBe(failed);
+  }finally{driver.failRenderObject=false;await renderer.endScore!();}
 });

@@ -43,6 +43,15 @@ type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:stri
   cancelMidiRender(input:{operationId:string}):Promise<void>;
   releaseMidiPcm(input:{operationId:string}):Promise<void>};
 const native=registerPlugin<NativeFermata>("SoundWorldFermata");
+// Capacitor may reject with a plain {message} object rather than Error.
+// Preserve a bounded human-readable bridge error without changing ownership,
+// retry eligibility, or interpreting a rejection as success.
+function nativeFermataError(value:unknown):Error{
+  if(value instanceof Error)return value;
+  const message=value&&typeof value==="object"?(value as {message?:unknown}).message:undefined;
+  return new Error(typeof message==="string"&&message.trim()&&message.length<=500?
+    message:"Ошибка локального музыкального движка");
+}
 // Cancellation acknowledgement is not the lifetime of the native worker.
 // An operation-scoped cancel may arrive late; it cannot affect another ID.
 // Keep the real work/release guards, but never wait indefinitely for the
@@ -161,7 +170,8 @@ async function prepareNativeModelOnce(signal:AbortSignal|undefined,audioSessionI
   try{
     if(signal?.aborted)throw new Error("Подготовка модели остановлена");
     value=await native.prepareModel({operationId,audioSessionId});
-  }finally{
+  }catch(error){throw nativeFermataError(error);}
+  finally{
     signal?.removeEventListener("abort",cancel);
     if(cancellation)await cancellation;
   }
@@ -221,7 +231,8 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
     if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
     const timeoutMs=remainingFermataGenerationMs(samplingDeadline);
     value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance,operationId,audioSessionId,timeoutMs});
-  }finally{
+  }catch(error){throw nativeFermataError(error);}
+  finally{
     signal?.removeEventListener("abort",cancel);
     // Keep the ownership guard until both native completion and cancellation
     // delivery finish. A late cancel must not stop a subsequent generation.
@@ -329,9 +340,10 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
   let pending:Promise<unknown>|null=null;
   let closing:Promise<void>|null=null;
   const track=<T>(work:Promise<T>):Promise<T>=>{
-    pending=work;
-    void work.finally(()=>{if(pending===work)pending=null;}).catch(()=>undefined);
-    return work;
+    const checked=work.catch(error=>{throw nativeFermataError(error);});
+    pending=checked;
+    void checked.finally(()=>{if(pending===checked)pending=null;}).catch(()=>undefined);
+    return checked;
   };
   const renderer:VerifiedMidiRenderer&{bindAudioSession(id:number,startRequestId:number):Promise<void>}={
     ready:async()=>{
