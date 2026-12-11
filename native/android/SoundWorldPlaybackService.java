@@ -687,6 +687,12 @@ public final class SoundWorldPlaybackService extends Service {
         refreshPlaybackHead(routeTrack,head,expectedSession);
         }finally{java.util.Arrays.fill(pcm,(byte)0);}
       }
+    } catch (OutOfMemoryError exhausted) {
+      // A writer that failed to allocate must never return as an apparently
+      // reusable, healthy sink with its old queued samples still retained.
+      lastAudioError="Недостаточно оперативной памяти для аудиовыхода Android";
+      running.set(false);
+      foregroundReady.set(false);
     } catch (Exception ex) {
       lastAudioError = ex.getClass().getSimpleName() + ": " + String.valueOf(ex.getMessage());
       actualPlayback = false;

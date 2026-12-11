@@ -38,8 +38,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertEqual(request.count("scheduleCapture();"),1)
         self.assertIn("if(firstSoundConfirmed)scheduleCapture();",request)
         self.assertIn("const startCaptureAfterFirstSound=captureSchedule.forComposition();",session)
-        self.assertIn("if(audible&&!firstSoundConfirmed)",session)
-        self.assertLess(session.index("if(audible&&!firstSoundConfirmed)"),session.index("startCaptureAfterFirstSound();"))
+        self.assertIn("if(played>0&&playbackGate.isOpen&&!firstSoundConfirmed)",session)
+        self.assertLess(session.index("if(played>0&&playbackGate.isOpen&&!firstSoundConfirmed)"),session.index("startCaptureAfterFirstSound();"))
         self.assertEqual(session.count("startOptionalSensorCapture(onPrepared,"),1)
         self.assertIn("const scheduleCapture=captureSchedule.forComposition();",request)
         self.assertIn("if(scheduled||cancelled())return;",schedule)
@@ -313,6 +313,12 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(pcmSessionId!=expectedSession||audioTrack!=track||",service)
         self.assertIn("head.observe(written,track.getPlaybackHeadPosition(),now)",service)
         self.assertIn("if (!lastAudioError.isEmpty()) {\n          pauseAudio();",service)
+        self.assertIn("catch (OutOfMemoryError exhausted)",service)
+        self.assertIn('lastAudioError="Недостаточно оперативной памяти для аудиовыхода Android"',service)
+        player=src("src/routes/index.tsx")
+        self.assertIn("engine.observePlaybackState(position=>",player)
+        self.assertIn('state==="PREPARING"&&hasPlayed?"Буферизация…"',player)
+        self.assertIn("if(stage!==null)setHasPlayed(false)",player)
 
     def test_temporary_audio_buffers_are_wiped_on_failure(self):
         native=src("native/android/SoundWorldFermataPlugin.java")

@@ -413,7 +413,10 @@ export async function runNativeFermataSession(
                 // Only the matching Android session can publish playback evidence.
                 if(!cancelled()){
                   const audible=status.audible===true&&status.retainedPause!==true&&playbackGate.isOpen;
-                  if(audible&&!firstSoundConfirmed){firstSoundConfirmed=true;startCaptureAfterFirstSound();}
+                  // A short genuine packet may drain between status polls.
+                  // Positive matching hardware frames prove first sound even
+                  // if the track is buffering at the instant of observation.
+                  if(played>0&&playbackGate.isOpen&&!firstSoundConfirmed){firstSoundConfirmed=true;startCaptureAfterFirstSound();}
                   try{onAudible?.(audible);}catch{/* observer isolation */}
                   if(!cancelled()&&playbackGate.stableState?.version===observedPhase.version)
                     try{onPlayedFrames?.(played);}catch{/* observer isolation */}

@@ -15,6 +15,7 @@ const driver=vi.hoisted(()=>({
   hangStatus: false,
   releaseStatus: null as null|{serviceActive:boolean;writerActive:boolean;sessionId:number;readyForPcm:boolean;audible:boolean;startRequestId?:number},
   rejectPacket: false,
+  plainPacketError: false,
   backpressure: false,
   startRequestId: 0,
   statusRequestOverride: null as number|null,
@@ -50,6 +51,7 @@ vi.mock("@capacitor/core",()=>({
       Promise.resolve(driver.releaseStatus??{readyForPcm:true,serviceActive:true,audible:false,retainedPause:driver.held,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:"",queuedChunks:0,acceptedFrames:0,writtenFrames:0,playedFrames:0,systemPauseRequested:false}),
     appendPcm:({base64,startRequestId}:{base64:string;startRequestId:number})=>{
       driver.packetValues.push(base64);driver.packetStarts.push(startRequestId);
+      if(driver.plainPacketError)return Promise.reject({message:"AudioTrack: native write failed"});
       if(driver.rejectPacket)return Promise.reject(new Error("native write rejected"));
       if(driver.backpressure)return Promise.resolve({queued:false,backpressure:true});
       if(!driver.holdPackets)return Promise.resolve({queued:true});
@@ -731,4 +733,17 @@ it("preserves the exact native AudioTrack failure from a matching stop event",as
     expect(stopped).toHaveBeenCalledExactlyOnceWith(91,"AudioTrack не инициализирован");
     expect(authorizedNativeAudioSessionId()).toBeNull();
   }finally{remove();await stopNativeAudioSink();}
+});
+
+
+it("preserves a plain Capacitor rejection instead of [object Object] and revokes the exact sink",async()=>{
+  driver.events.length=0;
+  const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+  expect((await start).ok).toBe(true);
+  driver.plainPacketError=true;
+  try{
+    expect(await appendRealPcm(new Uint8Array(4))).toEqual({ok:false,code:"ERROR",message:"AudioTrack: native write failed"});
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+    expect(await appendRealPcm(new Uint8Array(4))).toMatchObject({ok:false});
+  }finally{driver.plainPacketError=false;await stopNativeAudioSink();}
 });

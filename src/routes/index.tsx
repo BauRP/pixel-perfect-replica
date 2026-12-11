@@ -47,6 +47,7 @@ function Player() {
   const s = useSettings();
   const [state, setState] = useState<SessionState>("IDLE");
   const [startupStage,setStartupStage]=useState<FirstSoundStage|null>(null);
+  const [hasPlayed,setHasPlayed]=useState(false);
   const [playError,setPlayError]=useState<string|null>(null);
   const [busy, setBusy] = useState(false);
   const [recentClips,setRecentClips]=useState<ClipMeta[]>([]);
@@ -72,10 +73,17 @@ function Player() {
 
   useEffect(() => getAdapters().engine.observeEngineState((next,failureMessage)=>{
     setState(next);
+    if(next==="IDLE"||next==="ERROR"||next==="UNAVAILABLE")setHasPlayed(false);
     if(failureMessage){setPlayError(failureMessage);notify.error(failureMessage);}
     else if(next!=="ERROR"&&next!=="UNAVAILABLE")setPlayError(null);
   }), []);
-  useEffect(()=>getAdapters().engine.observeStartupStage?.(setStartupStage),[]);
+  useEffect(()=>getAdapters().engine.observeStartupStage?.(stage=>{
+    if(stage!==null)setHasPlayed(false);
+    setStartupStage(stage);
+  }),[]);
+  useEffect(()=>getAdapters().engine.observePlaybackState(position=>{
+    if(!position.clipId&&Number.isFinite(position.positionSec)&&position.positionSec>0)setHasPlayed(true);
+  }),[]);
   useEffect(()=>{
     let mounted=true,reading=false;
     const refresh=()=>{
@@ -286,13 +294,13 @@ function Player() {
           <p className="truncate text-xs text-muted-foreground">{genreSummary} · настроение {s.mood > 0 ? `+${s.mood}` : s.mood}</p>
         </div>
         <StatusBadge tone={state==="UNAVAILABLE"||state==="ERROR"?"amber":"blue"} announce>
-          {storedPlayback.state==="playing"?"Воспроизведение WAV":storedPlayback.state==="paused"?"Пауза WAV":storedPlayback.state==="preparing"?"Подготовка WAV…":STATE_LABEL[state]}
+          {storedPlayback.state==="playing"?"Воспроизведение WAV":storedPlayback.state==="paused"?"Пауза WAV":storedPlayback.state==="preparing"?"Подготовка WAV…":state==="PREPARING"&&hasPlayed?"Буферизация…":STATE_LABEL[state]}
         </StatusBadge>
       </div>
 
       {state==="PREPARING"&&storedPlayback.state==="stopped"&&
         <p role="status" className="mt-1 text-xs" style={{color:"#b7ddfa"}}>
-          {startupStage?`Этап: ${startupStage}. Музыка ещё не звучит.`:"Подготовка звука…"}
+          {hasPlayed?"Звук уже воспроизводился. Ожидание следующей порции музыки.":startupStage?`Этап: ${startupStage}. Музыка ещё не звучит.`:"Подготовка звука…"}
         </p>}
       {playError&&<p role="alert" className="mt-2 rounded-lg p-2 text-xs"
         style={{color:"#ffd5a0",backgroundColor:"#38251a",border:"1px solid #9d6b38"}}>{playError}</p>}

@@ -74,6 +74,13 @@ export function matchingPcmSession(active:number|null,requested:number):boolean 
   return active !== null && Number.isSafeInteger(requested) &&
     requested > 0 && active === requested;
 }
+/** Capacitor errors may be plain objects, not Error instances. */
+function audioErrorMessage(error:unknown):string{
+  if(error instanceof Error)return error.message;
+  if(typeof error==="string"&&error.trim())return error;
+  const message=error&&typeof error==="object"?(error as {message?:unknown}).message:undefined;
+  return typeof message==="string"&&message.trim()&&message.length<=500?message:"Ошибка аудиовыхода Android";
+}
 const unavailable = (msg:string):{ok:false;code:"UNAVAILABLE";message:string} => ({ok:false,code:"UNAVAILABLE",message:msg});
 /** Subscribe only to the currently authorized native session. Registration
  * and removal are optional observation, not audio admission or release.
@@ -210,7 +217,7 @@ export function requestNativeAudioSink(signal?:AbortSignal,admit?:()=>boolean):P
     } catch(e){
       if(!current())return unavailable("Музыкальная сессия уже остановлена");
       if(admissionRevoked&&!dispatched)return revokedPcm();
-      return {ok:false,code:e instanceof NativeCallTimeout?"TIMEOUT":"ERROR",message:String(e)};
+      return {ok:false,code:e instanceof NativeCallTimeout?"TIMEOUT":"ERROR",message:audioErrorMessage(e)};
     }finally{
       // A lost/negative receipt never authorizes a global STOP.
       if(!confirmed)await cancelStartup();
@@ -315,7 +322,7 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
         }
       }catch(e){
         if(current())void stopNativeAudioSink().catch(()=>undefined);
-        return {ok:false,code:"ERROR",message:String(e)};
+        return {ok:false,code:"ERROR",message:audioErrorMessage(e)};
       }
     });
   }finally{pendingPcmWrites--;}
@@ -347,7 +354,7 @@ export function setNativeRetainedPause(held:boolean):Promise<Result<void>>{
       if(!current())return unavailable("Музыкальная сессия сменилась");
       // Unknown acknowledgement must not leave a producer able to emit PCM.
       if(current())void stopNativeAudioSink().catch(()=>undefined);
-      return {ok:false,code:"ERROR",message:String(error)};
+      return {ok:false,code:"ERROR",message:audioErrorMessage(error)};
     }finally{if(current())retainedTransition=false;}
   });
 }
