@@ -8,6 +8,7 @@ import type {SequenceOutcome} from "../lib/sw/continuous-midi-scores";
 import type {SessionState,Result,ClipMeta} from "../lib/sw/engine";
 import {getAdapters} from "../lib/sw/engine";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
+import {PROJECT_FERMATA_VELOCITY} from "../lib/sw/fermata-velocity-profile";
 import {confirmedPlaybackFrames,confirmedAudioDrain,validPlaybackObservation,confirmedNativeAudioStart} from "../lib/sw/native-pcm";
 const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"]};
 const calibration=Array.from({length:16},(_,i)=>i+1);
@@ -394,6 +395,26 @@ it("hands the session a frozen admitted calibration and fixed decoder methods",a
 
 
 describe("explicit reviewed production engine integration",()=>{
+  it("passes the authorized compatible decoder into the actual session contract and rejects a mode swap",async()=>{
+    const compatible:FermataPackageStatus={...pack,velocityCalibration:PROJECT_FERMATA_VELOCITY,decoderStatus:"verified-compatible-v1"};
+    const inspect=vi.spyOn(nativeFermata,"inspectFermataPackage").mockResolvedValue(compatible);
+    let finish!:(value:SequenceOutcome)=>void;
+    let admitted!:OriginalFermataDecoder;
+    const run=vi.spyOn(nativeSession,"runFermataWithLiveInputs").mockImplementation(async(_s,_g,_f,d)=>{
+      admitted=d;return new Promise(resolve=>{finish=resolve;});
+    });
+    try{
+      const engine=createReviewedFermataSessionEngine(PROJECT_FERMATA_VELOCITY,()=>[],"verified-compatible-v1");
+      expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+      expect(admitted.decoderStatus).toBe("verified-compatible-v1");
+      expect(admitted.velocityCalibration).toEqual(PROJECT_FERMATA_VELOCITY);
+      expect(Object.isFrozen(admitted)).toBe(true);
+      const stopping=engine.stopLiveSession();finish(stopped);await stopping;
+      inspect.mockResolvedValueOnce(compatible).mockResolvedValue({...compatible,decoderStatus:"verified-original"});
+      expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      expect(run).toHaveBeenCalledTimes(1);
+    }finally{inspect.mockRestore();run.mockRestore();}
+  });
   it("does not start a session when independent codec approval disappears after authorization",async()=>{
     const {decoderStatus: _marker,...unreviewed}=pack;
     const inspect=vi.spyOn(nativeFermata,"inspectFermataPackage")

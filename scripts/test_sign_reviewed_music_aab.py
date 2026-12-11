@@ -60,6 +60,31 @@ class SigningTests(unittest.TestCase):
                 run.assert_not_called()
             self.assertFalse((root/"out.aab").exists())
 
+    def test_compatible_decoder_reaches_exact_release_gates_without_bypassing_review(self):
+        from scripts.test_aab_manifest import manifest
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            source=root/"unsigned.aab"
+            key=root/"test.p12"
+            key.touch()
+            with zipfile.ZipFile(source,"w") as bundle:
+                bundle.writestr("base/manifest/AndroidManifest.xml",manifest())
+                bundle.writestr("base/assets/offline-music/tokenizer/codec.json",
+                                '{"decoderStatus":"verified-compatible-v1"}')
+            # The complete verifier is mandatory even for the compatible mode.
+            with patch.object(signing,"verify",side_effect=ValueError("independent review missing")), patch.object(signing.subprocess,"run") as run:
+                with self.assertRaisesRegex(ValueError,"independent review missing"):
+                    signing.sign(source,root/"out.aab",key,"fixture","a"*64)
+                run.assert_not_called()
+            with patch.object(signing,"verify") as verify, patch.object(signing.subprocess,"run") as run:
+                with self.assertRaisesRegex(ValueError,"release version"):
+                    signing.sign(source,root/"out.aab",key,"fixture","a"*64)
+                verify.assert_called_once()
+                with self.assertRaisesRegex(ValueError,"AAB SHA-256"):
+                    signing.sign(source,root/"out.aab",key,"fixture","a"*64,(42,"1.2.3"),"0"*64)
+                run.assert_not_called()
+            self.assertFalse((root/"out.aab").exists())
+
     def test_signing_rejects_wrong_or_missing_actual_release_version(self):
         from scripts.test_aab_manifest import manifest
         with tempfile.TemporaryDirectory() as tmp:

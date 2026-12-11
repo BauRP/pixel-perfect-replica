@@ -853,6 +853,14 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(inspect.index('if(out.optBoolean("packageComplete"))'),inspect.index('readVerifiedTokenizer(context,files,"tokenizer/codec.json"'))
         self.assertLess(inspect.index("if(calibration!=null)"),inspect.index('out.put("decoderStatus","verified-original")'))
         self.assertIn('"verified-original".equals(codec.optString("decoderStatus"))',inspect)
+        self.assertIn('"verified-compatible-v1".equals(codec.optString("decoderStatus"))',inspect)
+        self.assertLess(inspect.index('reviewedCodecBinding(manifest,codecBytes)'),inspect.index('out.put("decoderStatus","verified-compatible-v1")'))
+        binding=java.split("private static boolean reviewedCodecBinding(",1)[1].split("private static JSObject inspectPackage",1)[0]
+        for field in ("originalCodecSha256","reviewedCodecSha256","reviewedVelocityReportSha256","reviewedBuildEvidenceSha256"):
+            self.assertIn(field,binding)
+        self.assertIn('MessageDigest.getInstance("SHA-256").digest(codecBytes)',binding)
+        self.assertIn('velocity.optString("reviewedReportSha256")',binding)
+        self.assertIn('manifest.optString("reviewedBuildEvidenceSha256")',binding)
         self.assertIn('out.put("generationReady", false)',inspect)
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn('status?.decoderStatus==="verified-original"&&matchesReviewedFermataCalibration(status,values)',adapter)

@@ -286,6 +286,23 @@ public final class SoundWorldFermataPlugin extends Plugin {
     return values;
   }
 
+  /** Bind the actual hash-checked codec to the independent exact decoder review.
+   * A valid calibration report and a compatible marker alone are insufficient. */
+  private static boolean reviewedCodecBinding(JSONObject manifest,byte[] codecBytes) throws Exception {
+    JSONObject review=manifest.optJSONObject("decoderReview");
+    JSONObject velocity=manifest.optJSONObject("velocityCalibration");
+    if(review==null||velocity==null||!Integer.valueOf(1).equals(review.opt("schemaVersion"))||
+       !(review.opt("reviewedBy") instanceof String)||review.optString("reviewedBy").trim().isEmpty()||
+       !(review.opt("reviewedAt") instanceof String)||!review.optString("reviewedAt").matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))return false;
+    for(String key:new String[]{"originalCodecSha256","reviewedCodecSha256","reviewedVelocityReportSha256","reviewedBuildEvidenceSha256"})
+      if(!(review.opt(key) instanceof String)||!review.optString(key).matches("[a-f0-9]{64}"))return false;
+    String actual=hexDigest(MessageDigest.getInstance("SHA-256").digest(codecBytes));
+    return actual.equals(review.optString("reviewedCodecSha256"))&&
+      !actual.equals(review.optString("originalCodecSha256"))&&
+      review.optString("reviewedVelocityReportSha256").equals(velocity.optString("reviewedReportSha256"))&&
+      review.optString("reviewedBuildEvidenceSha256").equals(manifest.optString("reviewedBuildEvidenceSha256"));
+  }
+
   private static JSObject inspectPackage(Context context) {
     return inspectPackage(context,null);
   }
@@ -433,8 +450,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
           // A calibration does not prove approval of the original decoder.
           // Read the exact hash-bound descriptor from the reviewed inventory.
           if(cancelled!=null&&cancelled.get())return out;
-          JSONObject codec=new JSONObject(new String(
-            readVerifiedTokenizer(context,files,"tokenizer/codec.json",4*1024*1024),StandardCharsets.UTF_8));
+          byte[] codecBytes=readVerifiedTokenizer(context,files,"tokenizer/codec.json",4*1024*1024);
+          if(!reviewedCodecBinding(manifest,codecBytes))return out;
+          JSONObject codec=new JSONObject(new String(codecBytes,StandardCharsets.UTF_8));
           JSONObject velocityReport=new JSONObject(manifest.getJSONObject("velocityCalibration").getString("reportJson"));
           boolean compatible="project-compatible-velocity-v1".equals(velocityReport.optString("scope"));
           if((cancelled==null||!cancelled.get())&&

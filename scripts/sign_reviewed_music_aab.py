@@ -76,10 +76,11 @@ def sign(source, output, keystore, alias, fingerprint, expected_version=None, ex
         verify(unsigned, require_music=True)
         with zipfile.ZipFile(unsigned) as bundle:
             codec = json.loads(bundle.read("base/assets/offline-music/tokenizer/codec.json"))
-        # This is an additional release condition, not a decoder implementation.
-        # Set only after the original decoder is integrated and verified.
-        if codec.get("decoderStatus") != "verified-original":
-            raise ValueError("Original REMI+ decoder has not been verified for release")
+        # verify(require_music=True) already binds the descriptor mode to the
+        # exact independently reviewed report, manifest and compiled entry.
+        # Accept either supported reviewed mode, never a diagnostic descriptor.
+        if codec.get("decoderStatus") not in ("verified-original","verified-compatible-v1"):
+            raise ValueError("REMI+ decoder has not been verified for release")
         if expected_version is None:
             raise ValueError("Explicit reviewed AAB release version is required")
         expected_version=validate_version(str(expected_version[0]),expected_version[1])

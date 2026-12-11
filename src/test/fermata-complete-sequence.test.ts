@@ -19,6 +19,7 @@ import * as midiEvents from "../lib/sw/decoded-midi-events";
 import {decodeFermataCompatibleTimeline,projectFermataDiagnosticScore,createFermataContextReceipt} from "../lib/sw/fermata-compatible-timeline";
 import * as timelineProjection from "../lib/sw/fermata-compatible-timeline";
 import {verifyFermataDecodedParts,deriveFermataVelocityCandidate,freezeFermataVelocityCalibration} from "../lib/sw/fermata-score-integrity";
+import {PROJECT_FERMATA_VELOCITY} from "../lib/sw/fermata-velocity-profile";
 
 const calibration=Array.from({length:16},(_,i)=>4+8*i);
 const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
@@ -605,6 +606,31 @@ describe("explicit reviewed compatible decoder admission",()=>{
       inspect.mockResolvedValue({...pack,decoderStatus:"verified-original",velocityCalibration:calibration.map(x=>x-1)});
       expect(await authorizeReviewedCompatibleFermataDecoder(calibration)).toMatchObject({ok:false});
       expect(createCompatibleFermataSessionDecoder(calibration).diagnosticOnly).toBe(true);
+    }finally{inspect.mockRestore();}
+  });
+  it("decodes all 652 original classical and jazz notes with the authorized project profile",async()=>{
+    const inspect=vi.spyOn(nativeFermata,"inspectFermataPackage").mockResolvedValue({
+      ...pack,velocityCalibration:PROJECT_FERMATA_VELOCITY,decoderStatus:"verified-compatible-v1",
+    });
+    try{
+      const result=await authorizeReviewedCompatibleFermataDecoder(PROJECT_FERMATA_VELOCITY,"verified-compatible-v1");
+      if(!result.ok)throw Error(result.message);
+      expect(result.value.decoderStatus).toBe("verified-compatible-v1");
+      const cases=[
+        {genre:"classical",ensemble:"solo",tempoBpm:45,numerator:3,programs:[0],drums:false,raw:run43.sequenceEvidence[1]!.tokens,count:136},
+        {genre:"jazz",ensemble:"band",tempoBpm:50,numerator:4,programs:[0,33],drums:true,raw:run49.sequenceEvidence[1]!.tokens,count:516},
+      ] as const;
+      for(const c of cases){
+        const h=createFermataHeader({genre:c.genre,ensemble:c.ensemble,tempoBpm:c.tempoBpm,numerator:c.numerator,
+          denominator:4,keySignature:0,mode:"major",programs:[...c.programs],drums:c.drums});
+        if(!h.ok)throw Error(h.reason);
+        const receipt=createFermataContextReceipt(c.raw,h.value);
+        const decoded=await result.value.decodeValidatedContext!(receipt);
+        const verified=verifyFermataDecodedParts(receipt.timeline,decoded,PROJECT_FERMATA_VELOCITY);
+        expect(verified.flatMap(part=>part.notes)).toHaveLength(c.count);
+        const baseline=prepareFermataCompleteSequence(c.raw,h.value,PROJECT_FERMATA_VELOCITY);
+        expect(verified.map(part=>Array.from(midiEvents.encodeDecodedMidiFile(part)))).toEqual(baseline.parts.map(part=>Array.from(part.midi)));
+      }
     }finally{inspect.mockRestore();}
   });
   it("connects an explicitly reviewed table to the complete original receipt path",async()=>{
