@@ -84,6 +84,10 @@ on:
       - 'src/test/fixtures/fermata-run38.ts'
       - 'src/test/fixtures/fermata-run39.ts'
       - 'src/test/fixtures/fermata-run43.json'
+      - 'scripts/gradle_central_fallback.py'
+      - 'scripts/maven-central-mirror.init.gradle'
+      - 'scripts/test_gradle_central_fallback.py'
+      - 'scripts/prepare_local_reviewed_aab.py'
   workflow_run:
     workflows:
       - 'Fermata MNN conversion'
