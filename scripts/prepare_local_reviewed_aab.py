@@ -47,6 +47,16 @@ def require_packaged_review(path, name, expected):
             raise ValueError('Packaged music manifest differs from selected independent review')
 
 
+def require_selected_apk_review(apk, root, expected_sha256):
+    """Bind final APK to the exact independently selected review from preflight."""
+    raw = require_review(root)
+    if hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("Selected independent review changed after preflight")
+    require_packaged_review(apk, "assets/offline-music/manifest.json", raw)
+    return {"reviewManifestSha256": expected_sha256, "apkSha256": digest(apk),
+            "apkBytes": apk.stat().st_size}
+
+
 def prepare(root, output, build_tools, version_code, version_name, *, apk_only=False):
     if not __debug__:
         raise ValueError("Do not disable Python assertions during release verification")
