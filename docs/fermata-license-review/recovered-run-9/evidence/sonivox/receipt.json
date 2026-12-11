@@ -1,0 +1,2722 @@
+{
+  "additionalLicenseReviewPaths": [],
+  "compiledInputs": [
+    {
+      "path": "arm-wt-22k/host_src/eas_build.h",
+      "sha256": "eba4be05e50c2a66917eb3cbdc611f1c83773f252b2bb77efb67437e808d623c"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_chorus.h",
+      "sha256": "3785ff65ea4ec76b3d723ea0f29ad8ffbb97508175e24d65cfcbad0da3965819"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_config.c",
+      "sha256": "f8c001a4b7f1bf79e2f50ea0ec53d9c394cc83c0594f0972c4bfb57eb6cce0b9"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_config.h",
+      "sha256": "08213182e8254ebc59dc0b106b5b1bffe6f1f4ba422ddef3565125a7e1326be4"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_debugmsgs.h",
+      "sha256": "ae565ed465015cab659cd8fa3ab5d884fac5a86d491884ea1c04e41bd9269033"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_host.h",
+      "sha256": "b5429af582370b3ea60d6b1f33567ab0c995590f9a0fc8e03663a01116de0753"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_hostmm.c",
+      "sha256": "69b316da95758b8f122afcca43c98d007a3ddc42576102e7a49495b82bf5e3b0"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_report.c",
+      "sha256": "7bddeccde4f692c17a7a7076ec6831b599c76d951e73683ff3a36104a69d3622"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_report.h",
+      "sha256": "1b790eb2b3f9c950316b011970039074af9b87f06fe846f5bc8810ea1b1cdee3"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_reverb.h",
+      "sha256": "308e86a715c2117ff9bb697ff8f87d3792d23b56298e0525dd3ef8f2c9a20125"
+    },
+    {
+      "path": "arm-wt-22k/host_src/eas_types.h",
+      "sha256": "156141e5b476aeb4efafdf9104524cea9fcfb4b670d4dfdf4cd6c9bc730effee"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_audioconst.h",
+      "sha256": "6df3b2a605d51a5e7263e46a31d5f5c250e92efbec2162d864d727c6bae779be"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_chorus.c",
+      "sha256": "85a0bd3745c0cf1c6bacca9a83ace3b232c503b2a23da1e43acde52af8584489"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_chorusdata.c",
+      "sha256": "893791c33bfb76b64809e347f309d7b37a95c797701adc65634fc666301561b0"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_chorusdata.h",
+      "sha256": "5b31bbedbec2424a0d866a09fffed3eec814d01de7447037b527d53c8bece09d"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_data.c",
+      "sha256": "2e1110b8474bc7b09ddf36e6959fa5895996a9bca2d79816267dcb0956587afd"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_data.h",
+      "sha256": "322d666d81357443d45ed881443f2a4b76dc332d485c1922886de30c96aaeba5"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_effects.h",
+      "sha256": "bdc6c7bae033d5ab7e79a8c5b93635b2436b87e866ea051b59ceb49ef816785d"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_flog.c",
+      "sha256": "1bf6515e9d9d5a3a8a6e60503adf6c18e902ffdf6d1fb67ab7d1c2c545d3cafe"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_math.c",
+      "sha256": "7e2a914fe6e0da93c5f6ad0722c7c501fd96bd3f33d6c2838b82c5cab827b813"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_math.h",
+      "sha256": "331b58ee9e9c74c45e26521d35b4d9bf1a210217c2a9bb357b19d83ca9f7bd52"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_midi.c",
+      "sha256": "7b455a6f7472aa5893e6bdfee0553212f8e8219641798410bd81429f8ffb847e"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_midi.h",
+      "sha256": "7dc82190ee19dea4b3a213c5c49a005d369a91cc54c799a9c5dc8e6b24a38d4f"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_midictrl.h",
+      "sha256": "3f3fda32eafe51ffcdf0f9abc77b8aaa24b52955711e8be9e8f217a669d373e8"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_mididata.c",
+      "sha256": "acf38ca83923dde86ea1e0ac21daec6cebcd29d8468f42ddd986681fd90862ac"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_miditypes.h",
+      "sha256": "60f1a59afcb746754611dfee7014883176ab889e65ca2fd7ed588c89d1c796e3"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_mixbuf.c",
+      "sha256": "01e747c7457640bb8b223d7bc0aae1972384b45bdcff05cb318997c396dae0c7"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_mixer.c",
+      "sha256": "69a89cc43199aaa3ca0c12ca2449ca5a4a0c71dc261c9d9336326e28277f2342"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_mixer.h",
+      "sha256": "bb4738daab25547a357709389ee6a913cb847ed121653ec7ee10de820caf9638"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_pan.c",
+      "sha256": "e99fa7fcc13822f7c72b55de081a57b405750ae357a71bb0ea30f2da62afc097"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_pan.h",
+      "sha256": "1a983c3f860b11b9423693415170225a1c55db75d98ff05d42fe6bb4ae721d62"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_parser.h",
+      "sha256": "0fde63641db349ff80723c7506055db2b582999bbbcb638233a074bae3883d48"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_pcm.c",
+      "sha256": "f5e380cdabaa82029e3133f55ef12700acfa539a8388f2af4ac41aac026e7af2"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_pcm.h",
+      "sha256": "b1706227badf63e6dcc13548c75fb481cb0321e5783e062a0d17ace284c9c6a6"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_pcmdata.c",
+      "sha256": "8ee9894a3d0e738b2348d1324dba20bb44c0ff13070c65e1e4db700e43128777"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_pcmdata.h",
+      "sha256": "c27bcd2cdcefef0769c5ead2ba07089ace88a736a3336ac3dad528945a14094e"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_public.c",
+      "sha256": "d621efcecca44751cd4da05023acc40cb39082f24d7b653f202c39284452e2dc"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_reverb.c",
+      "sha256": "ae930f53d60018078c18eea338ed668cfafd0bc844d5b402d3197fdb20eb75f4"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_reverbdata.c",
+      "sha256": "3472c295ce14f441c6f154aea76c82b3955295798badcca5a69db6951a3579d5"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_reverbdata.h",
+      "sha256": "2523b0068924cf04ce6c0988f042d372c3a3da78f68d23d81bb0d8d2ca7e0a1d"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_smf.c",
+      "sha256": "e2859502c4bfbe781030b06a6b69c5e3ac8c9be5d2e25a76d61db5f5162846f5"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_smf.h",
+      "sha256": "7808ff61d612b2b35342586811f4e5468b14fbb24ee7340176d28e9349d13eef"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_smfdata.c",
+      "sha256": "80baf67d43bf78924f9dc1844eda949cc28847986838eb433858eb540a095031"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_smfdata.h",
+      "sha256": "06c5dd588a97290e23b6f07786f9bd2610142a85150402c322ae42681c48cbdc"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_sndlib.h",
+      "sha256": "06799f2fb41ad853f54158358bb77a0fabec6bd4c1401108a0143cea00cb7905"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_synth.h",
+      "sha256": "33dde6b579d917862800cf738415890eec98e25b214601275b631e2fa444e5ca"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_synth_protos.h",
+      "sha256": "ee60e03a3ce53a6f9f092d19bf283c9683c4d0dd1ce95af09662e3b6419c4bd1"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_synthcfg.h",
+      "sha256": "b4339984d2604de411538c227b3d59882df468889ced7612a8a2ae06b72e88f3"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_tcdata.c",
+      "sha256": "2622f9e8d189773ea5772414705c59f292bd96dddbf3c6815a287e5db5e259ce"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_tcdata.h",
+      "sha256": "cebc26a03b11815b4a28e666dce825a7e315e829e374b280d47232cd4a64e3ff"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_tonecontrol.c",
+      "sha256": "486af8b40a2ddaaf34ed6f404699cfa2c525ac4525f397e4d3c2ac9c1110fc49"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_vm_protos.h",
+      "sha256": "a14d0539d975c15b64a77519d92e103484ef813962aa5bd23bc0549c89f774b1"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_voicemgt.c",
+      "sha256": "884c2e84784f9043d3cf9605a7657a96dbd1e3584cf68ccd22cf4acad90a909b"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_wt_IPC_frame.h",
+      "sha256": "14efc47293c6fd8c4952f5515a602f25edf7ba45e192d58041e800c2506e5a9e"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_wtengine.c",
+      "sha256": "48f56d8553eda7af942fad5838c029e423593ebdbd55e0a1e790e4667cdf2d1e"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_wtengine.h",
+      "sha256": "667b2c04f46b28a86a504780a8af5f390095cdeb42b4a31201c8fc577c63bdd0"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_wtsynth.c",
+      "sha256": "ecb2df867433fa6c24aeebebd345f7f004932c7d5a173a6b01bd566a35eefbc1"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/eas_wtsynth.h",
+      "sha256": "df890869b6b222fccae7bc27ff052fb34ea536a1f52608623349bf285a19b9cf"
+    },
+    {
+      "path": "arm-wt-22k/lib_src/wt_22khz.c",
+      "sha256": "785f4f25f13d050e998ed746e5c8fb4b9eaa3135907032e6a43ba48e70e2e64f"
+    },
+    {
+      "path": "fakes/cutils/log.h",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "fakes/log/log.h",
+      "sha256": "4f1ac7c1c858d31f30afc64d16a52ce8c5f6801e7d2414cb7d27c5fe5507cd8d"
+    },
+    {
+      "path": "fakes/media/MediaPlayerInterface.h",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "kind": "sonivox",
+  "librarySha256": "c3c51b011942081d5693a0c6299befe867a929e8aad5046171fa95028a72dd0d",
+  "linkEvidence": {
+    "contributingArchiveMembers": [
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a(UnwindLevel1.c.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a(UnwindRegistersRestore.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a(UnwindRegistersSave.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a(libunwind.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(aarch64.c.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(emutls.c.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(outline_atomic_ldadd4_4.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(outline_atomic_ldadd8_4.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(outline_atomic_swp8_4.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a(stdexcept.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(abort_message.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_default_handlers.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_demangle.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_exception.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_exception_storage.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_handlers.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_personality.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_virtual.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(fallback_malloc.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(private_typeinfo.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(stdlib_exception.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(stdlib_new_delete.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(stdlib_stdexcept.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(stdlib_typeinfo.cpp.o)",
+      "sonivox/libsonivox-static.a(eas_chorus.c.o)",
+      "sonivox/libsonivox-static.a(eas_config.c.o)",
+      "sonivox/libsonivox-static.a(eas_hostmm.c.o)",
+      "sonivox/libsonivox-static.a(eas_math.c.o)",
+      "sonivox/libsonivox-static.a(eas_midi.c.o)",
+      "sonivox/libsonivox-static.a(eas_mixer.c.o)",
+      "sonivox/libsonivox-static.a(eas_pan.c.o)",
+      "sonivox/libsonivox-static.a(eas_pcm.c.o)",
+      "sonivox/libsonivox-static.a(eas_public.c.o)",
+      "sonivox/libsonivox-static.a(eas_report.c.o)",
+      "sonivox/libsonivox-static.a(eas_reverb.c.o)",
+      "sonivox/libsonivox-static.a(eas_smf.c.o)",
+      "sonivox/libsonivox-static.a(eas_voicemgt.c.o)",
+      "sonivox/libsonivox-static.a(eas_wtengine.c.o)",
+      "sonivox/libsonivox-static.a(eas_wtsynth.c.o)",
+      "sonivox/libsonivox-static.a(wt_22khz.c.o)"
+    ],
+    "contributingArchives": [
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a",
+      "sonivox/libsonivox-static.a"
+    ],
+    "extractedArchiveMembers": [
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a(UnwindLevel1.c.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a(UnwindRegistersRestore.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a(UnwindRegistersSave.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a(libunwind.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(aarch64.c.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(emutls.c.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(outline_atomic_ldadd4_4.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(outline_atomic_ldadd8_4.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a(outline_atomic_swp8_4.S.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a(stdexcept.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(abort_message.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_default_handlers.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_demangle.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_exception.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_exception_storage.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_handlers.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_personality.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(cxa_virtual.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(fallback_malloc.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(private_typeinfo.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(stdlib_exception.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(stdlib_new_delete.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(stdlib_stdexcept.cpp.o)",
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a(stdlib_typeinfo.cpp.o)",
+      "sonivox/libsonivox-static.a(eas_chorus.c.o)",
+      "sonivox/libsonivox-static.a(eas_config.c.o)",
+      "sonivox/libsonivox-static.a(eas_hostmm.c.o)",
+      "sonivox/libsonivox-static.a(eas_math.c.o)",
+      "sonivox/libsonivox-static.a(eas_midi.c.o)",
+      "sonivox/libsonivox-static.a(eas_mixer.c.o)",
+      "sonivox/libsonivox-static.a(eas_pan.c.o)",
+      "sonivox/libsonivox-static.a(eas_pcm.c.o)",
+      "sonivox/libsonivox-static.a(eas_public.c.o)",
+      "sonivox/libsonivox-static.a(eas_report.c.o)",
+      "sonivox/libsonivox-static.a(eas_reverb.c.o)",
+      "sonivox/libsonivox-static.a(eas_smf.c.o)",
+      "sonivox/libsonivox-static.a(eas_voicemgt.c.o)",
+      "sonivox/libsonivox-static.a(eas_wtengine.c.o)",
+      "sonivox/libsonivox-static.a(eas_wtsynth.c.o)",
+      "sonivox/libsonivox-static.a(wt_22khz.c.o)"
+    ],
+    "extractedMemberCount": 40,
+    "files": {
+      "archiveExtraction": {
+        "path": "soundworld-link-extract.tsv",
+        "sha256": "e2eb7b886ba98c2f8f19386c3fe6e65cdca34b23d0e741544944b157e6f3882b",
+        "sizeBytes": 9954
+      },
+      "linkMap": {
+        "path": "soundworld-link.map",
+        "sha256": "72505d3d32477268cb9ac1c5de22e1088c5130d4dcd3705ff11f22eaa139ab49",
+        "sizeBytes": 708369
+      }
+    },
+    "scope": "lld-input-sections-and-archive-extraction-not-license-approval"
+  },
+  "ndkEvidence": {
+    "archives": {
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a": {
+        "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a",
+        "sha256": "e18ac802388d5bbf5b0f7b348c38051c8b05ac7f50010bc6fa4f199a5c37618a",
+        "sizeBytes": 91440
+      },
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a": {
+        "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a",
+        "sha256": "5f47ac8575739ab247c4e2f18baa337ede12e9ea0fa634dd2d1496a18f3af510",
+        "sizeBytes": 488484
+      },
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a": {
+        "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a",
+        "sha256": "eaf7cc854939f43f3003059c925c775eecf7c20a566b694a1feb470fe9f16c21",
+        "sizeBytes": 2515062
+      },
+      "/home/runner/work/_temp/sw-android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a": {
+        "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a",
+        "sha256": "4a80f9655c9072e8178193bc1cdd47e427db6a3d47bdd9ed67490ee521e0e110",
+        "sizeBytes": 765120
+      }
+    },
+    "revision": "27.2.12479018",
+    "scope": "linked-archives-not-independent-license-approval"
+  },
+  "notices": {
+    "NDK_NOTICE": {
+      "sha256": "4d5224d1c0b54ffa88b0dc0088191638fdbb7227835095dfb98f7f66b416a323",
+      "sizeBytes": 522923,
+      "sourcePath": "NOTICE"
+    },
+    "NDK_TOOLCHAIN_NOTICE": {
+      "sha256": "cbe3237be53c0a819f8df6aac5358fdee848eee3b6571b4e2ca20767ebd7465e",
+      "sizeBytes": 806124,
+      "sourcePath": "NOTICE.toolchain"
+    },
+    "SONIVOX_LICENSE": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "sizeBytes": 11358,
+      "sourcePath": "LICENSE"
+    },
+    "SONIVOX_NOTICE": {
+      "sha256": "6a5fe4db492fc7ff3c78d5531c51e74cd29ff9caba8105aed95d6b8ec2effc9d",
+      "sizeBytes": 565,
+      "sourcePath": "NOTICE"
+    }
+  },
+  "reviewStatus": "UNAPPROVED",
+  "schemaVersion": 1,
+  "scope": "compiler-inputs-not-final-link-inclusion",
+  "sourceDeclarations": {
+    "records": [
+      {
+        "excerpts": [
+          {
+            "line": 12,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 14,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 15,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 16,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 18,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 21,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 23,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 24,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/host_src/eas_build.h",
+        "sourceSha256": "eba4be05e50c2a66917eb3cbdc611f1c83773f252b2bb77efb67437e808d623c"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/host_src/eas_chorus.h",
+        "sourceSha256": "3785ff65ea4ec76b3d723ea0f29ad8ffbb97508175e24d65cfcbad0da3965819"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 19,
+            "text": "* Copyright Sonic Network Inc. 2004-2006"
+          },
+          {
+            "line": 21,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 22,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 23,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 25,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 28,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 30,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 31,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/host_src/eas_config.c",
+        "sourceSha256": "f8c001a4b7f1bf79e2f50ea0ec53d9c394cc83c0594f0972c4bfb57eb6cce0b9"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 19,
+            "text": "* Copyright 2005 Sonic Network Inc."
+          },
+          {
+            "line": 21,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 22,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 23,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 25,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 28,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 30,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 31,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/host_src/eas_config.h",
+        "sourceSha256": "08213182e8254ebc59dc0b106b5b1bffe6f1f4ba422ddef3565125a7e1326be4"
+      },
+      {
+        "excerpts": [],
+        "matchingLines": 0,
+        "sourcePath": "arm-wt-22k/host_src/eas_debugmsgs.h",
+        "sourceSha256": "ae565ed465015cab659cd8fa3ab5d884fac5a86d491884ea1c04e41bd9269033"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 13,
+            "text": "* Copyright 2005 Sonic Network Inc."
+          },
+          {
+            "line": 15,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 16,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 17,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 19,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 22,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 24,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 25,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/host_src/eas_host.h",
+        "sourceSha256": "b5429af582370b3ea60d6b1f33567ab0c995590f9a0fc8e03663a01116de0753"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 22,
+            "text": "* Copyright 2005 Sonic Network Inc."
+          },
+          {
+            "line": 24,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 25,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 26,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 28,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 31,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 33,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 34,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/host_src/eas_hostmm.c",
+        "sourceSha256": "69b316da95758b8f122afcca43c98d007a3ddc42576102e7a49495b82bf5e3b0"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright 2005 Sonic Network Inc."
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/host_src/eas_report.c",
+        "sourceSha256": "7bddeccde4f692c17a7a7076ec6831b599c76d951e73683ff3a36104a69d3622"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 12,
+            "text": "* Copyright 2005 Sonic Network Inc."
+          },
+          {
+            "line": 14,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 15,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 16,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 18,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 21,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 23,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 24,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/host_src/eas_report.h",
+        "sourceSha256": "1b790eb2b3f9c950316b011970039074af9b87f06fe846f5bc8810ea1b1cdee3"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/host_src/eas_reverb.h",
+        "sourceSha256": "308e86a715c2117ff9bb697ff8f87d3792d23b56298e0525dd3ef8f2c9a20125"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 14,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 16,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 17,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 18,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 20,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 23,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 25,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 26,
+            "text": "* limitations under the License."
+          },
+          {
+            "line": 192,
+            "text": "EAS_METADATA_COPYRIGHT,"
+          }
+        ],
+        "matchingLines": 9,
+        "sourcePath": "arm-wt-22k/host_src/eas_types.h",
+        "sourceSha256": "156141e5b476aeb4efafdf9104524cea9fcfb4b670d4dfdf4cd6c9bc730effee"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_audioconst.h",
+        "sourceSha256": "6df3b2a605d51a5e7263e46a31d5f5c250e92efbec2162d864d727c6bae779be"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_chorus.c",
+        "sourceSha256": "85a0bd3745c0cf1c6bacca9a83ace3b232c503b2a23da1e43acde52af8584489"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_chorusdata.c",
+        "sourceSha256": "893791c33bfb76b64809e347f309d7b37a95c797701adc65634fc666301561b0"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_chorusdata.h",
+        "sourceSha256": "5b31bbedbec2424a0d866a09fffed3eec814d01de7447037b527d53c8bece09d"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_data.c",
+        "sourceSha256": "2e1110b8474bc7b09ddf36e6959fa5895996a9bca2d79816267dcb0956587afd"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright 2004 Sonic Network Inc."
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_data.h",
+        "sourceSha256": "322d666d81357443d45ed881443f2a4b76dc332d485c1922886de30c96aaeba5"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_effects.h",
+        "sourceSha256": "bdc6c7bae033d5ab7e79a8c5b93635b2436b87e866ea051b59ceb49ef816785d"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright (c) 2006 Sonic Network Inc."
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_flog.c",
+        "sourceSha256": "1bf6515e9d9d5a3a8a6e60503adf6c18e902ffdf6d1fb67ab7d1c2c545d3cafe"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_math.c",
+        "sourceSha256": "7e2a914fe6e0da93c5f6ad0722c7c501fd96bd3f33d6c2838b82c5cab827b813"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_math.h",
+        "sourceSha256": "331b58ee9e9c74c45e26521d35b4d9bf1a210217c2a9bb357b19d83ca9f7bd52"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_midi.c",
+        "sourceSha256": "7b455a6f7472aa5893e6bdfee0553212f8e8219641798410bd81429f8ffb847e"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_midi.h",
+        "sourceSha256": "7dc82190ee19dea4b3a213c5c49a005d369a91cc54c799a9c5dc8e6b24a38d4f"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 12,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 14,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 15,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 16,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 18,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 21,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 23,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 24,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_midictrl.h",
+        "sourceSha256": "3f3fda32eafe51ffcdf0f9abc77b8aaa24b52955711e8be9e8f217a669d373e8"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_mididata.c",
+        "sourceSha256": "acf38ca83923dde86ea1e0ac21daec6cebcd29d8468f42ddd986681fd90862ac"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_miditypes.h",
+        "sourceSha256": "60f1a59afcb746754611dfee7014883176ab889e65ca2fd7ed588c89d1c796e3"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_mixbuf.c",
+        "sourceSha256": "01e747c7457640bb8b223d7bc0aae1972384b45bdcff05cb318997c396dae0c7"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_mixer.c",
+        "sourceSha256": "69a89cc43199aaa3ca0c12ca2449ca5a4a0c71dc261c9d9336326e28277f2342"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_mixer.h",
+        "sourceSha256": "bb4738daab25547a357709389ee6a913cb847ed121653ec7ee10de820caf9638"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 13,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 15,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 16,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 17,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 19,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 22,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 24,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 25,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_pan.c",
+        "sourceSha256": "e99fa7fcc13822f7c72b55de081a57b405750ae357a71bb0ea30f2da62afc097"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 13,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 15,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 16,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 17,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 19,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 22,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 24,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 25,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_pan.h",
+        "sourceSha256": "1a983c3f860b11b9423693415170225a1c55db75d98ff05d42fe6bb4ae721d62"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 12,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 14,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 15,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 16,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 18,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 21,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 23,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 24,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_parser.h",
+        "sourceSha256": "0fde63641db349ff80723c7506055db2b582999bbbcb638233a074bae3883d48"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_pcm.c",
+        "sourceSha256": "f5e380cdabaa82029e3133f55ef12700acfa539a8388f2af4ac41aac026e7af2"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_pcm.h",
+        "sourceSha256": "b1706227badf63e6dcc13548c75fb481cb0321e5783e062a0d17ace284c9c6a6"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_pcmdata.c",
+        "sourceSha256": "8ee9894a3d0e738b2348d1324dba20bb44c0ff13070c65e1e4db700e43128777"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_pcmdata.h",
+        "sourceSha256": "c27bcd2cdcefef0769c5ead2ba07089ace88a736a3336ac3dad528945a14094e"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_public.c",
+        "sourceSha256": "d621efcecca44751cd4da05023acc40cb39082f24d7b653f202c39284452e2dc"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_reverb.c",
+        "sourceSha256": "ae930f53d60018078c18eea338ed668cfafd0bc844d5b402d3197fdb20eb75f4"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_reverbdata.c",
+        "sourceSha256": "3472c295ce14f441c6f154aea76c82b3955295798badcca5a69db6951a3579d5"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_reverbdata.h",
+        "sourceSha256": "2523b0068924cf04ce6c0988f042d372c3a3da78f68d23d81bb0d8d2ca7e0a1d"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 11,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 13,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 14,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 15,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 17,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 20,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 22,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 23,
+            "text": "* limitations under the License."
+          },
+          {
+            "line": 917,
+            "text": "else if (c == SMF_META_COPYRIGHT)"
+          },
+          {
+            "line": 918,
+            "text": "metaType = EAS_METADATA_COPYRIGHT;"
+          }
+        ],
+        "matchingLines": 10,
+        "sourcePath": "arm-wt-22k/lib_src/eas_smf.c",
+        "sourceSha256": "e2859502c4bfbe781030b06a6b69c5e3ac8c9be5d2e25a76d61db5f5162846f5"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_smf.h",
+        "sourceSha256": "7808ff61d612b2b35342586811f4e5468b14fbb24ee7340176d28e9349d13eef"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 11,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 13,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 14,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 15,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 17,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 20,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 22,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 23,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_smfdata.c",
+        "sourceSha256": "80baf67d43bf78924f9dc1844eda949cc28847986838eb433858eb540a095031"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 11,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 13,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 14,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 15,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 17,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 20,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 22,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 23,
+            "text": "* limitations under the License."
+          },
+          {
+            "line": 52,
+            "text": "#define SMF_META_COPYRIGHT          0x02"
+          }
+        ],
+        "matchingLines": 9,
+        "sourcePath": "arm-wt-22k/lib_src/eas_smfdata.h",
+        "sourceSha256": "06c5dd588a97290e23b6f07786f9bd2610142a85150402c322ae42681c48cbdc"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_sndlib.h",
+        "sourceSha256": "06799f2fb41ad853f54158358bb77a0fabec6bd4c1401108a0143cea00cb7905"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004, 2005"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_synth.h",
+        "sourceSha256": "33dde6b579d917862800cf738415890eec98e25b214601275b631e2fa444e5ca"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_synth_protos.h",
+        "sourceSha256": "ee60e03a3ce53a6f9f092d19bf283c9683c4d0dd1ce95af09662e3b6419c4bd1"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004, 2005"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_synthcfg.h",
+        "sourceSha256": "b4339984d2604de411538c227b3d59882df468889ced7612a8a2ae06b72e88f3"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 11,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 13,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 14,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 15,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 17,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 20,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 22,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 23,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_tcdata.c",
+        "sourceSha256": "2622f9e8d189773ea5772414705c59f292bd96dddbf3c6815a287e5db5e259ce"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 11,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 13,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 14,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 15,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 17,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 20,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 22,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 23,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_tcdata.h",
+        "sourceSha256": "cebc26a03b11815b4a28e666dce825a7e315e829e374b280d47232cd4a64e3ff"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2006"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_tonecontrol.c",
+        "sourceSha256": "486af8b40a2ddaaf34ed6f404699cfa2c525ac4525f397e4d3c2ac9c1110fc49"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_vm_protos.h",
+        "sourceSha256": "a14d0539d975c15b64a77519d92e103484ef813962aa5bd23bc0549c89f774b1"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_voicemgt.c",
+        "sourceSha256": "884c2e84784f9043d3cf9605a7657a96dbd1e3584cf68ccd22cf4acad90a909b"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 18,
+            "text": "* Copyright Sonic Network Inc. 2005"
+          },
+          {
+            "line": 20,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 21,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 22,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 24,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 27,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 29,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 30,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_wt_IPC_frame.h",
+        "sourceSha256": "14efc47293c6fd8c4952f5515a602f25edf7ba45e192d58041e800c2506e5a9e"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 10,
+            "text": "* Copyright Sonic Network Inc. 2004-2005"
+          },
+          {
+            "line": 12,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 13,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 14,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 16,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 19,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 21,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 22,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_wtengine.c",
+        "sourceSha256": "48f56d8553eda7af942fad5838c029e423593ebdbd55e0a1e790e4667cdf2d1e"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_wtengine.h",
+        "sourceSha256": "667b2c04f46b28a86a504780a8af5f390095cdeb42b4a31201c8fc577c63bdd0"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_wtsynth.c",
+        "sourceSha256": "ecb2df867433fa6c24aeebebd345f7f004932c7d5a173a6b01bd566a35eefbc1"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 9,
+            "text": "* Copyright Sonic Network Inc. 2004"
+          },
+          {
+            "line": 11,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 12,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 13,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 15,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 18,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 20,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 21,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/eas_wtsynth.h",
+        "sourceSha256": "df890869b6b222fccae7bc27ff052fb34ea536a1f52608623349bf285a19b9cf"
+      },
+      {
+        "excerpts": [
+          {
+            "line": 8,
+            "text": "* Copyright (c) 2009 Sonic Network Inc."
+          },
+          {
+            "line": 10,
+            "text": "* Licensed under the Apache License, Version 2.0 (the \"License\");"
+          },
+          {
+            "line": 11,
+            "text": "* you may not use this file except in compliance with the License."
+          },
+          {
+            "line": 12,
+            "text": "* You may obtain a copy of the License at"
+          },
+          {
+            "line": 14,
+            "text": "*      http://www.apache.org/licenses/LICENSE-2.0"
+          },
+          {
+            "line": 17,
+            "text": "* distributed under the License is distributed on an \"AS IS\" BASIS,"
+          },
+          {
+            "line": 19,
+            "text": "* See the License for the specific language governing permissions and"
+          },
+          {
+            "line": 20,
+            "text": "* limitations under the License."
+          }
+        ],
+        "matchingLines": 8,
+        "sourcePath": "arm-wt-22k/lib_src/wt_22khz.c",
+        "sourceSha256": "785f4f25f13d050e998ed746e5c8fb4b9eaa3135907032e6a43ba48e70e2e64f"
+      },
+      {
+        "excerpts": [],
+        "matchingLines": 0,
+        "sourcePath": "fakes/cutils/log.h",
+        "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "excerpts": [],
+        "matchingLines": 0,
+        "sourcePath": "fakes/log/log.h",
+        "sourceSha256": "4f1ac7c1c858d31f30afc64d16a52ce8c5f6801e7d2414cb7d27c5fe5507cd8d"
+      },
+      {
+        "excerpts": [],
+        "matchingLines": 0,
+        "sourcePath": "fakes/media/MediaPlayerInterface.h",
+        "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "scope": "source-text-clues-not-license-approval"
+  },
+  "sourceRevision": "d07f6b355fbdfe79d60f0cb9192cbd8a317737e7",
+  "thirdPartyGroups": []
+}
