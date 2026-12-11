@@ -11,6 +11,7 @@ export const notify = {
   error: (m: string) => toast.error(m),
   result: (r: Result<unknown>, okMsg: string) => {
     if (r.ok) return notify.queued(okMsg);
+    if (r.code === "UNAVAILABLE" && r.message.startsWith("Fermata/MNN:")) return notify.audioUnavailable(r.message);
     if (r.code === "UNAVAILABLE" || r.code === "NOT_IMPLEMENTED") return notify.notIntegrated(r.message);
     if (r.code === "PERMISSION_DENIED") return notify.permission(r.message);
     return notify.error(r.message);

@@ -396,11 +396,13 @@ export function explainFermataAvailability(status:FermataPackageStatus|null):str
  * commands until Fermata-generated music is actually audible. */
 export function installNativeFermataAdapter():void {
   if(Capacitor.getPlatform()!=="android")return;
+  const unavailableForPackage=async():Promise<{ok:false;code:"UNAVAILABLE";message:string}>=>({
+    ok:false,code:"UNAVAILABLE",
+    message:explainFermataAvailability(await inspectFermataPackage()),
+  });
   registerAdapters({engine:{
     ...unavailableAdapters.engine,
-    checkAvailability:async():Promise<Result<{model:string}>>=>({
-      ok:false,code:"UNAVAILABLE",
-      message:explainFermataAvailability(await inspectFermataPackage()),
-    }),
+    checkAvailability:unavailableForPackage,
+    startLiveSession:unavailableForPackage,
   }});
 }

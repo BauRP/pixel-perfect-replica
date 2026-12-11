@@ -116,12 +116,14 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   echo "download_url=$download_url" >> "$GITHUB_OUTPUT"
 fi
 {
-  echo "## Download APK"
+  echo "## Скачать APK SoundWorld AR / Download APK"
   echo
   echo "**APK BUILD:** Successful."
   echo "**APK PUBLISHING:** Successful."
+  echo "[Скачать APK SoundWorld AR](${download_url})"
   echo "[Download APK](${download_url})"
   echo
+  echo "Диагностическая версия: музыкальный комплект Fermata/MNN не включён. Нажатие Play не запускает новую музыку."
   echo "Android 12+ diagnostic debug APK; device startup not verified."
   echo "Private repository: sign in to GitHub with repository access to download."
   echo "**AUTOMATIC PUBLISHING:** Every successful run of this workflow publishes its own Release."

@@ -1,4 +1,5 @@
 name: Android APK
+run-name: ${{ inputs.require_music_bundle && 'Закрытая проверка музыкального комплекта' || 'Скачать APK SoundWorld AR (диагностическая)' }} — №${{ github.run_number }}
 
 # Public-repository APK builds use GitHub-hosted runners (as in Wave Notes and Multi-Cam).
 # Release publishing bypasses Actions artifact storage.
@@ -10,6 +11,83 @@ on:
       - 'ARCHITECTURE.md'
       - 'AGENTS2.md'
       - 'AGENTS.md'
+      # A pure technical change is handled by the follow-up APK after that
+      # workflow completes; a mixed app/technical push may also build early.
+      - '.github/workflows/fermata-host-compare.yml'
+      - '.github/workflows/fermata-mnn.yml'
+      - '.github/workflows/fermata-text-only-candidate.yml'
+      - 'native/android/SoundWorldSynthMidiPolicy.java'
+      - 'native/android/fermata-mnn/**'
+      - 'native/android/sonivox/**'
+      - 'scripts/SoundWorldSynthMidiPolicyTest.java'
+      - 'scripts/assemble_reviewed_music_bundle.py'
+      - 'scripts/build_fermata_text_only_candidate.sh'
+      - 'scripts/build_ordinary_fermata_arm64.sh'
+      - 'scripts/build_sonivox_arm64.sh'
+      - 'scripts/collect_native_music_evidence.py'
+      - 'scripts/create_music_review_candidate.py'
+      - 'scripts/create_text_only_music_review.py'
+      - 'scripts/fermata-complete-host-score.ts'
+      - 'scripts/fermata-host-diagnostic.ts'
+      - 'scripts/fermata-mnn-host-compare/**'
+      - 'scripts/fermata-mnn-text-only/**'
+      - 'scripts/fermata-mnn-text-only/exclude-image.cmake'
+      - 'scripts/fermata-original-batch.ts'
+      - 'scripts/fermata-reference-midi.ts'
+      - 'scripts/fermata-reference-receipt.ts'
+      - 'scripts/fermata-render-original.ts'
+      - 'scripts/fermata-sequence-host.ts'
+      - 'scripts/fermata-sequence-playback.ts'
+      - 'scripts/fermata-velocity-pairs.ts'
+      - 'scripts/fermata_author_velocity_evidence.py'
+      - 'scripts/fermata_decoder_evidence.py'
+      - 'scripts/fermata_host_compare.py'
+      - 'scripts/fermata_text_only_confirmed_evidence.json'
+      - 'scripts/fermata_text_only_evidence.py'
+      - 'scripts/fermata_text_only_source.py'
+      - 'scripts/fetch_fermata_vocabulary.py'
+      - 'scripts/music_license_policy.json'
+      - 'scripts/ndk_music_inventory.json'
+      - 'scripts/patch_mnn_wheel_execstack.py'
+      - 'scripts/prepare_fermata_mnn.py'
+      - 'scripts/rapidjson_compiled_inventory.json'
+      - 'scripts/remaining_native_compiled_inventory.json'
+      - 'scripts/report_fermata_vocabulary.py'
+      - 'scripts/run_fermata_mnn.py'
+      - 'scripts/sonivox-host/**'
+      - 'scripts/test_android_workflow_release_contract.py'
+      - 'scripts/test_create_music_review_candidate.py'
+      - 'scripts/test_create_text_only_music_review.py'
+      - 'scripts/test_fermata_author_velocity_evidence.py'
+      - 'scripts/test_fermata_codec_manifest.py'
+      - 'scripts/test_fermata_decoder_evidence.py'
+      - 'scripts/test_fermata_native_bridge.py'
+      - 'scripts/test_patch_mnn_wheel_execstack.py'
+      - 'scripts/test_run_fermata_mnn.py'
+      - 'scripts/verify_android_apk.py'
+      - 'scripts/verify_cached_fermata_arm64.py'
+      - 'scripts/verify_cached_sonivox_arm64.py'
+      - 'src/lib/sw/decoded-midi-events.ts'
+      - 'src/lib/sw/decoded-midi-score.ts'
+      - 'src/lib/sw/fermata-atomic-notes.ts'
+      - 'src/lib/sw/fermata-compatible-timeline.ts'
+      - 'src/lib/sw/fermata-complete-sequence.ts'
+      - 'src/lib/sw/fermata-diagnostic-collection.ts'
+      - 'src/lib/sw/fermata-midi-voices.ts'
+      - 'src/lib/sw/fermata-score-integrity.ts'
+      - 'src/lib/sw/fermata-score-segment.ts'
+      - 'src/lib/sw/fermata-session.ts'
+      - 'src/test/fermata-reference-midi.test.ts'
+      - 'src/test/fixtures/fermata-run38.ts'
+      - 'src/test/fixtures/fermata-run39.ts'
+      - 'src/test/fixtures/fermata-run43.json'
+  workflow_run:
+    workflows:
+      - 'Fermata MNN conversion'
+      - 'Fermata native host inference comparison'
+      - 'Fermata text-only licensing candidate'
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       require_music_bundle:
@@ -44,12 +122,42 @@ env:
 
 jobs:
   build:
+    # workflow_run has write privileges; never build PR/fork code or use its
+    # artifacts. Only same-repository main push/dispatch completions qualify.
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
     name: Build and publish SoundWorld AR APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # For workflow_run github.sha is the default branch commit at the
+          # follow-up event, not an untrusted upstream ref. Bind release/status
+          # to exactly this checkout, including when the upstream run is older.
+          ref: ${{ github.sha }}
+
+      - name: Explain APK delivery and technical predecessor
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          UPSTREAM_NAME: ${{ github.event.workflow_run.name }}
+          UPSTREAM_RESULT: ${{ github.event.workflow_run.conclusion }}
+          UPSTREAM_ID: ${{ github.event.workflow_run.id }}
+          REVIEWED_MUSIC: ${{ github.event_name == 'workflow_dispatch' && inputs.require_music_bundle }}
+        run: |
+          {
+            echo '## SoundWorld AR — сборка APK'
+            if [[ "$REVIEWED_MUSIC" == true ]]; then
+              echo 'Закрытая проверка полного музыкального комплекта. Публичная APK не публикуется.'
+            else
+              echo 'Диагностическая APK: полный музыкальный комплект Fermata/MNN не входит в сборку.'
+              echo 'Ссылка на скачивание появится ниже только после успешной проверки и публикации APK.'
+            fi
+            if [[ "$EVENT_NAME" == workflow_run ]]; then
+              printf 'Предшествующая техническая сборка: %s — %s (run %s).\n' "$UPSTREAM_NAME" "$UPSTREAM_RESULT" "$UPSTREAM_ID"
+              echo 'Результат технической сборки не заменяет самостоятельную проверку APK.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validate explicit reviewed release version
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && inputs.build_release_format
@@ -102,7 +210,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m unittest scripts.test_upload_apk_external scripts.test_android_workflow_release_contract scripts.test_ui_stability_fixes scripts.test_freeze_mitigations scripts.test_freeze_report_contract scripts.test_astra_freeze_findings scripts.test_fermata_native_bridge scripts.test_assemble_reviewed_music_bundle scripts.test_android_lifecycle_contract scripts.test_sign_reviewed_music_aab scripts.test_aab_manifest scripts.test_prepare_local_reviewed_aab
+          python3 -m unittest scripts.test_upload_apk_external scripts.test_apk_final_order scripts.test_android_workflow_release_contract scripts.test_ui_stability_fixes scripts.test_freeze_mitigations scripts.test_freeze_report_contract scripts.test_astra_freeze_findings scripts.test_fermata_native_bridge scripts.test_assemble_reviewed_music_bundle scripts.test_android_lifecycle_contract scripts.test_sign_reviewed_music_aab scripts.test_aab_manifest scripts.test_prepare_local_reviewed_aab
           javac -d /tmp/soundworld-head-tests native/android/SoundWorldPlaybackHead.java scripts/SoundWorldPlaybackHeadTest.java
           java -cp /tmp/soundworld-head-tests kz.soundworld.ar.SoundWorldPlaybackHeadTest
           javac -d /tmp/soundworld-synth-tests native/android/SoundWorldSynthMidiPolicy.java scripts/SoundWorldSynthMidiPolicyTest.java
