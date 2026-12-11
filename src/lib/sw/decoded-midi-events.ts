@@ -29,22 +29,23 @@ export function scheduleDecodedMidiNotes(score:unknown):MidiScheduleResult {
 
 function scheduleCheckedNotes(checked:ScoreCheck):MidiScheduleResult {
   if(!checked.ok)return {ok:false,reason:checked.reason};
-  const entries:{event:MidiScheduledEvent;order:number}[]=[];
-  checked.value.notes.forEach((note,index)=>{
-    entries.push({
-      event:{atUs:note.startUs,kind:"noteOn",track:note.track,channel:note.channel,
-        pitch:note.pitch,velocity:note.velocity,program:note.program},
-      order:index,
-    },{
-      event:{atUs:note.endUs,kind:"noteOff",track:note.track,channel:note.channel,
-        pitch:note.pitch,velocity:0,program:note.program},
-      order:index,
-    });
-  });
-  entries.sort((a,b)=>a.event.atUs-b.event.atUs ||
-    (a.event.kind===b.event.kind?0:a.event.kind==="noteOff"?-1:1) ||
-    a.order-b.order);
-  const events=entries.map(({event})=>Object.freeze(event));
+  // Validated notes are already ordered by onset. Sort only their endings,
+  // then merge the two streams; stable sort preserves equal-end source order.
+  // At equal times note-offs still precede note-ons.
+  const starts:MidiScheduledEvent[]=[],ends:MidiScheduledEvent[]=[];
+  for(const note of checked.value.notes){
+    starts.push(Object.freeze({atUs:note.startUs,kind:"noteOn",track:note.track,channel:note.channel,pitch:note.pitch,velocity:note.velocity,program:note.program}));
+    ends.push(Object.freeze({atUs:note.endUs,kind:"noteOff",track:note.track,channel:note.channel,pitch:note.pitch,velocity:0,program:note.program}));
+  }
+  ends.sort((a,b)=>a.atUs-b.atUs);
+  const events:MidiScheduledEvent[]=[];
+  let start=0,end=0;
+  while(start<starts.length&&end<ends.length){
+    if(ends[end]!.atUs<=starts[start]!.atUs)events.push(ends[end++]!);
+    else events.push(starts[start++]!);
+  }
+  while(start<starts.length)events.push(starts[start++]!);
+  while(end<ends.length)events.push(ends[end++]!);
   return {ok:true,durationUs:checked.value.durationUs,events:Object.freeze(events),...(checked.value.fermataTiming?{fermataTiming:checked.value.fermataTiming}:{})};
 }
 

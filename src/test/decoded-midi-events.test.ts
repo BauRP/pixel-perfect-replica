@@ -18,6 +18,21 @@ describe("real decoded score -> deterministic synthesizer event schedule",()=>{
     expect(result.events[3]?.channel).toBe(0);
     expect(Object.isFrozen(result.events)).toBe(true);
   });
+  it("merges ordered onsets and nonmonotonic endings with stable source order at ties",()=>{
+    const note=(pitch:number,startUs:number,endUs:number)=>({track:0,channel:0,program:0,pitch,velocity:90,startUs,endUs});
+    const result=scheduleDecodedMidiNotes({durationUs:60_000_000,notes:[
+      note(60,0,60_000_000),note(61,0,20_000_000),note(62,0,20_000_000),
+      note(63,20_000_000,30_000_000),note(64,20_000_000,60_000_000),
+    ]});
+    if(!result.ok)throw Error(result.reason);
+    expect(result.events.map(e=>[e.atUs,e.kind,e.pitch])).toEqual([
+      [0,"noteOn",60],[0,"noteOn",61],[0,"noteOn",62],
+      [20_000_000,"noteOff",61],[20_000_000,"noteOff",62],
+      [20_000_000,"noteOn",63],[20_000_000,"noteOn",64],
+      [30_000_000,"noteOff",63],[60_000_000,"noteOff",60],[60_000_000,"noteOff",64],
+    ]);
+    expect(result.events.every(Object.isFrozen)).toBe(true);
+  });
   it("preserves original GM channels and never invents audio",()=>{
     const result=scheduleDecodedMidiNotes(score());
     expect(result.ok).toBe(true);

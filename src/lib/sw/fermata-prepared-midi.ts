@@ -7,7 +7,7 @@
 import {validateDecodedMidiScore,type DecodedMidiScore,type ScoreCheck} from "./decoded-midi-score";
 import {encodeDecodedMidiFile,type PreparedMidiSchedule} from "./decoded-midi-events";
 
-const prepared=new WeakMap<DecodedMidiScore,{encoded:string;schedule?:PreparedMidiSchedule}>();
+const prepared=new WeakMap<DecodedMidiScore,{encoded:string;schedule:PreparedMidiSchedule|undefined}>();
 const MAX_NATIVE_MIDI_BYTES=1_000_000;
 function encodeForNative(score:unknown,onScheduled?:(schedule:PreparedMidiSchedule)=>void):string{
   const midi=encodeDecodedMidiFile(score,onScheduled);
