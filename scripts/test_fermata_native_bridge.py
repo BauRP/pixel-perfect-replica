@@ -660,6 +660,26 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(!firstHardwareConfirmed&&!cancelled())probePlayback?.(true);",submit)
         self.assertNotIn("await probePlayback",submit)
 
+    def test_cold_synth_warm_overlaps_mnn_library_load_with_resource_admission(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        generation=native.split("@PluginMethod public void generateIds(",1)[1].split("@PluginMethod public void cancelGeneration(",1)[0]
+        warm=generation.index("warmSonivoxForFirstInference(request,generationStarted,timeoutMs)")
+        verify=generation.index('verifyNativeLibrary(getContext().getApplicationContext(),"libsoundworld_fermata_mnn.so"')
+        load=generation.index('System.loadLibrary("soundworld_fermata_mnn")')
+        remaining=generation.index("long remaining=timeoutMs-")
+        dispatch=generation.index("output=generateMnnIdsGuarded(")
+        self.assertLess(generation.index("if(info.lowMemory)"),warm)
+        self.assertLess(generation.index("thermalListener.onThermalStatusChanged(power.getCurrentThermalStatus())"),warm)
+        self.assertLess(generation.index("memoryWatcher.scheduleWithFixedDelay("),warm)
+        self.assertLess(warm,verify)
+        self.assertLess(verify,load)
+        self.assertLess(load,remaining)
+        self.assertLess(remaining,dispatch)
+        self.assertIn("request.checkAudioSession();",generation[load:remaining])
+        self.assertIn("SoundWorldNativeLibraryIntegrity.check(cancelled,expired);",generation[load:remaining])
+        self.assertIn("if(destroyed||cancelled.get())",generation[load:remaining])
+        self.assertIn("if(remaining<1)",generation[remaining:dispatch])
+
     def test_model_cache_rejects_replaced_files_and_symbolic_links(self):
         model=src("native/android/SoundWorldFermataPlugin.java")
         self.assertIn("identity.st_ino!=stamp[3]",model)

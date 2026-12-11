@@ -1033,13 +1033,6 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(planEndId<0||planEndId>=9507||barId<0||barId>=9507)
             throw new IllegalStateException("Original score boundary unavailable");
           int requiredFirstId=ids[ids.length-1]==planEndId?barId:-1;
-          if(!mnnLibraryVerified){
-            verifyNativeLibrary(getContext().getApplicationContext(),"libsoundworld_fermata_mnn.so","mnn-arm64",cancelled,expired);
-            SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
-            if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled model");
-            System.loadLibrary("soundworld_fermata_mnn");
-            mnnLibraryVerified=true;
-          }
           android.os.PowerManager power=(android.os.PowerManager)getContext().getSystemService(Context.POWER_SERVICE);
           android.app.ActivityManager memory=(android.app.ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);
           if(memory!=null){
@@ -1099,9 +1092,26 @@ public final class SoundWorldFermataPlugin extends Plugin {
             }
             request.checkAudioSession();
             if(cancelled.get())throw new IllegalStateException("Cancelled model");
+            SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
+            // Both libraries must still pass their own exact byte checks.
+            // The optional serial synth task can start while this inspector
+            // verifies/loads MNN, instead of waiting for that cold-start I/O.
+            // Memory/thermal admission and the original owner already hold.
+            warmSonivoxForFirstInference(request,generationStarted,timeoutMs);
+            if(!mnnLibraryVerified){
+              verifyNativeLibrary(getContext().getApplicationContext(),"libsoundworld_fermata_mnn.so","mnn-arm64",cancelled,expired);
+              SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
+              if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled model");
+              System.loadLibrary("soundworld_fermata_mnn");
+              mnnLibraryVerified=true;
+            }
+            request.checkAudioSession();
+            SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
+            if(destroyed||cancelled.get())throw new IllegalStateException("Cancelled model");
+            // Loading can consume a significant part of a cold Play budget.
+            // Never pass the pre-load remaining time to the actual inference.
             long remaining=timeoutMs-(android.os.SystemClock.elapsedRealtime()-generationStarted);
             if(remaining<1)throw new SoundWorldNativeLibraryIntegrity.DeadlineExpired();
-            warmSonivoxForFirstInference(request,generationStarted,timeoutMs);
             output=generateMnnIdsGuarded(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,(int)remaining,cancelled,outputGuard);
           }finally{
             if(memoryWatcher!=null)memoryWatcher.shutdownNow();
