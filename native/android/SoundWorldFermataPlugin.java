@@ -1314,12 +1314,36 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(!midi.delete()&&midi.exists())throw new java.io.IOException("Temporary MIDI could not be deleted");
           midi=null;
           String completedId=java.util.UUID.randomUUID().toString();
+          // Cold Play needs the first genuine quarter-second immediately.
+          // Read only from the fully validated PCM file, before publishing
+          // its owner. No extra audio service, queue or partial render.
+          JSObject firstPacket=null;
+          if(audioSessionId==0){
+            final int firstFrames=12000;
+            byte[] data=new byte[firstFrames*4];
+            try{
+              try(java.io.RandomAccessFile stream=new java.io.RandomAccessFile(output,"r")){
+                stream.readFully(data);
+              }
+              request.checkAudioSession();
+              if(cancelled.get()||destroyed)throw new java.io.IOException("Expired first PCM");
+              firstPacket=new JSObject();
+              firstPacket.put("pcm",android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP));
+              firstPacket.put("renderId",completedId);
+              firstPacket.put("fromFrame",0);
+              firstPacket.put("frameCount",firstFrames);
+            }finally{java.util.Arrays.fill(data,(byte)0);}
+          }
+          request.checkAudioSession();
+          if(cancelled.get()||destroyed)throw new java.io.IOException("Expired render");
           renderedPcm=output;renderedFrames=actual;renderedId=completedId;output=null;
           renderedRequest=request;
           request.checkAudioSession();
           if(cancelled.get()||destroyed)throw new java.io.IOException("Expired render");
           JSObject result=new JSObject();result.put("frames",actual);result.put("renderId",completedId);
-          result.put("operationId",operationId);call.resolve(result);
+          result.put("operationId",operationId);
+          if(firstPacket!=null)result.put("firstPacket",firstPacket);
+          call.resolve(result);
         }catch(Exception | LinkageError e){call.reject("Локальный синтез MIDI недоступен");}
         finally{
           if(midi!=null)midi.delete();

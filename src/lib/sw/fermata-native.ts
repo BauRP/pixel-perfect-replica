@@ -299,6 +299,21 @@ export async function recoverNativeSonivoxRelease(signal?:AbortSignal,isCancelle
     if(poll!==undefined)clearInterval(poll);
   }
 }
+// Keep the cold-render receipt and the normal read path under the same
+// exact render ID, range and byte-length checks.
+function decodeSonivoxPcmReceipt(response:unknown,requestedId:string,fromFrame:number,frameCount:number):Uint8Array{
+  const receipt=response as {pcm?:unknown;renderId?:unknown;fromFrame?:unknown;frameCount?:unknown}|null;
+  if(receipt?.renderId!==requestedId)throw new Error("Получена порция другой композиции");
+  if(receipt.fromFrame!==fromFrame||receipt.frameCount!==frameCount)
+    throw new Error("Получена неверная порция композиции");
+  const encoded=receipt.pcm;
+  if(typeof encoded!=="string"||encoded.length>Math.ceil(frameCount*4/3)*4)
+    throw new Error("Некорректные данные синтезатора");
+  const raw=atob(encoded);
+  if(raw.length!==frameCount*4)throw new Error("Неполный PCM");
+  return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+
 export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
     sessionPackage?:Readonly<FermataPackageStatus>):VerifiedMidiRenderer&{bindAudioSession(id:number,startRequestId:number):Promise<void>} {
   // The explicit Play session already inspected and admitted this installed
@@ -309,6 +324,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
   const owner=Symbol("Sonivox session");
   let total=0;
   let renderId:string|null=null;
+  let firstPacket:Uint8Array|null=null;
   let operationId:string|null=null;
   let pending:Promise<unknown>|null=null;
   let closing:Promise<void>|null=null;
@@ -332,12 +348,20 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
       operationId=requestedOperation;
       total=0;
       renderId=null;
-      const response:unknown=await track(native.renderMidi({midi:encoded,frames,operationId:requestedOperation,audioSessionId:currentSession()}));
+      firstPacket=null;
+      const audioSessionId=currentSession();
+      const response:unknown=await track(native.renderMidi({midi:encoded,frames,operationId:requestedOperation,audioSessionId}));
       if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
-      const receipt=response as {frames?:unknown;renderId?:unknown;operationId?:unknown}|null;
+      const receipt=response as {frames?:unknown;renderId?:unknown;operationId?:unknown;firstPacket?:unknown}|null;
       if(receipt?.frames!==frames||receipt.operationId!==requestedOperation||typeof receipt.renderId!=="string"||
          !/^[a-f0-9-]{36}$/.test(receipt.renderId))
         throw new Error("Синтезатор не вернул полную композицию");
+      // An omitted optional packet retains the independent native read
+      // path. A supplied malformed packet is never accepted or substituted.
+      if(receipt.firstPacket!==undefined){
+        if(audioSessionId!==0||frames<12000)throw new Error("Некорректная начальная порция PCM");
+        firstPacket=decodeSonivoxPcmReceipt(receipt.firstPacket,receipt.renderId,0,12000);
+      }
       renderId=receipt.renderId;
       total=frames;
     },
@@ -354,22 +378,17 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
       if(synthOwner!==owner||closing||pending||!renderId||total<1||!Number.isSafeInteger(fromFrame)||!Number.isSafeInteger(frameCount)||fromFrame<0||frameCount<1||fromFrame+frameCount>total)
         throw new Error("Некорректный диапазон готового PCM");
       const requestedId=renderId;
+      const initial=firstPacket;
+      firstPacket=null; // one use, never retained across reads or scores
+      if(initial&&fromFrame===0&&frameCount===12000)return initial;
       const response=await track(native.readMidiPcm({fromFrame,frameCount,renderId:requestedId}));
       if(closing||synthOwner!==owner||renderId!==requestedId)throw new Error("Синтезатор остановлен");
-      const receipt=response as {pcm?:unknown;renderId?:unknown;fromFrame?:unknown;frameCount?:unknown}|null;
-      if(receipt?.renderId!==requestedId)throw new Error("Получена порция другой композиции");
-      if(receipt.fromFrame!==fromFrame||receipt.frameCount!==frameCount)
-        throw new Error("Получена неверная порция композиции");
-      const encoded=receipt.pcm;
-      if(typeof encoded!=="string"||encoded.length>Math.ceil(frameCount*4/3)*4)
-        throw new Error("Некорректные данные синтезатора");
-      const raw=atob(encoded);
-      if(raw.length!==frameCount*4)throw new Error("Неполный PCM");
-      return Uint8Array.from(raw,c=>c.charCodeAt(0));
+      return decodeSonivoxPcmReceipt(response,requestedId,fromFrame,frameCount);
     },
     endScore:async()=>{
       total=0;
       renderId=null;
+      firstPacket=null;
       if(synthOwner!==owner)return;
       if(closing)return closing;
       const request=operationId;

@@ -2,6 +2,8 @@ import {describe,it,expect,vi} from "vitest";
 const driver=vi.hoisted(()=>({
   operations:[] as string[],releases:[] as string[],cancels:[] as string[],
   failRelease:false,
+  firstPacket:undefined as unknown,
+  reads:[] as Array<{renderId:string;fromFrame:number;frameCount:number}>,
   binds:[] as Array<{renderId:string;audioSessionId:number;startRequestId:number}>,
   releaseGate:null as null|Promise<void>,
 }));
@@ -10,7 +12,12 @@ vi.mock("@capacitor/core",()=>({
   registerPlugin:()=>({
     renderMidi:async(input:{frames:number;operationId:string})=>{
       driver.operations.push(input.operationId);
-      return {frames:input.frames,operationId:input.operationId,renderId:"00000000-0000-0000-0000-000000000001"};
+      return {frames:input.frames,operationId:input.operationId,renderId:"00000000-0000-0000-0000-000000000001",
+        ...(driver.firstPacket===undefined?{}:{firstPacket:driver.firstPacket})};
+    },
+    readMidiPcm:async(input:{renderId:string;fromFrame:number;frameCount:number})=>{
+      driver.reads.push(input);
+      return {...input,pcm:btoa("\x00".repeat(input.frameCount*4))};
     },
     bindMidiPcm:async(input:{renderId:string;audioSessionId:number;startRequestId:number})=>{driver.binds.push(input);},
     cancelMidiRender:async(input:{operationId:string})=>{driver.cancels.push(input.operationId);},
@@ -107,4 +114,42 @@ it("binds the completed first score only with an exact positive START identity",
     await renderer.bindAudioSession(7,41);
     expect(driver.binds.at(-1)).toEqual({renderId:"00000000-0000-0000-0000-000000000001",audioSessionId:7,startRequestId:41});
   }finally{await renderer.endScore!();}
+});
+
+it("uses only one exact cold first PCM receipt and clears it on end",async()=>{
+  const renderer=createNativeSonivoxRenderer();
+  const packet={renderId:"00000000-0000-0000-0000-000000000001",fromFrame:0,frameCount:12000,
+    pcm:btoa(String.fromCharCode(17).repeat(48000))};
+  const range={fromFrame:0,frameCount:12000,events:[]};
+  driver.firstPacket=packet;
+  const before=driver.reads.length;
+  try{
+    await renderer.beginScore!(score(),2_880_000);
+    const first=await renderer.render(range);
+    expect(first).toHaveLength(48000);
+    expect(first[0]).toBe(17);
+    expect(driver.reads).toHaveLength(before);
+    await renderer.render(range);
+    expect(driver.reads).toHaveLength(before+1);
+    await renderer.endScore!();
+    await expect(renderer.render(range)).rejects.toThrow("Некорректный диапазон");
+    driver.firstPacket=undefined;
+    await renderer.beginScore!(score(),2_880_000);
+    await renderer.render(range);
+    expect(driver.reads).toHaveLength(before+2);
+  }finally{driver.firstPacket=undefined;await renderer.endScore!();}
+});
+it("rejects mismatched cold receipt and never accepts it for an existing audio session",async()=>{
+  const packet={renderId:"00000000-0000-0000-0000-000000000001",fromFrame:0,frameCount:12000,
+    pcm:btoa(String.fromCharCode(17).repeat(48000))};
+  for(const bad of [{...packet,renderId:"another"},{...packet,fromFrame:1},{...packet,frameCount:1},{...packet,pcm:"AA=="}]){
+    const renderer=createNativeSonivoxRenderer();
+    driver.firstPacket=bad;
+    try{await expect(renderer.beginScore!(score(),2_880_000)).rejects.toThrow();}
+    finally{driver.firstPacket=undefined;await renderer.endScore!();}
+  }
+  const renderer=createNativeSonivoxRenderer(()=>7);
+  driver.firstPacket=packet;
+  try{await expect(renderer.beginScore!(score(),2_880_000)).rejects.toThrow("Некорректная начальная");}
+  finally{driver.firstPacket=undefined;await renderer.endScore!();}
 });

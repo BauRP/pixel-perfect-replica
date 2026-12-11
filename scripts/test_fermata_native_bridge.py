@@ -680,6 +680,22 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(destroyed||cancelled.get())",generation[load:remaining])
         self.assertIn("if(remaining<1)",generation[remaining:dispatch])
 
+    def test_cold_first_pcm_is_read_only_after_complete_render_and_bound_to_receipt(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        render=native.split("public void renderMidi(",1)[1].split("public void cancelMidiRender(",1)[0]
+        first=render.index("if(audioSessionId==0){",render.index("actual=renderSonivoxFile"))
+        self.assertLess(render.index("if(actual!=frames||output.length()!=frames*4L)"),first)
+        self.assertLess(first,render.index("stream.readFully(data)",first))
+        self.assertLess(render.index("stream.readFully(data)",first),render.index("renderedPcm=output"))
+        self.assertIn('firstPacket.put("renderId",completedId)',render)
+        self.assertIn('firstPacket.put("frameCount",firstFrames)',render)
+        self.assertIn('if(firstPacket!=null)result.put("firstPacket",firstPacket)',render)
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn("decodeSonivoxPcmReceipt(receipt.firstPacket,receipt.renderId,0,12000)",adapter)
+        self.assertIn("if(audioSessionId!==0||frames<12000)",adapter)
+        self.assertLess(adapter.index("firstPacket=null; // one use"),adapter.index("if(initial&&fromFrame===0&&frameCount===12000)return initial;"))
+        self.assertIn("return decodeSonivoxPcmReceipt(response,requestedId,fromFrame,frameCount)",adapter)
+
     def test_model_cache_rejects_replaced_files_and_symbolic_links(self):
         model=src("native/android/SoundWorldFermataPlugin.java")
         self.assertIn("identity.st_ino!=stamp[3]",model)
