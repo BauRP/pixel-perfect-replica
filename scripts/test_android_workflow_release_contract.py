@@ -249,6 +249,22 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
             self.assertEqual(json.loads((Path(directory)/"fermata-host-velocity.json").read_text()),
                              [4+8*i for i in range(16)])
 
+    def test_reviewed_model_cache_miss_reconstructs_only_pinned_bytes(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        restore=source.split("name: Restore reviewed model conversion",1)[1].split("name: Setup Python for missing",1)[0]
+        self.assertIn("id: reviewed_model",restore)
+        rebuild=source.split("name: Reconstruct pinned INT8 model",1)[1].split("name: Verify selected reviewed model",1)[0]
+        self.assertIn("steps.reviewed_model.outputs.cache-hit != 'true'",rebuild)
+        self.assertIn("inputs.require_music_bundle",rebuild)
+        self.assertIn("d407447ed56c4121a11ccbd266dc184ca1ead0c2",rebuild)
+        self.assertIn("prepare_fermata_mnn.py",rebuild)
+        self.assertNotIn("actions/cache/save",rebuild)
+        check=source.split("name: Verify selected reviewed model",1)[1].split("name: Restore exact ARM64 MNN runtime",1)[0]
+        self.assertIn("verify_conversion_files",check)
+        self.assertIn("REVIEWED_MANIFEST_SHA256",check)
+        self.assertIn('actual!=item["sha256"]',check)
+        self.assertNotIn("cache-hit",check)
+
     def test_ordinary_native_cache_reuses_only_exact_recipe_and_evidence(self):
         workflow=APK_WORKFLOW.parent/"fermata-mnn.yml"
         source=workflow.read_text(encoding="utf-8")
