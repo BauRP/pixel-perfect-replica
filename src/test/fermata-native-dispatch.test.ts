@@ -1,6 +1,6 @@
 import {it,expect,vi} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
-import {createNativeSonivoxRenderer,generateNativeFermataTokens,parseFermataPackageStatus} from "../lib/sw/fermata-native";
+import {createNativeSonivoxRenderer,generateNativeFermataTokens,parseFermataPackageStatus,inspectFermataPackage} from "../lib/sw/fermata-native";
 import {MusicDispatchDeferredError} from "../lib/sw/continuous-midi-scores";
 const driver=vi.hoisted(()=>({encode:vi.fn(),generate:vi.fn(),cancel:vi.fn(),inspect:vi.fn()}));
 vi.mock("@capacitor/core",()=>({
@@ -94,4 +94,45 @@ it("reuses only the explicit Play package snapshot, retaining standalone inspect
   expect(driver.inspect).not.toHaveBeenCalled();
   await expect(createNativeSonivoxRenderer().ready()).resolves.toBe(true);
   expect(driver.inspect).toHaveBeenCalledTimes(1);
+});
+
+const inspectedPackage=()=>({model:"haster/Fermata-0.2B-v1",runtime:"Alibaba/MNN",
+  manifestPresent:true,modelPackaged:true,tokenizerPackaged:true,mnnPackaged:true,
+  synthPackaged:true,soundbankPackaged:true,licenseEvidencePackaged:true,
+  packageComplete:true,arm64Supported:true,generationReady:false});
+it("coalesces concurrent availability and Play inspections but never reuses a completed admission",async()=>{
+  let finish!:(value:unknown)=>void;
+  driver.inspect.mockReset().mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const a=inspectFermataPackage(),b=inspectFermataPackage(),c=inspectFermataPackage();
+  await Promise.resolve();
+  expect(driver.inspect).toHaveBeenCalledTimes(1);
+  finish(inspectedPackage());
+  const [first,second,third]=await Promise.all([a,b,c]);
+  expect(first?.packageComplete).toBe(true);
+  expect(second?.packageComplete).toBe(true);
+  expect(third?.packageComplete).toBe(true);
+  expect(first).not.toBe(second);
+  if(first)first.packageComplete=false;
+  expect(second?.packageComplete).toBe(true);
+  driver.inspect.mockResolvedValueOnce({...inspectedPackage(),arm64Supported:false});
+  expect((await inspectFermataPackage())?.arm64Supported).toBe(false);
+  expect(driver.inspect).toHaveBeenCalledTimes(2);
+});
+it("expires a shared inspection, discards late success and permits a new independent read",async()=>{
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+  try{
+    let finish!:(value:unknown)=>void;
+    driver.inspect.mockReset().mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const a=inspectFermataPackage(),b=inspectFermataPackage();
+    await Promise.resolve();
+    expect(driver.inspect).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2501);
+    await expect(a).resolves.toBeNull();
+    await expect(b).resolves.toBeNull();
+    driver.inspect.mockResolvedValueOnce({...inspectedPackage(),arm64Supported:false});
+    const fresh=inspectFermataPackage();
+    finish(inspectedPackage());
+    expect((await fresh)?.arm64Supported).toBe(false);
+    expect(driver.inspect).toHaveBeenCalledTimes(2);
+  }finally{vi.useRealTimers();}
 });

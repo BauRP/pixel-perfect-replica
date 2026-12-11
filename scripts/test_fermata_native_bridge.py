@@ -271,7 +271,10 @@ class FermataNativeContract(unittest.TestCase):
         render=native.split("android.app.ActivityManager renderMemory=",1)[1].split("public void cancelMi",1)[0]
         self.assertLess(render.index("if(initialMemory.lowMemory)"),render.index("actual=renderSonivoxFile"))
         self.assertLess(render.index("renderMemoryWatcher.scheduleWithFixedDelay"),render.index("actual=renderSonivoxFile"))
-        self.assertIn("if(info.lowMemory)cancelled.set(true)",render)
+        watcher=render.split("renderMemoryWatcher.scheduleWithFixedDelay",1)[1].split("if(power!=null)",1)[0]
+        self.assertIn("if(info.lowMemory&&!cancelled.get())",watcher)
+        self.assertIn('resourceFailure.compareAndSet(null,"Недостаточно оперативной памяти для синтеза музыки")',watcher)
+        self.assertLess(watcher.index("resourceFailure.compareAndSet"),watcher.index("cancelled.set(true)"))
         self.assertLess(render.index("renderMemoryWatcher.shutdownNow()"),render.index("call.resolve(result)"))
         self.assertLess(render.index("if(cancelled.get()||destroyed)",render.index("actual=renderSonivoxFile")),render.index("renderedPcm=output"))
         self.assertIn("if(output!=null)output.delete()",render)

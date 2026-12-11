@@ -114,12 +114,22 @@ export function matchesReviewedFermataDecoder(status:FermataPackageStatus|null,v
   return status?.decoderStatus==="verified-original"&&matchesReviewedFermataCalibration(status,values);
 }
 
+// The native read-only inspector has one worker and one queue slot.
+// Concurrent Studio availability and Play checks must not flood it.
+// Share only an outstanding bounded read, never a cached admission.
+let packageInspection:Promise<unknown>|null=null;
 export async function inspectFermataPackage():Promise<FermataPackageStatus|null> {
   if(Capacitor.getPlatform()!=="android")return null;
   try {
-    return parseFermataPackageStatus(
-      await withNativeDeadline(()=>native.inspect(),2500),
-    );
+    if(packageInspection===null){
+      const shared:Promise<unknown>=withNativeDeadline(()=>native.inspect(),2500)
+        .finally(()=>{if(packageInspection===shared)packageInspection=null;});
+      packageInspection=shared;
+    }
+    // Each caller receives a separately parsed snapshot. After settlement
+    // a subsequent call performs a fresh native check. A timeout releases
+    // only this read-only JS reservation; a late receipt cannot admit Play.
+    return parseFermataPackageStatus(await packageInspection);
   }catch {return null;}
 }
 
