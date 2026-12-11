@@ -428,6 +428,39 @@ jobs:
                   print("SOURCE_DECLARATION "+json.dumps(item,ensure_ascii=True,sort_keys=True))
           print((root/"review-input-index.json").read_text())
           PY
+      - name: Recover exact missing original review documents from verified inputs
+        if: contains(github.event.head_commit.message, '[recover-review-inputs]')
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/music-review-inputs" <<'PY'
+          import hashlib,json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          index=json.loads(Path("docs/fermata-license-review/recovered-run-9/review-input-index.json").read_text())
+          expected={item["path"]:item for item in index["files"]}
+          sources={
+              "licenses/FERMATA_UPSTREAM_README.md":"upstream/FERMATA_UPSTREAM_README.md",
+              "licenses/NDK_NOTICE":"sonivox/notices/NDK_NOTICE",
+              "licenses/NDK_TOOLCHAIN_NOTICE":"sonivox/notices/NDK_TOOLCHAIN_NOTICE",
+              "evidence/sonivox/receipt.json":"sonivox/receipt.json",
+          }
+          for name,relative in sources.items():
+              source=root/relative
+              raw=source.read_bytes()
+              sha=hashlib.sha256(raw).hexdigest()
+              if sha!=expected[name]["sha256"] or len(raw)!=expected[name]["sizeBytes"]:
+                  print("REVIEW_INPUT_MISMATCH "+json.dumps({"path":name,"sha256":sha,"sizeBytes":len(raw)}))
+                  continue
+              value=raw.decode("utf-8")
+              if value.encode("utf-8")!=raw:
+                  raise ValueError("Original review text is not lossless")
+              chunks=[value[i:i+4096] for i in range(0,len(value),4096)]
+              for i,chunk in enumerate(chunks):
+                  print("REVIEW_INPUT_CHUNK "+json.dumps({"path":name,"index":i,"total":len(chunks),"text":chunk},ensure_ascii=True))
+              print("REVIEW_INPUT_COMPLETE "+json.dumps(expected[name]))
+          # Original public source notices and receipts only, never model
+          # weights, linker maps, native libraries, audio or an approval.
+          PY
 
   report:
     if: ${{ always() }}
