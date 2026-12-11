@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Explicit owner-only transfer of a verified private music APK to a private GitHub draft.
+
+No public release, production approval, Actions artifact, or token persistence.
+The destination is a dedicated initialized private repository owned by BauRP.
+"""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import tempfile
+
+from scripts.publish_reviewed_music_apk import checked_command, gh_json, hex_digest, read_small_json
+from scripts.prepare_local_reviewed_aab import require_selected_apk_review
+from scripts.collect_reviewed_android_playback import require_private_build_receipt
+from scripts.configure_android_release_version import validate_version
+from scripts.verify_android_apk import verify as verify_apk_inventory
+from scripts.verify_compiled_android_manifest import verify_apk as verify_apk_manifest
+from scripts.assemble_reviewed_music_bundle import digest
+
+OWNER = "BauRP"
+DEST = "BauRP/soundworld-ar-private-builds"
+API = "repos/" + DEST
+APK_NAME = "soundworld-private-music-test.apk"
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def require_private_destination():
+    if gh_json("user").get("login") != OWNER:
+        raise ValueError("Private delivery must authenticate as the project owner")
+    repo = gh_json(API)
+    if (repo.get("full_name") != DEST or repo.get("private") is not True
+        or repo.get("visibility") != "private" or repo.get("owner", {}).get("login") != OWNER
+        or repo.get("owner", {}).get("type") != "User" or repo.get("fork") is not False
+        or repo.get("archived") is not False or repo.get("default_branch") != "main"):
+        raise ValueError("Dedicated private owner repository required; no public transfer")
+    pages = gh_json(API + "/collaborators?affiliation=all&per_page=100", "--paginate", "--slurp")
+    if not isinstance(pages, list) or not pages or any(
+        not isinstance(page, list) or any(
+            not isinstance(member, dict) or member.get("login") != OWNER for member in page
+        ) for page in pages
+    ):
+        raise ValueError("Private delivery repository must have no other collaborators")
+    head = gh_json(API + "/commits/main").get("sha")
+    if not hex_digest(head, 40):
+        raise ValueError("Initialize the dedicated private repository with a README")
+    return head
+
+
+def verify_private_draft(release, release_id, tag, target, files):
+    if (release.get("id") != release_id or release.get("tag_name") != tag
+        or release.get("target_commitish") != target or release.get("draft") is not True
+        or release.get("prerelease") is not True or release.get("published_at") is not None):
+        raise ValueError("Private release must remain an unpublished draft")
+    assets = release.get("assets")
+    if not isinstance(assets, list) or len(assets) != len(files):
+        raise ValueError("Incomplete private release assets")
+    indexed = {asset.get("name"): asset for asset in assets}
+    if set(indexed) != {p.name for p in files}:
+        raise ValueError("Unexpected private release assets")
+    for path in files:
+        asset = indexed[path.name]
+        if (asset.get("state") != "uploaded" or asset.get("size") != path.stat().st_size
+            or asset.get("digest") != "sha256:" + digest(path)):
+            raise ValueError("Private asset bytes not confirmed: " + path.name)
+    url = release.get("html_url")
+    prefix = "https://github.com/" + DEST + "/releases/"
+    if not isinstance(url, str) or not url.startswith(prefix) or not url[len(prefix):]:
+        raise ValueError("Missing private release page")
+    return url
+
+
+def deliver(apk, receipt_path, tools, source, *, root=ROOT):
+    if not hex_digest(source, 40) or apk.is_symlink() or not apk.is_file():
+        raise ValueError("Exact private APK and source commit required")
+    if not 1 <= apk.stat().st_size <= 1_200_000_000 or tools.name != "36.0.0":
+        raise ValueError("Invalid APK size or Android build-tools")
+    receipt, receipt_hash = read_small_json(receipt_path)
+    review_hash = receipt.get("reviewManifestSha256")
+    if not hex_digest(review_hash) or type(receipt.get("versionCode")) is not int:
+        raise ValueError("Invalid private build receipt")
+    version = validate_version(str(receipt["versionCode"]), receipt.get("versionName"))
+    if receipt.get("package") != "kz.soundworld.ar" or receipt.get("playbackVerified") is not False:
+        raise ValueError("Expected private build-only receipt")
+    with tempfile.TemporaryDirectory(prefix="sw-owner-private-") as directory:
+        temp = Path(directory)
+        staged = temp / APK_NAME
+        shutil.copyfile(apk, staged)
+        package = require_selected_apk_review(staged, root, review_hash, private_test=True)
+        require_private_build_receipt(receipt, package, source)
+        verify_apk_inventory(staged, require_music=True, private_test=True)
+        verify_apk_manifest(staged, version)
+        checked_command([str((tools/"apksigner").resolve()), "verify", "--min-sdk-version", "31", str(staged)])
+        checked_command([str((tools/"zipalign").resolve()), "-c", "-P", "16", "4", str(staged)])
+        copied_receipt = temp / "verification.json"
+        shutil.copyfile(receipt_path, copied_receipt)
+        if digest(copied_receipt) != receipt_hash or digest(staged) != package["apkSha256"]:
+            raise ValueError("Private build bytes changed before transfer")
+        checksum = temp / (APK_NAME + ".sha256")
+        checksum.write_text(package["apkSha256"] + "  " + APK_NAME + "\n", encoding="ascii")
+        files = (staged, copied_receipt, checksum)
+        target = require_private_destination()
+        tag = "owner-private-" + source[:12] + "-" + package["apkSha256"][:12]
+        releases = API + "/releases"
+        created = gh_json("--method", "POST", releases, "-f", "tag_name=" + tag,
+                          "-f", "target_commitish=" + target,
+                          "-f", "name=SoundWorld AR private test - DO NOT PUBLISH",
+                          "-f", "body=Owner-only technical test. Not cleared for public distribution.",
+                          "-F", "draft=true", "-F", "prerelease=true")
+        release_id = created.get("id")
+        if type(release_id) is not int or release_id <= 0:
+            raise ValueError("No owned draft ID returned")
+        endpoint = releases + "/" + str(release_id)
+        try:
+            if (created.get("tag_name") != tag or created.get("target_commitish") != target
+                or created.get("draft") is not True or created.get("prerelease") is not True):
+                raise ValueError("Unexpected private draft")
+            if require_private_destination() != target:
+                raise ValueError("Private destination changed before transfer")
+            checked_command(["gh", "release", "upload", tag, *(str(p) for p in files), "--repo", DEST], timeout=900)
+            if require_private_destination() != target:
+                raise ValueError("Private destination changed during transfer")
+            url = verify_private_draft(gh_json(endpoint), release_id, tag, target, files)
+            if digest(staged) != package["apkSha256"] or digest(copied_receipt) != receipt_hash:
+                raise ValueError("Private build changed during transfer")
+        except BaseException:
+            try:
+                checked_command(["gh", "api", "--method", "DELETE", endpoint])
+            except Exception as error:
+                raise RuntimeError("Private transfer failed and draft cleanup failed; inspect " + endpoint) from error
+            raise
+        return {**package, "sourceCommit": source, "releaseId": release_id,
+                "privateReleasePage": url, "draft": True, "publicDistributionApproved": False,
+                "published": False, "playbackVerified": False}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-destination", action="store_true")
+    parser.add_argument("--deliver-private", action="store_true")
+    for key in ("apk", "receipt", "build-tools"):
+        parser.add_argument("--" + key, type=Path)
+    parser.add_argument("--source-commit")
+    args = parser.parse_args()
+    if args.check_destination == args.deliver_private:
+        parser.error("Choose private destination check or explicit private delivery")
+    if args.check_destination:
+        require_private_destination()
+        print("Owner-only private destination verified; no upload")
+    else:
+        if any(value is None for value in (args.apk, args.receipt, args.build_tools, args.source_commit)):
+            parser.error("Exact verified private build inputs required")
+        print(json.dumps(deliver(args.apk, args.receipt, args.build_tools, args.source_commit), indent=2))
+
+
+if __name__ == "__main__":
+    main()
