@@ -60,8 +60,8 @@ if (manifest.schemaVersion !== 1 ||
     !Array.isArray(manifest.files) || manifest.files.length < 6 || manifest.files.length > 128)
   fail("missing pinned model/runtime, manifest review or complete asset inventory");
 
-const allowedLicenses=["Apache-2.0","MIT","Apache-2.0 AND MIT","Apache-2.0 WITH LLVM-exception","Apache-2.0 AND Apache-2.0 WITH LLVM-exception","MIT AND Apache-2.0 WITH LLVM-exception","Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception"];
-const allowedBaseLicenses=["Apache-2.0","MIT","Apache-2.0 WITH LLVM-exception"];
+const allowedLicenses=["Apache-2.0","MIT","Apache-2.0 AND MIT","Apache-2.0 WITH LLVM-exception","Apache-2.0 AND Apache-2.0 WITH LLVM-exception","MIT AND Apache-2.0 WITH LLVM-exception","Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception","BSD-3-Clause","Apache-2.0 AND BSD-3-Clause","MIT AND BSD-3-Clause","Apache-2.0 AND MIT AND BSD-3-Clause","Apache-2.0 WITH LLVM-exception AND BSD-3-Clause","Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause","MIT AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause","Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause"];
+const allowedBaseLicenses=["Apache-2.0","MIT","Apache-2.0 WITH LLVM-exception","BSD-3-Clause"];
 const noticeSizeLimit=path=>["licenses/NDK_NOTICE","licenses/NDK_TOOLCHAIN_NOTICE"].includes(path)?2_000_000:500_000;
 const terms=license=>license.split(" AND ");
 const roleSet = new Set(), listed = new Set(), noticePaths = new Map();
@@ -116,6 +116,12 @@ for (const item of manifest.files) {
          !normalized.includes("embedded into an object form") ||
          !normalized.includes("with respect to the combined software")))
       fail("license evidence does not contain LLVM exception terms: " + item.path);
+    if (terms(item.license).includes("BSD-3-Clause")) {
+      const bsd=licenseText.replace(/^\s*(?:\/\/|\*)\s?/gm,"").toLowerCase().replace(/\s+/g," ");
+      const required=["copyright","redistribution and use in source and binary forms","redistributions of source code must retain","redistributions in binary form must reproduce","may be used to endorse or promote","disclaimer","as is"];
+      if (!required.every(marker=>bsd.includes(marker)))
+        fail("license evidence does not contain BSD-3-Clause terms: " + item.path);
+    }
     noticePaths.set(item.path,item.license);
   }
   totalBytes += size;

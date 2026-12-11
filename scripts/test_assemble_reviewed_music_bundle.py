@@ -183,6 +183,25 @@ class BundlePreflight(unittest.TestCase):
             data["files"][0]["license"]=unsupported
             with self.assertRaises(ValueError):preflight(data)
 
+    def test_bsd3_user_permission_is_exact_and_requires_notice(self):
+        from scripts.assemble_reviewed_music_bundle import require_bsd3_notice, read_music_license_policy
+        policy=read_music_license_policy()
+        self.assertIn("BSD-3-Clause",policy["allowedLicenses"])
+        self.assertEqual(policy["status"],"BLOCKED")
+        data=reviewed_fixture()
+        data["files"][0]["license"]="Apache-2.0 AND BSD-3-Clause"
+        with self.assertRaisesRegex(ValueError,"does not cover declared terms"):
+            preflight(data)
+        data["files"][-1]["license"]="Apache-2.0 AND BSD-3-Clause"
+        preflight(data)
+        for unsupported in ("BSD-2-Clause","BSD-4-Clause","GPL-3.0","Apache-2.0 OR BSD-3-Clause"):
+            data["files"][0]["license"]=unsupported
+            with self.assertRaises(ValueError):preflight(data)
+        original=(Path(__file__).resolve().parents[1]/"docs/fermata-license-review/skia-m69-original-LICENSE").read_text()
+        require_bsd3_notice("BSD-3-Clause",original)
+        with self.assertRaisesRegex(ValueError,"BSD-3-Clause"):
+            require_bsd3_notice("BSD-3-Clause","SPDX-License-Identifier: BSD-3-Clause")
+
     def test_size_and_notice_are_checked_before_copy(self):
         data=reviewed_fixture()
         data["files"][0]["sizeBytes"]=900_000_001

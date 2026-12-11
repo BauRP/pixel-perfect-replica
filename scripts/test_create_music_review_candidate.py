@@ -40,7 +40,7 @@ class CandidateTests(TestCase):
                 self.assertIsNone(data["reviewedBy"])
                 self.assertEqual(data["reviewStatus"],"UNAPPROVED")
                 self.assertEqual(data["distributionPolicy"]["status"],"BLOCKED")
-                self.assertEqual(data["distributionPolicy"]["allowedLicenses"],["Apache-2.0","MIT","Apache-2.0 WITH LLVM-exception"])
+                self.assertEqual(data["distributionPolicy"]["allowedLicenses"],["Apache-2.0","MIT","Apache-2.0 WITH LLVM-exception","BSD-3-Clause"])
                 self.assertTrue(any(b["component"]=="RapidJSON" and b["license"]=="MIT"
                                     for b in data["distributionPolicy"]["additionalReview"]))
                 self.assertTrue(any(b["component"]=="Exact distribution evidence"
@@ -66,7 +66,12 @@ class CandidateTests(TestCase):
                 "sourceUrl":"https://example.invalid/source"}]}
         # Synthetic authorized control only, NOT a license decision for MNN.
         require_reviewed_native_inputs(review,actual)
-        for field,value in (("sha256","b"*64),("path","other.cpp"),("license","BSD-3-Clause"),
+        bsd=copy.deepcopy(review)
+        bsd["files"][0]["license"]="Apache-2.0 AND BSD-3-Clause"
+        bsd["files"][1]["license"]="BSD-3-Clause"
+        bsd["reviewedNativeInputs"][0]["license"]="BSD-3-Clause"
+        require_reviewed_native_inputs(bsd,actual) # synthetic permission contract only
+        for field,value in (("sha256","b"*64),("path","other.cpp"),("license","BSD-2-Clause"),
                             ("noticePath","missing"),("owner","")):
             modified=copy.deepcopy(review);modified["reviewedNativeInputs"][0][field]=value
             with self.subTest(field=field),self.assertRaises(ValueError):

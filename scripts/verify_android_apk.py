@@ -12,9 +12,9 @@ from html.parser import HTMLParser
 import sys
 import zipfile
 try:
-    from .assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor, reviewed_decoder_status
+    from .assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor, reviewed_decoder_status, require_bsd3_notice
 except ImportError:
-    from assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor, reviewed_decoder_status
+    from assemble_reviewed_music_bundle import require_music_license_clearance, require_candidate_variant_clearance, preflight, require_reviewed_velocity_calibration, require_reviewed_codec_descriptor, reviewed_decoder_status, require_bsd3_notice
 
 def u16(b,p): return struct.unpack_from("<H",b,p)[0]
 def u32(b,p): return struct.unpack_from("<I",b,p)[0]
@@ -164,6 +164,8 @@ def verify_packaged_music(z,music_entries,root=""):
                 digest.update(chunk)
         if digest.hexdigest()!=item["sha256"]:
             raise ValueError("Packaged music asset checksum mismatch: "+name)
+        if item["role"]=="notice" and "BSD-3-Clause" in item["license"]:
+            require_bsd3_notice(item["license"],z.read(name).decode("utf-8"))
         if item["role"] in ("mnn-arm64","synth-arm64"):
             with z.open(name) as library:
                 if elf_load_alignment(library,z.getinfo(name).file_size)<16384:

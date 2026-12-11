@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -104,6 +104,25 @@ test("LLVM exception is allowed but not covered by ordinary Apache or a label al
     const result=execute(f.folder);assert.equal(result.status,0,result.stderr);
     artifact.license="Apache-2.0 WITH Classpath-exception-2.0";save(f);
     assert.notEqual(execute(f.folder).status,0);
+  }finally{rmSync(f.folder,{recursive:true,force:true});}
+});
+test("BSD-3-Clause requires original terms and does not allow other BSD variants",()=>{
+  const f=fixture();
+  try{
+    const notice=f.manifest.files.find(x=>x.role==="notice");
+    const artifact=f.manifest.files.find(x=>x.role==="mnn-arm64");
+    artifact.license="Apache-2.0 AND BSD-3-Clause";save(f);
+    assert.match(execute(f.folder).stderr,/does not cover declared terms/);
+    notice.license=artifact.license;save(f);
+    assert.match(execute(f.folder).stderr,/does not contain BSD-3-Clause terms/);
+    const original=readFileSync(resolve("docs/fermata-license-review/skia-m69-original-LICENSE"));
+    const bytes=Buffer.concat([Buffer.from("Apache License Version 2.0\n"),original]);
+    writeFileSync(join(f.root,notice.path),bytes);
+    notice.sha256=hash(bytes);notice.sizeBytes=bytes.length;save(f);
+    const result=execute(f.folder);assert.equal(result.status,0,result.stderr);
+    for(const invalid of ["BSD-2-Clause","BSD-4-Clause","Apache-2.0 OR BSD-3-Clause"]){
+      artifact.license=invalid;save(f);assert.notEqual(execute(f.folder).status,0);
+    }
   }finally{rmSync(f.folder,{recursive:true,force:true});}
 });
 test("rejects external symlinks in place of the bundle root",()=>{

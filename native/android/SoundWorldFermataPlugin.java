@@ -484,7 +484,15 @@ public final class SoundWorldFermataPlugin extends Plugin {
         "Apache-2.0 WITH LLVM-exception".equals(license)||
         "Apache-2.0 AND Apache-2.0 WITH LLVM-exception".equals(license)||
         "MIT AND Apache-2.0 WITH LLVM-exception".equals(license)||
-        "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception".equals(license);
+        "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception".equals(license)||
+        "BSD-3-Clause".equals(license)||
+        "Apache-2.0 AND BSD-3-Clause".equals(license)||
+        "MIT AND BSD-3-Clause".equals(license)||
+        "Apache-2.0 AND MIT AND BSD-3-Clause".equals(license)||
+        "Apache-2.0 WITH LLVM-exception AND BSD-3-Clause".equals(license)||
+        "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause".equals(license)||
+        "MIT AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause".equals(license)||
+        "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause".equals(license);
   }
   private static boolean noticeCovers(String artifact,String notice){
     if(!allowedMusicLicense(artifact)||!allowedMusicLicense(notice))return false;
@@ -503,6 +511,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
        (!normalized.contains("llvm exceptions to the apache 2.0 license")||
         !normalized.contains("embedded into an object form")||
         !normalized.contains("with respect to the combined software")))return false;
+    if(license.contains("BSD-3-Clause")){
+      String bsd=text.replaceAll("(?m)^\\s*(?://|\\*)\\s?","").toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+"," ");
+      for(String marker:new String[]{"copyright","redistribution and use in source and binary forms","redistributions of source code must retain","redistributions in binary form must reproduce","may be used to endorse or promote","disclaimer","as is"})
+        if(!bsd.contains(marker))return false;
+    }
     return true;
   }
 

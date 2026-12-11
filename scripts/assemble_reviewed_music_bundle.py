@@ -30,8 +30,8 @@ REQUIRED = {
     "instruments/sonivox-embedded-bank.json":"soundbank",
 }
 
-ALLOWED_LICENSES = ("Apache-2.0", "MIT", "Apache-2.0 AND MIT", "Apache-2.0 WITH LLVM-exception", "Apache-2.0 AND Apache-2.0 WITH LLVM-exception", "MIT AND Apache-2.0 WITH LLVM-exception", "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception")
-ALLOWED_BASE_LICENSES = ["Apache-2.0","MIT","Apache-2.0 WITH LLVM-exception"]
+ALLOWED_LICENSES = ("Apache-2.0", "MIT", "Apache-2.0 AND MIT", "Apache-2.0 WITH LLVM-exception", "Apache-2.0 AND Apache-2.0 WITH LLVM-exception", "MIT AND Apache-2.0 WITH LLVM-exception", "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception", "BSD-3-Clause", "Apache-2.0 AND BSD-3-Clause", "MIT AND BSD-3-Clause", "Apache-2.0 AND MIT AND BSD-3-Clause", "Apache-2.0 WITH LLVM-exception AND BSD-3-Clause", "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause", "MIT AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause", "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause")
+ALLOWED_BASE_LICENSES = ["Apache-2.0","MIT","Apache-2.0 WITH LLVM-exception","BSD-3-Clause"]
 
 def notice_size_limit(path):
     # The two exact original NDK notices exceed the normal 500 KB bound.
@@ -41,6 +41,16 @@ def license_terms(value):
     if value not in ALLOWED_LICENSES:
         raise ValueError("Unsupported license expression")
     return set(value.split(" AND "))
+
+def require_bsd3_notice(license, text):
+    """Require actual three-clause terms, not merely a license label."""
+    if "BSD-3-Clause" not in license_terms(license):
+        return
+    normalized=" ".join(re.sub(r"(?m)^\s*(?://|\*)\s?", "", text).lower().split())
+    required=["copyright","redistribution and use in source and binary forms","redistributions of source code must retain","redistributions in binary form must reproduce","may be used to endorse or promote","disclaimer","as is"]
+    if not all(marker in normalized for marker in required):
+        raise ValueError("License evidence does not contain BSD-3-Clause terms")
+
 
 def preflight(data):
     """Check independent review BEFORE copying hundreds of MB."""
