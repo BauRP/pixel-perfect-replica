@@ -717,3 +717,13 @@ it("does not publish LIVE after a startup-stage observer synchronously stops the
   finish(stopped);
   await expect(stopping).resolves.toMatchObject({ok:true});
 });
+
+
+it("retains an actual failed Play admission reason across Player remount",async()=>{
+  const engine=createFermataSessionEngine({authorize:async()=>({ok:false,code:"UNAVAILABLE",message:"ARM64 недоступен"}),favorites:()=>[]});
+  expect(await engine.startLiveSession(settings)).toMatchObject({ok:false,code:"UNAVAILABLE"});
+  await vi.waitFor(()=>{
+    const reopened=vi.fn();const off=engine.observeEngineState(reopened);off();
+    expect(reopened).toHaveBeenCalledWith("UNAVAILABLE","ARM64 недоступен");
+  });
+});

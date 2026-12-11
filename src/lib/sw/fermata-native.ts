@@ -9,7 +9,7 @@ import { withNativeDeadline } from "./native-call-deadline";
 import type { FermataHeader } from "./fermata-conditioning";
 import {prepareFermataPrefix} from "./fermata-prefix";
 import {splitFermataAtomicBars} from "./fermata-atomic-bars";
-import {collectFermataDiagnosticSegment, type FermataDiagnosticCollection} from "./fermata-diagnostic-collection";
+import {collectFermataDiagnosticSegment, FermataGeneratedCandidateRejected, type FermataDiagnosticCollection} from "./fermata-diagnostic-collection";
 import {consumePreparedFermataMidi} from "./fermata-prepared-midi";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import {matchesProjectFermataVelocity,type FermataDecoderStatus} from "./fermata-velocity-profile";
@@ -241,7 +241,12 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
     if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
     const timeoutMs=remainingFermataGenerationMs(samplingDeadline);
     value=await native.generateIds({tokenIds:[...ids],maxTokens,diversity:sampling,maxPerformance,operationId,audioSessionId,timeoutMs});
-  }catch(error){throw nativeFermataError(error);}
+  }catch(error){
+    if(!signal?.aborted&&performance.now()<samplingDeadline&&error&&typeof error==="object"&&
+       (error as {code?:unknown}).code==="FERMATA_CANDIDATE_REJECTED")
+      throw new FermataGeneratedCandidateRejected();
+    throw nativeFermataError(error);
+  }
   finally{
     signal?.removeEventListener("abort",cancel);
     // Keep the ownership guard until both native completion and cancellation

@@ -127,6 +127,11 @@ public final class SoundWorldFermataPromptPolicy {
   /** Called synchronously by JNI on the same inference worker. Only new
    * original IDs are inspected, with the supplied prefix applied once.
    * This is not a decoder or permission to play the generated music. */
+  // Only a valid original token ID rejected by the musical grammar is a
+  // stochastic candidate rejection. Invalid IDs/batches stay hard failures.
+  public static final class GeneratedCandidateRejected extends IllegalArgumentException {
+    GeneratedCandidateRejected(IllegalArgumentException cause){super("Invalid generated musical candidate",cause);}
+  }
   public static final class GeneratedOutputGuard {
     private final PrefixState state;
     private final String[] vocabulary;
@@ -149,8 +154,9 @@ public final class SoundWorldFermataPromptPolicy {
         throw new IllegalArgumentException("Invalid generated Fermata batch");
       try{
         for(int id:ids){
-          if(id<0||id>=vocabulary.length)throw new IllegalArgumentException("Unknown original token ID");
-          state.accept(vocabulary[id],true);
+          if(id<0||id>=vocabulary.length||vocabulary[id]==null)throw new IllegalArgumentException("Unknown original token ID");
+          try{state.accept(vocabulary[id],true);}
+          catch(IllegalArgumentException rejected){throw new GeneratedCandidateRejected(rejected);}
           remaining--;
         }
       }catch(IllegalArgumentException error){failed=true;throw error;}

@@ -994,6 +994,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         boolean ownsModel=false;
         JSObject response=null;
         String failure=null;
+        String failureCode=null;
         String stage="проверка подготовленной модели";
         final java.util.concurrent.atomic.AtomicReference<String> systemStopReason=new java.util.concurrent.atomic.AtomicReference<>();
         try {
@@ -1146,6 +1147,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new SoundWorldNativeLibraryIntegrity.DeadlineExpired();
           response=result;
         }catch(SoundWorldNativeLibraryIntegrity.DeadlineExpired e){failure="Истекло время музыкальной генерации";}
+        catch(SoundWorldFermataPromptPolicy.GeneratedCandidateRejected e){
+          if(android.os.SystemClock.elapsedRealtime()-generationStarted>=timeoutMs)failure="Истекло время музыкальной генерации";
+          else{failure="Fermata создала недопустимую последовательность нот";failureCode="FERMATA_CANDIDATE_REJECTED";}
+        }
         catch(Exception | LinkageError e){
           // Only fixed, non-sensitive messages from the actual local JNI
           // implementation are exposed. Never disclose paths or raw exceptions.
@@ -1167,6 +1172,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         if(destroyed||!request.audioSessionAvailable())call.reject("Музыкальная генерация остановлена");
         else if(cancelled.get())call.reject(systemStopReason.get()!=null?systemStopReason.get():"Музыкальная генерация остановлена");
         else if(response!=null)call.resolve(response);
+        else if(failureCode!=null)call.reject(failure,failureCode);
         else call.reject(failure==null?"MNN: локальные вычисления недоступны":failure);
       });
     }catch(RejectedExecutionException e){

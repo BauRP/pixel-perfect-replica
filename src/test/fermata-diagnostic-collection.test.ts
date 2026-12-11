@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
-import {collectFermataDiagnosticSegment,collectFermataCompleteContext,collectFermataPlayableContext,collectFermataPlayableResult} from "../lib/sw/fermata-diagnostic-collection";
+import {collectFermataDiagnosticSegment,collectFermataCompleteContext,collectFermataPlayableContext,collectFermataPlayableResult,FermataGeneratedCandidateRejected} from "../lib/sw/fermata-diagnostic-collection";
 import {fermataRun37} from "./fixtures/fermata-run37";
 import {fermataRun39} from "./fixtures/fermata-run39";
 import {vi} from "vitest";
@@ -302,4 +302,27 @@ describe("single composition deadline during collection and admission",()=>{
       await expect(collectFermataPlayableResult(header,async()=>raw,signal(),false,async tokens=>tokens,100)).resolves.toEqual(raw);
     }finally{clock.mockRestore();}
   });
+});
+
+
+it("replaces only a typed native rejected candidate once under the original live deadline",async()=>{
+  const h=createFermataHeader({genre:"classical",ensemble:"solo",tempoBpm:60,keySignature:0,mode:"major",numerator:3,denominator:4,programs:[0],drums:false});
+  if(!h.ok)throw Error(h.reason);
+  const clock=vi.spyOn(performance,"now").mockReturnValue(0);
+  const actual=fermataRun39.tokens;
+  let calls=0;
+  try{
+    const result=await collectFermataPlayableResult(h.value,async previous=>{
+      expect(previous).toEqual([]);
+      if(++calls===1)throw new FermataGeneratedCandidateRejected();
+      return actual;
+    },signal(),false,async raw=>raw,90_000);
+    expect(result).toEqual(actual);expect(calls).toBe(2);
+    calls=0;
+    await expect(collectFermataPlayableResult(h.value,async()=>{calls++;throw new FermataGeneratedCandidateRejected();},signal(),false,async raw=>raw,90_000)).rejects.toBeInstanceOf(FermataGeneratedCandidateRejected);
+    expect(calls).toBe(2);
+    calls=0;clock.mockReturnValue(61_000);
+    await expect(collectFermataPlayableResult(h.value,async()=>{calls++;throw new FermataGeneratedCandidateRejected();},signal(),false,async raw=>raw,90_000)).rejects.toBeInstanceOf(FermataGeneratedCandidateRejected);
+    expect(calls).toBe(1);
+  }finally{clock.mockRestore();}
 });

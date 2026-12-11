@@ -64,6 +64,11 @@ export async function collectFermataDiagnosticSegment(
  * A usable intermediate BAR is not a complete composition. Request the
  * available context first; only extend a genuinely open, growing prefix.
  * The caller owns the single overall deadline and cancellation. */
+/** Typed native proof that the actual model candidate failed musical grammar.
+ * Never construct from arbitrary error text or malformed bridge receipts. */
+export class FermataGeneratedCandidateRejected extends Error{
+  constructor(){super("Fermata создала недопустимую последовательность нот");this.name="FermataGeneratedCandidateRejected";}
+}
 class FermataContextExhaustedError extends Error{
   constructor(){super("Fermata complete context ended without natural EOS: original window exhausted");this.name="FermataContextExhaustedError";}
 }
@@ -113,8 +118,9 @@ export async function collectFermataCompleteContext(
  * monotonic deadline; slow but valid rejected output can be retried if at
  * least 30 seconds remain. Standalone diagnostics retain their 20s cutoff.
  * Never repair, repeat or extend a rejected composition.
- * Native, grammar, programming, cancellation and complexity errors are
- * deliberately not retried. Return the admitted decoded value, not a second
+ * Only the typed native generated-candidate grammar rejection may share
+ * the existing one-candidate retry. Other grammar, native, programming,
+ * cancellation and complexity errors are deliberately not retried. Return the admitted decoded value, not a second
  * projection of the same candidate. */
 export async function collectFermataPlayableResult<T>(
   header:Readonly<FermataHeader>,generate:FermataPrefixGenerator,signal:AbortSignal,
@@ -135,7 +141,8 @@ export async function collectFermataPlayableResult<T>(
     try{
       receipt=await collectCompleteReceipt(header,generate,signal,deadline);
     }catch(error){
-      if(!(error instanceof FermataContextExhaustedError))throw error;
+      if(!(error instanceof FermataContextExhaustedError)&&
+         !(deadline!==undefined&&error instanceof FermataGeneratedCandidateRejected))throw error;
       if(!canRetry(attempt))throw error;
       continue;
     }

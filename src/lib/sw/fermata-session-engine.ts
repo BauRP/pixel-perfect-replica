@@ -248,7 +248,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
         owner=null;delete current.controls;delete current.retained;delete current.holdState;
         publish(final.ok?(abort.signal.aborted?current.target:"IDLE"):
           final.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR",
-          !final.ok&&current.admitted&&!abort.signal.aborted?final.message:undefined);
+          !final.ok&&!abort.signal.aborted?final.message:undefined);
       }
       return final;
     });
