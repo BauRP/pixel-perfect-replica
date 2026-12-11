@@ -238,6 +238,19 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertIn("Render real MIDI using the same Sonivox code as Android",convert)
         self.assertIn("needs: [original-tokenizer, convert, android-runtime, android-synth, review-inventory]",source)
 
+    def test_fresh_music_probe_uses_real_generation_not_saved_receipts(self):
+        root=APK_WORKFLOW.parents[2]
+        source=(APK_WORKFLOW.parent/"fermata-mnn.yml").read_text(encoding="utf-8")
+        step=source.split("name: Generate fresh Fermata composition",1)[1].split("  android-runtime:",1)[0]
+        self.assertIn("[fresh-music]",step)
+        self.assertIn("scripts.fermata_fresh_host_pcm",step)
+        self.assertIn("sonivox-host-build/soundworld-sonivox-host",step)
+        script=(root/"scripts/fermata_fresh_host_pcm.py").read_text(encoding="utf-8")
+        for required in ("--collect-sequence-evidence","fermata-render-original.ts","verify_conversion_files",
+                         'report.get("pcmSha256")!=sha(pcm)','"playbackVerified":False'):
+            self.assertIn(required,script)
+        self.assertNotIn("src/test/fixtures",script)
+
     def test_fermata_velocity_json_is_actual_json_not_escaped_newline(self):
         source=(APK_WORKFLOW.parent/"fermata-mnn.yml").read_text(encoding="utf-8")
         block=next(body for body in shell_step_bodies(source) if "export-long-receipt" in body)
