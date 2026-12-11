@@ -15,7 +15,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Restore pinned original INT8 conversion (read only)
@@ -59,3 +59,22 @@ jobs:
           timeout 600 "$build/soundworld_fermata_mnn" "$PWD/fermata-conversion/mnn/config.json" "$RUNNER_TEMP/prompts.ids" "$RUNNER_TEMP/candidate.ids"
           cat "$RUNNER_TEMP/candidate.ids"
           python3 -m scripts.fermata_host_compare compare "$RUNNER_TEMP/baseline.ids" "$RUNNER_TEMP/candidate.ids" "$RUNNER_TEMP/prompts.ids" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare fresh native music rendering tools
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[fresh-native-music]')
+        uses: oven-sh/setup-bun@v2
+      - name: Generate and render a fresh score with the isolated text-only native candidate
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[fresh-native-music]')
+        run: |
+          set -euo pipefail
+          python3 -m unittest scripts.test_run_fermata_mnn
+          git clone --no-checkout https://github.com/M-HT/sonivox.git "$RUNNER_TEMP/sonivox-fresh-source"
+          git -C "$RUNNER_TEMP/sonivox-fresh-source" checkout --detach d07f6b355fbdfe79d60f0cb9192cbd8a317737e7
+          test "$(git -C "$RUNNER_TEMP/sonivox-fresh-source" rev-parse HEAD)" = d07f6b355fbdfe79d60f0cb9192cbd8a317737e7
+          cmake -S scripts/sonivox-host -B "$RUNNER_TEMP/sonivox-fresh-build" -DCMAKE_BUILD_TYPE=Release -DSONIVOX_SOURCE="$RUNNER_TEMP/sonivox-fresh-source"
+          cmake --build "$RUNNER_TEMP/sonivox-fresh-build" --target soundworld-sonivox-host -j2
+          python3 -m scripts.fermata_fresh_host_pcm fermata-conversion/mnn \
+            "$RUNNER_TEMP/sonivox-fresh-build/soundworld-sonivox-host" \
+            "$RUNNER_TEMP/fermata-fresh-native" \
+            --native "$RUNNER_TEMP/MNN-candidate-build/soundworld_fermata_mnn" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'Fresh text-only native host PCM; not Android execution or distribution approval.' >> "$GITHUB_STEP_SUMMARY"
