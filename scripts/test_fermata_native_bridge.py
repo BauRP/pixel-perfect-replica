@@ -61,7 +61,7 @@ class FermataNativeContract(unittest.TestCase):
     def test_live_sensor_shutdown_precedes_audio_drain_and_cleanup(self):
         session=src("src/lib/sw/fermata-session.ts")
         self.assertIn('sessionAbort.signal.addEventListener("abort",stopCapture,{once:true})',session)
-        self.assertIn("if(externalCancelled?.()===true)sessionAbort.abort()",session)
+        self.assertIn("if(externalCancelled?.()===true||(deadline!==undefined&&(!Number.isFinite(deadline)||performance.now()>=deadline)))sessionAbort.abort()",session)
         self.assertLess(session.index("    stopCapture();"),session.index("const drained=await drainNativeAudioSink"))
         self.assertIn("options,prepareCapture,closeCurrent",session)
         self.assertIn("closed=true;capture.revoke();",session)
