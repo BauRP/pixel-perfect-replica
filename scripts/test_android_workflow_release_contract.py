@@ -154,7 +154,7 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         for script in (local,native):
             result=subprocess.run(["bash","-n"],input=script,text=True,capture_output=True)
             self.assertEqual(result.returncode,0,result.stderr)
-        ordered=("if [[ -e android || -L android ]]","require_review(ROOT)",
+        ordered=("if [[ -e android || -L android ]]","require_review(ROOT,private_test=os.environ.get",
                  "cmp -s offline-music-review/manifest.json offline-music/manifest.json",
                  "node scripts/validate-offline-music-assets.mjs --require-complete",
                  "bun install --frozen-lockfile","SOUNDWORLD_REVIEWED_MUSIC_BUILD=1",
