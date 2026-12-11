@@ -193,5 +193,133 @@ class ApkReleasePublishingTests(unittest.TestCase):
         self.assertEqual((summary, outputs), ("", ""))
 
 
+
+class ReviewedMusicDeliveryTests(unittest.TestCase):
+    """No real upload, approval or playback: controlled test fixtures only."""
+    def setUp(self):
+        from scripts import publish_reviewed_music_apk as reviewed
+        from unittest.mock import patch
+        self.reviewed=reviewed
+        self.patch=patch
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root=Path(temp.name)
+        self.apk=self.root/"input.apk"
+        self.apk.write_bytes(b"fixture only")
+        self.tools=self.root/"36.0.0"
+        self.tools.mkdir()
+        for name in ("apksigner","zipalign"):
+            (self.tools/name).touch()
+        self.source="a"*40
+        self.package={"apkSha256":hashlib.sha256(self.apk.read_bytes()).hexdigest(),
+                      "apkBytes":self.apk.stat().st_size,"reviewManifestSha256":"b"*64}
+        self.playback={**self.package,"schemaVersion":1,"sourceCommit":self.source,
+                       "androidInferenceVerified":True,"freshGenerationVerified":True,
+                       "playbackVerified":True,"deviceAbi":"arm64-v8a",
+                       "durationSeconds":64,"pcmSha256":"c"*64}
+        self.evidence=self.root/"playback.json"
+        self.auth=self.root/"authorization.json"
+        self.write_evidence()
+
+    def write_evidence(self):
+        self.evidence.write_text(json.dumps(self.playback))
+        self.authorization={**self.package,"schemaVersion":1,"sourceCommit":self.source,
+                            "allowPublicRelease":True,"authorizedBy":"test fixture only",
+                            "androidPlaybackEvidenceSha256":hashlib.sha256(self.evidence.read_bytes()).hexdigest()}
+        self.auth.write_text(json.dumps(self.authorization))
+
+    def check_auth(self):
+        self.reviewed.require_release_authorization(self.authorization,self.playback,
+            hashlib.sha256(self.evidence.read_bytes()).hexdigest(),self.package,self.source)
+
+    def test_exact_authorization(self):
+        self.check_auth()
+        for key,value in (("allowPublicRelease",False),("apkSha256","e"*64),
+                          ("reviewManifestSha256","e"*64),("sourceCommit","e"*40),
+                          ("androidPlaybackEvidenceSha256","e"*64)):
+            with self.subTest(key=key):
+                old=self.authorization[key]
+                self.authorization[key]=value
+                with self.assertRaises(ValueError):
+                    self.check_auth()
+                self.authorization[key]=old
+
+    def test_host_pcm_or_short_generation_cannot_authorize_release(self):
+        for key,value in (("androidInferenceVerified",False),("freshGenerationVerified",False),
+                          ("playbackVerified",False),("durationSeconds",59),("deviceAbi","x86_64")):
+            with self.subTest(key=key):
+                old=self.playback[key]
+                self.playback[key]=value
+                self.write_evidence()
+                with self.assertRaisesRegex(ValueError,"fresh Android playback"):
+                    self.check_auth()
+                self.playback[key]=old
+
+    def run_delivery(self, failure=None):
+        r=self.reviewed
+        calls=[]
+        assets=[]
+        tag=f"soundworld-reviewed-music-42-{self.source[:12]}-{self.package['apkSha256'][:12]}"
+        draft=True
+        def api(*args):
+            nonlocal draft
+            calls.append(args)
+            if args[0].endswith("/commits/"+self.source):
+                return {"sha":self.source}
+            if args[:2]==("--method","POST"):
+                return {"id":123,"tag_name":tag,"draft":True,
+                        "target_commitish":self.source,"prerelease":True}
+            if args[:2]==("--method","PATCH"):
+                draft=False
+                return {}
+            if "/git/ref/tags/" in args[0]:
+                return {"ref":"refs/tags/"+tag,"object":{"type":"commit","sha":self.source}}
+            return {"id":123,"tag_name":tag,"target_commitish":self.source,
+                    "draft":draft,"prerelease":True,"assets":assets}
+        def command(args,**kwargs):
+            calls.append(tuple(args))
+            if args[:3]==["gh","release","upload"]:
+                for name in args[4:-2]:
+                    path=Path(name)
+                    assets.append({"name":path.name,"state":"uploaded","size":path.stat().st_size,
+                        "digest":"sha256:"+hashlib.sha256(path.read_bytes()).hexdigest(),
+                        "browser_download_url":f"https://github.com/{r.REPO}/releases/download/{tag}/{path.name}"})
+                if failure=="digest":
+                    assets[0]["digest"]="sha256:"+"0"*64
+        def gate(*args):
+            if failure=="blocked":
+                raise ValueError("review blocked")
+            return self.package
+        with self.patch.object(r,"require_selected_apk_review",side_effect=gate), \
+             self.patch.object(r,"verify_apk_inventory"),self.patch.object(r,"verify_apk_manifest"), \
+             self.patch.object(r,"gh_json",side_effect=api),self.patch.object(r,"checked_command",side_effect=command):
+            if failure:
+                with self.assertRaises(ValueError):
+                    r.publish(self.apk,self.tools,self.auth,self.evidence,self.source,"42","1.2.3",root=self.root)
+                return calls,None
+            result=r.publish(self.apk,self.tools,self.auth,self.evidence,self.source,"42","1.2.3",root=self.root)
+            return calls,result
+
+    def test_blocked_review_never_calls_github(self):
+        calls,_=self.run_delivery("blocked")
+        self.assertEqual(calls,[])
+
+    def test_exact_reviewed_release_is_draft_until_assets_verified(self):
+        calls,result=self.run_delivery()
+        self.assertTrue(result["published"])
+        self.assertEqual(result["apkSha256"],self.package["apkSha256"])
+        post=next(i for i,x in enumerate(calls) if x[:2]==("--method","POST"))
+        upload=next(i for i,x in enumerate(calls) if x[:3]==("gh","release","upload"))
+        patch=next(i for i,x in enumerate(calls) if x[:2]==("--method","PATCH"))
+        self.assertLess(post,upload)
+        self.assertLess(upload,patch)
+        self.assertIn("draft=true",calls[post])
+        self.assertTrue(result["downloadUrl"].endswith("/soundworld-reviewed-debug.apk"))
+
+    def test_wrong_uploaded_digest_never_makes_draft_public(self):
+        calls,_=self.run_delivery("digest")
+        self.assertFalse(any(x[:2]==("--method","PATCH") for x in calls))
+        self.assertTrue(any(x[:4]==("gh","api","--method","DELETE") for x in calls))
+
 if __name__ == "__main__":
     unittest.main()
