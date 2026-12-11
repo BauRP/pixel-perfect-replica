@@ -142,9 +142,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python3 -m scripts.publish_private_music_apk --deliver-private \
+          if ! python3 -m scripts.publish_private_music_apk --deliver-private \
             --apk "$RUNNER_TEMP/owner-private-test/soundworld-private-music-test.apk" \
             --receipt "$RUNNER_TEMP/owner-private-test/verification.json" \
             --build-tools "$RUNNER_TEMP/sw-android-sdk/build-tools/36.0.0" \
-            --source-commit "$GITHUB_SHA" | tee "$RUNNER_TEMP/music-draft-handoff.json"
+            --source-commit "$GITHUB_SHA" | tee "$RUNNER_TEMP/music-draft-handoff.json"; then
+            echo '## Музыкальная APK собрана, но GitHub Releases не подтвердил сохранение' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Причина отказа указана в журнале шага. Ссылка на APK не подтверждена.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("Verified downloadable music APK (unpublished draft): "+d["privateReleasePage"])' "$RUNNER_TEMP/music-draft-handoff.json" >> "$GITHUB_STEP_SUMMARY"

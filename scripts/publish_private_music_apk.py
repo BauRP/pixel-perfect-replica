@@ -9,6 +9,9 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+import re
+import subprocess
+import time
 
 from scripts.publish_reviewed_music_apk import checked_command, gh_json, hex_digest, read_small_json
 from scripts.prepare_local_reviewed_aab import require_selected_apk_review
@@ -25,14 +28,62 @@ APK_NAME = "soundworld-private-music-test.apk"
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def github_error(error):
+    # gh captures stderr in gh_json. Keep the real HTTP classification without
+    # exposing tokens, signed asset URLs or arbitrary server response bodies.
+    raw = error.stderr or ""
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    match = re.search(r"\bHTTP\s+(\d{3})\b", raw, re.IGNORECASE)
+    status = int(match.group(1)) if match else None
+    messages = {401: "authentication refused", 403: "access denied",
+                404: "resource not found", 422: "request rejected",
+                429: "rate limited", 500: "server error", 502: "bad gateway",
+                503: "service unavailable", 504: "gateway timeout"}
+    # Some installations return the denial text without an HTTP prefix.
+    if status is None and "resource not accessible by integration" in raw.lower():
+        status = 403
+    return status, ("HTTP "+str(status)+" ("+messages.get(status,"request failed")+")"
+                    if status is not None else "GitHub CLI failed without a reported HTTP status")
+
+
+def read_with_retry(action, label):
+    # Only read/download operations are safe to repeat. Never retry a write
+    # after an access refusal or ambiguous create; no credentials fallback.
+    for attempt in range(3):
+        try:
+            return action()
+        except subprocess.CalledProcessError as error:
+            status, detail = github_error(error)
+            if status not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise RuntimeError(label+": "+detail) from None
+        except subprocess.TimeoutExpired:
+            if attempt == 2:
+                raise RuntimeError(label+": timed out") from None
+        time.sleep(2 ** attempt)
+
+
+def create_draft(*args):
+    try:
+        return gh_json(*args)
+    except subprocess.CalledProcessError as error:
+        _, detail = github_error(error)
+        raise RuntimeError("GitHub draft creation failed: "+detail+
+                           "; APK build succeeded but no release ID was confirmed") from None
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("GitHub draft creation timed out; no release ID confirmed") from None
+
+
 def require_existing_destination(source):
     # Explicit fixed repository and actual source commit; visibility is unchanged.
-    repo = gh_json(API)
+    repo = read_with_retry(lambda: gh_json(API), "Read project repository")
     if (repo.get("full_name") != DEST or repo.get("owner", {}).get("login") != OWNER
         or repo.get("fork") is not False or repo.get("archived") is not False
         or repo.get("default_branch") != "main"):
         raise ValueError("Existing SoundWorld AR repository required")
-    if not hex_digest(source, 40) or gh_json(API + "/commits/" + source).get("sha") != source:
+    if not hex_digest(source, 40) or read_with_retry(
+        lambda: gh_json(API + "/commits/" + source), "Read source commit"
+    ).get("sha") != source:
         raise ValueError("GitHub did not confirm exact source commit")
     return source
 
@@ -94,7 +145,7 @@ def deliver(apk, receipt_path, tools, source, *, root=ROOT):
         target = require_existing_destination(source)
         tag = "owner-private-" + source[:12] + "-" + package["apkSha256"][:12]
         releases = API + "/releases"
-        created = gh_json("--method", "POST", releases, "-f", "tag_name=" + tag,
+        created = create_draft("--method", "POST", releases, "-f", "tag_name=" + tag,
                           "-f", "target_commitish=" + target,
                           "-f", "name=SoundWorld AR music test APK - unpublished draft",
                           "-f", "body=Full music technical test APK. Draft only; not cleared for public distribution.",
@@ -109,19 +160,31 @@ def deliver(apk, receipt_path, tools, source, *, root=ROOT):
                 raise ValueError("Unexpected private draft")
             if require_existing_destination(source) != target:
                 raise ValueError("Private destination changed before transfer")
-            checked_command(["gh", "release", "upload", tag, *(str(p) for p in files), "--repo", DEST], timeout=900)
+            try:
+                checked_command(["gh", "release", "upload", tag, *(str(p) for p in files), "--repo", DEST],
+                                timeout=900, stderr=subprocess.PIPE)
+            except subprocess.CalledProcessError as error:
+                _, detail = github_error(error)
+                raise RuntimeError("GitHub draft asset upload failed: "+detail) from None
             if require_existing_destination(source) != target:
                 raise ValueError("Private destination changed during transfer")
-            url, asset_id = verify_private_draft(gh_json(endpoint), release_id, tag, target, files)
+            def read_draft():
+                return read_with_retry(lambda: gh_json(endpoint), "Read uploaded draft")
+            url, asset_id = verify_private_draft(read_draft(), release_id, tag, target, files)
             # Download the actual draft asset using the authenticated API, and
             # compare its bytes before declaring a usable owner handoff.
             downloaded = temp / "downloaded.apk"
-            with downloaded.open("wb") as output:
-                checked_command(["gh", "api", "-H", "Accept: application/octet-stream",
-                                 API + "/releases/assets/" + str(asset_id)], stdout=output, timeout=900)
+            def download():
+                # Truncate on every attempt so partial previous bytes cannot
+                # become an apparently valid combined download.
+                with downloaded.open("wb") as output:
+                    checked_command(["gh", "api", "-H", "Accept: application/octet-stream",
+                                     API + "/releases/assets/" + str(asset_id)],
+                                    stdout=output, stderr=subprocess.PIPE, timeout=900)
+            read_with_retry(download, "Download verified draft APK")
             if downloaded.stat().st_size != package["apkBytes"] or digest(downloaded) != package["apkSha256"]:
                 raise ValueError("Authenticated draft download differs from verified APK")
-            if verify_private_draft(gh_json(endpoint), release_id, tag, target, files) != (url, asset_id):
+            if verify_private_draft(read_draft(), release_id, tag, target, files) != (url, asset_id):
                 raise ValueError("Draft changed during download verification")
             if digest(staged) != package["apkSha256"] or digest(copied_receipt) != receipt_hash:
                 raise ValueError("Private build changed during transfer")

@@ -323,6 +323,34 @@ class ReviewedMusicDeliveryTests(unittest.TestCase):
 
 
 class OwnerPrivateMusicDeliveryTests(unittest.TestCase):
+
+    def test_draft_create_reports_actual_denial_and_does_not_retry_write(self):
+        from unittest.mock import patch
+        from scripts import publish_private_music_apk as private
+        error=subprocess.CalledProcessError(1,["gh"],stderr="gh: Resource not accessible by integration (HTTP 403)")
+        with patch.object(private,"gh_json",side_effect=error) as request, patch.object(private.time,"sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError,"HTTP 403.*no release ID"):
+                private.create_draft("--method","POST",private.API+"/releases")
+            request.assert_called_once()
+            sleep.assert_not_called()
+
+    def test_read_only_transient_recovery_and_no_permission_retry(self):
+        from unittest.mock import patch, Mock
+        from scripts import publish_private_music_apk as private
+        temporary=subprocess.CalledProcessError(1,["gh"],stderr=b"gh: HTTP 503")
+        denied=subprocess.CalledProcessError(1,["gh"],stderr="gh: HTTP 403")
+        with patch.object(private.time,"sleep") as sleep:
+            read=Mock(side_effect=[temporary,temporary,{"id":123}])
+            self.assertEqual(private.read_with_retry(read,"read"),{"id":123})
+            self.assertEqual(read.call_count,3)
+            self.assertEqual(sleep.call_count,2)
+            sleep.reset_mock()
+            read=Mock(side_effect=denied)
+            with self.assertRaisesRegex(RuntimeError,"HTTP 403"):
+                private.read_with_retry(read,"read")
+            read.assert_called_once()
+            sleep.assert_not_called()
+
     def test_destination_must_be_existing_project_and_source(self):
         from unittest.mock import patch
         from scripts import publish_private_music_apk as private
