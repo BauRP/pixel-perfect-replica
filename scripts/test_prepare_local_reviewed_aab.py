@@ -81,6 +81,59 @@ class LocalReviewedAabTests(unittest.TestCase):
         self.assertNotEqual(self.match.call_args.args[0], self.apk)
         self.assertNotEqual(self.match.call_args.args[1], self.aab)
 
+    def test_apk_only_retains_installable_bytes_without_aab(self):
+        receipt = local.prepare(self.root, self.output, self.tools, "42", "1.2.3",
+                                apk_only=True)
+        self.assertNotIn("bundleRelease", self.calls[0][0])
+        self.assertIn("assembleDebug", self.calls[0][0])
+        self.match.assert_not_called()
+        self.assertFalse(any(call[0] in ("aab-inventory", "aab-version")
+                             for call in self.calls))
+        actual = self.output / "soundworld-reviewed-debug.apk"
+        self.assertEqual(actual.read_bytes(), self.apk_bytes)
+        self.assertEqual(receipt["apkSha256"], hashlib.sha256(self.apk_bytes).hexdigest())
+        self.assertEqual(receipt["apkBytes"], len(self.apk_bytes))
+        self.assertEqual(receipt, json.loads((self.output / "verification.json").read_text()))
+        self.assertTrue(receipt["apkSignatureVerified"])
+        self.assertFalse(receipt["productionSigned"] or receipt["playbackVerified"]
+                         or receipt["published"])
+        self.assertEqual({p.name for p in self.output.iterdir()},
+                         {"soundworld-reviewed-debug.apk", "verification.json"})
+
+    def test_apk_only_blocked_review_prevents_build(self):
+        self.review.side_effect = ValueError("blocked")
+        with self.assertRaisesRegex(ValueError, "blocked"):
+            local.prepare(self.root, self.output, self.tools, "42", "1.2.3",
+                          apk_only=True)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(self.output.exists())
+
+    def test_apk_only_wrong_review_prevents_handoff(self):
+        self.review.return_value = b'{"review":"different"}'
+        with self.assertRaisesRegex(ValueError, "differs from selected independent review"):
+            local.prepare(self.root, self.output, self.tools, "42", "1.2.3",
+                          apk_only=True)
+        self.assertFalse(self.output.exists())
+
+    def test_apk_only_failed_verification_prevents_handoff(self):
+        with patch.object(local, "verify_apk_inventory", side_effect=ValueError("invalid APK")):
+            with self.assertRaisesRegex(ValueError, "invalid APK"):
+                local.prepare(self.root, self.output, self.tools, "42", "1.2.3",
+                              apk_only=True)
+        self.assertFalse(self.output.exists())
+
+    def test_apk_only_failed_signature_prevents_handoff(self):
+        original = local.subprocess.run.side_effect
+        def reject_signature(command, **kwargs):
+            if "verify" in command:
+                raise ValueError("invalid signature")
+            return original(command, **kwargs)
+        local.subprocess.run.side_effect = reject_signature
+        with self.assertRaisesRegex(ValueError, "invalid signature"):
+            local.prepare(self.root, self.output, self.tools, "42", "1.2.3",
+                          apk_only=True)
+        self.assertFalse(self.output.exists())
+
     def test_blocked_review_prevents_build_and_handoff(self):
         self.review.side_effect = ValueError("blocked")
         with self.assertRaisesRegex(ValueError, "blocked"):
