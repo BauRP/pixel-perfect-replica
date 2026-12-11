@@ -1,13 +1,34 @@
 /** Developer-only reader for independent calibration; never imported by Android.
- * Exact format 0/1 note matching, without quantization or guessed note-offs.
+ * Exact format 0/1 note matching; optional rounded-grid exploration is coverage only.
  */
 import type {FermataCompatibleTimeline} from "../src/lib/sw/fermata-compatible-timeline";
 import {freezeFermataVelocityCalibration} from "../src/lib/sw/fermata-score-integrity";
 
 type RefNote=Readonly<{track:number;channel:number;program:number;pitch:number;startTick:number;endTick:number;velocity:number}>;
-type RefMidi=Readonly<{notes:readonly RefNote[];tempos:readonly {tick:number;quarterUs:number}[];meters:readonly {tick:number;meter:string}[]}>;
+type RefMidi=Readonly<{timing:ReferenceTiming;division:number;notes:readonly RefNote[];tempos:readonly {tick:number;quarterUs:number}[];meters:readonly {tick:number;meter:string}[]}>;
 function fail(reason:string):never{throw Error("Reference MIDI: "+reason);}
-export function readFermataReferenceMidi(data:Uint8Array):RefMidi{
+export type ReferenceTiming = "exact" | "rounded-grid-coverage";
+/** Invert a declared nearest-tick export only when the original 24-TPQN
+ * tick is uniquely recoverable and forward rounding reproduces the file.
+ * This is exploratory coverage, not proof of the source exporter. */
+export function referenceGridTick(tick:number,division:number,timing:ReferenceTiming):number{
+  const n=tick*24;
+  if(!Number.isSafeInteger(tick)||tick<0||tick>0x7fffffff||
+     !Number.isSafeInteger(division)||division<1||division>=32768||!Number.isSafeInteger(n))
+    throw Error("Reference MIDI: invalid grid time");
+  if(timing==="exact"){
+    if(n%division!==0)throw Error("Reference MIDI: event outside original 24-tick grid");
+    return n/division;
+  }
+  if(timing!=="rounded-grid-coverage"||division<24)
+    throw Error("Reference MIDI: non-unique or unsupported rounded grid");
+  const original=Math.round(n/division);
+  if(Math.round(original*division/24)!==tick)
+    throw Error("Reference MIDI: event outside declared rounded 24-tick grid");
+  return original;
+}
+
+export function readFermataReferenceMidi(data:Uint8Array,timing:ReferenceTiming="exact"):RefMidi{
   if(data.length<14||data.length>4*1024*1024)fail("invalid size");
   const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
   const tag=(at:number)=>String.fromCharCode(...data.subarray(at,at+4));
@@ -15,11 +36,9 @@ export function readFermataReferenceMidi(data:Uint8Array):RefMidi{
   const format=view.getUint16(8),count=view.getUint16(10),division=view.getUint16(12);
   if((format!==0&&format!==1)||count<1||count>256||(format===0&&count!==1)||division<1||division>=32768)
     fail("unsupported format or time division");
-  const exact=(tick:number)=>{
-    const n=tick*24;
-    if(!Number.isSafeInteger(n)||n%division!==0)fail("event outside original 24-tick grid");
-    return n/division;
-  };
+  if(timing!=="exact"&&timing!=="rounded-grid-coverage")fail("unknown timing mode");
+  if(timing==="rounded-grid-coverage"&&division<24)fail("non-unique rounded grid");
+  const exact=(tick:number)=>referenceGridTick(tick,division,timing);
   let offset=14;
   const notes:RefNote[]=[],tempos:RefMidi["tempos"][number][]=[],meters:RefMidi["meters"][number][]=[];
   const channelOwners=new Map<number,number>();
@@ -92,7 +111,7 @@ export function readFermataReferenceMidi(data:Uint8Array):RefMidi{
     if(!ended)fail("missing end of track");
   }
   if(offset!==data.length||!notes.length)fail("trailing bytes or empty reference");
-  return {notes:Object.freeze(notes),tempos:Object.freeze(tempos),meters:Object.freeze(meters)};
+  return {timing,division,notes:Object.freeze(notes),tempos:Object.freeze(tempos),meters:Object.freeze(meters)};
 }
 
 /** Unique melodic programs and one drum slot identify musical parts without
@@ -167,6 +186,7 @@ export function collectFermataReferenceCoverage(pairs:readonly RefPair[]):Fermat
   return Object.freeze({values:Object.freeze(values),pairCounts:Object.freeze(pairCounts),missingBins:Object.freeze(missingBins)});
 }
 export function recoverFermataReferenceCalibration(pairs:readonly RefPair[]):readonly number[]{
+  if(pairs.some(pair=>pair.midi.timing!=="exact"))fail("rounded-grid evidence is coverage only");
   const coverage=collectFermataReferenceCoverage(pairs);
   if(coverage.missingBins.length)fail("incomplete evidence "+(16-coverage.missingBins.length)+"/16 bins");
   return freezeFermataVelocityCalibration(coverage.values);

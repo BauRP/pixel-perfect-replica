@@ -95,6 +95,20 @@ describe("paired reference MIDI import",()=>{
     const same=decodeFermataCompatibleTimeline(["<BAR>","<TRK_0>",...note(3),...note(3),"<EOS>"],header);
     expect(()=>observeFermataReferencePair(same,ref(28,76))).toThrow("conflicting bin");
   });
+  it("explores 220 PPQN nearest-grid references without promoting them to original calibration",()=>{
+    const x=pair([0,1]);
+    const body=[0,192,0,0,144,60,4,9,128,60,0,0,144,61,12,9,128,61,0,...end];
+    const bytes=smf([meta.concat(end),body],220);
+    expect(()=>readFermataReferenceMidi(bytes)).toThrow("outside original");
+    const midi=readFermataReferenceMidi(bytes,"rounded-grid-coverage");
+    expect(midi.division).toBe(220);
+    expect(midi.notes.map(n=>[n.startTick,n.endTick])).toEqual([[0,1],[1,2]]);
+    expect(collectFermataReferenceCoverage([{timeline:x.timeline,midi}]).values.slice(0,2)).toEqual([4,12]);
+    expect(()=>recoverFermataReferenceCalibration([{timeline:x.timeline,midi}])).toThrow("coverage only");
+    const wrong=[...body];wrong[7]=10;
+    expect(()=>readFermataReferenceMidi(smf([meta.concat(end),wrong],220),"rounded-grid-coverage")).toThrow("outside declared");
+    expect(()=>readFermataReferenceMidi(smf([meta.concat(end),body],12),"rounded-grid-coverage")).toThrow("non-unique");
+  });
   it("rejects overlapping, orphaned, unfinished, off-grid or cross-track notes",()=>{
     for(const input of [
       smf([[0,144,60,67,0,60,68,...end]]),
