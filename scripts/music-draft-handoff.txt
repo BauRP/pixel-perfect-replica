@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: afac1e5f3e7c402fc4331a876ad5049cb014afab
-request: §278 — strict MIDI cache type fix and ordered note-event merge
+source-code-commit: a36aacc90e5826c6714708039ea2f7a43f3d45f4
+request: §279 — reuse exact validated production score snapshot before MIDI serialization
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
