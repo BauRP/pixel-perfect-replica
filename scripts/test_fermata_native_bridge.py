@@ -463,7 +463,7 @@ class FermataNativeContract(unittest.TestCase):
     def test_native_runtime_verifies_installed_library_bytes_before_loading(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         integrity=src("native/android/SoundWorldNativeLibraryIntegrity.java")
-        for name,role,deadline in (("fermata_mnn","mnn-arm64","expired"),("sonivox","synth-arm64","()->false")):
+        for name,role,deadline in (("fermata_mnn","mnn-arm64","expired"),("sonivox","synth-arm64","expired")):
             self.assertLess(native.index('"libsoundworld_'+name+'.so","'+role+'",cancelled,'+deadline+')'),
                             native.index('System.loadLibrary("soundworld_'+name+'")'))
         self.assertEqual(native.count("SoundWorldNativeLibraryIntegrity.verify(in,size,expected,cancelled,expired)"),2)
