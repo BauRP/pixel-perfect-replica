@@ -265,6 +265,38 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
         self.assertIn('actual!=item["sha256"]',check)
         self.assertNotIn("cache-hit",check)
 
+    def test_reviewed_native_cache_loss_recovers_exact_components_in_order(self):
+        source=APK_WORKFLOW.read_text(encoding="utf-8")
+        native=source.split("name: Restore exact ARM64 MNN runtime",1)[1].split("name: Assemble reviewed offline package",1)[0]
+        self.assertIn("id: reviewed_mnn",native)
+        self.assertIn("id: reviewed_synth",native)
+        self.assertNotIn("fail-on-cache-miss:",native)
+        self.assertNotIn("actions/cache/save",native)
+        ordered=("name: Reconstruct reviewed Sonivox", "name: Verify recovered or cached Sonivox",
+                 "name: Reconstruct reviewed ordinary ARM64 MNN", "name: Verify recovered or cached ordinary MNN",
+                 "name: Rebuild exact independently cleared text-only MNN",
+                 "name: Match all native music binaries")
+        self.assertEqual(sorted(native.index(name) for name in ordered),
+                         [native.index(name) for name in ordered])
+        synth=native.split(ordered[0],1)[1].split(ordered[1],1)[0]
+        self.assertIn("steps.reviewed_synth.outputs.cache-hit != 'true'",synth)
+        self.assertIn("bash scripts/build_sonivox_arm64.sh",synth)
+        self.assertIn('rm -rf -- "$RUNNER_TEMP/sw-android-sdk" "$RUNNER_TEMP/android-cli" "$RUNNER_TEMP/android-cli.zip"',synth)
+        ordinary=native.split(ordered[2],1)[1].split(ordered[3],1)[0]
+        self.assertIn("steps.reviewed_mnn.outputs.cache-hit != 'true'",ordinary)
+        self.assertIn("variant == 'ordinary'",ordinary)
+        self.assertIn("bash scripts/build_ordinary_fermata_arm64.sh",ordinary)
+        for start,end,command in ((ordered[1],ordered[2],"scripts.verify_cached_sonivox_arm64"),
+                                  (ordered[3],ordered[4],"scripts.verify_cached_fermata_arm64")):
+            verify=native.split(start,1)[1].split(end,1)[0]
+            self.assertIn(command,verify)
+            self.assertNotIn("cache-hit",verify)
+        binding=native.split(ordered[-1],1)[1]
+        self.assertIn("REVIEWED_MANIFEST_SHA256",binding)
+        self.assertIn("preflight(json.loads(raw))",binding)
+        self.assertIn('digest(path)!=entry["sha256"]',binding)
+        self.assertIn("instruments/sonivox-embedded-bank.json",binding)
+
     def test_ordinary_native_cache_reuses_only_exact_recipe_and_evidence(self):
         workflow=APK_WORKFLOW.parent/"fermata-mnn.yml"
         source=workflow.read_text(encoding="utf-8")
