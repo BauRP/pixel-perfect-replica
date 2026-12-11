@@ -321,5 +321,104 @@ class ReviewedMusicDeliveryTests(unittest.TestCase):
         self.assertFalse(any(x[:2]==("--method","PATCH") for x in calls))
         self.assertTrue(any(x[:4]==("gh","api","--method","DELETE") for x in calls))
 
+
+class OwnerPrivateMusicDeliveryTests(unittest.TestCase):
+    def test_destination_must_be_existing_project_and_source(self):
+        from unittest.mock import patch
+        from scripts import publish_private_music_apk as private
+        repo={"full_name":private.DEST,"private":False,"visibility":"public",
+              "owner":{"login":"BauRP","type":"User"},"fork":False,"archived":False,
+              "default_branch":"main"}
+        def check(metadata=repo, remote="a"*40):
+            with patch.object(private,"gh_json",side_effect=[metadata,{"sha":remote}]):
+                return private.require_existing_destination("a"*40)
+        self.assertEqual(check(),"a"*40)
+        for metadata in ({**repo,"full_name":"BauRP/other"},{**repo,"fork":True},
+                         {**repo,"archived":True}):
+            with self.assertRaises(ValueError):
+                check(metadata)
+        with self.assertRaises(ValueError):
+            check(remote="b"*40)
+
+    def run_private_delivery(self, failure=None):
+        from unittest.mock import patch
+        from scripts import publish_private_music_apk as private
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            apk=root/"input.apk"
+            apk.write_bytes(b"private test fixture")
+            tools=root/"36.0.0"
+            tools.mkdir()
+            package={"apkSha256":hashlib.sha256(apk.read_bytes()).hexdigest(),
+                     "apkBytes":apk.stat().st_size,"reviewManifestSha256":"b"*64}
+            source="a"*40
+            target=source
+            receipt={**package,"schemaVersion":1,"sourceCommit":source,"package":"kz.soundworld.ar",
+                     "versionCode":1,"versionName":"0.0.1-private-test",
+                     "reviewScope":"owner-authorized-private-test","independentReviewVerified":False,
+                     "publicDistributionApproved":False,"productionSigned":False,"published":False,
+                     "apkSignatureVerified":True,"playbackVerified":False}
+            path=root/"verification.json"
+            path.write_text(json.dumps(receipt))
+            tag="owner-private-"+source[:12]+"-"+package["apkSha256"][:12]
+            assets=[]
+            calls=[]
+            draft={"id":321,"tag_name":tag,"target_commitish":target,"draft":True,
+                   "prerelease":True,"published_at":None,
+                   "html_url":"https://github.com/"+private.DEST+"/releases/tag/"+tag}
+            def api(*args):
+                calls.append(args)
+                if args[:2]==("--method","POST"):
+                    return draft
+                return {**draft,"assets":assets,"draft":failure!="published"}
+            def command(args,**kwargs):
+                calls.append(tuple(args))
+                if args[:3]==["gh","release","upload"]:
+                    for name in args[4:-2]:
+                        p=Path(name)
+                        asset_id=len(assets)+1
+                        assets.append({"name":p.name,"state":"uploaded","size":p.stat().st_size,
+                            "id":asset_id,"url":"https://api.github.com/"+private.API+"/releases/assets/"+str(asset_id),
+                            "digest":"sha256:"+hashlib.sha256(p.read_bytes()).hexdigest()})
+                    if failure=="digest":
+                        assets[0]["digest"]="sha256:"+"0"*64
+                if args[:3]==["gh","api","-H"]:
+                    kwargs["stdout"].write(b"wrong bytes" if failure=="download" else apk.read_bytes())
+            def destination(selected):
+                if failure=="public":
+                    raise ValueError("not existing repository")
+                return selected
+            with patch.object(private,"require_existing_destination",side_effect=destination), \
+                 patch.object(private,"require_selected_apk_review",return_value=package), \
+                 patch.object(private,"verify_apk_inventory"),patch.object(private,"verify_apk_manifest"), \
+                 patch.object(private,"gh_json",side_effect=api),patch.object(private,"checked_command",side_effect=command):
+                if failure:
+                    with self.assertRaises(ValueError):
+                        private.deliver(apk,path,tools,source,root=root)
+                    result=None
+                else:
+                    result=private.deliver(apk,path,tools,source,root=root)
+            return calls,result
+
+    def test_success_remains_private_draft_never_publishes(self):
+        calls,result=self.run_private_delivery()
+        self.assertFalse(result["published"])
+        self.assertTrue(result["draft"])
+        self.assertTrue(result["downloadVerified"])
+        self.assertTrue(any(c[:2]==("--method","POST") and "draft=true" in c for c in calls))
+        self.assertTrue(any(c[:3]==("gh","release","upload") for c in calls))
+        self.assertFalse(any(c[:2]==("--method","PATCH") for c in calls))
+
+    def test_wrong_destination_never_creates_or_uploads_release(self):
+        calls,_=self.run_private_delivery("public")
+        self.assertFalse(any(c[:2]==("--method","POST") or c[:3]==("gh","release","upload") for c in calls))
+
+    def test_wrong_digest_or_published_state_cleans_only_created_draft(self):
+        for failure in ("digest","published","download"):
+            with self.subTest(failure=failure):
+                calls,_=self.run_private_delivery(failure)
+                self.assertTrue(any(c[:4]==("gh","api","--method","DELETE") and c[-1].endswith("/321") for c in calls))
+                self.assertFalse(any(c[:2]==("--method","PATCH") for c in calls))
+
 if __name__ == "__main__":
     unittest.main()

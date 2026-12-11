@@ -15,13 +15,15 @@ on:
       - '.github/workflows/fermata-text-only-candidate.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -74,15 +76,15 @@ jobs:
           echo 'END UNAPPROVED TEXT-ONLY REVIEW INVENTORY'
           echo 'Diagnostic candidate only. Full source and distribution provenance, real inference and independent license clearance remain mandatory.' >> "$GITHUB_STEP_SUMMARY"
       - uses: oven-sh/setup-bun@v2
-        if: contains(github.event.head_commit.message, '[private-music-test]')
+        if: (contains(github.event.head_commit.message, '[private-music-test]') || contains(github.event.head_commit.message, '[music-draft-handoff]'))
         with:
           bun-version: "1.4.4"
       - uses: actions/setup-node@v4
-        if: contains(github.event.head_commit.message, '[private-music-test]')
+        if: (contains(github.event.head_commit.message, '[private-music-test]') || contains(github.event.head_commit.message, '[music-draft-handoff]'))
         with:
           node-version: "22"
       - name: Compile actual owner-authorized private music test APK (never publish)
-        if: contains(github.event.head_commit.message, '[private-music-test]')
+        if: (contains(github.event.head_commit.message, '[private-music-test]') || contains(github.event.head_commit.message, '[music-draft-handoff]'))
         run: |
           set -euo pipefail
           export ANDROID_HOME="$RUNNER_TEMP/sw-android-sdk"
@@ -100,4 +102,16 @@ jobs:
             --output-dir "$RUNNER_TEMP/owner-private-test" --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
             --source-commit "$GITHUB_SHA" --review-sha256 "$sha" --version-code 1 --version-name 0.0.1-private-test
           cat "$RUNNER_TEMP/owner-private-test/verification.json" >> "$GITHUB_STEP_SUMMARY"
-          # Neither the APK nor model bytes may leave this runner.
+          # Ordinary private test builds retain bytes only on the runner.
+      - name: Save verified music test APK in this repository's Releases draft
+        if: github.repository == 'BauRP/pixel-perfect-replica' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[music-draft-handoff]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m scripts.publish_private_music_apk --deliver-private \
+            --apk "$RUNNER_TEMP/owner-private-test/soundworld-private-music-test.apk" \
+            --receipt "$RUNNER_TEMP/owner-private-test/verification.json" \
+            --build-tools "$RUNNER_TEMP/sw-android-sdk/build-tools/36.0.0" \
+            --source-commit "$GITHUB_SHA" | tee "$RUNNER_TEMP/music-draft-handoff.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("Verified downloadable music APK (unpublished draft): "+d["privateReleasePage"])' "$RUNNER_TEMP/music-draft-handoff.json" >> "$GITHUB_STEP_SUMMARY"
