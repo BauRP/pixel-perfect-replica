@@ -1,0 +1,88 @@
+{
+  "buildEvidenceSha256": "9ad04bd5b62e10b905b2d58933be0d9995628414e24bc70533e626ea950bdc80",
+  "candidateVariant": "isolated-text-only-mnn",
+  "files": [
+    {
+      "path": "evidence/mnn/receipt.json",
+      "sha256": "21e9e3bad5864c542341945e22e20518c3ead00f64d163a271f9a2f84a69907e",
+      "sizeBytes": 347003
+    },
+    {
+      "path": "evidence/mnn/soundworld-link-extract.tsv",
+      "sha256": "a1dcc0348b4f3be9df1215f40620568d5d97a82dc0c600d1c48daec46ed1d3d8",
+      "sizeBytes": 80534
+    },
+    {
+      "path": "evidence/mnn/soundworld-link.map",
+      "sha256": "1a9268f283177b2805baf313ffbddac709402d4cdc417164134f3ee872808b80",
+      "sizeBytes": 5724590
+    },
+    {
+      "path": "evidence/sonivox/receipt.json",
+      "sha256": "34b99dd7bb9cc8cfa9442533e7008cc8af52c08398a404e555f6f13e94953253",
+      "sizeBytes": 96023
+    },
+    {
+      "path": "evidence/sonivox/soundworld-link-extract.tsv",
+      "sha256": "e2eb7b886ba98c2f8f19386c3fe6e65cdca34b23d0e741544944b157e6f3882b",
+      "sizeBytes": 9954
+    },
+    {
+      "path": "evidence/sonivox/soundworld-link.map",
+      "sha256": "72505d3d32477268cb9ac1c5de22e1088c5130d4dcd3705ff11f22eaa139ab49",
+      "sizeBytes": 708369
+    },
+    {
+      "path": "licenses/FERMATA_UPSTREAM_README.md",
+      "sha256": "4903fa6a6796a8a5a11423712ef906184e3592d945e6b14d83be76c2767ec7ff",
+      "sizeBytes": 8278
+    },
+    {
+      "path": "licenses/FLATBUFFERS_LICENSE",
+      "sha256": "7ec9661a8afafab1eee3523d6f1a193eff76314a5ab10b4ce96aefd87621b0c3",
+      "sizeBytes": 11342
+    },
+    {
+      "path": "licenses/HALF_LICENSE",
+      "sha256": "1269110471a5506d5cc9c115c57b855206f69a90cc57bbbf27860907067ed946",
+      "sizeBytes": 1100
+    },
+    {
+      "path": "licenses/MNN_LICENSE",
+      "sha256": "a830d59c4f98d110e0540d0581efada06192ba6e798434307d1794b07a290302",
+      "sizeBytes": 11346
+    },
+    {
+      "path": "licenses/MNN_TEXT_ONLY_MODIFICATIONS.txt",
+      "sha256": "e029f062c858246a4b06ea27f736712a598738fbb2fb56e6cfd080389106595a",
+      "sizeBytes": 1538
+    },
+    {
+      "path": "licenses/NDK_NOTICE",
+      "sha256": "4d5224d1c0b54ffa88b0dc0088191638fdbb7227835095dfb98f7f66b416a323",
+      "sizeBytes": 522923
+    },
+    {
+      "path": "licenses/NDK_TOOLCHAIN_NOTICE",
+      "sha256": "cbe3237be53c0a819f8df6aac5358fdee848eee3b6571b4e2ca20767ebd7465e",
+      "sizeBytes": 806124
+    },
+    {
+      "path": "licenses/RAPIDJSON_LICENSE",
+      "sha256": "a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
+      "sizeBytes": 5152
+    },
+    {
+      "path": "licenses/SONIVOX_LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "sizeBytes": 11358
+    },
+    {
+      "path": "licenses/SONIVOX_NOTICE",
+      "sha256": "6a5fe4db492fc7ff3c78d5531c51e74cd29ff9caba8105aed95d6b8ec2effc9d",
+      "sizeBytes": 565
+    }
+  ],
+  "reviewStatus": "UNAPPROVED",
+  "schemaVersion": 1
+}
