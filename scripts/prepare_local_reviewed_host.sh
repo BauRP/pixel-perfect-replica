@@ -8,6 +8,7 @@ if [[ -e android || -L android ]]; then
 fi
 # No dependency installation, generated host or reviewed web build before clearance.
 python3 -c 'from scripts.prepare_local_reviewed_aab import require_review, ROOT; require_review(ROOT)'
+cmp -s offline-music-review/manifest.json offline-music/manifest.json || { echo "Assembled music manifest differs from selected independent review" >&2; exit 1; }
 node scripts/validate-offline-music-assets.mjs --require-complete
 bun install --frozen-lockfile
 SOUNDWORLD_REVIEWED_MUSIC_BUILD=1 bun run build:android:web

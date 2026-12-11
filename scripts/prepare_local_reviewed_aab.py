@@ -4,12 +4,14 @@
 Run as a module from the checkout. No download, signing, publication or approval.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import zipfile
 
 from scripts.assemble_reviewed_music_bundle import (
     digest, preflight, require_music_license_clearance,
@@ -28,11 +30,21 @@ def require_review(root):
     review = root / "offline-music-review/manifest.json"
     if review.is_symlink() or not review.is_file():
         raise ValueError("Independent reviewed music manifest is required")
-    data = json.loads(review.read_text(encoding="utf-8"))
+    raw = review.read_bytes()
+    data = json.loads(raw.decode("utf-8"))
     preflight(data)
     policy = require_music_license_clearance()
     require_candidate_variant_clearance(data, policy)
     require_reviewed_velocity_calibration(data)
+    return raw
+
+
+def require_packaged_review(path, name, expected):
+    with zipfile.ZipFile(path) as archive:
+        entries = [entry for entry in archive.infolist() if entry.filename == name]
+        if (len(entries) != 1 or entries[0].file_size != len(expected)
+                or archive.read(entries[0]) != expected):
+            raise ValueError('Packaged music manifest differs from selected independent review')
 
 
 def prepare(root, output, build_tools, version_code, version_name):
@@ -45,7 +57,7 @@ def prepare(root, output, build_tools, version_code, version_name):
     output = output.resolve()
     if output.is_relative_to(root) or not output.parent.is_dir():
         raise ValueError("Output must be outside the checkout in an existing local directory")
-    require_review(root)
+    review_bytes = require_review(root)
     android = root / "android"
     wrapper = android / ("gradlew.bat" if os.name == "nt" else "gradlew")
     if not wrapper.is_file() or not (android / "app/build.gradle").is_file():
@@ -69,6 +81,8 @@ def prepare(root, output, build_tools, version_code, version_name):
         staged_aab = Path(temp) / "soundworld-unsigned.aab"
         shutil.copyfile(apk, staged_apk)
         shutil.copyfile(aab, staged_aab)
+        require_packaged_review(staged_apk, "assets/offline-music/manifest.json", review_bytes)
+        require_packaged_review(staged_aab, "base/assets/offline-music/manifest.json", review_bytes)
         verify_apk_inventory(staged_apk, require_music=True)
         verify_apk_manifest(staged_apk, expected)
         subprocess.run([str(apksigner.resolve()), "verify", "--min-sdk-version", "31", "--verbose", str(staged_apk)], check=True)
@@ -79,6 +93,7 @@ def prepare(root, output, build_tools, version_code, version_name):
         receipt = {
             "schemaVersion": 1, "package": "kz.soundworld.ar",
             "versionCode": expected[0], "versionName": expected[1],
+            "reviewManifestSha256": hashlib.sha256(review_bytes).hexdigest(),
             "aabSha256": digest(staged_aab), "matchingApkSha256": digest(staged_apk),
             "aabBytes": staged_aab.stat().st_size,
             "signed": False, "published": False,

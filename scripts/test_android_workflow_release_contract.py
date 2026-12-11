@@ -155,6 +155,7 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
             result=subprocess.run(["bash","-n"],input=script,text=True,capture_output=True)
             self.assertEqual(result.returncode,0,result.stderr)
         ordered=("if [[ -e android || -L android ]]","require_review(ROOT)",
+                 "cmp -s offline-music-review/manifest.json offline-music/manifest.json",
                  "node scripts/validate-offline-music-assets.mjs --require-complete",
                  "bun install --frozen-lockfile","SOUNDWORLD_REVIEWED_MUSIC_BUILD=1",
                  "test -s dist-android/reviewed-music-web.json","npx cap add android",

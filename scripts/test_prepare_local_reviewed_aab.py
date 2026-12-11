@@ -1,9 +1,11 @@
 """Local handoff tests use non-app bytes and substitute the expensive build/checks."""
 import hashlib
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from scripts import prepare_local_reviewed_aab as local
@@ -29,15 +31,23 @@ class LocalReviewedAabTests(unittest.TestCase):
         self.apk = self.android / "app/build/outputs/apk/debug/app-debug.apk"
         self.aab = self.android / "app/build/outputs/bundle/release/app-release.aab"
         self.calls = []
+        self.review_bytes = b'{"review":"selected"}'
+        def archive_bytes(name):
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr(name, self.review_bytes)
+            return buffer.getvalue()
+        self.apk_bytes = archive_bytes("assets/offline-music/manifest.json")
+        self.aab_bytes = archive_bytes("base/assets/offline-music/manifest.json")
         def run(command, **kwargs):
             self.calls.append((command, kwargs))
             if "assembleDebug" in command:
-                for path, contents in ((self.apk, b"apk fixture"), (self.aab, b"aab fixture")):
+                for path, contents in ((self.apk, self.apk_bytes), (self.aab, self.aab_bytes)):
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(contents)
         def record(name):
             return lambda *args, **kwargs: self.calls.append((name, args, kwargs))
-        self.review = self.start_patch("require_review")
+        self.review = self.start_patch("require_review", return_value=self.review_bytes)
         self.configure = self.start_patch("configure")
         self.start_patch("subprocess.run", side_effect=run)
         self.start_patch("verify_apk_inventory", side_effect=record("apk-inventory"))
@@ -60,11 +70,12 @@ class LocalReviewedAabTests(unittest.TestCase):
         self.configure.assert_called_once_with(self.gradle, "42", "1.2.3")
         self.assertIn("clean", self.calls[0][0])
         self.assertIn("bundleRelease", self.calls[0][0])
-        self.assertEqual((self.output / "soundworld-unsigned.aab").read_bytes(), b"aab fixture")
+        self.assertEqual((self.output / "soundworld-unsigned.aab").read_bytes(), self.aab_bytes)
         self.assertEqual(receipt, json.loads((self.output / "verification.json").read_text()))
-        self.assertEqual(receipt["aabSha256"], hashlib.sha256(b"aab fixture").hexdigest())
-        self.assertEqual(receipt["matchingApkSha256"], hashlib.sha256(b"apk fixture").hexdigest())
+        self.assertEqual(receipt["aabSha256"], hashlib.sha256(self.aab_bytes).hexdigest())
+        self.assertEqual(receipt["matchingApkSha256"], hashlib.sha256(self.apk_bytes).hexdigest())
         self.assertEqual((receipt["versionCode"], receipt["versionName"]), (42, "1.2.3"))
+        self.assertEqual(receipt["reviewManifestSha256"], hashlib.sha256(self.review_bytes).hexdigest())
         self.assertFalse(receipt["signed"] or receipt["published"])
         self.assertEqual({p.name for p in self.output.iterdir()}, {"soundworld-unsigned.aab", "verification.json"})
         self.assertNotEqual(self.match.call_args.args[0], self.apk)
@@ -77,6 +88,23 @@ class LocalReviewedAabTests(unittest.TestCase):
         self.configure.assert_not_called()
         self.assertEqual(self.calls, [])
         self.assertFalse(self.output.exists())
+
+    def test_different_selected_review_never_retains_other_music_bundle(self):
+        self.review.return_value = b'{"review":"previous"}'
+        with self.assertRaisesRegex(ValueError, "differs from selected independent review"):
+            self.prepare()
+        self.assertFalse(self.output.exists())
+        self.match.assert_not_called()
+
+    def test_aab_review_mismatch_rejects_even_with_matching_apk(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("base/assets/offline-music/manifest.json", b'{"review":"previous"}')
+        self.aab_bytes = buffer.getvalue()
+        with self.assertRaisesRegex(ValueError, "differs from selected independent review"):
+            self.prepare()
+        self.assertFalse(self.output.exists())
+        self.match.assert_not_called()
 
     def test_failed_pair_verification_never_retains_aab(self):
         self.match.side_effect = ValueError("different bytes")
