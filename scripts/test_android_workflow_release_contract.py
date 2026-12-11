@@ -177,6 +177,19 @@ class AndroidWorkflowReleaseContract(unittest.TestCase):
             self.assertIn("if: github.event_name != 'workflow_dispatch' || !inputs.require_music_bundle",section)
         self.assertIn("context=SoundWorld/ReviewedMusicBuild",source)
 
+    def test_cloud_reviewed_apk_binds_preflight_manifest_to_verified_final_archive(self):
+        source = APK_WORKFLOW.read_text(encoding="utf-8")
+        selection = source.split("name: Select independently cleared MNN variant", 1)[1].split("name: Setup Bun", 1)[0]
+        self.assertIn('print("manifest_sha256="+hashlib.sha256(raw).hexdigest())', selection)
+        web = source.split("name: Compile reviewed Android music entry", 1)[1].split("name: Stage optional", 1)[0]
+        self.assertIn("steps.reviewed_music_variant.outputs.manifest_sha256", web)
+        self.assertLess(web.index("cmp -s offline-music-review/manifest.json offline-music/manifest.json"), web.index("bun run build:android:web"))
+        verify = source.split("name: Verify offline model and supported Android floor in built APK", 1)[1].split("name: Compile unsigned diagnostic", 1)[0]
+        self.assertIn("steps.reviewed_music_variant.outputs.manifest_sha256", verify)
+        self.assertLess(verify.index("zipalign"), verify.index("receipt = require_selected_apk_review"))
+        self.assertIn("playbackVerified=False, published=False", verify)
+        self.assertIn("sha256sum --check /tmp/soundworld-verified-apk.sha256", verify)
+
     def test_text_only_build_is_explicitly_reviewed_and_uses_same_isolated_builder(self):
         source=APK_WORKFLOW.read_text(encoding="utf-8")
         selection=source.split("name: Select independently cleared MNN variant",1)[1].split("name: Restore reviewed model conversion",1)[0]
