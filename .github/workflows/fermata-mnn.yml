@@ -232,7 +232,8 @@ jobs:
             test "$(stat -c%s "$pcm")" -eq "$((frames*4))"
             sha256sum "$midi" "$pcm"
           done
-          bun scripts/fermata-sequence-playback.ts src/test/fixtures/fermata-run43.json "$RUNNER_TEMP/fermata-sequence-parts" | tee -a "$GITHUB_STEP_SUMMARY"
+          bun scripts/fermata-sequence-playback.ts src/test/fixtures/fermata-run43.json "$RUNNER_TEMP/fermata-sequence-parts" \
+            src/test/fixtures/fermata-run49.json "$RUNNER_TEMP/fermata-drum-parts" | tee -a "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/fermata-sequence-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/fermata-ensemble-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/fermata-drum-parts/sequence-receipts.json" >> "$GITHUB_STEP_SUMMARY"
