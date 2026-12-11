@@ -357,15 +357,16 @@ jobs:
           PY
       - name: Restore exact ARM64 MNN runtime
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_music_variant.outputs.variant == 'ordinary'
+        id: reviewed_mnn
         uses: actions/cache/restore@v4
         with:
           path: |
             ${{ runner.temp }}/fermata-arm64/libsoundworld_fermata_mnn.so
             ${{ runner.temp }}/fermata-arm64/evidence
           key: fermata-arm64-mnn-3.6.1-evidence-v2-${{ hashFiles('native/android/fermata-mnn/**', 'scripts/build_ordinary_fermata_arm64.sh', 'scripts/collect_native_music_evidence.py', 'scripts/rapidjson_compiled_inventory.json', 'scripts/ndk_music_inventory.json', 'scripts/remaining_native_compiled_inventory.json', 'scripts/verify_cached_fermata_arm64.py', 'scripts/verify_android_apk.py') }}
-          fail-on-cache-miss: true
       - name: Restore exact ARM64 synthesizer candidate
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
+        id: reviewed_synth
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -373,10 +374,81 @@ jobs:
             ${{ runner.temp }}/sonivox-arm64/sonivox-embedded-bank.json
             ${{ runner.temp }}/sonivox-arm64/evidence
           key: sonivox-candidate-d07f6b3-evidence-v2-${{ hashFiles('native/android/sonivox/**', 'scripts/build_sonivox_arm64.sh', 'scripts/collect_native_music_evidence.py', 'scripts/rapidjson_compiled_inventory.json', 'scripts/ndk_music_inventory.json', 'scripts/remaining_native_compiled_inventory.json', 'scripts/verify_cached_sonivox_arm64.py', 'scripts/verify_android_apk.py') }}
-          fail-on-cache-miss: true
+      # Keep the original pinned compiler recipe and absolute evidence paths.
+      # The native builders use their own SDK, separate from the APK SDK.
+      # Rebuild Sonivox first: the text-only builder consumes its evidence.
+      - name: Reconstruct reviewed Sonivox and embedded bank on cache miss
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_synth.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          test ! -e "$RUNNER_TEMP/sonivox-arm64" && test ! -L "$RUNNER_TEMP/sonivox-arm64"
+          for path in sw-android-sdk android-cli android-cli.zip; do
+            test ! -e "$RUNNER_TEMP/$path" && test ! -L "$RUNNER_TEMP/$path"
+          done
+          bash scripts/build_sonivox_arm64.sh
+          # A second native build must start with a clean dedicated SDK.
+          # Do not delete the library, bank, source or recorded evidence.
+          rm -rf -- "$RUNNER_TEMP/sw-android-sdk" "$RUNNER_TEMP/android-cli" "$RUNNER_TEMP/android-cli.zip"
+      - name: Verify recovered or cached Sonivox and bank before MNN
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/sonivox-arm64"
+          verified="$RUNNER_TEMP/reviewed-sonivox-verify"
+          mkdir "$verified"
+          cp -a "$src/libsoundworld_sonivox.so" "$src/sonivox-embedded-bank.json" "$src/evidence" "$verified/"
+          python3 -m scripts.verify_cached_sonivox_arm64 "$verified" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Reconstruct reviewed ordinary ARM64 MNN on cache miss
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_music_variant.outputs.variant == 'ordinary' && steps.reviewed_mnn.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          test ! -e "$RUNNER_TEMP/fermata-arm64" && test ! -L "$RUNNER_TEMP/fermata-arm64"
+          bash scripts/build_ordinary_fermata_arm64.sh
+      - name: Verify recovered or cached ordinary MNN before assembly
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_music_variant.outputs.variant == 'ordinary'
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/fermata-arm64"
+          verified="$RUNNER_TEMP/reviewed-mnn-verify"
+          mkdir "$verified"
+          cp -a "$src/libsoundworld_fermata_mnn.so" "$src/evidence" "$verified/"
+          python3 -m scripts.verify_cached_fermata_arm64 "$verified" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Rebuild exact independently cleared text-only MNN in isolated directories
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle && steps.reviewed_music_variant.outputs.variant == 'text-only'
         run: bash scripts/build_fermata_text_only_candidate.sh
+
+      - name: Match all native music binaries and bank to selected review
+        if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
+        env:
+          REVIEWED_MANIFEST_SHA256: ${{ steps.reviewed_music_variant.outputs.manifest_sha256 }}
+          REVIEWED_VARIANT: ${{ steps.reviewed_music_variant.outputs.variant }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          from scripts.assemble_reviewed_music_bundle import preflight, digest
+          raw=Path("offline-music-review/manifest.json").read_bytes()
+          if hashlib.sha256(raw).hexdigest()!=os.environ["REVIEWED_MANIFEST_SHA256"]:
+              raise ValueError("Independent review changed")
+          inventory=preflight(json.loads(raw))
+          temp=Path(os.environ["RUNNER_TEMP"])
+          variant=os.environ["REVIEWED_VARIANT"]
+          runtimes={"ordinary":"fermata-arm64","text-only":"fermata-text-only/runtime"}
+          if variant not in runtimes:
+              raise ValueError("Unknown independently reviewed runtime")
+          sources={
+              "libsoundworld_fermata_mnn.so":temp/runtimes[variant]/"libsoundworld_fermata_mnn.so",
+              "libsoundworld_sonivox.so":temp/"sonivox-arm64/libsoundworld_sonivox.so",
+              "instruments/sonivox-embedded-bank.json":temp/"sonivox-arm64/sonivox-embedded-bank.json",
+          }
+          for name,path in sources.items():
+              entry=inventory[name]
+              if (path.is_symlink() or not path.is_file() or path.stat().st_size!=entry["sizeBytes"]
+                  or digest(path)!=entry["sha256"]):
+                  raise ValueError("Native music bytes differ from independent review: "+name)
+          print("Both exact reviewed native libraries and embedded bank matched; not a playback receipt.")
+          PY
 
       - name: Assemble reviewed offline package from matching build outputs
         if: github.event_name == 'workflow_dispatch' && inputs.require_music_bundle
