@@ -202,6 +202,20 @@ class BundlePreflight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"BSD-3-Clause"):
             require_bsd3_notice("BSD-3-Clause","SPDX-License-Identifier: BSD-3-Clause")
 
+    def test_owner_private_test_is_exact_and_never_public(self):
+        from scripts.assemble_reviewed_music_bundle import PRIVATE_TEST_MANIFEST
+        data=json.loads(PRIVATE_TEST_MANIFEST.read_text())
+        preflight(data,private_test=True)
+        self.assertFalse(data["independentReviewVerified"])
+        self.assertFalse(data["publicDistributionApproved"])
+        with self.assertRaisesRegex(ValueError,"cannot be used for distribution"):
+            preflight(data)
+        data["files"][0]["sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"exact owner-authorized"):
+            preflight(data,private_test=True)
+        with self.assertRaises(ValueError):
+            preflight(reviewed_fixture(),private_test=True)
+
     def test_size_and_notice_are_checked_before_copy(self):
         data=reviewed_fixture()
         data["files"][0]["sizeBytes"]=900_000_001

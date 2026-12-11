@@ -1,5 +1,5 @@
 name: Fermata text-only licensing candidate
-# Isolated evidence: no cache, APK packaging, publication, or approval.
+# Isolated evidence; explicit owner-private test can compile an unpublished APK.
 on:
   push:
     branches: [main]
@@ -49,6 +49,8 @@ jobs:
         run: python3 -m scripts.verify_cached_sonivox_arm64 "$RUNNER_TEMP/sonivox-arm64"
       - name: Verify focused combined inventory contract
         run: python3 -m unittest scripts.test_create_text_only_music_review scripts.test_create_music_review_candidate
+      - name: Verify private test admission contract
+        run: python3 -m unittest scripts.test_assemble_reviewed_music_bundle scripts.test_prepare_local_reviewed_aab
       - name: Build isolated ARM64 candidate without known BSD compiler inputs
         run: |
           set -euo pipefail
@@ -64,3 +66,31 @@ jobs:
           cat "$review"
           echo 'END UNAPPROVED TEXT-ONLY REVIEW INVENTORY'
           echo 'Diagnostic candidate only. Full source and distribution provenance, real inference and independent license clearance remain mandatory.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: oven-sh/setup-bun@v2
+        if: contains(github.event.head_commit.message, '[private-music-test]')
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-node@v4
+        if: contains(github.event.head_commit.message, '[private-music-test]')
+        with:
+          node-version: "22"
+      - name: Compile actual owner-authorized private music test APK (never publish)
+        if: contains(github.event.head_commit.message, '[private-music-test]')
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="$RUNNER_TEMP/sw-android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          sha="$(sha256sum docs/fermata-license-review/recovered-run-9/owner-private-test-manifest.json | cut -d' ' -f1)"
+          python3 -m scripts.build_local_reviewed_music_apk --private-test \
+            --conversion fermata-conversion/mnn \
+            --mnn "$RUNNER_TEMP/fermata-text-only/runtime/libsoundworld_fermata_mnn.so" \
+            --synth "$RUNNER_TEMP/sonivox-arm64/libsoundworld_sonivox.so" \
+            --bank-evidence "$RUNNER_TEMP/sonivox-arm64/sonivox-embedded-bank.json" \
+            --synth-evidence "$RUNNER_TEMP/sonivox-arm64/evidence" \
+            --text-only-receipt "$RUNNER_TEMP/text-only-review.json" \
+            --text-only-review-inputs "$RUNNER_TEMP/text-only-review-inputs" \
+            --output-dir "$RUNNER_TEMP/owner-private-test" --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --source-commit "$GITHUB_SHA" --review-sha256 "$sha" --version-code 1 --version-name 0.0.1-private-test
+          cat "$RUNNER_TEMP/owner-private-test/verification.json" >> "$GITHUB_STEP_SUMMARY"
+          # Neither the APK nor model bytes may leave this runner.

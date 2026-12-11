@@ -126,6 +126,11 @@ class LocalReviewedAabTests(unittest.TestCase):
         self.assertEqual({p.name for p in self.output.iterdir()},
                          {"soundworld-reviewed-debug.apk", "verification.json"})
 
+    def test_private_test_cannot_build_aab(self):
+        with self.assertRaisesRegex(ValueError,"cannot build an AAB"):
+            local.prepare(self.root,self.output,self.tools,"42","1.2.3",private_test=True)
+        self.assertFalse(self.output.exists())
+
     def test_apk_only_blocked_review_prevents_build(self):
         self.review.side_effect = ValueError("blocked")
         with self.assertRaisesRegex(ValueError, "blocked"):

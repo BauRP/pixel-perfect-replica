@@ -26,15 +26,16 @@ from scripts.aab_manifest import verify_aab_version
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def require_review(root):
+def require_review(root, *, private_test=False):
     review = root / "offline-music-review/manifest.json"
     if review.is_symlink() or not review.is_file():
         raise ValueError("Independent reviewed music manifest is required")
     raw = review.read_bytes()
     data = json.loads(raw.decode("utf-8"))
-    preflight(data)
-    policy = require_music_license_clearance()
-    require_candidate_variant_clearance(data, policy)
+    preflight(data,private_test=private_test)
+    if not private_test:
+        policy = require_music_license_clearance()
+        require_candidate_variant_clearance(data, policy)
     require_reviewed_velocity_calibration(data)
     return raw
 
@@ -58,7 +59,7 @@ def require_selected_apk_review(apk, root, expected_sha256):
 
 
 def prepare(root, output, build_tools, version_code, version_name, *, apk_only=False,
-            expected_review_sha256=None, source_commit=None):
+            expected_review_sha256=None, source_commit=None, private_test=False):
     if not __debug__:
         raise ValueError("Do not disable Python assertions during release verification")
     expected = validate_version(version_code, version_name)
@@ -68,7 +69,9 @@ def prepare(root, output, build_tools, version_code, version_name, *, apk_only=F
     output = output.resolve()
     if output.is_relative_to(root) or not output.parent.is_dir():
         raise ValueError("Output must be outside the checkout in an existing local directory")
-    review_bytes = require_review(root)
+    if private_test and not apk_only:
+        raise ValueError("Private music test cannot build an AAB")
+    review_bytes = require_review(root,private_test=True) if private_test else require_review(root)
     review_sha256 = hashlib.sha256(review_bytes).hexdigest()
     if expected_review_sha256 is not None and review_sha256 != expected_review_sha256:
         raise ValueError("Selected independent review changed before local build")
@@ -98,7 +101,7 @@ def prepare(root, output, build_tools, version_code, version_name, *, apk_only=F
     aab = android / "app/build/outputs/bundle/release/app-release.aab"
     # Use the exact private copies throughout verification and local delivery.
     with tempfile.TemporaryDirectory(prefix="soundworld-reviewed-", dir=output.parent) as temp:
-        staged_apk = Path(temp) / ("soundworld-reviewed-debug.apk" if apk_only else "matching.apk")
+        staged_apk = Path(temp) / ("soundworld-private-music-test.apk" if private_test else ("soundworld-reviewed-debug.apk" if apk_only else "matching.apk"))
         staged_aab = Path(temp) / "soundworld-unsigned.aab"
         shutil.copyfile(apk, staged_apk)
         if not apk_only:
@@ -106,7 +109,10 @@ def prepare(root, output, build_tools, version_code, version_name, *, apk_only=F
         require_packaged_review(staged_apk, "assets/offline-music/manifest.json", review_bytes)
         if not apk_only:
             require_packaged_review(staged_aab, "base/assets/offline-music/manifest.json", review_bytes)
-        verify_apk_inventory(staged_apk, require_music=True)
+        if private_test:
+            verify_apk_inventory(staged_apk,require_music=True,private_test=True)
+        else:
+            verify_apk_inventory(staged_apk,require_music=True)
         verify_apk_manifest(staged_apk, expected)
         subprocess.run([str(apksigner.resolve()), "verify", "--min-sdk-version", "31", "--verbose", str(staged_apk)], check=True)
         subprocess.run([str(zipalign.resolve()), "-c", "-P", "16", "-v", "4", str(staged_apk)], check=True)
@@ -136,7 +142,9 @@ def prepare(root, output, build_tools, version_code, version_name, *, apk_only=F
                 "aabBytes": staged_aab.stat().st_size,
                 "signed": False, "published": False,
             }
-        if expected_review_sha256 is not None and require_review(root) != review_bytes:
+        if private_test:
+            receipt.update(reviewScope="owner-authorized-private-test",independentReviewVerified=False,publicDistributionApproved=False)
+        if expected_review_sha256 is not None and (require_review(root,private_test=True) if private_test else require_review(root)) != review_bytes:
             raise ValueError("Selected independent review changed before private handoff")
         if source_commit is not None:
             receipt["sourceCommit"] = source_commit

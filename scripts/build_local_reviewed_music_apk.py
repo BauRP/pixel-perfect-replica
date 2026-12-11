@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 
-from scripts.assemble_reviewed_music_bundle import TEXT_ONLY_VARIANT
+from scripts.assemble_reviewed_music_bundle import TEXT_ONLY_VARIANT, PRIVATE_TEST_MANIFEST
 from scripts.configure_android_release_version import validate_version
 from scripts.prepare_local_reviewed_aab import ROOT, prepare, require_review
 
@@ -63,8 +63,22 @@ def build(args, *, root=ROOT):
     tools=original_path(args.build_tools,directory=True)
     if tools.name!="36.0.0" or any(not (tools/name).is_file() for name in ("apksigner","zipalign")):
         raise ValueError("Pinned Android build-tools 36.0.0 required")
-    # The independent gate precedes any preparation/build/install command.
-    review=require_review(root)
+    private_test=getattr(args,"private_test",False)
+    if private_test:
+        if not args.text_only_receipt or not args.text_only_review_inputs:
+            raise ValueError("Private test requires actual text-only native and notice evidence")
+        review_dir=root/"offline-music-review"
+        if review_dir.exists() or review_dir.is_symlink():
+            raise ValueError("Use a fresh checkout without an existing review directory")
+        raw=PRIVATE_TEST_MANIFEST.read_bytes()
+        if hashlib.sha256(raw).hexdigest()!=args.review_sha256:
+            raise ValueError("Private test manifest differs from selected bytes")
+        if clean_source(root)!=args.source_commit:
+            raise ValueError("Checkout does not match selected source commit")
+        review_dir.mkdir(mode=0o700)
+        (review_dir/"manifest.json").write_bytes(raw)
+    # Explicit private test is separate from the default public-review gate.
+    review=require_review(root,private_test=True) if private_test else require_review(root)
     review_hash=hashlib.sha256(review).hexdigest()
     if args.review_sha256!=review_hash:
         raise ValueError("Independent review is not the explicitly selected manifest")
@@ -79,6 +93,8 @@ def build(args, *, root=ROOT):
         raise ValueError("Text-only notice inputs require text-only evidence")
     argv=[sys.executable,"-m","scripts.assemble_reviewed_music_bundle",
           "--review",str(root/"offline-music-review/manifest.json")]
+    if private_test:
+        argv.append("--private-test")
     for name,directory in (("conversion",True),("mnn",False),("synth",False),
                            ("bank_evidence",False),("synth_evidence",True),
                            ("mnn_evidence",True),("text_only_receipt",False),
@@ -93,7 +109,7 @@ def build(args, *, root=ROOT):
         raise ValueError("Checkout does not match selected source commit")
 
     def unchanged(*, assembled=False):
-        if require_review(root)!=review:
+        if (require_review(root,private_test=True) if private_test else require_review(root))!=review:
             raise ValueError("Selected independent review changed during build")
         if clean_source(root)!=source:
             raise ValueError("Checked-out source changed during build")
@@ -106,10 +122,14 @@ def build(args, *, root=ROOT):
     # hashes, license notices and final copied bytes. No fallback variant.
     run(argv,root)
     unchanged(assembled=True)
-    run(["bash","scripts/prepare_local_reviewed_host.sh"],root)
+    if private_test:
+        run(["env","SOUNDWORLD_PRIVATE_MUSIC_TEST=1","bash","scripts/prepare_local_reviewed_host.sh"],root)
+    else:
+        run(["bash","scripts/prepare_local_reviewed_host.sh"],root)
     unchanged(assembled=True)
+    extra={"private_test":True} if private_test else {}
     result=prepare(root,output,tools,args.version_code,args.version_name,
-                   apk_only=True,expected_review_sha256=review_hash,source_commit=source)
+                   apk_only=True,expected_review_sha256=review_hash,source_commit=source,**extra)
     return result
 
 
@@ -121,6 +141,7 @@ def main():
     group.add_argument("--mnn-evidence",type=Path)
     group.add_argument("--text-only-receipt",type=Path)
     p.add_argument("--text-only-review-inputs",type=Path)
+    p.add_argument("--private-test",action="store_true",help="Owner-authorized exact private APK; no public distribution")
     for flag in ("source-commit","review-sha256","version-code","version-name"):
         p.add_argument("--"+flag,required=True)
     args=p.parse_args()

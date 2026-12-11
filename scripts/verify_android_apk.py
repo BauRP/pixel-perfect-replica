@@ -61,9 +61,9 @@ def packaged_music_path(item,root=""):
     return root+("lib/arm64-v8a/" if item["role"] in ("mnn-arm64","synth-arm64")
                  else "assets/offline-music/")+item["path"]
 
-def verify_music_inventory(z,manifest,music_entries,root=""):
+def verify_music_inventory(z,manifest,music_entries,root="",*,private_test=False):
     """Match final packaged files to the reviewed inventory, including ABI."""
-    inventory=preflight(manifest)
+    inventory=preflight(manifest,private_test=private_test)
     expected={root+"assets/offline-music/manifest.json"}
     for item in inventory.values():
         expected.add(packaged_music_path(item,root))
@@ -133,9 +133,11 @@ def verify_reviewed_web_entry(z,manifest_raw,codec_raw,values,root=""):
     if parser.sources!=["/"+entry]:
         raise ValueError("Reviewed Android HTML does not load the bound module")
 
-def verify_packaged_music(z,music_entries,root=""):
+def verify_packaged_music(z,music_entries,root="",*,private_test=False):
     """Verify a complete reviewed archive, without granting generation readiness."""
-    policy=require_music_license_clearance()
+    if private_test and root:
+        raise ValueError("Private music test is APK only")
+    policy=None if private_test else require_music_license_clearance()
     manifest_name=root+"assets/offline-music/manifest.json"
     if manifest_name not in z.namelist():
         raise ValueError("Music runtime packaged without reviewed manifest")
@@ -143,8 +145,9 @@ def verify_packaged_music(z,music_entries,root=""):
         raise ValueError("Oversized packaged music manifest")
     manifest_raw=z.read(manifest_name)
     manifest=json.loads(manifest_raw)
-    inventory=verify_music_inventory(z,manifest,music_entries,root)
-    require_candidate_variant_clearance(manifest,policy)
+    inventory=verify_music_inventory(z,manifest,music_entries,root,private_test=private_test)
+    if not private_test:
+        require_candidate_variant_clearance(manifest,policy)
     values=require_reviewed_velocity_calibration(manifest)
     codec_name=root+"assets/offline-music/tokenizer/codec.json"
     if z.getinfo(codec_name).file_size>4*1024*1024:
@@ -225,12 +228,12 @@ def verify_native_abis(libraries, music):
         if libraries["x86_64"]-libraries["arm64-v8a"]:
             raise ValueError("Missing ARM64 counterparts for packaged x86_64 libraries")
 
-def verify(path,require_music=False):
+def verify(path,require_music=False,*,private_test=False):
     with zipfile.ZipFile(path) as z:
         names=z.namelist()
         if len(names)!=len(set(names)):
             raise ValueError("Duplicate APK entries")
-        require_packaged_music_manifest(names,require_music)
+        require_packaged_music_manifest(names,require_music or private_test)
         name="assets/yamnet.tflite"
         assert name in z.namelist(), "YAMNet model missing from final APK"
         assert z.getinfo(name).file_size >= 1000000, "YAMNet asset abnormally small"
@@ -246,7 +249,7 @@ def verify(path,require_music=False):
         # must never be distributed to an unsupported processor.
         music_entries=packaged_music_entries(names)
         if music_entries:
-            verify_packaged_music(z,music_entries)
+            verify_packaged_music(z,music_entries,private_test=private_test)
         elif "assets/public/reviewed-music-web.json" in names:
             raise ValueError("Reviewed music entry in diagnostic APK")
         libs_by_abi=native_abi_inventory(names)

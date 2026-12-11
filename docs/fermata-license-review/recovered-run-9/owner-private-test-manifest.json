@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "reviewedBy": "SoundWorld AR project technical evaluation (owner-authorized; not independent)",
+  "reviewedAt": "2026-12-11",
+  "model": "haster/Fermata-0.2B-v1",
+  "runtime": "Alibaba/MNN",
+  "reviewScope": "owner-authorized-private-test",
+  "independentReviewVerified": false,
+  "publicDistributionApproved": false,
+  "productionApproved": false,
+  "candidateVariant": "isolated-text-only-mnn",
+  "reviewedBuildEvidenceSha256": "9ad04bd5b62e10b905b2d58933be0d9995628414e24bc70533e626ea950bdc80",
+  "reviewedNativeInputs": [],
+  "velocityCalibration": {
+    "schemaVersion": 1,
+    "reviewedBy": "SoundWorld AR project technical evaluation (owner-authorized; not independent)",
+    "reviewedAt": "2026-12-11",
+    "reportJson": "{\"model\":\"haster/Fermata-0.2B-v1\",\"originalCalibration\":false,\"originalVocabularySha256\":\"40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224\",\"productionApproved\":false,\"profile\":\"soundworld-linear-midpoints-v1\",\"provenanceVerified\":false,\"revision\":\"18b647098f579ee41db67c0ad4c7f7f39ce0eac1\",\"scope\":\"project-compatible-velocity-v1\",\"userAuthorizationDate\":\"2026-12-11\",\"values\":[4,12,20,28,36,44,52,60,68,76,84,92,100,108,116,124]}",
+    "reviewedReportSha256": "5e6ff097250a98167ca1fb568d9294d4b9d97de49dd0a58cefa4a95386e76584"
+  },
+  "decoderReview": {
+    "schemaVersion": 1,
+    "reviewedBy": "SoundWorld AR project technical evaluation (owner-authorized; not independent)",
+    "reviewedAt": "2026-12-11",
+    "originalCodecSha256": "98c20a386548f66b071c2cfd3b3ce19165e6788b9b431480f57743a04242d0cf",
+    "reviewedCodecSha256": "60c232dd6071c09d9b5a69828d4814bcf6810bf7fde4f7cdebc4e4380458dfbb",
+    "reviewedVelocityReportSha256": "5e6ff097250a98167ca1fb568d9294d4b9d97de49dd0a58cefa4a95386e76584",
+    "reviewedBuildEvidenceSha256": "9ad04bd5b62e10b905b2d58933be0d9995628414e24bc70533e626ea950bdc80"
+  },
+  "files": [
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "model/config.json",
+      "role": "model",
+      "sha256": "fd6bbdf64107038454f097809861fe490a69e5cdeab2001098254a5353d6cece",
+      "sizeBytes": 461,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "model/export_args.json",
+      "role": "model",
+      "sha256": "8ef93ee584b8fc09e095642a3d1f757e07b5129e1c33e8c110701bdc8f3e2ee8",
+      "sizeBytes": 1298,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "model/llm.mnn",
+      "role": "model",
+      "sha256": "21680b4f86db0c4ae6be680017700e2b0bfb61d47ad7bfb02608c7a06546ff5a",
+      "sizeBytes": 144088,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "model/llm.mnn.json",
+      "role": "model",
+      "sha256": "6e65fb75d190c2f0fdf452327ec433e5c18eb3dbfec09b77c8e972f72d369476",
+      "sizeBytes": 273906,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "model/llm.mnn.weight",
+      "role": "model",
+      "sha256": "450bfc2e340897c0d0d7de25494e9bd5384b2ae12528eb0ed9ca044b18d6361c",
+      "sizeBytes": 214265744,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "model/llm_config.json",
+      "role": "model",
+      "sha256": "e1d81dd540fbd39a64e0c2dc643d1a1e5cee2c9aa4eaad9d579dc5cb1a7c032b",
+      "sizeBytes": 373,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "model/tokenizer.txt",
+      "role": "model",
+      "sha256": "e5bf96deb9b9e818e78d40d769673e03286c19f55d5876adc1a0765513e2370e",
+      "sizeBytes": 161710,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "tokenizer/bpe.json",
+      "role": "tokenizer",
+      "sha256": "edd9083af2f7c4aa34efdd0df41ef46c8f424db34d35522d7107c489a6ea1a09",
+      "sizeBytes": 626449,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "tokenizer/codec.json",
+      "role": "tokenizer",
+      "sha256": "60c232dd6071c09d9b5a69828d4814bcf6810bf7fde4f7cdebc4e4380458dfbb",
+      "sizeBytes": 445437,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/FERMATA_UPSTREAM_README.md",
+      "owner": "haster (upstream model publisher)",
+      "path": "tokenizer/vocab.json",
+      "role": "tokenizer",
+      "sha256": "40ac92aa8a3683693e2bf725d46cf8a4825221185ed29a7fcec550deacf81224",
+      "sizeBytes": 193100,
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "license": "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception",
+      "noticePath": "licenses/NDK_TOOLCHAIN_NOTICE",
+      "owner": "Alibaba Group and upstream contributors (technical attribution)",
+      "path": "libsoundworld_fermata_mnn.so",
+      "role": "mnn-arm64",
+      "sha256": "8110cc24b8016ba1f637e6701aa27d8f742613c51d8f08978dcc6edcfb85b182",
+      "sizeBytes": 92238872,
+      "sourceUrl": "https://github.com/alibaba/MNN/tree/d407447ed56c4121a11ccbd266dc184ca1ead0c2"
+    },
+    {
+      "license": "Apache-2.0 AND Apache-2.0 WITH LLVM-exception",
+      "noticePath": "licenses/NDK_TOOLCHAIN_NOTICE",
+      "owner": "Sonic Network Inc. and upstream contributors",
+      "path": "libsoundworld_sonivox.so",
+      "role": "synth-arm64",
+      "sha256": "c3c51b011942081d5693a0c6299befe867a929e8aad5046171fa95028a72dd0d",
+      "sizeBytes": 1416936,
+      "sourceUrl": "https://github.com/M-HT/sonivox/tree/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7"
+    },
+    {
+      "license": "Apache-2.0",
+      "noticePath": "licenses/SONIVOX_LICENSE",
+      "owner": "Sonic Network Inc.",
+      "path": "instruments/sonivox-embedded-bank.json",
+      "role": "soundbank",
+      "sha256": "7985f310815c4f751361378b9a798476921c901b43a8333bf938ee3ab4b74a6b",
+      "sizeBytes": 323,
+      "sourceUrl": "https://github.com/M-HT/sonivox/tree/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7"
+    },
+    {
+      "path": "licenses/FERMATA_UPSTREAM_README.md",
+      "sha256": "4903fa6a6796a8a5a11423712ef906184e3592d945e6b14d83be76c2767ec7ff",
+      "sizeBytes": 8278,
+      "role": "notice",
+      "license": "Apache-2.0",
+      "owner": "haster (upstream model publisher)",
+      "sourceUrl": "https://huggingface.co/haster/Fermata-0.2B-v1/tree/18b647098f579ee41db67c0ad4c7f7f39ce0eac1"
+    },
+    {
+      "path": "licenses/FLATBUFFERS_LICENSE",
+      "sha256": "7ec9661a8afafab1eee3523d6f1a193eff76314a5ab10b4ce96aefd87621b0c3",
+      "sizeBytes": 11342,
+      "role": "notice",
+      "license": "Apache-2.0",
+      "owner": "Google Inc. and contributors",
+      "sourceUrl": "https://github.com/alibaba/MNN/tree/d407447ed56c4121a11ccbd266dc184ca1ead0c2"
+    },
+    {
+      "path": "licenses/HALF_LICENSE",
+      "sha256": "1269110471a5506d5cc9c115c57b855206f69a90cc57bbbf27860907067ed946",
+      "sizeBytes": 1100,
+      "role": "notice",
+      "license": "MIT",
+      "owner": "Christian Rau",
+      "sourceUrl": "https://github.com/alibaba/MNN/tree/d407447ed56c4121a11ccbd266dc184ca1ead0c2"
+    },
+    {
+      "path": "licenses/MNN_LICENSE",
+      "sha256": "a830d59c4f98d110e0540d0581efada06192ba6e798434307d1794b07a290302",
+      "sizeBytes": 11346,
+      "role": "notice",
+      "license": "Apache-2.0",
+      "owner": "Alibaba Group and upstream contributors",
+      "sourceUrl": "https://github.com/alibaba/MNN/tree/d407447ed56c4121a11ccbd266dc184ca1ead0c2"
+    },
+    {
+      "path": "licenses/MNN_TEXT_ONLY_MODIFICATIONS.txt",
+      "sha256": "e029f062c858246a4b06ea27f736712a598738fbb2fb56e6cfd080389106595a",
+      "sizeBytes": 1538,
+      "role": "notice",
+      "license": "Apache-2.0",
+      "owner": "SoundWorld AR project and upstream contributors",
+      "sourceUrl": "https://github.com/BauRP/pixel-perfect-replica"
+    },
+    {
+      "path": "licenses/NDK_NOTICE",
+      "sha256": "4d5224d1c0b54ffa88b0dc0088191638fdbb7227835095dfb98f7f66b416a323",
+      "sizeBytes": 522923,
+      "role": "notice",
+      "license": "Apache-2.0",
+      "owner": "Android and LLVM contributors; original aggregate notices retained",
+      "sourceUrl": "https://developer.android.com/ndk/downloads"
+    },
+    {
+      "path": "licenses/NDK_TOOLCHAIN_NOTICE",
+      "sha256": "cbe3237be53c0a819f8df6aac5358fdee848eee3b6571b4e2ca20767ebd7465e",
+      "sizeBytes": 806124,
+      "role": "notice",
+      "license": "Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception",
+      "owner": "Android and LLVM contributors; original aggregate notices retained",
+      "sourceUrl": "https://developer.android.com/ndk/downloads"
+    },
+    {
+      "path": "licenses/RAPIDJSON_LICENSE",
+      "sha256": "a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
+      "sizeBytes": 5152,
+      "role": "notice",
+      "license": "MIT",
+      "owner": "THL A29 Limited and Milo Yip",
+      "sourceUrl": "https://github.com/alibaba/MNN/tree/d407447ed56c4121a11ccbd266dc184ca1ead0c2"
+    },
+    {
+      "path": "licenses/SONIVOX_LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "sizeBytes": 11358,
+      "role": "notice",
+      "license": "Apache-2.0",
+      "owner": "Sonic Network Inc.",
+      "sourceUrl": "https://github.com/M-HT/sonivox/tree/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7"
+    },
+    {
+      "path": "licenses/SONIVOX_NOTICE",
+      "sha256": "6a5fe4db492fc7ff3c78d5531c51e74cd29ff9caba8105aed95d6b8ec2effc9d",
+      "sizeBytes": 565,
+      "role": "notice",
+      "license": "Apache-2.0",
+      "owner": "Sonic Network Inc.",
+      "sourceUrl": "https://github.com/M-HT/sonivox/tree/d07f6b355fbdfe79d60f0cb9192cbd8a317737e7"
+    }
+  ]
+}

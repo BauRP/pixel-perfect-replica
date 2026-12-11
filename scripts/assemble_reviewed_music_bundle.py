@@ -52,8 +52,25 @@ def require_bsd3_notice(license, text):
         raise ValueError("License evidence does not contain BSD-3-Clause terms")
 
 
-def preflight(data):
+PRIVATE_TEST_SCOPE="owner-authorized-private-test"
+PRIVATE_TEST_MANIFEST=Path(__file__).resolve().parents[1]/"docs/fermata-license-review/recovered-run-9/owner-private-test-manifest.json"
+
+def require_private_music_test(data):
+    """Owner-authorized, exact technical evaluation only; never a release grant."""
+    expected=json.loads(PRIVATE_TEST_MANIFEST.read_text(encoding="utf-8"))
+    if (data!=expected or data.get("reviewScope")!=PRIVATE_TEST_SCOPE
+        or data.get("reviewedBuildEvidenceSha256")!="9ad04bd5b62e10b905b2d58933be0d9995628414e24bc70533e626ea950bdc80"
+        or data.get("candidateVariant")!="isolated-text-only-mnn"
+        or any(data.get(key) is not False for key in
+               ("independentReviewVerified","publicDistributionApproved","productionApproved"))):
+        raise ValueError("Private test requires the exact owner-authorized candidate manifest")
+
+def preflight(data, *, private_test=False):
     """Check independent review BEFORE copying hundreds of MB."""
+    if private_test:
+        require_private_music_test(data)
+    elif data.get("reviewScope") is not None:
+        raise ValueError("Private music test manifest cannot be used for distribution")
     files=data.get("files")
     if (data.get("schemaVersion")!=1 or data.get("model")!="haster/Fermata-0.2B-v1"
         or data.get("runtime")!="Alibaba/MNN"
@@ -441,9 +458,11 @@ def text_only_notice_sources(candidate, folder):
 def assemble(args):
     review=args.review.resolve()
     data=json.loads(review.read_text(encoding="utf-8"))
-    preflight(data)
-    policy=require_music_license_clearance()
-    require_candidate_variant_clearance(data,policy)
+    private_test=getattr(args,"private_test",False)
+    preflight(data,private_test=private_test)
+    if not private_test:
+        policy=require_music_license_clearance()
+        require_candidate_variant_clearance(data,policy)
     # Reconstruct evidence from the exact restored artifacts before copying.
     # A previous review cannot silently approve a different native build.
     text_only_receipt=getattr(args,"text_only_receipt",None)
@@ -531,7 +550,10 @@ def assemble(args):
         # Publish no partial bundle even if the source changes while copying.
         shutil.copyfile(review,root/"manifest.json")
         validator=Path(__file__).resolve().with_name("validate-offline-music-assets.mjs")
-        subprocess.run(["node",str(validator),"--require-complete"],cwd=temp,check=True)
+        command=["node",str(validator),"--require-complete"]
+        if private_test:
+            command.append("--private-test")
+        subprocess.run(command,cwd=temp,check=True)
         root.rename(target)
     print("Exact reviewed bundle assembled; runtime generation not verified.")
 
@@ -545,6 +567,7 @@ def main():
     native.add_argument("--mnn-evidence",type=Path)
     native.add_argument("--text-only-receipt",type=Path)
     p.add_argument("--text-only-review-inputs",type=Path)
+    p.add_argument("--private-test",action="store_true",help="Exact owner-authorized local test only; no distribution")
     assemble(p.parse_args())
 
 if __name__=="__main__":
