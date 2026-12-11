@@ -13,6 +13,7 @@ on:
       - 'scripts/create_text_only_music_review.py'
       - 'scripts/test_create_text_only_music_review.py'
       - 'scripts/create_music_review_candidate.py'
+      - 'src/lib/sw/fermata-diagnostic-collection.ts'
       - '.github/workflows/fermata-text-only-candidate.yml'
   workflow_dispatch:
     inputs:
