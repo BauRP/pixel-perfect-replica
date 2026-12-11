@@ -18,7 +18,7 @@ const driver=vi.hoisted(()=>({
   backpressure: false,
   startRequestId: 0,
   statusRequestOverride: null as number|null,
-  stopListener: null as null|((event:{sessionId:number;startRequestId:number})=>void),
+  stopListener: null as null|((event:{sessionId:number;startRequestId:number;reason?:unknown})=>void),
   deferStopListener:false,
   releaseStopListener:null as null|(()=>void),
   removeStopListenerCalls:0,
@@ -30,7 +30,7 @@ const driver=vi.hoisted(()=>({
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
   registerPlugin:()=>({
-    addListener:async(_event:string,listener:(event:{sessionId:number;startRequestId:number})=>void)=>{
+    addListener:async(_event:string,listener:(event:{sessionId:number;startRequestId:number;reason?:unknown})=>void)=>{
       driver.stopListener=listener;
       const handle={remove:async()=>{driver.removeStopListenerCalls++;if(driver.stopListener===listener)driver.stopListener=null;}};
       if(driver.deferStopListener)await new Promise<void>(resolve=>{driver.releaseStopListener=resolve;});
@@ -231,7 +231,7 @@ describe("Android real PCM lifecycle ordering",()=>{
       driver.stopListener?.({sessionId:91,startRequestId:driver.startRequestId});
       driver.stopListener?.({sessionId:91,startRequestId:driver.startRequestId});
       expect(stopped).toHaveBeenCalledTimes(1);
-      expect(stopped).toHaveBeenCalledWith(91);
+      expect(stopped).toHaveBeenCalledWith(91,"Android остановил аудиовыход");
       expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
     }finally{await remove();await stopNativeAudioSink();}
     expect(driver.stopListener).toBeNull();
@@ -256,9 +256,12 @@ describe("Android real PCM lifecycle ordering",()=>{
       expect((await start).ok).toBe(true);
       driver.backpressure=true;
       const writing=appendRealPcm(new Uint8Array(4));
-      await vi.advanceTimersByTimeAsync(3000);
-      expect((await writing).ok).toBe(false);
-      expect(driver.packetValues).toHaveLength(25);
+      await vi.advanceTimersByTimeAsync(8999);
+      expect(authorizedNativeAudioSessionId()).toBe(91);
+      expect(driver.events).not.toContain("stop");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await writing).toMatchObject({ok:false,code:"TIMEOUT"});
+      expect(driver.packetValues).toHaveLength(90);
       expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
       expect(driver.events).toContain("stop");
     }finally{driver.backpressure=false;await stopNativeAudioSink();vi.useRealTimers();}
@@ -694,4 +697,38 @@ it("shares concurrent Stop requests without allowing an older receipt to revoke 
   expect(authorizedNativeAudioSessionId()).toBe(91);
   await stopNativeAudioSink();
   expect(driver.events).toEqual(["start","stop","start","stop"]);
+});
+
+
+it("recovers explicit queue backpressure beyond the former 2.4s cutoff without restarting audio",async()=>{
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","performance"]});
+  try{
+    driver.events.length=0;driver.packetValues.length=0;
+    const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+    expect((await start).ok).toBe(true);
+    driver.backpressure=true;
+    const writing=appendRealPcm(new Uint8Array(4));
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(driver.events).not.toContain("stop");
+    driver.backpressure=false;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await writing).toEqual({ok:true,value:"queued"});
+    expect(authorizedNativeAudioSessionId()).toBe(91);
+    expect(driver.events).toEqual(["start"]);
+  }finally{driver.backpressure=false;await stopNativeAudioSink();vi.useRealTimers();}
+});
+
+it("preserves the exact native AudioTrack failure from a matching stop event",async()=>{
+  driver.events.length=0;
+  const start=requestNativeAudioSink();await waitForNativeStart(1);driver.releaseStart?.();
+  expect((await start).ok).toBe(true);
+  const stopped=vi.fn(),remove=observeNativeAudioStop(stopped);
+  await Promise.resolve();
+  try{
+    driver.stopListener?.({sessionId:91,startRequestId:driver.startRequestId+1,reason:"stale error"});
+    expect(stopped).not.toHaveBeenCalled();
+    driver.stopListener?.({sessionId:91,startRequestId:driver.startRequestId,reason:"AudioTrack не инициализирован"});
+    expect(stopped).toHaveBeenCalledExactlyOnceWith(91,"AudioTrack не инициализирован");
+    expect(authorizedNativeAudioSessionId()).toBeNull();
+  }finally{remove();await stopNativeAudioSink();}
 });

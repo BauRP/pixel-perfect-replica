@@ -280,7 +280,7 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
       try {
         // A negative, explicit backpressure is the ONLY retryable outcome.
         // Queue residence and backpressure retries share the original deadline.
-        for(let attempt=0;attempt<25;attempt++){
+        for(;;){
           if(!current())
             return unavailable("Музыкальная сессия сменилась во время передачи PCM");
           // Revalidate immediately before the actual native dispatch. A
@@ -309,13 +309,10 @@ export async function appendRealPcm(pcm:Uint8Array,admit?:()=>boolean):Promise<R
             if(current())void stopNativeAudioSink().catch(()=>undefined);
             return {ok:false,code:"ERROR",message:"Android не подтвердил приём PCM"};
           }
-          if(attempt===24){
-            if(current())void stopNativeAudioSink().catch(()=>undefined);
-            return {ok:false,code:"TIMEOUT",message:"Очередь настоящего PCM не освободилась"};
-          }
-          await new Promise<void>(resolve=>setTimeout(resolve,100));
+          // A full queue has accepted nothing. Use the remaining original
+          // nine-second budget, not an independent 2.4s attempt ceiling.
+          await new Promise<void>(resolve=>setTimeout(resolve,Math.min(100,Math.max(0,packetDeadline-performance.now()))));
         }
-        return {ok:false,code:"TIMEOUT",message:"Очередь PCM недоступна"};
       }catch(e){
         if(current())void stopNativeAudioSink().catch(()=>undefined);
         return {ok:false,code:"ERROR",message:String(e)};

@@ -66,9 +66,13 @@ public final class SoundWorldFermataPromptPolicyTest {
     var continuation=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(continued,vocab);
     continuation.accept(new int[]{3,4,5,6,7});
     var badTrack=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
-    rejectBatch(badTrack,new int[]{0,8});
+    try{badTrack.accept(new int[]{0,8});throw new AssertionError("Invalid generated track accepted");}
+    catch(SoundWorldFermataPromptPolicy.GeneratedCandidateRejected expected){}
+    rejectBatch(badTrack,new int[]{1});
     var badId=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
-    rejectBatch(badId,new int[]{0,9507});
+    try{badId.accept(new int[]{0,9507});throw new AssertionError("Invalid ID accepted");}
+    catch(SoundWorldFermataPromptPolicy.GeneratedCandidateRejected wrong){throw new AssertionError("Corrupt ID must not be retryable",wrong);}
+    catch(IllegalArgumentException expected){}
     var unknown=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
     rejectBatch(unknown,new int[]{0,42});
     var meterGuard=new SoundWorldFermataPromptPolicy.GeneratedOutputGuard(header("<TRACK_0>"),vocab);
