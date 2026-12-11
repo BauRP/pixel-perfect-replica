@@ -156,13 +156,23 @@ class CompatibleReviewInputTests(unittest.TestCase):
             cp.write_text(json.dumps(candidate))
             def read(path):
                 return pin if path.name=="fermata_text_only_confirmed_evidence.json" else json.loads(path.read_text())
-            with patch.object(module,"read_json",side_effect=read),patch.object(module,"verify_conversion_files"):
+            with patch.object(module,"read_json",side_effect=read),patch.object(module,"verify_conversion_files"), \
+                 patch.object(module,"CANDIDATE_FINGERPRINT",candidate["buildEvidenceSha256"]):
                 result=module.build_review_input(model,cp)
                 self.assertEqual(result["proposedCodecSha256"],hashlib.sha256(
                     original.replace(b"not-implemented",b"verified-compatible-v1")).hexdigest())
                 self.assertEqual(json.loads(result["velocityReportJson"])["values"],list(range(4,125,8)))
                 self.assertFalse(result["independentReviewVerified"] or result["licenseApproved"] or result["productionApproved"])
                 self.assertEqual(codec.read_bytes(),original)
+                # Even a correctly recomputed fingerprint cannot authorize a changed package.
+                candidate["files"][1]["sizeBytes"]=2
+                candidate["buildEvidenceSha256"]=build_evidence_fingerprint(candidate)
+                cp.write_text(json.dumps(candidate))
+                with self.assertRaisesRegex(ValueError,"exact unapproved text-only candidate"):
+                    module.build_review_input(model,cp)
+                candidate["files"][1]["sizeBytes"]=1
+                candidate["buildEvidenceSha256"]=build_evidence_fingerprint(candidate)
+                cp.write_text(json.dumps(candidate))
                 codec.write_bytes(original+b" ")
                 with self.assertRaisesRegex(ValueError,"descriptor differs"):
                     module.build_review_input(model,cp)
