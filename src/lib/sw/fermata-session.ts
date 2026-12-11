@@ -310,9 +310,6 @@ export async function runNativeFermataSession(
             interrupt();
             return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён аудиосеанс партитуры"};
           }
-          // A revoked score must be eligible for replacement, not a fake
-          // successful packet or a fatal disk error.
-          if(!prepared.ok)return prepared;
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           // Once sound is active, native focus loss/headphone disconnect
           // must cancel the producer even during a long model calculation.
@@ -404,6 +401,10 @@ export async function runNativeFermataSession(
               if(checkingPhase===observedPhase.version)checkingPhase=undefined;
             });
           },1000);
+          // The sink is already owned. Keep its monitoring installed even
+          // if preferences revoked this first score during WAV preparation:
+          // the next score reuses the sink and must still report real frames.
+          if(!prepared.ok)return prepared;
         }
         if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
         // Native sink setup/binding may have taken time after the first PCM

@@ -634,6 +634,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("const [first,bound,prepared]=await Promise.all([",session)
         self.assertIn("session.prepareFirstPacket(bytes,()=>!cancelled()&&(!admit||admit()))",session)
         self.assertLess(session.index("openingAttempted=true;"),session.index("session.prepareFirstPacket(bytes,"))
+        self.assertLess(session.index("monitor=setInterval(()=>{"),session.index("if(!prepared.ok)return prepared;"))
         self.assertLess(session.index("if(!prepared.ok)return prepared;"),session.index("return session.submit(bytes,admit,selectedGenre)"))
         pcm=src("src/lib/sw/generated-pcm-session.ts")
         prepare=pcm.split("prepareFirstPacket(",1)[1].split("  submit(",1)[0]
