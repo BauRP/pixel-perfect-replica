@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 77dab95d3cc569fa11aad7dda728ec208a41afb2
-request: §281 — propagate actual model and synthesis failure causes
+source-code-commit: 1e5a5759a6723798c53ed32d12e03057d01a85c8
+request: §282 — prevent competing package inspections from rejecting Play
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
