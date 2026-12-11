@@ -13,6 +13,23 @@ def native_install_src(path):
     return source
 
 class FermataNativeContract(unittest.TestCase):
+    def test_cold_inference_overlaps_only_verified_synth_library_preparation(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        warm=native.split("private void warmSonivoxForFirstInference(",1)[1].split("@PluginMethod public void renderMidi(",1)[0]
+        self.assertIn("request.audioSessionId!=0",warm)
+        self.assertIn("synthWorker.execute",warm)
+        self.assertIn("generationCancellation.get()!=request",warm)
+        self.assertIn("ensureSonivoxLibrary(context,request.cancelled,expired)",warm)
+        self.assertNotIn("call.resolve",warm)
+        self.assertNotIn("renderSonivoxFile",warm)
+        gate=native.split("private void ensureSonivoxLibrary(",1)[1].split("private void warmSonivoxForFirstInference(",1)[0]
+        self.assertLess(gate.index("verifyNativeLibrary("),gate.index('System.loadLibrary("soundworld_sonivox")'))
+        self.assertLess(gate.index('System.loadLibrary("soundworld_sonivox")'),gate.index("synthLibraryVerified=true"))
+        generation=native.split("public void generateIds(",1)[1].split("public void cancelGeneration(",1)[0]
+        self.assertLess(generation.index("warmSonivoxForFirstInference(request,generationStarted,timeoutMs)"),generation.index("output=generateMnnIdsGuarded("))
+        render=native.split("public void renderMidi(",1)[1].split("public void cancelMidiRender(",1)[0]
+        self.assertLess(render.index("ensureSonivoxLibrary(context,cancelled,()->false)"),render.index("actual=renderSonivoxFile"))
+
     def test_optional_capture_starts_only_inside_the_first_valid_model_request(self):
         session=src("src/lib/sw/fermata-session.ts")
         source=src("src/lib/sw/adaptive-midi-source.ts")

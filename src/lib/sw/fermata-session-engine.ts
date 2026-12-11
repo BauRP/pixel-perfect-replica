@@ -11,6 +11,7 @@ import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
 import type {FermataDecoderStatus} from "./fermata-velocity-profile";
 import type {FermataLiveControls} from "./fermata-live-inputs";
 import type {RetainedPlaybackControls} from "./retained-playback-gate";
+import type {FirstSoundStage} from "./continuous-midi-scores";
 import {withNativeDeadline} from "./native-call-deadline";
 import {currentMusicFavoriteRevision} from "./music-catalog-refresh";
 
@@ -25,6 +26,7 @@ type Owner={
   everAudible?:boolean;
   admitted?:boolean;
   startupTimedOut?:boolean;
+  startupStage?:FirstSoundStage;
   startupTimer?:ReturnType<typeof setTimeout>;
   done:Promise<Result>;
 };
@@ -43,7 +45,7 @@ const unavailable=(message:string):Result=>({ok:false,code:"UNAVAILABLE",message
 const failure=(e:unknown):Result=>({ok:false,code:"ERROR",message:e instanceof Error?e.message:"Ошибка музыкального сеанса"});
 
 export const FIRST_SOUND_TIMEOUT_MS=90_000;
-const FIRST_SOUND_TIMEOUT_MESSAGE="Не удалось запустить музыку за 90 секунд. Повторите Play после завершения остановки модели.";
+const firstSoundTimeoutMessage=(current:Owner)=>"Не удалось запустить музыку за 90 секунд. Этап: "+(current.startupStage??"проверка музыкального комплекта")+". Повторите Play после остановки модели.";
 
 export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   const run=deps.run??runFermataWithLiveInputs;
@@ -179,7 +181,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     current.startupTimer=setTimeout(()=>{
       if(owner!==current||abort.signal.aborted||current.everAudible)return;
       current.startupTimedOut=true;clearStartup(current);
-      abort.abort();publish("ERROR",FIRST_SOUND_TIMEOUT_MESSAGE);
+      abort.abort();publish("ERROR",firstSoundTimeoutMessage(current));
     },FIRST_SOUND_TIMEOUT_MS);
     // Assign the completion promise before notifying observers (which may Stop).
     current.done=Promise.resolve().then(async():Promise<Result>=>{
@@ -194,7 +196,9 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       const favorites=deps.createFavorites?.(()=>owner===current&&!abort.signal.aborted)??deps.favorites;
       current.admitted=true;
       accept(ok()); // accepted Play, NOT audible success
-      const result=await run(settings,genres,favorites,admission.value,{signal:abort.signal},
+      const result=await run(settings,genres,favorites,admission.value,{signal:abort.signal,onStartupStage:stage=>{
+          if(owner===current&&!abort.signal.aborted&&!current.everAudible)current.startupStage=stage;
+        }},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
         audible=>{
           if(owner!==current||abort.signal.aborted)return;
@@ -213,7 +217,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       return result;
     }).catch(e=>{const result=failure(e);accept(result);return result;}).then(result=>{
       clearStartup(current);
-      const final:Result=current.startupTimedOut?{ok:false,code:"TIMEOUT",message:FIRST_SOUND_TIMEOUT_MESSAGE}:result;
+      const final:Result=current.startupTimedOut?{ok:false,code:"TIMEOUT",message:firstSoundTimeoutMessage(current)}:result;
       if(owner===current){
         owner=null;delete current.controls;delete current.retained;delete current.holdState;
         publish(final.ok?(abort.signal.aborted?current.target:"IDLE"):

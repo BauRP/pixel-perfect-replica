@@ -29,6 +29,7 @@ describe("typed admitted Fermata session ownership",()=>{
     const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=
       async(_s,_g,_f,_d,options,_controls,onAudible)=>{
         signal=options?.signal;audible=onAudible!;
+        options?.onStartupStage?.("генерация нот");
         return new Promise(resolve=>{finish=resolve;});
       };
     try{
@@ -40,6 +41,7 @@ describe("typed admitted Fermata session ownership",()=>{
       await vi.advanceTimersByTimeAsync(1);
       expect(signal?.aborted).toBe(true);
       expect(observer).toHaveBeenLastCalledWith("ERROR",expect.stringContaining("90 секунд"));
+      expect(observer).toHaveBeenLastCalledWith("ERROR",expect.stringContaining("генерация нот"));
       audible(true);
       expect(await engine.startLiveSession(settings)).toMatchObject({ok:false});
       finish(stopped);

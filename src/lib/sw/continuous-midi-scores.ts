@@ -30,7 +30,10 @@ export type SequenceProgress=Readonly<{
 export type SequenceOutcome=
   | {ok:true;completedScores:number;totalFrames:number}
   | {ok:false;code:"ERROR"|"UNAVAILABLE";message:string;completedScores:number;totalFrames:number};
+export type FirstSoundStage="проверка музыкального комплекта"|"подготовка модели"|"генерация нот"|"проверка и синтез музыки"|"запуск звука Android";
 export type SequenceOptions=Readonly<{
+  /** Only the current explicit Play owner receives these stage observations. */
+  onStartupStage?:(stage:FirstSoundStage)=>void;
   signal?:AbortSignal;
   isCancelled?:()=>boolean;
   onProgress?:(progress:SequenceProgress)=>void;

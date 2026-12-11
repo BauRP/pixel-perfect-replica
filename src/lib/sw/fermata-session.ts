@@ -124,6 +124,7 @@ export async function runNativeFermataSession(
       awaitingNativeRelease=false;abandonedSessionId=null;abandonedStartRequestId=null;
     }
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
+    options.onStartupStage?.("проверка музыкального комплекта");
     const packageState=await inspectFermataPackage();
     if(!packageState?.packageComplete||!packageState.arm64Supported)
       return {ok:false,code:"UNAVAILABLE",message:"Полный локальный музыкальный пакет отсутствует",completedScores:0,totalFrames:0};
@@ -157,6 +158,7 @@ export async function runNativeFermataSession(
         },120_000);
         preparePoll=setInterval(()=>{if(cancelled())abortPreparation();},100);
       });
+      options.onStartupStage?.("подготовка модели");
       await Promise.race([prepareNativeFermataModel(preparationController.signal),preparationGuard]);
       if(cancelled())throw new Error("Музыка остановлена");
       if(performance.now()>=preparationDeadline){
@@ -199,6 +201,7 @@ export async function runNativeFermataSession(
               if(firstSoundConfirmed)scheduleCapture();
             }
           };
+          options.onStartupStage?.("генерация нот");
           return generateNativeFermataTokens(header,budget,request.diversity,abort,
             inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline,beforeInference);
         };
@@ -210,6 +213,7 @@ export async function runNativeFermataSession(
           const decode=decoder.decodeValidatedContext.bind(decoder);
           const scores=await collectFermataPlayableResult(header,generate,signal,
             request.preferredInstruments.length>0,async (_tokens,timeline,receipt)=>{
+              options.onStartupStage?.("проверка и синтез музыки");
               const decoded=await decode(receipt,decodeBudget);
               assertFermataDecodeBudget(decodeBudget);
               return verifyFermataDecodedParts(timeline,decoded,calibration);
@@ -222,6 +226,7 @@ export async function runNativeFermataSession(
           const decode=decoder.decodeSequence.bind(decoder);
           const scores=await collectFermataPlayableResult(header,generate,signal,
             request.preferredInstruments.length>0,async (tokens,timeline)=>{
+              options.onStartupStage?.("проверка и синтез музыки");
               const decoded=await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens),decodeBudget);
               assertFermataDecodeBudget(decodeBudget);
               return verifyFermataDecodedParts(timeline,decoded,calibration);
@@ -234,6 +239,7 @@ export async function runNativeFermataSession(
         // integrity contract; no truncated BAR or lost suffix may play.
         return collectFermataPlayableResult(header,generate,signal,
           request.preferredInstruments.length>0,async (tokens,timeline)=>{
+            options.onStartupStage?.("проверка и синтез музыки");
             const score=await decoder.decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens));
             assertFermataDecodeBudget(decodeBudget);
             return verifyFermataDecodedParts(timeline,[score],calibration)[0]!;
@@ -254,6 +260,7 @@ export async function runNativeFermataSession(
           // The JS owner may have been recreated while an Android service or
           // writer still exists. Never attach fresh PCM to an unknown owner.
           // No global Stop is sent on this preflight failure.
+          options.onStartupStage?.("запуск звука Android");
           const vacant=await confirmNativeAudioReleased(()=>!cancelled()&&(!admit||admit()));
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           // A stale first packet ends the read-only vacancy probe immediately.

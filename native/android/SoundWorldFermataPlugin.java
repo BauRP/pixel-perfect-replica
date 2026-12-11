@@ -1101,6 +1101,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             if(cancelled.get())throw new IllegalStateException("Cancelled model");
             long remaining=timeoutMs-(android.os.SystemClock.elapsedRealtime()-generationStarted);
             if(remaining<1)throw new SoundWorldNativeLibraryIntegrity.DeadlineExpired();
+            warmSonivoxForFirstInference(request,generationStarted,timeoutMs);
             output=generateMnnIdsGuarded(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,(int)remaining,cancelled,outputGuard);
           }finally{
             if(memoryWatcher!=null)memoryWatcher.shutdownNow();
@@ -1151,6 +1152,42 @@ public final class SoundWorldFermataPlugin extends Plugin {
     RenderRequest active=generationCancellation.get();
     if(active!=null&&active.id.equals(operationId))active.cancelled.set(true);
     call.resolve();
+  }
+
+  // Only the serial synth worker may verify/load this library or publish its flag.
+  // This is library preparation, not audio, MIDI generation or playback.
+  private void ensureSonivoxLibrary(Context context,java.util.concurrent.atomic.AtomicBoolean cancelled,
+      java.util.function.BooleanSupplier expired) throws Exception{
+    SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
+    if(destroyed)throw new java.io.IOException("Cancelled synthesis");
+    if(!synthLibraryVerified){
+      verifyNativeLibrary(context,"libsoundworld_sonivox.so","synth-arm64",cancelled,expired);
+      SoundWorldNativeLibraryIntegrity.check(cancelled,expired);
+      if(destroyed)throw new java.io.IOException("Cancelled synthesis");
+      System.loadLibrary("soundworld_sonivox");
+      synthLibraryVerified=true;
+    }
+  }
+
+  // Cold Play already owns a verified actual inference. Overlap the small
+  // read-only synth preparation with MNN, without starting an audio service.
+  // The optional task expires with that exact native generation owner.
+  private void warmSonivoxForFirstInference(RenderRequest request,long generationStarted,int timeoutMs){
+    if(request.audioSessionId!=0||destroyed||request.cancelled.get())return;
+    final Context context=getContext().getApplicationContext();
+    try{
+      synthWorker.execute(()->{
+        java.util.function.BooleanSupplier expired=()->destroyed||
+            generationCancellation.get()!=request||
+            android.os.SystemClock.elapsedRealtime()-generationStarted>=timeoutMs;
+        try{
+          ensureSonivoxLibrary(context,request.cancelled,expired);
+        }catch(Exception | LinkageError ignored){
+          // Actual render retries the same mandatory byte-verification gate.
+          // No success receipt or playback claim comes from this optional work.
+        }
+      });
+    }catch(RejectedExecutionException ignored){/* actual render owns its own admission */}
   }
 
   /** Render the authentic MIDI bytes supplied by the score adapter, only
@@ -1213,12 +1250,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
             output=File.createTempFile("render-",".pcm",dir);
             try(FileOutputStream stream=new FileOutputStream(midi)){stream.write(bytes);}
           }finally{java.util.Arrays.fill(bytes,(byte)0);}
-          if(!synthLibraryVerified){
-            verifyNativeLibrary(context,"libsoundworld_sonivox.so","synth-arm64",cancelled,()->false);
-            if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
-            System.loadLibrary("soundworld_sonivox");
-            synthLibraryVerified=true;
-          }
+          ensureSonivoxLibrary(context,cancelled,()->false);
           android.os.PowerManager power=(android.os.PowerManager)context.getSystemService(Context.POWER_SERVICE);
           android.os.PowerManager.OnThermalStatusChangedListener renderThermal=status->{
             if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL)cancelled.set(true);
