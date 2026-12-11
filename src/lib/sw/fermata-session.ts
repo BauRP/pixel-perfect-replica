@@ -270,6 +270,11 @@ export async function runNativeFermataSession(
     // Do not start a foreground audio service while the first composition
     // is still being generated. Start only when genuine PCM is ready.
     const result=await renderContinuousVerifiedMidiToPcm(source,renderer,{
+      // A packet may span two WAV files: bounded native queue, disk append,
+      // finish and next begin are separate operations. Do not apply the 12s
+      // single-native-call limit to this composite transaction. The original
+      // 90s first-sound and per-score deadlines still revoke its admission.
+      submitTimeoutMs:72_000,
       submit:async(bytes,admit,score)=>{
         const selectedGenre=source.genreFor(score);
         if(!selectedGenre)return {ok:false,code:"ERROR",message:"Не подтверждён жанр партитуры"};

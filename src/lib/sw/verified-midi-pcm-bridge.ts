@@ -25,6 +25,9 @@ export interface VerifiedMidiRenderer {
   }):Promise<Uint8Array>;
 }
 export interface RealPcmConsumer {
+  /** Composite native consumers can declare a bounded queue/storage budget.
+   * The enclosing score and first-sound deadlines remain authoritative. */
+  readonly submitTimeoutMs?:number;
   /** Recheck packet cancellation after asynchronous sink setup/queueing;
    * preference revocation applies only to the first packet of a score. */
   submit(bytes:Uint8Array,admit?:()=>boolean,score?:unknown):Promise<Result<number>>;
@@ -46,17 +49,18 @@ class MidiPreparationRevoked extends Error {}
 async function awaitMidiExternal<T>(
   action:()=>Promise<T>, isCancelled?:()=>boolean, timeoutMs=MIDI_EXTERNAL_DEADLINE_MS,
   isPreparationRevoked?:()=>boolean,
+  timeoutMessage="Синтезатор не ответил вовремя",
 ):Promise<T> {
   if(isCancelled?.())throw new Error("Рендер музыки остановлен");
   const expires=performance.now()+timeoutMs;
   const assertCurrent=()=>{
     if(isCancelled?.())throw new Error("Рендер музыки остановлен");
-    if(performance.now()>=expires)throw new Error("Синтезатор не ответил вовремя");
+    if(performance.now()>=expires)throw new Error(timeoutMessage);
   };
   let timer:ReturnType<typeof setTimeout>|undefined;
   let poll:ReturnType<typeof setInterval>|undefined;
   const guard=new Promise<never>((_,reject)=>{
-    timer=setTimeout(()=>reject(new Error("Синтезатор не ответил вовремя")),timeoutMs);
+    timer=setTimeout(()=>reject(new Error(timeoutMessage)),timeoutMs);
     if(isCancelled||isPreparationRevoked)poll=setInterval(()=>{
       try{
         // Stop and the original deadline take precedence over a settings
@@ -99,6 +103,9 @@ export async function renderVerifiedMidiToPcm(
   consumer:RealPcmConsumer,
   options?:{isCancelled?:()=>boolean;onProgress?:(progress:RenderProgress)=>void;isCurrent?:()=>boolean;playbackGate?:SequenceOptions["playbackGate"]},
 ):Promise<RenderOutcome> {
+  const submitTimeout=consumer.submitTimeoutMs??MIDI_EXTERNAL_DEADLINE_MS;
+  if(!Number.isSafeInteger(submitTimeout)||submitTimeout<1||submitTimeout>72_000)
+    return {ok:false,code:"ERROR",message:"Неверный срок передачи PCM"};
   // Adaptive Fermata already serialized the exact immutable score. Reuse
   // that same event ordering; unfamiliar inputs still undergo full validation.
   const schedule=readPreparedFermataSchedule(score)??scheduleDecodedMidiNotes(score);
@@ -173,11 +180,17 @@ export async function renderVerifiedMidiToPcm(
       // asynchronous native queue. Only the first also checks preferences.
       // Capture the boundary, not the mutable cursor, for a late callback.
       const firstPacket=position===0;
-      const admit=()=>!options?.isCancelled?.()&&(!firstPacket||options?.isCurrent?.()!==false);
+      const submitDeadline=performance.now()+submitTimeout;
+      let submissionOpen=true;
+      const admit=()=>submissionOpen&&performance.now()<submitDeadline&&
+        !options?.isCancelled?.()&&(!firstPacket||options?.isCurrent?.()!==false);
       const accepted=await awaitMidiExternal(()=>{
         if(!admit())return Promise.resolve(revokedPcm());
         return consumer.submit(pcm,admit,score);
-      },options?.isCancelled);
+      },options?.isCancelled,submitTimeout,undefined,"Передача PCM не подтверждена вовремя")
+        .finally(()=>{submissionOpen=false;});
+      if(performance.now()>=submitDeadline)
+        return {ok:false,code:"ERROR",message:"Передача PCM не подтверждена вовремя"};
       if(!accepted.ok){
         if(position===0&&isPcmRevoked(accepted))return accepted;
         return {ok:false,code:"ERROR",message:accepted.message};

@@ -373,3 +373,55 @@ it("carries the exact score identity on every admitted PCM packet, including the
   expect(result).toMatchObject({ok:true,frames:2_880_000});
   expect(packets).toBe(240);
 });
+
+
+it("allows a bounded composite consumer receipt beyond the single native-call timeout",async()=>{
+  let now=0,packets=0;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  try{
+    const outcome=await renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,render:async x=>new Uint8Array(x.frameCount*4),
+    },{submitTimeoutMs:72_000,submit:async(bytes,admit)=>{
+      if(packets===0)now+=13_000;
+      expect(admit?.()).toBe(true);packets++;
+      return {ok:true,value:bytes.length};
+    }});
+    expect(outcome).toEqual({ok:true,frames:2_880_000});
+    expect(packets).toBe(240);
+  }finally{clock.mockRestore();}
+});
+
+it("revokes a delayed packet before dispatch and rejects its late receipt",async()=>{
+  let now=0,lateAdmission:(()=>boolean)|undefined;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  const progress=vi.fn();
+  try{
+    const result=await renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,render:async x=>new Uint8Array(x.frameCount*4),
+    },{submit:async(bytes,admit)=>{
+      lateAdmission=admit;now=12_001;
+      expect(admit?.()).toBe(false);
+      return {ok:true,value:bytes.length};
+    }},{onProgress:progress});
+    expect(result).toEqual({ok:false,code:"ERROR",message:"Передача PCM не подтверждена вовремя"});
+    expect(lateAdmission?.()).toBe(false);expect(progress).not.toHaveBeenCalled();
+  }finally{clock.mockRestore();}
+});
+
+it("revokes a hanging composite packet on Stop without waiting for its longer budget",async()=>{
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","performance"]});
+  let stopped=false,admission:(()=>boolean)|undefined,finish!:(result:{ok:true;value:number})=>void;
+  const progress=vi.fn();
+  try{
+    const pending=renderVerifiedMidiToPcm(valid(),{
+      ready:async()=>true,render:async x=>new Uint8Array(x.frameCount*4),
+    },{submitTimeoutMs:72_000,submit:(_bytes,admit)=>{
+      admission=admit;return new Promise(resolve=>{finish=resolve;});
+    }},{isCancelled:()=>stopped,onProgress:progress});
+    await vi.advanceTimersByTimeAsync(0);expect(admission?.()).toBe(true);
+    stopped=true;await vi.advanceTimersByTimeAsync(100);
+    expect(await pending).toMatchObject({ok:false,code:"UNAVAILABLE"});
+    expect(admission?.()).toBe(false);finish({ok:true,value:48000});
+    await vi.advanceTimersByTimeAsync(0);expect(progress).not.toHaveBeenCalled();
+  }finally{vi.useRealTimers();}
+});
