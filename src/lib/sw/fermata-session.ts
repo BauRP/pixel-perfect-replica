@@ -416,15 +416,14 @@ export async function runNativeFermataSession(
         // Native sink setup/binding may have taken time after the first PCM
         // was rendered. Revalidate the score before handing it to the queue.
         if(admit&&!admit())return revokedPcm();
-        const submitted=await session.submit(bytes,admit,selectedGenre);
-        // A genuine accepted and persisted first packet may already be
-        // playing. Observe it without waiting for the next one-second tick.
-        // The same phase/in-flight fence handles concurrent regular polls.
-        if(submitted.ok&&!firstPacketAcknowledged){
+        // Request an independent hardware observation as soon as the
+        // first real PCM queue receipt arrives, before the WAV disk write.
+        // Only actual matching played frames can confirm first sound.
+        return session.submit(bytes,admit,selectedGenre,()=>{
+          if(firstPacketAcknowledged||cancelled())return;
           firstPacketAcknowledged=true;
           if(!firstHardwareConfirmed&&!cancelled())probePlayback?.(true);
-        }
-        return submitted;
+        });
       },
       // A failed preflight owns neither Android output nor a WAV. The
       // generic renderer failure cleanup must not stop the unknown owner.

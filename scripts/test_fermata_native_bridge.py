@@ -589,7 +589,9 @@ class FermataNativeContract(unittest.TestCase):
         self.assertGreaterEqual(model.count("request.checkAudioSession();"),8)
         self.assertIn("if(audioSessionId==0)return true;",model)
         self.assertIn("service.sessionId()==audioSessionId&&service.readyForPcm()",model)
-        self.assertIn("operationId:requestedOperation,audioSessionId:currentSession()",adapter)
+        self.assertIn("const audioSessionId=currentSession();",adapter)
+        self.assertIn("operationId:requestedOperation,audioSessionId}",adapter)
+        self.assertLess(adapter.index("const audioSessionId=currentSession();"),adapter.index("operationId:requestedOperation,audioSessionId}"))
         self.assertIn("createNativeSonivoxRenderer(()=>nativeSessionId??0,packageState)",session)
         self.assertIn("first.sessionId!==authorizedNativeAudioSessionId()",session)
         # Every complete-context pass must keep the current native audio owner.
@@ -635,15 +637,15 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("session.prepareFirstPacket(bytes,()=>!cancelled()&&(!admit||admit()))",session)
         self.assertLess(session.index("openingAttempted=true;"),session.index("session.prepareFirstPacket(bytes,"))
         self.assertLess(session.index("monitor=setInterval(probePlayback,1000);"),session.index("if(!prepared.ok)return prepared;"))
-        self.assertLess(session.index("if(!prepared.ok)return prepared;"),session.index("const submitted=await session.submit(bytes,admit,selectedGenre)"))
+        self.assertLess(session.index("if(!prepared.ok)return prepared;"),session.index("return session.submit(bytes,admit,selectedGenre,()=>{"))
         pcm=src("src/lib/sw/generated-pcm-session.ts")
         prepare=pcm.split("prepareFirstPacket(",1)[1].split("  submit(",1)[0]
         self.assertIn("this.chain=work.then(()=>undefined,()=>undefined)",prepare)
         self.assertIn("await this.openIfNeeded()",prepare)
         self.assertNotIn("this.sink.append",prepare)
         self.assertIn("first.startRequestId!==nativeStartRequestId",session)
-        self.assertLess(session.index("renderer.bindAudioSession(nativeSessionId,nativeStartRequestId)"),session.index("const submitted=await session.submit(bytes,admit,selectedGenre)"))
-        self.assertLess(session.index("if(!bound)"),session.index("const submitted=await session.submit(bytes,admit,selectedGenre)"))
+        self.assertLess(session.index("renderer.bindAudioSession(nativeSessionId,nativeStartRequestId)"),session.index("return session.submit(bytes,admit,selectedGenre,()=>{"))
+        self.assertLess(session.index("if(!bound)"),session.index("return session.submit(bytes,admit,selectedGenre,()=>{"))
 
     def test_first_acknowledged_pcm_requests_early_owned_playback_observation(self):
         session=src("src/lib/sw/fermata-session.ts")
@@ -654,8 +656,13 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("!matchesAuthorizedNativeAudioStatus(status)",monitor)
         self.assertIn("validPlaybackObservation(played,lastConfirmedFrames,status.audible)",monitor)
         self.assertIn("if(played>0)firstHardwareConfirmed=true;",monitor)
-        submit=session.split("const submitted=await session.submit(bytes,admit,selectedGenre);",1)[1].split("return submitted;",1)[0]
-        self.assertIn("if(submitted.ok&&!firstPacketAcknowledged)",submit)
+        submit=session.split("return session.submit(bytes,admit,selectedGenre,()=>{",1)[1].split("});",1)[0]
+        self.assertIn("if(firstPacketAcknowledged||cancelled())return;",submit)
+        pcm=src("src/lib/sw/generated-pcm-session.ts")
+        process=pcm.split("private async process(",1)[1].split("private async bestEffortCleanup",1)[0]
+        self.assertLess(process.index("if(!pushed.ok)"),process.index("onQueued?.()"))
+        self.assertLess(process.index("onQueued?.()"),process.index("this.store.append(this.id,part)"))
+        self.assertIn('if(processed===0&&!this.stopRequested&&pushed.value==="queued")',process)
         self.assertLess(submit.index("firstPacketAcknowledged=true;"),submit.index("probePlayback?.(true)"))
         self.assertIn("if(!firstHardwareConfirmed&&!cancelled())probePlayback?.(true);",submit)
         self.assertNotIn("await probePlayback",submit)

@@ -87,7 +87,7 @@ export class GeneratedPcmSession {
    * Serialize every packet, preserving playback order and 120s WAV boundaries.
    * The returned Promise resolves only after actual queue/storage acknowledgement.
    */
-  submit(pcm: Uint8Array, admit?:()=>boolean, conditionedGenre?:string): Promise<Result<number>> {
+  submit(pcm: Uint8Array, admit?:()=>boolean, conditionedGenre?:string, onQueued?:()=>void): Promise<Result<number>> {
     if(conditionedGenre!==undefined&&!/^g(0[1-9]|1[0-5])-s0[1-9]$/.test(conditionedGenre))
       return Promise.resolve({ok:false,code:"ERROR",message:"Некорректный жанр партитуры"});
     if (this.stopRequested || this.state === "error") return Promise.resolve({
@@ -103,7 +103,7 @@ export class GeneratedPcmSession {
     this.pending++;
     // Copy immediately so a model reusing its output buffer cannot corrupt queued samples.
     const owned = pcm.slice();
-    const next = this.chain.then(()=>this.process(owned,admit,conditionedGenre)).finally(()=>{this.pending--;});
+    const next = this.chain.then(()=>this.process(owned,admit,conditionedGenre,onQueued)).finally(()=>{this.pending--;});
     this.chain = next.then(()=>undefined,()=>undefined);
     return next;
   }
@@ -191,7 +191,7 @@ export class GeneratedPcmSession {
     return {ok:true,value:undefined};
   }
 
-  private async process(pcm:Uint8Array,admit?:()=>boolean,conditionedGenre?:string):Promise<Result<number>> {
+  private async process(pcm:Uint8Array,admit?:()=>boolean,conditionedGenre?:string,onQueued?:()=>void):Promise<Result<number>> {
     if (this.state === "error") return {ok:false,code:"ERROR",message:this.lastFailure ?? "Ошибка потока"};
     let processed = 0;
     try {
@@ -220,6 +220,13 @@ export class GeneratedPcmSession {
         }
         if(this.id===null)
           return {ok:false,code:"UNAVAILABLE",message:"Поток остановлен после ошибки"};
+        // Queue acknowledgement is not audible or persisted evidence.
+        // Let the owner request its independent hardware observation now,
+        // without waiting on disk. An already accepted packet still owns
+        // its WAV write, even if an observer synchronously requests Stop.
+        if(processed===0&&!this.stopRequested&&pushed.value==="queued"){
+          try{onQueued?.();}catch{/* optional observation cannot break persistence */}
+        }
         const written = await this.bounded(this.store.append(this.id,part));
         if(this.invalidated)return {ok:false,code:"UNAVAILABLE",message:"Запись отозвана"};
         if(!written.ok) return this.fail(written.message);

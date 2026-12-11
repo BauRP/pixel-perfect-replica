@@ -76,6 +76,37 @@ describe("real PCM stream without fabricated audio",()=>{
     expect(r.sent).toEqual([]);
     await p.stop();
   });
+  it("observes actual queue acceptance before slow WAV persistence without claiming completion",async()=>{
+    const r=rig();
+    let release!:()=>void,settled=false;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const append=vi.fn(async(id:string,bytes:Uint8Array)=>{await gate;return r.store.append(id,bytes);});
+    const queued=vi.fn(()=>{
+      expect(r.sent).toEqual([4]);
+      expect(r.recorded[0]?.length).toBe(0);
+    });
+    const p=new GeneratedPcmSession(r.sink,{...r.store,append},DEFAULT_SETTINGS,[]);
+    try{
+      const pending=p.submit(new Uint8Array(4),undefined,undefined,queued).then(result=>{settled=true;return result;});
+      for(let i=0;i<40&&!append.mock.calls.length;i++)await Promise.resolve();
+      expect(queued).toHaveBeenCalledTimes(1);
+      expect(append).toHaveBeenCalledTimes(1);
+      expect(settled).toBe(false);
+      release();
+      expect(await pending).toMatchObject({ok:true,value:4});
+      expect(r.recorded[0]?.length).toBe(4);
+    }finally{release();await p.stop();}
+  });
+  it("does not observe revoked or stopped output and preserves WAV on observer failure",async()=>{
+    const r=rig(),queued=vi.fn();
+    const p=new GeneratedPcmSession(r.sink,r.store,DEFAULT_SETTINGS,[]);
+    expect(await p.submit(new Uint8Array(4),()=>false,undefined,queued)).toEqual(revokedPcm());
+    expect(queued).not.toHaveBeenCalled();
+    expect(await p.submit(new Uint8Array(4),undefined,undefined,()=>{throw Error("observer failure");})).toMatchObject({ok:true,value:4});
+    await p.stop();
+    expect(await p.submit(new Uint8Array(4),undefined,undefined,queued)).toMatchObject({ok:false});
+    expect(queued).not.toHaveBeenCalled();
+  });
   it("writes exact PCM frames in order and finishes only an existing clip",async()=>{
     const r=rig();const committed=vi.fn();const p=new GeneratedPcmSession(r.sink,r.store,DEFAULT_SETTINGS,[],committed);
     const b=new Uint8Array(240);
