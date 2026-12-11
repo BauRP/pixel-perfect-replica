@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: f242712de28adff0633663885a36dbaf814978ad
-request: §283 — owner screenshots 17/18, readable Player status and actual startup failure evidence
+source-code-commit: dea523656043886f698aa0fc6101eafc3dd74cd6
+request: §284 — preserve actual playback interruption causes and correct diagnostic Stop regression
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
