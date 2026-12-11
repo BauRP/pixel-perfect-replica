@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 40fae3d0beef5c287510b8861eea4938819ced0c
-request: §280 — reduce original-grid MIDI voice assignment allocations
+source-code-commit: 77dab95d3cc569fa11aad7dda728ec208a41afb2
+request: §281 — propagate actual model and synthesis failure causes
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
