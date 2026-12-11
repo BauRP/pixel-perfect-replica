@@ -627,8 +627,14 @@ class FermataNativeContract(unittest.TestCase):
         self.assertGreaterEqual(read.count("request.checkAudioSession()"),2)
         self.assertIn("request.cancelled.get()",read)
         self.assertIn("discardStoppedRenderedScore()",read)
-        self.assertIn("native.bindMidiPcm({renderId:requestedId,audioSessionId:id})",adapter)
-        self.assertLess(session.index("await renderer.bindAudioSession(nativeSessionId)"),session.index("return session.submit(bytes,admit,selectedGenre)"))
+        self.assertIn('call.getInt("startRequestId")',bind)
+        self.assertLess(bind.index("service.startRequestId()!=start"),bind.index("request.audioSessionId=session"))
+        self.assertIn("SoundWorldPlaybackService.current()!=service",bind)
+        self.assertIn("native.bindMidiPcm({renderId:requestedId,audioSessionId:id,startRequestId})",adapter)
+        self.assertIn("const [first,bound]=await Promise.all([",session)
+        self.assertIn("first.startRequestId!==nativeStartRequestId",session)
+        self.assertLess(session.index("renderer.bindAudioSession(nativeSessionId,nativeStartRequestId)"),session.index("return session.submit(bytes,admit,selectedGenre)"))
+        self.assertLess(session.index("if(!bound)"),session.index("return session.submit(bytes,admit,selectedGenre)"))
 
     def test_model_cache_rejects_replaced_files_and_symbolic_links(self):
         model=src("native/android/SoundWorldFermataPlugin.java")

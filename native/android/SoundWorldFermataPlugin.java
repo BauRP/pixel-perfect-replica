@@ -1349,7 +1349,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
   @PluginMethod public void bindMidiPcm(PluginCall call) {
     final String id=call.getString("renderId");
     final Integer session=call.getInt("audioSessionId");
-    if(id==null||!id.matches("[a-f0-9-]{36}")||session==null||session<=0){
+    final Integer start=call.getInt("startRequestId");
+    if(id==null||!id.matches("[a-f0-9-]{36}")||session==null||session<=0||start==null||start<=0){
       call.reject("Некорректный аудиосеанс");return;
     }
     try{
@@ -1360,9 +1361,18 @@ public final class SoundWorldFermataPlugin extends Plugin {
              !id.equals(renderedId)||request.cancelled.get()||
              (request.audioSessionId!=0&&request.audioSessionId!=session))
             throw new java.io.IOException("Expired score");
+          // The initial PCM binding must identify the same actual START,
+          // not merely a numeric session. Never attach to an unknown owner.
+          SoundWorldPlaybackService service=SoundWorldPlaybackService.current();
+          if(service==null||service.sessionId()!=session||service.startRequestId()!=start||
+             !service.readyForPcm())throw new java.io.IOException("Expired start");
           request.audioSessionId=session;
           request.checkAudioSession();
-          if(request.cancelled.get())throw new java.io.IOException("Expired session");
+          if(request.cancelled.get()||SoundWorldPlaybackService.current()!=service||
+             service.startRequestId()!=start||!service.readyForPcm()){
+            request.cancelled.set(true);
+            throw new java.io.IOException("Expired session");
+          }
           call.resolve();
         }catch(Exception e){call.reject("Аудиосеанс завершён");}
         finally{discardStoppedRenderedScore();}

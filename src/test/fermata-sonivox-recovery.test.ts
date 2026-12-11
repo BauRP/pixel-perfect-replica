@@ -2,6 +2,7 @@ import {describe,it,expect,vi} from "vitest";
 const driver=vi.hoisted(()=>({
   operations:[] as string[],releases:[] as string[],cancels:[] as string[],
   failRelease:false,
+  binds:[] as Array<{renderId:string;audioSessionId:number;startRequestId:number}>,
   releaseGate:null as null|Promise<void>,
 }));
 vi.mock("@capacitor/core",()=>({
@@ -11,6 +12,7 @@ vi.mock("@capacitor/core",()=>({
       driver.operations.push(input.operationId);
       return {frames:input.frames,operationId:input.operationId,renderId:"00000000-0000-0000-0000-000000000001"};
     },
+    bindMidiPcm:async(input:{renderId:string;audioSessionId:number;startRequestId:number})=>{driver.binds.push(input);},
     cancelMidiRender:async(input:{operationId:string})=>{driver.cancels.push(input.operationId);},
     releaseMidiPcm:async(input:{operationId:string})=>{
       driver.releases.push(input.operationId);
@@ -92,4 +94,17 @@ it("does not dispatch an abandoned cleanup retry if the new Play is already revo
     expect(driver.cancels.length).toBe(before);
     await recoverNativeSonivoxRelease();
   }finally{driver.failRelease=false;await first.endScore!();}
+});
+
+it("binds the completed first score only with an exact positive START identity",async()=>{
+  const renderer=createNativeSonivoxRenderer();
+  try{
+    await renderer.beginScore!(score(),2_880_000);
+    const before=driver.binds.length;
+    await expect(renderer.bindAudioSession(7,0)).rejects.toThrow("Не подтверждён");
+    await expect(renderer.bindAudioSession(7,Number.NaN)).rejects.toThrow("Не подтверждён");
+    expect(driver.binds).toHaveLength(before);
+    await renderer.bindAudioSession(7,41);
+    expect(driver.binds.at(-1)).toEqual({renderId:"00000000-0000-0000-0000-000000000001",audioSessionId:7,startRequestId:41});
+  }finally{await renderer.endScore!();}
 });

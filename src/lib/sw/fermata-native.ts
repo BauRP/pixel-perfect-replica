@@ -38,7 +38,7 @@ export type FermataPackageStatus = {
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string;audioSessionId:number}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string;audioSessionId:number;timeoutMs:number}):Promise<unknown>;
   cancelGeneration(input:{operationId:string}):Promise<void>;
   renderMidi(input:{midi:string;frames:number;operationId:string;audioSessionId:number}):Promise<unknown>;
-  bindMidiPcm(input:{renderId:string;audioSessionId:number}):Promise<void>;
+  bindMidiPcm(input:{renderId:string;audioSessionId:number;startRequestId:number}):Promise<void>;
   readMidiPcm(input:{fromFrame:number;frameCount:number;renderId:string}):Promise<unknown>;
   cancelMidiRender(input:{operationId:string}):Promise<void>;
   releaseMidiPcm(input:{operationId:string}):Promise<void>};
@@ -300,7 +300,7 @@ export async function recoverNativeSonivoxRelease(signal?:AbortSignal,isCancelle
   }
 }
 export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
-    sessionPackage?:Readonly<FermataPackageStatus>):VerifiedMidiRenderer&{bindAudioSession(id:number):Promise<void>} {
+    sessionPackage?:Readonly<FermataPackageStatus>):VerifiedMidiRenderer&{bindAudioSession(id:number,startRequestId:number):Promise<void>} {
   // The explicit Play session already inspected and admitted this installed
   // package. Keep only its parsed snapshot, never a global cache or a claim
   // of audible success. Android renderMidi still independently checks the
@@ -317,7 +317,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
     void work.finally(()=>{if(pending===work)pending=null;}).catch(()=>undefined);
     return work;
   };
-  const renderer:VerifiedMidiRenderer&{bindAudioSession(id:number):Promise<void>}={
+  const renderer:VerifiedMidiRenderer&{bindAudioSession(id:number,startRequestId:number):Promise<void>}={
     ready:async()=>{
       const state=admittedPackage===undefined?await inspectFermataPackage():admittedPackage;
       return state?.packageComplete===true&&state.arm64Supported;
@@ -341,11 +341,12 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
       renderId=receipt.renderId;
       total=frames;
     },
-    bindAudioSession:async(id)=>{
-      if(synthOwner!==owner||closing||pending||!renderId||!Number.isSafeInteger(id)||id<=0)
+    bindAudioSession:async(id,startRequestId)=>{
+      if(synthOwner!==owner||closing||pending||!renderId||!Number.isSafeInteger(id)||id<=0||
+         !Number.isSafeInteger(startRequestId)||startRequestId<=0)
         throw new Error("Не подтверждён аудиосеанс партитуры");
       const requestedId=renderId;
-      await track(native.bindMidiPcm({renderId:requestedId,audioSessionId:id}));
+      await track(native.bindMidiPcm({renderId:requestedId,audioSessionId:id,startRequestId}));
       if(closing||synthOwner!==owner||renderId!==requestedId)
         throw new Error("Синтезатор остановлен");
     },

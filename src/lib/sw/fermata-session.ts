@@ -290,18 +290,21 @@ export async function runNativeFermataSession(
           // Registration never holds first PCM. The disposer also owns a
           // late native handle, including Stop during registration.
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
-          const first=await currentAudioSinkStatus();
+          // START already returned exact empty-sink evidence. Recheck its
+          // status while binding the verified score to the same START on
+          // the synth worker. Both receipts must succeed before any PCM.
+          const [first,bound]=await Promise.all([
+            currentAudioSinkStatus(),
+            renderer.bindAudioSession(nativeSessionId,nativeStartRequestId).then(()=>true,()=>false),
+          ]);
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           if(!first?.readyForPcm||!matchesAuthorizedNativeAudioStatus(first)||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0||
-             first.sessionId!==nativeSessionId||first.sessionId!==authorizedNativeAudioSessionId()){
+             first.sessionId!==nativeSessionId||first.sessionId!==authorizedNativeAudioSessionId()||
+             first.startRequestId!==nativeStartRequestId||first.startRequestId!==authorizedNativeAudioStartRequestId()){
             interrupt();
             return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};
           }
-          nativeSessionId=first.sessionId;
-          // Bind the first already-rendered score before any PCM reaches
-          // Android. Stop now revokes that file even if the WebView sleeps.
-          try{await renderer.bindAudioSession(nativeSessionId);}
-          catch{
+          if(!bound){
             interrupt();
             return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён аудиосеанс партитуры"};
           }
