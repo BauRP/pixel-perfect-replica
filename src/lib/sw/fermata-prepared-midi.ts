@@ -5,12 +5,12 @@
  * This neither approves a music package nor authorizes native playback.
  */
 import {validateDecodedMidiScore,type DecodedMidiScore,type ScoreCheck} from "./decoded-midi-score";
-import {encodeDecodedMidiFile} from "./decoded-midi-events";
+import {encodeDecodedMidiFile,type PreparedMidiSchedule} from "./decoded-midi-events";
 
-const prepared=new WeakMap<DecodedMidiScore,string>();
+const prepared=new WeakMap<DecodedMidiScore,{encoded:string;schedule?:PreparedMidiSchedule}>();
 const MAX_NATIVE_MIDI_BYTES=1_000_000;
-function encodeForNative(score:unknown):string{
-  const midi=encodeDecodedMidiFile(score);
+function encodeForNative(score:unknown,onScheduled?:(schedule:PreparedMidiSchedule)=>void):string{
+  const midi=encodeDecodedMidiFile(score,onScheduled);
   if(midi.length>MAX_NATIVE_MIDI_BYTES)throw Error("MIDI exceeds native file limit");
   let binary="";
   for(let i=0;i<midi.length;i+=8192)
@@ -23,9 +23,19 @@ function encodeForNative(score:unknown):string{
 export function prepareFermataMidiForRender(input:unknown):ScoreCheck{
   const checked=validateDecodedMidiScore(input);
   if(!checked.ok)return checked;
-  try{prepared.set(checked.value,encodeForNative(checked.value));}
+  try{
+    let schedule:PreparedMidiSchedule|undefined;
+    const encoded=encodeForNative(checked.value,value=>{schedule=value;});
+    prepared.set(checked.value,{encoded,schedule});
+  }
   catch(error){throw Error("Невоспроизводимая партитура Fermata: "+(error instanceof Error?error.message:String(error)));}
   return checked;
+}
+
+/** Read only the immutable schedule belonging to this exact prepared score.
+ * The native MIDI consumption below removes the combined entry as before. */
+export function readPreparedFermataSchedule(score:unknown):PreparedMidiSchedule|undefined{
+  return score&&typeof score==="object"?prepared.get(score as DecodedMidiScore)?.schedule:undefined;
 }
 
 /** The original score identity is required: copied/modified/foreign inputs
@@ -33,10 +43,10 @@ export function prepareFermataMidiForRender(input:unknown):ScoreCheck{
 export function consumePreparedFermataMidi(score:unknown):string{
   if(score&&typeof score==="object"){
     const key=score as DecodedMidiScore;
-    const encoded=prepared.get(key);
-    if(encoded!==undefined){
+    const entry=prepared.get(key);
+    if(entry!==undefined){
       prepared.delete(key);
-      return encoded;
+      return entry.encoded;
     }
   }
   return encodeForNative(score);

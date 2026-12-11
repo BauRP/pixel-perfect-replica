@@ -6,6 +6,7 @@
  */
 import type { MidiScheduledEvent } from "./decoded-midi-events";
 import { midiEventFrame, scheduleDecodedMidiNotes } from "./decoded-midi-events";
+import {readPreparedFermataSchedule} from "./fermata-prepared-midi";
 import { PCM_TRANSFER_BYTES } from "./generated-pcm-session";
 import type { Result } from "./engine";
 import {isPcmRevoked,revokedPcm,type PcmRevoked} from "./pcm-admission";
@@ -98,7 +99,9 @@ export async function renderVerifiedMidiToPcm(
   consumer:RealPcmConsumer,
   options?:{isCancelled?:()=>boolean;onProgress?:(progress:RenderProgress)=>void;isCurrent?:()=>boolean;playbackGate?:SequenceOptions["playbackGate"]},
 ):Promise<RenderOutcome> {
-  const schedule=scheduleDecodedMidiNotes(score);
+  // Adaptive Fermata already serialized the exact immutable score. Reuse
+  // that same event ordering; unfamiliar inputs still undergo full validation.
+  const schedule=readPreparedFermataSchedule(score)??scheduleDecodedMidiNotes(score);
   if(!schedule.ok)return {ok:false,code:"ERROR",message:schedule.reason};
   let beginAttempted=false;
   const render=async():Promise<RenderOutcome>=>{

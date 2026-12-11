@@ -65,8 +65,15 @@ export function midiEventFrame(atUs:number,sampleRate=48000):number|null {
  * Does not invent notes or render audio. One GM program per melodic channel
  * prevents an instrument change from corrupting a different sounding voice.
  */
-export function encodeDecodedMidiFile(score:unknown):Uint8Array {
-  return encodeScheduledMidiFile(scheduleDecodedMidiNotes(score));
+export type PreparedMidiSchedule=Readonly<Extract<MidiScheduleResult,{ok:true}>>;
+export function encodeDecodedMidiFile(score:unknown,onScheduled?:(schedule:PreparedMidiSchedule)=>void):Uint8Array {
+  const scheduled=scheduleDecodedMidiNotes(score);
+  if(!scheduled.ok)throw Error(scheduled.reason);
+  const bytes=encodeScheduledMidiFile(scheduled);
+  // Only the fully validated, successfully serialized schedule is exposed.
+  // Events and musical timing are already deep-frozen by their validators.
+  if(typeof onScheduled==="function")onScheduled(Object.freeze(scheduled));
+  return bytes;
 }
 
 /** Explicit host-only serializer; Android still uses encodeDecodedMidiFile. */

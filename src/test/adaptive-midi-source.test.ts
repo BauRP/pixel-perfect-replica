@@ -2,7 +2,8 @@ import {describe,it,expect,vi} from "vitest";
 import {AdaptiveMidiSource} from "../lib/sw/adaptive-midi-source";
 import {MusicDispatchDeferredError,streamRealMidiScores} from "../lib/sw/continuous-midi-scores";
 import {RetainedPlaybackGate} from "../lib/sw/retained-playback-gate";
-import {consumePreparedFermataMidi,prepareFermataMidiForRender} from "../lib/sw/fermata-prepared-midi";
+import {consumePreparedFermataMidi,prepareFermataMidiForRender,readPreparedFermataSchedule} from "../lib/sw/fermata-prepared-midi";
+import {renderVerifiedMidiToPcm} from "../lib/sw/verified-midi-pcm-bridge";
 import * as midiEvents from "../lib/sw/decoded-midi-events";
 import type {MusicRequest} from "../lib/sw/music-preferences";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
@@ -365,6 +366,30 @@ describe("local, instrument-only adaptive model handoff",()=>{
       expect(Array.from(atob(consumePreparedFermataMidi(admitted)),c=>c.charCodeAt(0))).toEqual(expectedFirst);
       expect(encode).toHaveBeenCalledTimes(3);
     }finally{encode.mockRestore();}
+  });
+  it("reuses the exact immutable prepared event schedule during rendering and consumes the entry once",async()=>{
+    const original=score(),checked=prepareFermataMidiForRender(original);
+    if(!checked.ok)throw Error(checked.reason);
+    const schedule=readPreparedFermataSchedule(checked.value);
+    expect(schedule).toEqual(midiEvents.scheduleDecodedMidiNotes(original));
+    expect(Object.isFrozen(schedule)).toBe(true);
+    expect(Object.isFrozen(schedule?.events[0])).toBe(true);
+    expect(readPreparedFermataSchedule({...checked.value})).toBeUndefined();
+    original.notes[0]!.pitch=72;
+    const render=vi.fn(async(input:{frameCount:number})=>new Uint8Array(input.frameCount*4));
+    const scheduleAgain=vi.spyOn(midiEvents,"scheduleDecodedMidiNotes");
+    try{
+      const result=await renderVerifiedMidiToPcm(checked.value,{
+        ready:async()=>true,
+        beginScore:async value=>{consumePreparedFermataMidi(value);},
+        endScore:async()=>{},
+        render,
+      },{submit:async bytes=>({ok:true,value:bytes.length})});
+      expect(result).toEqual({ok:true,frames:2_880_000});
+      expect(scheduleAgain).not.toHaveBeenCalled();
+      expect(render).toHaveBeenCalledTimes(240);
+      expect(readPreparedFermataSchedule(checked.value)).toBeUndefined();
+    }finally{scheduleAgain.mockRestore();}
   });
   it("does not allow copied or mutated score objects to borrow prepared MIDI",()=>{
     const checked=prepareFermataMidiForRender(score());
