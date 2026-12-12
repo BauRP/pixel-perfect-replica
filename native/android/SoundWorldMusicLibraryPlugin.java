@@ -164,10 +164,14 @@ public class SoundWorldMusicLibraryPlugin extends Plugin {
   }
 
   @PluginMethod public void beginClip(PluginCall call) {
+    // The caller knows the exact file identity before dispatch, even if
+    // its begin receipt is lost. Legacy callers keep their random ID.
+    final String requestedId=call.getString("id");
+    if(requestedId!=null&&!validId(requestedId)){call.reject("Недопустимый идентификатор аудио");return;}
     writer.execute(() -> {
       if (recording != null) {call.reject("Другой музыкальный фрагмент ещё записывается");return;}
       try {
-        String id = UUID.randomUUID().toString();
+        String id = requestedId==null?UUID.randomUUID().toString():requestedId;
         String genreJson = call.getString("genreIdsJson", "[]");
         JSONArray genres = new JSONArray(genreJson);
         if (genres.length() > 150) throw new IllegalArgumentException("Слишком много жанров");
@@ -175,11 +179,12 @@ public class SoundWorldMusicLibraryPlugin extends Plugin {
         int speed = call.getInt("speed", 0);
         if (mood < -5 || mood > 5 || speed < -3 || speed > 3) throw new IllegalArgumentException("Некорректные настройки");
         File file = new File(directory(), id + ".partial");
-        recording = new RandomAccessFile(file, "rw");
-        recording.setLength(0);
-        recording.write(new byte[44]); // WAV header written when actual PCM arrives
+        // Never truncate an existing partial or a completed recording.
+        if(clipFile(id).exists()||!file.createNewFile())throw new IOException("Идентификатор записи уже используется");
         partial = file;
         recordingId = id;
+        recording = new RandomAccessFile(file, "rw");
+        recording.write(new byte[44]); // WAV header written when actual PCM arrives
         written = 0;
         recordingMetadata = new JSONObject();
         recordingMetadata.put("id", id);
@@ -192,6 +197,8 @@ public class SoundWorldMusicLibraryPlugin extends Plugin {
         recordingMetadata.put("speed", speed);
         recordingMetadata.put("favorite", false);
         JSObject r = new JSObject();r.put("id", id);call.resolve(r);
+      } catch (OutOfMemoryError exhausted) {
+        abortRecording();call.reject("Недостаточно оперативной памяти для начала WAV");
       } catch (Exception ex) { abortRecording();call.reject("Ошибка начала файла: " + ex.getMessage()); }
     });
   }
@@ -203,15 +210,20 @@ public class SoundWorldMusicLibraryPlugin extends Plugin {
       call.reject("Недопустимый PCM фрагмент");return;
     }
     writer.execute(() -> {
+      byte[] pcm=null;
       try {
-        byte[] pcm = Base64.decode(encoded, Base64.DEFAULT);
         if (!id.equals(recordingId) || recording == null) throw new IllegalStateException("Нет записи с таким ID");
+        pcm = Base64.decode(encoded, Base64.DEFAULT);
         if (pcm.length == 0 || pcm.length % FRAME_BYTES != 0 || pcm.length > 192000 ||
           written + pcm.length > MAX_PCM) throw new IllegalArgumentException("PCM выходит за допустимый объём");
         recording.write(pcm);
         written += pcm.length;
         JSObject r = new JSObject();r.put("bytesWritten", written);call.resolve(r);
+      } catch(OutOfMemoryError exhausted) {
+        if(id.equals(recordingId))abortRecording();
+        call.reject("Недостаточно оперативной памяти для сохранения PCM");
       } catch(Exception ex) {call.reject("Ошибка сохранения PCM: " + ex.getMessage());}
+      finally{if(pcm!=null)java.util.Arrays.fill(pcm,(byte)0);}
     });
   }
 

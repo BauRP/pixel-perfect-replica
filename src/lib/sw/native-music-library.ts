@@ -7,10 +7,10 @@ import { registerAdapters, type Adapters, type ClipMeta, type Result } from "./e
 import { getSettingsSnapshot, type Settings } from "./settings";
 import { pcmToBase64 } from "./pcm-base64";
 import { manageNativeListener } from "./native-listener";
-import { withNativeDeadline } from "./native-call-deadline";
+import { withNativeDeadline, NativeCallDeadlineExceeded } from "./native-call-deadline";
 import { confirmedFinishedClip } from "./clip-verification";
 interface LibraryPlugin {
-  beginClip(args:{genreIdsJson:string;instrumentIdsJson:string;mood:number;speed:number}):Promise<{id:string}>;
+  beginClip(args:{id:string;genreIdsJson:string;instrumentIdsJson:string;mood:number;speed:number}):Promise<{id:string}>;
   appendPcm(args:{id:string;base64:string}):Promise<{bytesWritten:number}>;
   finishClip(args:{id:string;genreIdsJson?:string}):Promise<{clip:ClipMeta}>;
   abortClip(args:{id:string}):Promise<{aborted:boolean}>;
@@ -27,7 +27,10 @@ interface LibraryPlugin {
   addListener(event:"clipPlayback",callback:(data:{state:"playing"|"paused"|"stopped"|"preparing";clipId:string;error?:string})=>void):Promise<PluginListenerHandle>;
 }
 const native=registerPlugin<LibraryPlugin>("SoundWorldMusicLibrary");
-const error=(e:unknown):{ok:false;code:"ERROR";message:string}=>({ok:false,code:"ERROR",message:e instanceof Error?e.message:String(e)});
+const error=(e:unknown):{ok:false;code:"ERROR";message:string}=>{
+  const detail=e&&typeof e==="object"?(e as {message?:unknown}).message:e;
+  return {ok:false,code:"ERROR",message:typeof detail==="string"&&detail.trim()&&detail.length<=500?detail:"Ошибка музыкального хранилища Android"};
+};
 const unavailable=(msg:string):{ok:false;code:"UNAVAILABLE";message:string}=>({ok:false,code:"UNAVAILABLE",message:msg});
 export const nativeMusicLibraryAvailable=()=>Capacitor.getPlatform()==="android";
 export function validNativeRecordingId(id:unknown):id is string {
@@ -42,11 +45,25 @@ export async function currentStoredPlayback(){
 /** Only the approved, genuinely running instrumental model may begin this transaction. */
 export async function beginGenuineClip(settings:Settings,genreIds:string[]):Promise<Result<string>> {
   if(!nativeMusicLibraryAvailable())return unavailable("Только Android");
+  // Choose the exact recording ID before dispatch. The outer PCM owner
+  // waits 12s; leave room for an exact abort on an ambiguous begin.
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]!&15)|64;bytes[8]=(bytes[8]!&63)|128;
+  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+  const id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+  const abortUnknownBegin=()=>withNativeDeadline(()=>native.abortClip({id}),1000).catch(()=>undefined);
   try {
-    const r=await native.beginClip({mood:settings.mood,speed:settings.speed,genreIdsJson:JSON.stringify(genreIds),instrumentIdsJson:JSON.stringify(settings.favoriteInstrumentIds)});
-    return validNativeRecordingId(r.id)?{ok:true,value:r.id}:{ok:false,code:"ERROR",message:"Android вернул неверный ID новой записи"};
+    const r=await withNativeDeadline(()=>native.beginClip({id,mood:settings.mood,speed:settings.speed,genreIdsJson:JSON.stringify(genreIds),instrumentIdsJson:JSON.stringify(settings.favoriteInstrumentIds)}),10000);
+    if(r?.id!==id){
+      await abortUnknownBegin();
+      return {ok:false,code:"ERROR",message:"Android вернул неверный ID новой записи"};
+    }
+    return {ok:true,value:id};
   }
-  catch(e){return error(e);}
+  catch(e){
+    if(e instanceof NativeCallDeadlineExceeded)await abortUnknownBegin();
+    return error(e);
+  }
 }
 /** PCM belongs to the actual generator output; never pass ambient microphone buffers. */
 export async function appendGenuineClipPcm(id:string,pcm:Uint8Array):Promise<Result<number>> {

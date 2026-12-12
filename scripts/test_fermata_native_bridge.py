@@ -312,7 +312,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertGreaterEqual(sensors.count("currentInferenceRoute(rec,epoch,levelGeneration,newInputType,newInputDeviceId)"),3)
         self.assertIn("if(pcmSessionId!=expectedSession||audioTrack!=track||",service)
         self.assertIn("head.observe(written,track.getPlaybackHeadPosition(),now)",service)
-        self.assertIn("if (!lastAudioError.isEmpty()) {\n          pauseAudio();",service)
+        self.assertIn("if (!lastAudioError.isEmpty()) {",service)
+        self.assertIn("try{pauseAudio();}finally{stopSelf();}",service)
         self.assertIn("catch (OutOfMemoryError exhausted)",service)
         self.assertIn('lastAudioError="Недостаточно оперативной памяти для аудиовыхода Android"',service)
         player=src("src/routes/index.tsx")
@@ -356,6 +357,21 @@ class FermataNativeContract(unittest.TestCase):
         release=native.split("@PluginMethod public void releaseMidiPcm(",1)[1].split("@PluginMethod public void inspect",1)[0]
         self.assertIn("catch(OutOfMemoryError exhausted)",release)
         self.assertIn("Недостаточно оперативной памяти для освобождения синтезатора",release)
+
+    def test_lost_wav_begin_uses_exact_preallocated_recording_id(self):
+        native=src("native/android/SoundWorldMusicLibraryPlugin.java")
+        begin=native.split("@PluginMethod public void beginClip(",1)[1].split("@PluginMethod public void appendPcm(",1)[0]
+        self.assertIn('call.getString("id")',begin)
+        self.assertIn("!file.createNewFile()",begin)
+        self.assertLess(begin.index("partial = file;"),begin.index("new RandomAccessFile(file"))
+        self.assertIn("catch (OutOfMemoryError exhausted)",begin)
+        append=native.split("@PluginMethod public void appendPcm(",1)[1].split("private void leShort",1)[0]
+        self.assertIn("if(id.equals(recordingId))abortRecording()",append)
+        self.assertIn("java.util.Arrays.fill(pcm,(byte)0)",append)
+        adapter=src("src/lib/sw/native-music-library.ts")
+        self.assertIn("native.beginClip({id,",adapter)
+        self.assertIn("native.abortClip({id}),1000",adapter)
+        self.assertIn("if(r?.id!==id)",adapter)
 
     def test_first_pcm_threshold_and_writer_release_survive_optional_ui_failure(self):
         service=src("native/android/SoundWorldPlaybackService.java")
@@ -673,7 +689,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('code:"ERROR",message:interruptionReason',session)
         self.assertNotIn("await observeNativeAudioStop(",session)
         self.assertIn('if(interruptionReason&&!options.signal?.aborted&&!externalCancelled?.()&&(!result.ok&&result.code==="UNAVAILABLE"))',session)
-        self.assertIn('interrupt(first?.lastAudioError||"Android потерял музыкальный сеанс")',session)
+        self.assertIn('const reason=first?.lastAudioError||"Android потерял музыкальный сеанс";',session)
+        self.assertIn('interrupt(reason);',session)
         self.assertIn("interrupt(bound.message)",session)
         self.assertIn('interrupt("Android сообщил неверную позицию воспроизведения")',session)
         self.assertIn('catch{return preserveInterruption({ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"',session)
