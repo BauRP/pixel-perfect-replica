@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 46579bd52dbfc8f6a1d5fb30958008cec8706972
-request: §293 — abandoned model owner recovery and TypeScript test fix
+source-code-commit: 13f22a97fcc98f9e989b60b4bd9fc21027abf686
+request: §294 — first PCM start threshold and bounded exact audio binding
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
