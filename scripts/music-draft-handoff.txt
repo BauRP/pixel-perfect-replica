@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 5c72e2cbcd28486f9e808e440d0621de8fbcbe16
-request: §301 — shorten cold Play and unify live composition retry allowance
+source-code-commit: 345b322e35d1c00055820cf08043072fd24ff1cd
+request: §303 — ID16/17; fix build, baseline admission, director and catalog corrections
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
