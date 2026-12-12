@@ -32,6 +32,7 @@ export interface MusicEngine {
   requestNextVariation(settings: Settings): Promise<Result>;
   undoAtmosphereChange(): Promise<Result>;
   lockAtmosphere(locked: boolean): Promise<Result>;
+  toggleAtmosphereLock?(): Promise<Result>;
   stopLiveSession(): Promise<Result>;
   observeEngineState(cb: (s: SessionState, failureMessage?:string) => void): Unsubscribe;
   /** Actual startup step, not an estimated percentage or audible success. */

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { PageHeader, Section } from "@/components/sw/ui";
 import { INSTRUMENTS, capitalize } from "@/lib/sw/catalog";
+import {hasFermataInstrumentMapping} from "@/lib/sw/fermata-conditioning";
 import { getSettingsSnapshot, toggleFavoriteInstrument, updateSettings, useSettings } from "@/lib/sw/settings";
 import { notify } from "@/lib/sw/notify";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,11 @@ function Instruments() {
   const toggle = (id: string) => {
     // A render-time settings snapshot may be stale if another Studio screen
     // changed favorites or exclusions immediately before this click.
-    const r = toggleFavoriteInstrument(getSettingsSnapshot(), id);
+    const snapshot=getSettingsSnapshot();
+    if(!snapshot.favoriteInstrumentIds.includes(id)&&!hasFermataInstrumentMapping(id)){
+      notify.error("Для этого инструмента пока нет подтверждённой поддержки музыкальным движком");return;
+    }
+    const r = toggleFavoriteInstrument(snapshot, id);
     if (r.conflict) { notify.error("Этот инструмент исключён в пункте 4 — сначала снимите исключение"); return; }
     updateSettings((current) => toggleFavoriteInstrument(current, id).next);
   };
@@ -33,12 +38,13 @@ function Instruments() {
               {c.items.map((i) => {
                 const on = s.favoriteInstrumentIds.includes(i.id);
                 const excluded = s.dislikes[i.id] === "excluded";
+                const supported=hasFermataInstrumentMapping(i.id);
                 return (
                   <button key={i.id} aria-pressed={on} onClick={() => toggle(i.id)}
                     className={cn("inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 text-xs",
                       on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background/40",
                       excluded && "line-through opacity-50")}>
-                    {on && <Check className="size-4" />} {capitalize(i.name)}
+                    {on && <Check className="size-4" />} {capitalize(i.name)}{!supported&&<span className="text-[10px]"> · пока не поддерживается</span>}
                   </button>
                 );
               })}

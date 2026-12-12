@@ -512,7 +512,7 @@ export async function runNativeFermataSession(
     }
     return preserveInterruption(result);
   };
-  let outcome:SequenceOutcome;
+  let outcome:SequenceOutcome=failedSession("Музыкальный сеанс не завершён");
   try{outcome=await produce();}
   catch(error){outcome=failedSession(error);}
   finally{
@@ -596,7 +596,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
     live.activateMusic(); // Studio controls are independent of capture.
     return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause,shouldRecoverCapture);
   };
-  let outcome:SequenceOutcome;
+  let outcome:SequenceOutcome=failedSession("Музыкальный сеанс не завершён");
   try{outcome=await execute();}
   catch(error){outcome=failedSession(error);}
   finally{

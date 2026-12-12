@@ -58,6 +58,7 @@ export class MusicControlPlanner {
   }
 
   setAtmosphereLock(value: boolean) { this.locked = value; }
+  get isAtmosphereLocked():boolean {return this.locked;}
   /** Physical input changed: old microphone evidence is no longer valid.
    * An explicit atmosphere lock remains a user choice, not a fresh reading. */
   invalidateAmbient():void {

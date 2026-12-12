@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {DEFAULT_SETTINGS,DIRECTOR_RULES} from "../lib/sw/settings";
-import {directorLivePreview,BirdEvidenceGate,type DirectorEvidence} from "../lib/sw/director-live-preview";
+import {directorLivePreview,BirdEvidenceGate,DirectorStepEvidenceGate,type DirectorEvidence} from "../lib/sw/director-live-preview";
 
 const enabled=(...ids:string[])=>({...DEFAULT_SETTINGS,directorRules:DIRECTOR_RULES.map(x=>({
   id:x.id,enabled:ids.includes(x.id),
@@ -73,5 +73,26 @@ describe("bird-only YAMNet proof",()=>{
     gate.reset();
     expect(gate.ingest("Birdsong",.9,10000)).toBe(false);
     expect(gate.isRecent(10000)).toBe(false);
+  });
+});
+
+describe("Director confirmed hardware step evidence",()=>{
+  const step=(timestamp:number,sensor="TYPE_STEP_COUNTER",stepCaptureEpoch=1,stepObserved=true,discontinuity=false)=>({timestamp,sensor,stepCaptureEpoch,stepObserved,discontinuity});
+  it("accepts individual counter and detector events with the same real cadence",()=>{
+    for(const sensor of ["TYPE_STEP_COUNTER","TYPE_STEP_DETECTOR"]){
+      const gate=new DirectorStepEvidenceGate();
+      for(const t of [1000,1750,2500])gate.ingest(step(t,sensor),t);
+      expect(gate.ingest(step(3250,sensor),3250)).toEqual({at:3250,bpm:80});
+    }
+  });
+  it("revokes cumulative jumps and new epochs; rejects stale, duplicate and unconfirmed events",()=>{
+    const gate=new DirectorStepEvidenceGate();
+    for(const t of [1000,1750,2500,3250])gate.ingest(step(t),t);
+    expect(gate.ingest(step(3250),3250)).toBeUndefined();
+    expect(gate.ingest(step(4000,"TYPE_STEP_COUNTER",1,false,true),4000)).toBeNull();
+    expect(gate.ingest(step(4750,"TYPE_STEP_COUNTER",1,false),4750)).toBeUndefined();
+    expect(gate.ingest(step(5500,"TYPE_STEP_COUNTER",2),5500)).toBeNull();
+    expect(gate.ingest(step(6250,"TYPE_STEP_COUNTER",1),6250)).toBeUndefined();
+    expect(gate.ingest(step(6250,"TYPE_STEP_COUNTER",2),11000)).toBeUndefined();
   });
 });

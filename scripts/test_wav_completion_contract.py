@@ -75,13 +75,13 @@ class WavCompletionIntegration(unittest.TestCase):
         self.assertNotIn(".delete(",loader)
 
     def test_history_may_stop_during_native_prepare(self):
-        history=(ROOT/"src/routes/history.tsx").read_text()
+        history=(ROOT/"src/components/sw/HistoryPage.tsx").read_text()
         self.assertIn("historyClipCanStop(c.id,playback)",history)
         self.assertIn('Android подготавливает WAV. Можно остановить воспроизведение.',history)
 
     def test_player_export_uses_long_native_verification_timeout(self):
         player=(ROOT/"src/routes/index.tsx").read_text()
-        self.assertIn("withTimeout(library.exportRealAudio(currentClip.id),120_000)",player)
+        self.assertIn("withTimeout(trackMusicCatalogMutation(library.exportRealAudio(currentClip.id)),120_000)",player)
         self.assertIn("withTimeout(lib.listJourney(),HISTORY_DISK_SCAN_TIMEOUT_MS)",player)
         self.assertIn("withTimeout(lib.recoverLocalMetadata(),HISTORY_DISK_SCAN_TIMEOUT_MS)",player)
 
@@ -92,9 +92,10 @@ class WavCompletionIntegration(unittest.TestCase):
         self.assertIn('aria-label="Состояние устройства Android"',player)
 
     def test_history_export_does_not_use_short_default_timeout(self):
-        history=(ROOT/"src/routes/history.tsx").read_text()
-        self.assertIn('execute(()=>library.exportRealAudio(c.id),"Файл сохранён на телефон",true,120000)',history)
-        self.assertIn("withTimeout(action(),timeoutMs)",history)
+        history=(ROOT/"src/components/sw/HistoryPage.tsx").read_text()
+        self.assertIn('execute(()=>library.exportRealAudio(c.id),"Файл сохранён на телефон","catalog",120000)',history)
+        self.assertIn("const operation=action()",history)
+        self.assertIn('withTimeout(refreshAfter?trackMusicCatalogMutation(operation,refreshAfter==="favorite"):operation,timeoutMs)',history)
         self.assertIn("if(busyRef.current)return;",history)
 
 if __name__=="__main__":

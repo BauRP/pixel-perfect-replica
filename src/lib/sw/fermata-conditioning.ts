@@ -143,6 +143,10 @@ const GM_BY_ID:Readonly<Record<string,number|"drums">>={
   "i8-08":21,  // accordion
   "i8-09":109, // bagpipe
 };
+/** Whether this catalog entry has an explicit model-compatible mapping; not proof of actual audio playback. */
+export function hasFermataInstrumentMapping(id:string):boolean {
+  return Object.prototype.hasOwnProperty.call(GM_BY_ID,id);
+}
 const DEFAULT_INSTRUMENTS:Readonly<Record<FermataGenre,readonly string[]>>={
   popular:["i1-01","i3-04","i5-01"],
   electronic:["i1-03","i3-04","i5-01"],

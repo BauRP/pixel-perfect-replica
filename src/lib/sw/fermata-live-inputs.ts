@@ -11,7 +11,7 @@ import type {LiveMusicRequestInputs} from "./adaptive-midi-source";
 /** Only explicit commands for an existing, admitted live session.
  * A positive result means the next composition request was changed, not
  * that audio has already been generated or played. */
-export type FermataLiveControls=Pick<MusicEngine,"lockAtmosphere"|"requestNextVariation"|"undoAtmosphereChange">;
+export type FermataLiveControls=Pick<MusicEngine,"lockAtmosphere"|"toggleAtmosphereLock"|"requestNextVariation"|"undoAtmosphereChange">;
 const known=new Set<Atmosphere>(["rain","traffic","nature","indoor","quiet"]);
 const birdClass=/\b(?:bird|birds|birdsong|chirp|chirping|tweet)\b/i;
 
@@ -196,6 +196,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       }
       return {ok:true,value:undefined};
     },
+    toggleAtmosphereLock:async():Promise<Result>=>controls.lockAtmosphere(!planner.isAtmosphereLocked),
     undoAtmosphereChange:async():Promise<Result>=>{
       if(closed||!requested||!visible()||routePending||!ownsMic||micEpoch!==captureEpoch)
         return unavailable("Нет активного подтверждённого анализа атмосферы");

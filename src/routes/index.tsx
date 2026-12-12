@@ -360,7 +360,7 @@ function Player() {
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         {[
           { icon: Undo2, label: "Отменить смену атмосферы", enabled:live, fn: () => withTimeout(engine.undoAtmosphereChange()) },
-          { icon: Lock, label: "Сохранить атмосферу", enabled:live, fn: () => withTimeout(engine.lockAtmosphere(true)) },
+          { icon: Lock, label: "Сохранить / отпустить атмосферу", enabled:live&&!!engine.toggleAtmosphereLock, fn: () => withTimeout(engine.toggleAtmosphereLock?.()??Promise.resolve({ok:false as const,code:"UNAVAILABLE" as const,message:"Команда недоступна"})) },
           { icon: Radio, label: "Вернуться к живой музыке", enabled:canReturn, fn: () => returnToLive(engine,library,s,currentStoredPlayback) },
         ].map((a) => (
           <button

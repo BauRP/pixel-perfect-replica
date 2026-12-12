@@ -4,8 +4,8 @@ import { PageHeader, PendingBadge, Section } from "@/components/sw/ui";
 import { Switch } from "@/components/ui/switch";
 import {DIRECTOR_RULES,updateSettings,useSettings,getSettingsSnapshot} from "@/lib/sw/settings";
 import {androidSensorsAvailable,observeRawSound,observeRawSteps} from "@/lib/sw/native-sensors";
-import {AmbientStabilizer,StepPaceEstimator} from "@/lib/sw/environment-smoothing";
-import {directorLivePreview,BirdEvidenceGate,type DirectorEvidence} from "@/lib/sw/director-live-preview";
+import {AmbientStabilizer} from "@/lib/sw/environment-smoothing";
+import {directorLivePreview,BirdEvidenceGate,DirectorStepEvidenceGate,type DirectorEvidence} from "@/lib/sw/director-live-preview";
 
 export const Route = createFileRoute("/studio/director")({
   head: () => ({ meta: [{ title: "Музыкальный режиссёр — Studio" }, { name: "description", content: "Правила реакции музыки на звуки." }, { property: "og:title", content: "Музыкальный режиссёр" }, { property: "og:description", content: "Правила реакции музыки." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
@@ -17,7 +17,7 @@ function Director() {
   const [evidence,setEvidence]=useState<DirectorEvidence>({ambient:null,step:null});
   const [now,setNow]=useState(Date.now());
   const stabilizerRef=useRef(new AmbientStabilizer());
-  const paceRef=useRef(new StepPaceEstimator());
+  const paceRef=useRef(new DirectorStepEvidenceGate());
   const birdsRef=useRef(new BirdEvidenceGate());
   useEffect(()=>{
     // Observe already-running Android sensors. Opening Studio never requests
@@ -38,12 +38,9 @@ function Director() {
       }}));
     });
     const offSteps=observeRawSteps(event=>{
-      if(getSettingsSnapshot().musicOnlyMode || event.sensor!=="TYPE_STEP_DETECTOR")return;
-      if(!Number.isSafeInteger(event.timestamp) ||
-        Math.abs(Date.now()-event.timestamp)>10_000)return;
-      const detected=pace.ingest(event.timestamp);
-      if(detected.activity==="unknown")return;
-      setEvidence(prev=>({...prev,step:{at:Date.now(),bpm:detected.bpm}}));
+      if(getSettingsSnapshot().musicOnlyMode)return;
+      const detected=pace.ingest(event,Date.now());
+      if(detected!==undefined)setEvidence(prev=>({...prev,step:detected}));
     });
     const timer=window.setInterval(()=>setNow(Date.now()),2000);
     return ()=>{offSound();offSteps();window.clearInterval(timer)};
@@ -63,7 +60,7 @@ function Director() {
       <div className="space-y-3 px-3 py-3">
         <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs">
           <PendingBadge />
-          <p className="mt-2 text-foreground/90">Правила сохраняются, но начнут влиять на музыку только после подключения движка и анализа окружения.</p>
+          <p className="mt-2 text-foreground/90">Правила сохраняются. Подтверждение условия датчиком не гарантирует слышимое изменение музыки.</p>
         </div>
         <Section>
           {DIRECTOR_RULES.map((r) => {
@@ -95,7 +92,7 @@ function Director() {
               </span>
             </p>)}
             <p className="text-muted-foreground">
-              Это проверка реальных условий правил, не генерация музыки. Fermata/MNN ещё не подключены.
+              Это проверка реальных условий правил, а не подтверждение генерации или слышимого изменения музыки.
             </p>
           </div>
         </Section>

@@ -314,6 +314,8 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
     lockAtmosphere:locked=>owner?.controls?.lockAtmosphere(locked)??
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
+    toggleAtmosphereLock:()=>owner?.controls?.toggleAtmosphereLock?.()??
+      Promise.resolve(unavailable("Музыкальный сеанс не готов")),
     requestNextVariation:settings=>owner?.controls?.requestNextVariation(settings)??
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
     observeEngineState:cb=>{listeners.add(cb);try{if(lastFailure)cb(state,lastFailure);else cb(state);}catch{/* observer isolation */}return ()=>{listeners.delete(cb);};},

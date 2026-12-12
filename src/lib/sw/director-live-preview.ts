@@ -4,12 +4,39 @@
  * is integrated. Only newly received, confirmed native sensor events count.
  */
 import {DIRECTOR_RULES,type Settings} from "./settings";
-import type {Atmosphere} from "./environment-smoothing";
+import {StepPaceEstimator,type Atmosphere} from "./environment-smoothing";
+import type {RawStep} from "./native-sensors";
 
 export type DirectorEvidence = Readonly<{
   ambient: Readonly<{at:number;atmosphere:Atmosphere;birdLabel:boolean}>|null;
   step: Readonly<{at:number;bpm:number}>|null;
 }>;
+/** Accept only actual individual native steps, never cumulative counter jumps.
+ * undefined = no new evidence; null = revoke previous evidence. */
+export class DirectorStepEvidenceGate {
+  private pace=new StepPaceEstimator();
+  private epoch=0;
+  private latest=0;
+  ingest(event:RawStep,now:number):DirectorEvidence["step"]|undefined {
+    const epoch=event.stepCaptureEpoch;
+    if(typeof epoch!=="number"||!Number.isSafeInteger(epoch)||epoch<=0||epoch<this.epoch||
+       !Number.isSafeInteger(event.timestamp)||event.timestamp<=0||
+       !Number.isSafeInteger(now)||event.timestamp>now||now-event.timestamp>4500||
+       (event.sensor!=="TYPE_STEP_DETECTOR"&&event.sensor!=="TYPE_STEP_COUNTER"))return undefined;
+    let revoked=false;
+    if(epoch>this.epoch){this.epoch=epoch;this.latest=0;this.pace.reset();revoked=true;}
+    if(event.timestamp<=this.latest)return undefined;
+    this.latest=event.timestamp;
+    if(event.discontinuity===true||this.pace.hasDiscontinuity(event.timestamp)){
+      this.pace.reset();revoked=true;
+    }
+    if(event.stepObserved!==true)return revoked?null:undefined;
+    const rate=this.pace.ingest(event.timestamp);
+    if(rate.activity==="unknown")return revoked?null:undefined;
+    return {at:event.timestamp,bpm:rate.bpm};
+  }
+  reset():void {this.pace.reset();this.latest=0;}
+}
 export type DirectorRuleLiveState="off"|"waiting"|"detected";
 export type DirectorRuleLiveItem=Readonly<{id:string;trigger:string;effect:string;state:DirectorRuleLiveState}>;
 
