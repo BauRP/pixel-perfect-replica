@@ -177,6 +177,10 @@ export function requestNativeAudioSink(signal?:AbortSignal,admit?:()=>boolean):P
   const work=audioLifecycle.enqueue(async ():Promise<Result<"preparing">> => {
     if(!current())
       return unavailable("Музыкальная сессия уже остановлена");
+    // An older START can lose its cancellation while this request waits
+    // behind a queued explicit Stop. Recheck at actual dispatch.
+    if(abandonedStartupToken!==null)
+      return unavailable("Сначала подтвердите освобождение предыдущего запуска");
     try {
     const receipt=await boundedNativeCall(()=>{
       if(!current())throw Error("Музыкальная сессия уже остановлена");
@@ -421,11 +425,14 @@ export async function confirmNativeAudioReleased(stillCurrent:()=>boolean=()=>tr
   if(token!==null){
     if(!ownsRecovery())return unavailable("Восстановление запуска отменено");
     // A retry is token-scoped, never a global STOP. Its receipt is not vacancy.
-    await boundedNativeCall(()=>{
+    const answered=await boundedNativeCall(()=>{
       if(!ownsRecovery())throw Error("Восстановление запуска отменено");
       return native.cancelStart({clientRequestId:token});
-    },1000).catch(()=>undefined);
+    },1000).then(receipt=>typeof receipt?.requested==="boolean",()=>false);
     if(!ownsRecovery())return unavailable("Восстановление запуска отменено");
+    // A vacant snapshot alone cannot exclude an undelivered reservation
+    // if this scoped cancellation also went unanswered. Keep the token.
+    if(!answered)return {ok:false,code:"TIMEOUT",message:"Android не подтвердил отмену предыдущего запуска"};
   }
   do{
     if(!stillCurrent())return unavailable("Ожидание освобождения аудиовыхода отменено");
