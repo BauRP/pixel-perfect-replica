@@ -41,7 +41,7 @@ type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:stri
   bindMidiPcm(input:{renderId:string;audioSessionId:number;startRequestId:number}):Promise<void>;
   readMidiPcm(input:{fromFrame:number;frameCount:number;renderId:string}):Promise<unknown>;
   cancelMidiRender(input:{operationId:string}):Promise<void>;
-  releaseMidiPcm(input:{operationId:string}):Promise<void>};
+  releaseMidiPcm(input:{operationId:string}):Promise<unknown>};
 const native=registerPlugin<NativeFermata>("SoundWorldFermata");
 // Capacitor may reject with a plain {message} object rather than Error.
 // Preserve a bounded human-readable bridge error without changing ownership,
@@ -378,7 +378,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
       firstPacket=null;
       const audioSessionId=currentSession();
       const response:unknown=await track(native.renderMidi({midi:encoded,frames,operationId:requestedOperation,audioSessionId}));
-      if(closing||synthOwner!==owner)throw new Error("Синтезатор остановлен");
+      if(closing||synthOwner!==owner||operationId!==requestedOperation)throw new Error("Синтезатор остановлен");
       const receipt=response as {frames?:unknown;renderId?:unknown;operationId?:unknown;firstPacket?:unknown}|null;
       if(receipt?.frames!==frames||receipt.operationId!==requestedOperation||typeof receipt.renderId!=="string"||
          !/^[a-f0-9-]{36}$/.test(receipt.renderId))
@@ -427,11 +427,23 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
         // Cancel even when native finished just before JS timed out.
         // Native cancellation is operation-scoped; the next score is untouched.
         await requestCancellation(()=>native.cancelMidiRender({operationId:request}));
-        if(pending)await pending.catch(()=>undefined);
+        const inFlight=pending;
+        // A lost bridge reply must not keep closing pending forever. First
+        // allow ordinary settlement, then require native serial-worker proof
+        // of completion and deletion for the exact old operation.
+        let needsProof=false;
+        if(inFlight){
+          try{await withNativeDeadline(()=>inFlight.then(()=>undefined,()=>undefined),1000);}
+          catch{needsProof=pending===inFlight;}
+        }
         // A missing release callback must leave ownership intact but allow
         // an explicit retry. Native release is idempotent for this exact ID.
-        await withNativeDeadline(()=>native.releaseMidiPcm({operationId:request}),5000);
+        const released=await withNativeDeadline(()=>native.releaseMidiPcm({operationId:request}),5000);
+        if(needsProof&&pending===inFlight&&
+           (released as {releasedOperationId?:unknown}|null)?.releasedOperationId!==request)
+          throw new Error("Не подтверждено освобождение синтезатора");
         if(synthOwner===owner&&operationId===request){
+          if(pending===inFlight)pending=null;
           operationId=null;
           synthOwner=null;
           abandonedSynthCleanup=null;

@@ -357,6 +357,20 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("catch(OutOfMemoryError exhausted)",release)
         self.assertIn("Недостаточно оперативной памяти для освобождения синтезатора",release)
 
+    def test_lost_synth_reply_requires_exact_serial_release_proof(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        render=native.split("@PluginMethod public void renderMidi(",1)[1].split("@PluginMethod public void cancelMidiRender",1)[0]
+        self.assertLess(render.index("discardStoppedRenderedScore();"),render.index("lastFinishedRenderOperationId=operationId;"))
+        release=native.split("@PluginMethod public void releaseMidiPcm(",1)[1].split("@PluginMethod public void inspect",1)[0]
+        self.assertIn("operationId.equals(lastFinishedRenderOperationId)",release)
+        self.assertIn("observed&&(active==null||!operationId.equals(active.id))",release)
+        self.assertLess(release.index("clearRenderedFile()"),release.index('receipt.put("releasedOperationId",operationId)'))
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn("operationId!==requestedOperation",adapter)
+        self.assertIn("needsProof&&pending===inFlight",adapter)
+        self.assertIn("?.releasedOperationId!==request",adapter)
+        self.assertIn("if(pending===inFlight)pending=null;",adapter)
+
     def test_temporary_audio_buffers_are_wiped_on_failure(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         self.assertIn("}finally{java.util.Arrays.fill(bytes,(byte)0);}",native)
@@ -906,7 +920,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("requestCancellation(()=>native.cancelGeneration({operationId}))",adapter)
         self.assertIn("await requestCancellation(()=>native.cancelMidiRender({operationId:request}))",adapter)
         end=adapter.split("endScore:async()=>{",1)[1].split("export function explainFermataAvailability",1)[0]
-        self.assertLess(end.index("if(pending)await pending.catch"),end.index("await withNativeDeadline(()=>native.releaseMidiPcm"))
+        self.assertLess(end.index("await withNativeDeadline(()=>inFlight.then"),end.index("await withNativeDeadline(()=>native.releaseMidiPcm"))
         self.assertLess(end.index("await withNativeDeadline(()=>native.releaseMidiPcm"),end.index("synthOwner=null"))
         self.assertIn("abandonedSynthCleanup=()=>synthOwner===owner&&operationId===request?renderer.endScore!()",end)
         self.assertIn("await Promise.race([withNativeDeadline(()=>{",adapter)

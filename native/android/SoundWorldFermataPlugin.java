@@ -120,6 +120,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
   private final java.util.concurrent.atomic.AtomicReference<RenderRequest> renderCancellation = new java.util.concurrent.atomic.AtomicReference<>();
   // Accessed only on the serial synth worker, including its termination.
   private String renderOwnerId;
+  // Only the serial synth worker writes/reads this bounded completion evidence.
+  private String lastFinishedRenderOperationId;
   private static native long renderSonivoxFile(String midiPath,String pcmPath,long targetFrames,java.util.concurrent.atomic.AtomicBoolean cancelled);
   private boolean clearRenderedFile() {
     renderedFrames=0;
@@ -1427,6 +1429,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
           }
           renderCancellation.compareAndSet(request,null);
           discardStoppedRenderedScore();
+          lastFinishedRenderOperationId=operationId;
         }
         // Publish only after the serial worker has released the in-flight
         // reservation. Never return a successful receipt for a revoked score.
@@ -1548,12 +1551,24 @@ public final class SoundWorldFermataPlugin extends Plugin {
     try {
       synthWorker.execute(()->{
         try{
-          if(SYNTH_OWNER.get()!=this||!operationId.equals(renderOwnerId)){call.resolve();return;}
-          if(clearRenderedFile()){
+          // A missing JS callback is not proof of completion. An exact
+          // observed operation on this serial worker is; unknown IDs still
+          // get the ordinary idempotent reply, never completion evidence.
+          boolean observed=operationId.equals(lastFinishedRenderOperationId);
+          if(SYNTH_OWNER.get()==this&&operationId.equals(renderOwnerId)){
+            if(!clearRenderedFile()){
+              call.reject("Не удалось удалить временный PCM");return;
+            }
             renderOwnerId=null;
             SYNTH_OWNER.compareAndSet(this,null);
-            call.resolve();
-          }else call.reject("Не удалось удалить временный PCM");
+            observed=true;
+          }
+          RenderRequest active=renderCancellation.get();
+          if(observed&&(active==null||!operationId.equals(active.id))){
+            JSObject receipt=new JSObject();
+            receipt.put("releasedOperationId",operationId);
+            call.resolve(receipt);
+          }else call.resolve();
         }catch(OutOfMemoryError exhausted){
           // Keep the exact owner on failed deletion so release can be retried.
           call.reject("Недостаточно оперативной памяти для освобождения синтезатора");

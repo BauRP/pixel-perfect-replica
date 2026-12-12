@@ -7,12 +7,16 @@ const driver=vi.hoisted(()=>({
   reads:[] as Array<{renderId:string;fromFrame:number;frameCount:number}>,
   binds:[] as Array<{renderId:string;audioSessionId:number;startRequestId:number}>,
   releaseGate:null as null|Promise<void>,
+  renderGate:null as null|Promise<void>,
+  releaseProof:false,
+  mismatchedProof:false,
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
   registerPlugin:()=>({
     renderMidi:async(input:{frames:number;operationId:string})=>{
       driver.operations.push(input.operationId);
+      if(driver.renderGate)await driver.renderGate;
       if(driver.failRenderObject)throw {message:"Недостаточно свободного места для создания музыки"};
       return {frames:input.frames,operationId:input.operationId,renderId:"00000000-0000-0000-0000-000000000001",
         ...(driver.firstPacket===undefined?{}:{firstPacket:driver.firstPacket})};
@@ -27,6 +31,8 @@ vi.mock("@capacitor/core",()=>({
       driver.releases.push(input.operationId);
       if(driver.failRelease)throw Error("native cleanup failed");
       if(driver.releaseGate)await driver.releaseGate;
+      if(driver.mismatchedProof)return {releasedOperationId:"other"};
+      if(driver.releaseProof)return {releasedOperationId:input.operationId};
     },
   }),
 }));
@@ -168,4 +174,40 @@ it("preserves a real native render failure and releases its exact owner before r
     await renderer.beginScore!(score(),2_880_000);
     expect(driver.operations.at(-1)).not.toBe(failed);
   }finally{driver.failRenderObject=false;await renderer.endScore!();}
+});
+
+it("recovers a lost render callback only on matching native serial release proof",async()=>{
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+  const renderer=createNativeSonivoxRenderer(),other=createNativeSonivoxRenderer();
+  let finish!:()=>void;
+  driver.renderGate=new Promise<void>(resolve=>{finish=resolve;});
+  try{
+    const old=renderer.beginScore!(score(),2_880_000);
+    const oldRejected=expect(old).rejects.toThrow("остановлен");
+    const failedId=driver.operations.at(-1);
+    const closing=renderer.endScore!();
+    const rejected=expect(closing).rejects.toThrow("Не подтверждено");
+    await vi.advanceTimersByTimeAsync(1100);
+    await rejected;
+    await expect(other.beginScore!(score(),2_880_000)).rejects.toThrow("занят");
+    driver.mismatchedProof=true;
+    const mismatch=recoverNativeSonivoxRelease();
+    const mismatchRejected=expect(mismatch).rejects.toThrow("Не подтверждено");
+    await vi.advanceTimersByTimeAsync(1100);
+    await mismatchRejected;
+    driver.mismatchedProof=false;driver.releaseProof=true;
+    const retry=recoverNativeSonivoxRelease();
+    await vi.advanceTimersByTimeAsync(1100);
+    await retry;
+    expect(driver.releases.slice(-3)).toEqual([failedId,failedId,failedId]);
+    driver.renderGate=null;
+    await renderer.beginScore!(score(),2_880_000);
+    expect(driver.operations.at(-1)).not.toBe(failedId);
+    finish();await oldRejected;
+    await expect(renderer.render({fromFrame:0,frameCount:12000,events:[]})).resolves.toHaveLength(48000);
+    await renderer.endScore!();
+  }finally{
+    finish?.();driver.renderGate=null;driver.releaseProof=false;driver.mismatchedProof=false;
+    await renderer.endScore!();await other.endScore!();vi.useRealTimers();
+  }
 });
