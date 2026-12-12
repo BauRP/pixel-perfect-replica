@@ -272,7 +272,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertLess(render.index("if(initialMemory.lowMemory)"),render.index("actual=renderSonivoxFile"))
         self.assertLess(render.index("renderMemoryWatcher.scheduleWithFixedDelay"),render.index("actual=renderSonivoxFile"))
         watcher=render.split("renderMemoryWatcher.scheduleWithFixedDelay",1)[1].split("if(power!=null)",1)[0]
-        self.assertIn("if(info.lowMemory&&!cancelled.get())",watcher)
+        self.assertIn("if(!renderObservationClosed.get()&&info.lowMemory&&!cancelled.get())",watcher)
         self.assertIn('resourceFailure.compareAndSet(null,"Недостаточно оперативной памяти для синтеза музыки")',watcher)
         self.assertLess(watcher.index("resourceFailure.compareAndSet"),watcher.index("cancelled.set(true)"))
         self.assertLess(render.index("renderMemoryWatcher.shutdownNow()"),render.index("call.resolve(response)"))
@@ -627,7 +627,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('receipt?.renderId!==requestedId',adapter)
         self.assertLess(adapter.index('const encoded=consumePreparedFermataMidi(score)'),adapter.index('synthOwner=owner;'))
         prepared=src("src/lib/sw/fermata-prepared-midi.ts")
-        self.assertIn("const midi=encodeDecodedMidiFile(score,onScheduled)",prepared)
+        self.assertIn("encodeDecodedMidiFile(score,onScheduled)",prepared)
+        self.assertIn("encodeDecodedMidiFile(score,onScheduled,expression)",prepared)
         self.assertIn("prepared.set(checked.value,{encoded,schedule})",prepared)
         self.assertIn("readPreparedFermataSchedule(score)??scheduleDecodedMidiNotes(score)",src("src/lib/sw/verified-midi-pcm-bridge.ts"))
         self.assertIn("prepared.delete(key)",prepared)

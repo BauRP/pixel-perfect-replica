@@ -9,6 +9,7 @@
  */
 import { readValidatedDecodedMidiScore, validateDecodedMidiScore, validateHostDiagnosticMidiScore, fermataTickAtUs, type FermataScoreTiming, type ScoreCheck } from "./decoded-midi-score";
 
+import {performanceVelocity,type FermataPerformanceExpression} from "./fermata-performance-expression";
 export type MidiScheduledEvent = Readonly<{
   atUs:number;
   kind:"noteOn"|"noteOff";
@@ -68,9 +69,14 @@ export function midiEventFrame(atUs:number,sampleRate=48000):number|null {
  * prevents an instrument change from corrupting a different sounding voice.
  */
 export type PreparedMidiSchedule=Readonly<Extract<MidiScheduleResult,{ok:true}>>;
-export function encodeDecodedMidiFile(score:unknown,onScheduled?:(schedule:PreparedMidiSchedule)=>void):Uint8Array {
-  const scheduled=scheduleDecodedMidiNotes(score);
-  if(!scheduled.ok)throw Error(scheduled.reason);
+export function encodeDecodedMidiFile(score:unknown,onScheduled?:(schedule:PreparedMidiSchedule)=>void,expression?:FermataPerformanceExpression):Uint8Array {
+  const original=scheduleDecodedMidiNotes(score);
+  if(!original.ok)throw Error(original.reason);
+  const scheduled:PreparedMidiSchedule=expression?{...original,events:Object.freeze(original.events.map(event=>{
+    if(event.kind!=="noteOn")return event;
+    const velocity=performanceVelocity(event.velocity,event.channel,event.atUs,expression);
+    return velocity===event.velocity?event:Object.freeze({...event,velocity});
+  }))}:original;
   const bytes=encodeScheduledMidiFile(scheduled);
   // Only the fully validated, successfully serialized schedule is exposed.
   // Events and musical timing are already deep-frozen by their validators.

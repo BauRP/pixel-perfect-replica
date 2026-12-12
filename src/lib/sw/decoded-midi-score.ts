@@ -108,6 +108,16 @@ export function readValidatedDecodedMidiScore(input:unknown):DecodedMidiScore|un
   return input!==null&&typeof input==="object"&&validatedProductionScores.has(input as DecodedMidiScore)?input as DecodedMidiScore:undefined;
 }
 
+/** A fresh identity for another playback admission of an already validated,
+ * deeply frozen production snapshot. Never trusts foreign/copy/host objects. */
+export function forkValidatedDecodedMidiScore(input:unknown):DecodedMidiScore|undefined{
+  const prior=readValidatedDecodedMidiScore(input);
+  if(!prior)return undefined;
+  const next=Object.freeze({durationUs:prior.durationUs,notes:prior.notes,
+    ...(prior.fermataTiming?{fermataTiming:prior.fermataTiming}:{})});
+  validatedProductionScores.add(next);
+  return next;
+}
 export function validateDecodedMidiScore(input: unknown): ScoreCheck {
   // A new validation still mints a distinct snapshot (adaptive revision
   // ownership relies on that identity). Only the scheduler may reuse it.

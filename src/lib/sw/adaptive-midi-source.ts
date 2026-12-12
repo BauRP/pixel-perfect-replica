@@ -10,6 +10,7 @@ import type { ControlPlan } from "./music-control";
 import { buildMusicRequest, type MusicRequest } from "./music-preferences";
 import { MAX_FERMATA_SCORE_PARTS, type DecodedMidiScore } from "./decoded-midi-score";
 import {prepareFermataMidiForRender} from "./fermata-prepared-midi";
+import {performanceExpression} from "./fermata-performance-expression";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import {createFermataCompositionDeadline,remainingFermataGenerationMs} from "./fermata-generation-deadline";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
@@ -244,9 +245,11 @@ export class AdaptiveMidiSource implements RealScoreSource {
         if(signal?.aborted||controller.signal.aborted)throw Error("Музыкальная генерация остановлена");
         assertRevision();
       };
+      let performanceOffsetUs=0;
       for(const part of scoreBatch(value)){
         assertBatchActive();
-        const checked=prepareFermataMidiForRender(part);
+        const expression=performanceExpression(frozen,conditioning.value.drums,performanceOffsetUs);
+        const checked=expression?prepareFermataMidiForRender(part,expression):prepareFermataMidiForRender(part);
         assertBatchActive();
         if(!checked.ok)throw new Error("Генератор вернул неправильную партитуру: "+checked.reason);
         for(const note of checked.value.notes){
@@ -257,6 +260,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
         // including voice capacity and the native file-size limit. The
         // exact immutable score carries that prepared MIDI to Sonivox.
         accepted.push(checked.value);
+        performanceOffsetUs+=checked.value.durationUs;
       }
       // Explicit favorites are required across the entire current plan,
       // not in each individual cut. Automatic arrangements remain preferences.

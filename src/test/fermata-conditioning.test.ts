@@ -267,3 +267,9 @@ it("distinguishes house, techno, trance and drum-and-bass baseline arrangements"
   expect(headers.every(h=>h.ok)).toBe(true);
   expect(new Set(headers.map(h=>h.ok?h.value.text:"")).size).toBe(4);
 });
+
+it("admits five additional world genres with distinct real supported GM arrangements, not ethnic timbre substitutions",()=>{
+  const headers=["g15-s01","g15-s06","g15-s07","g15-s08","g15-s09"].map(id=>buildFermataConditioning(mk({...active(),chosenGenreIds:[id]})));
+  expect(headers.every(h=>h.ok&&h.value.genre==="world"&&h.value.drums)).toBe(true);
+  expect(new Set(headers.map(h=>h.ok?h.value.text:"")).size).toBe(5);
+});

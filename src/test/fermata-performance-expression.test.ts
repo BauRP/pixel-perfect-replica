@@ -1,0 +1,64 @@
+import {describe,it,expect} from "vitest";
+import {performanceExpression,performanceVelocity} from "../lib/sw/fermata-performance-expression";
+import {buildMusicRequest} from "../lib/sw/music-preferences";
+import {MusicControlPlanner} from "../lib/sw/music-control";
+import {DEFAULT_SETTINGS} from "../lib/sw/settings";
+import {AdaptiveMidiSource} from "../lib/sw/adaptive-midi-source";
+import {consumePreparedFermataMidi,prepareFermataMidiForRender,readPreparedFermataSchedule} from "../lib/sw/fermata-prepared-midi";
+import {validateDecodedMidiScore} from "../lib/sw/decoded-midi-score";
+const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g05-s01"]};
+const base=()=>buildMusicRequest(settings,new MusicControlPlanner().plan(settings,1000),[]);
+const original=()=>({durationUs:60_000_000,notes:[
+  {track:0,channel:0,program:27,pitch:60,velocity:90,startUs:0,endUs:60_000_000},
+  ...[0,375000,750000,1125000].map(startUs=>({track:1,channel:9,program:0,pitch:36,velocity:80,startUs,endUs:startUs+100000})),
+]});
+describe("Fermata performance layer, no new notes or tempo change",()=>{
+  it("changes actual MIDI bytes for slow walking and running while preserving original score and melodic notes",async()=>{
+    const play=async(bpm:number,strength:number)=>{
+      const planner=new MusicControlPlanner();
+      const s={...settings,stepsInfluence:strength===.12?"weak" as const:"active" as const};
+      planner.observePace({bpm,confidence:.95,timestamp:1000});
+      const source=new AdaptiveMidiSource({generate:async()=>original()},{
+        currentSettings:()=>s,currentPlan:()=>planner.plan(s,1000),currentFavorites:()=>[],revision:()=>0,
+      });
+      const score=await source.next();
+      const schedule=readPreparedFermataSchedule(score)!;
+      const midi=consumePreparedFermataMidi(score);
+      expect(consumePreparedFermataMidi(score)).toBe(midi);
+      return {score,schedule,midi};
+    };
+    const a=await play(80,.12),b=await play(160,.6);
+    expect(a.score).toEqual(b.score);
+    expect(a.score).toEqual(original());
+    expect(a.midi).not.toBe(b.midi);
+    const shape=(x:typeof a)=>x.schedule.events.map(({velocity,...rest})=>rest);
+    expect(shape(a)).toEqual(shape(b));
+    expect(a.schedule.events.filter(e=>e.channel!==9)).toEqual(b.schedule.events.filter(e=>e.channel!==9));
+    expect(a.schedule.events.filter(e=>e.channel===9&&e.kind==="noteOn").map(e=>e.velocity))
+      .not.toEqual(b.schedule.events.filter(e=>e.channel===9&&e.kind==="noteOn").map(e=>e.velocity));
+  });
+  it("requires a confirmed pulse and respects rule off, no percussion and privacy-derived empty plan",()=>{
+    const req=base();
+    expect(performanceExpression(req,true)).toBeUndefined();
+    expect(performanceExpression({...req,stepAccentBpm:160,stepAccentStrength:.6},true)).toBeUndefined();
+    const p=performanceExpression({...req,stepAccentBpm:160,stepAccentStrength:.6,directorEffects:["accent-step-percussion"]},false)!;
+    expect(performanceVelocity(80,9,0,p)).toBe(80);
+    expect(performanceVelocity(80,0,0,p)).toBe(80);
+  });
+  it("preserves explicit solo instrument while producing distinct expression for five confirmed scenes",()=>{
+    const req={...base(),preferredInstruments:["i1-01"]};
+    const effects=["soften-arrangement","sparser-arrangement","wind-air","brighter-melody","deeper-pads"];
+    const dynamics=effects.map(effect=>performanceVelocity(90,0,0,performanceExpression({...req,directorEffects:[effect]},false)!));
+    expect(new Set(dynamics).size).toBe(5);
+  });
+  it("forks only previously validated production snapshots without reusing their admission identity",()=>{
+    const validated=validateDecodedMidiScore(original());
+    if(!validated.ok)throw Error(validated.reason);
+    const a=prepareFermataMidiForRender(validated.value),b=prepareFermataMidiForRender(validated.value);
+    if(!a.ok||!b.ok)throw Error("invalid");
+    expect(a.value).not.toBe(b.value);
+    expect(a.value.notes).toBe(validated.value.notes);
+    expect(b.value.notes).toBe(validated.value.notes);
+    expect(prepareFermataMidiForRender({...validated.value,notes:[]} ).ok).toBe(false);
+  });
+});

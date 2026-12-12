@@ -168,6 +168,11 @@ function defaultsFor(id:string):readonly string[]{
     if(id==="g08-s06")return ["i1-01"]; // solo piano
     if(id.startsWith("g05-"))return ["i3-02","i3-04","i5-01"]; // rock
     if(id.startsWith("g10-"))return ["i2-04","i1-03"]; // ambient
+    if(id==="g15-s01")return ["i3-03","i3-04","i5-01","i6-06"]; // samba ensemble
+    if(id==="g15-s06")return ["i1-03","i2-03","i5-01"]; // instrumental reggaeton
+    if(id==="g15-s07")return ["i3-02","i3-04","i6-01","i5-01"]; // afrobeat ensemble
+    if(id==="g15-s08")return ["i3-02","i3-04","i6-02","i5-01"]; // highlife ensemble
+    if(id==="g15-s09")return ["i3-02","i3-04","i5-01"]; // desert blues guitar ensemble
     if(id==="g15-s02")return ["i3-03","i3-04","i5-01"]; // bossa nova
     if(id==="g06-s07")return ["i3-03","i6-01","i3-04","i5-01"]; // jazz bossa nova
     if(id==="g06-s01")return ["i6-01","i1-01","i3-04","i5-01"]; // swing
