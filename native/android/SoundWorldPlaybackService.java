@@ -575,6 +575,17 @@ public final class SoundWorldPlaybackService extends Service {
         lastAudioError = "AudioTrack не инициализирован";return;
       }
       if(!currentWriterPreparation(expectedSession,expectedStart))return;
+      // A large vendor buffer must not require several genuine packets
+      // before starting. The producer may still be persisting the first
+      // 250ms packet to WAV. Keep capacity, lower only the start threshold.
+      if(Build.VERSION.SDK_INT>=31){
+        try{
+          int firstPacketFrames=Math.min(12000,audioTrack.getBufferSizeInFrames());
+          if(firstPacketFrames>0&&audioTrack.getStartThresholdInFrames()>firstPacketFrames)
+            audioTrack.setStartThresholdInFrames(firstPacketFrames);
+        }catch(RuntimeException ignored){/* device retains its own threshold */}
+      }
+      if(!currentWriterPreparation(expectedSession,expectedStart))return;
       observedTrack=audioTrack;
       final AudioTrack routeTrack=observedTrack;
       long observedPauseRevision=retainedPauseRevision;
@@ -701,7 +712,9 @@ public final class SoundWorldPlaybackService extends Service {
       // MediaSession must never remain PLAYING when the writer exits due to
       // an audio focus error, interrupted write, or normal output shutdown.
       actualPlayback = false;
-      publishState(false);
+      // Optional MediaSession/notification failures must not skip release
+      // of the actual AudioTrack or retain its process-wide writer lease.
+      try{publishState(false);}catch(RuntimeException|OutOfMemoryError ignored){}
       if (!lastAudioError.isEmpty()) foregroundReady.set(false);
       if(observedTrack!=null&&routingListener!=null){
         try{observedTrack.removeOnRoutingChangedListener(routingListener);}
@@ -710,17 +723,20 @@ public final class SoundWorldPlaybackService extends Service {
       try{releaseAudio();}
       finally{
         try{if(outputWake!=null&&outputWake.isHeld())outputWake.release();}
-        catch(RuntimeException ignored){}
+        catch(RuntimeException|OutOfMemoryError ignored){}
         synchronized(this){
-        running.set(false);
-        // A failed writer must revoke the session and wipe its queue before
-        // another producer can submit or a new writer can take ownership.
-        if (!lastAudioError.isEmpty()) {
-          pauseAudio();
-          stopSelf();
-        }
-        writerActive.set(false);
-        WRITER_OWNER.compareAndSet(this,null);
+          running.set(false);
+          try{
+            // A failed writer must revoke the session and wipe its queue before
+            // another producer can submit or a new writer can take ownership.
+            if (!lastAudioError.isEmpty()) {
+              foregroundReady.set(false);
+              try{pauseAudio();}finally{stopSelf();}
+            }
+          }finally{
+            writerActive.set(false);
+            WRITER_OWNER.compareAndSet(this,null);
+          }
         }
       }
     }
@@ -938,8 +954,8 @@ public final class SoundWorldPlaybackService extends Service {
       try {activeTrack.pause();} catch(IllegalStateException ignored) {}
       try {activeTrack.flush();} catch(IllegalStateException ignored) {}
     }
-    publishState(false);
     actualPlayback = false;
+    try{publishState(false);}catch(RuntimeException|OutOfMemoryError ignored){}
     announceStopped(stoppedSession,stoppedStart);
     // Never resume automatically after focus loss or an unplug event.
   }

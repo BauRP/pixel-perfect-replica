@@ -357,6 +357,22 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("catch(OutOfMemoryError exhausted)",release)
         self.assertIn("Недостаточно оперативной памяти для освобождения синтезатора",release)
 
+    def test_first_pcm_threshold_and_writer_release_survive_optional_ui_failure(self):
+        service=src("native/android/SoundWorldPlaybackService.java")
+        writer=service.split("private void writeAudio()",1)[1].split("private synchronized void refreshPlaybackHead(",1)[0]
+        self.assertIn("Math.min(12000,audioTrack.getBufferSizeInFrames())",writer)
+        self.assertIn("audioTrack.getStartThresholdInFrames()>firstPacketFrames",writer)
+        self.assertLess(writer.index("audioTrack.setStartThresholdInFrames(firstPacketFrames)"),writer.index("audioTrack.play()"))
+        self.assertIn("try{publishState(false);}catch(RuntimeException|OutOfMemoryError ignored){}",writer)
+        self.assertIn("try{pauseAudio();}finally{stopSelf();}",writer)
+        self.assertIn("}finally{\n            writerActive.set(false);\n            WRITER_OWNER.compareAndSet(this,null);",writer)
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn("const binding=track(native.bindMidiPcm",adapter)
+        self.assertIn("await withNativeDeadline(()=>binding,5000)",adapter)
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertIn('return {ok:false,code:"ERROR",message:bound.message}',session)
+        self.assertIn("try{if(removeStopObserver)removeStopObserver();}catch",session)
+
     def test_lost_model_reply_requires_exact_inspector_release_proof(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         prepare=native.split("@PluginMethod public void prepareModel(",1)[1].split("@PluginMethod public void cancelPreparation",1)[0]
@@ -658,7 +674,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertNotIn("await observeNativeAudioStop(",session)
         self.assertIn('if(interruptionReason&&!options.signal?.aborted&&!externalCancelled?.()&&(!result.ok&&result.code==="UNAVAILABLE"))',session)
         self.assertIn('interrupt(first?.lastAudioError||"Android потерял музыкальный сеанс")',session)
-        self.assertIn('interrupt("Не подтверждён аудиосеанс партитуры")',session)
+        self.assertIn("interrupt(bound.message)",session)
         self.assertIn('interrupt("Android сообщил неверную позицию воспроизведения")',session)
         self.assertIn('catch{return preserveInterruption({ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"',session)
         self.assertIn('if(!drained.ok)return preserveInterruption(',session)
@@ -743,7 +759,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertNotIn("this.sink.append",prepare)
         self.assertIn("first.startRequestId!==nativeStartRequestId",session)
         self.assertLess(session.index("renderer.bindAudioSession(nativeSessionId,nativeStartRequestId)"),session.index("return session.submit(bytes,admit,selectedGenre,()=>{"))
-        self.assertLess(session.index("if(!bound)"),session.index("return session.submit(bytes,admit,selectedGenre,()=>{"))
+        self.assertLess(session.index("if(!bound.ok)"),session.index("return session.submit(bytes,admit,selectedGenre,()=>{"))
 
     def test_first_acknowledged_pcm_requests_early_owned_playback_observation(self):
         session=src("src/lib/sw/fermata-session.ts")

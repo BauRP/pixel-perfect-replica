@@ -424,7 +424,11 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
          !Number.isSafeInteger(startRequestId)||startRequestId<=0)
         throw new Error("Не подтверждён аудиосеанс партитуры");
       const requestedId=renderId;
-      await track(native.bindMidiPcm({renderId:requestedId,audioSessionId:id,startRequestId}));
+      // Track the actual bridge promise immediately to reserve this bind.
+      // Bound only the caller's wait; exact native release proof is still
+      // required if the outstanding callback never settles.
+      const binding=track(native.bindMidiPcm({renderId:requestedId,audioSessionId:id,startRequestId}));
+      await withNativeDeadline(()=>binding,5000);
       if(closing||synthOwner!==owner||renderId!==requestedId)
         throw new Error("Синтезатор остановлен");
     },

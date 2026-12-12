@@ -319,19 +319,22 @@ export async function runNativeFermataSession(
           // nothing is queued until all three receipts have succeeded.
           const [first,bound,prepared]=await Promise.all([
             currentAudioSinkStatus(),
-            renderer.bindAudioSession(nativeSessionId,nativeStartRequestId).then(()=>true,()=>false),
+            renderer.bindAudioSession(nativeSessionId,nativeStartRequestId).then(
+              ()=>({ok:true as const}),
+              (error:unknown)=>({ok:false as const,message:error instanceof Error?error.message:"Не подтверждён аудиосеанс партитуры"})),
             session.prepareFirstPacket(bytes,()=>!cancelled()&&(!admit||admit())),
           ]);
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           if(!first?.readyForPcm||!matchesAuthorizedNativeAudioStatus(first)||!Number.isSafeInteger(first.sessionId)||first.sessionId<=0||
              first.sessionId!==nativeSessionId||first.sessionId!==authorizedNativeAudioSessionId()||
              first.startRequestId!==nativeStartRequestId||first.startRequestId!==authorizedNativeAudioStartRequestId()){
-            interrupt(first?.lastAudioError||"Android потерял музыкальный сеанс");
-            return {ok:false,code:"UNAVAILABLE",message:"Android потерял музыкальный сеанс"};
+            const reason=first?.lastAudioError||"Android потерял музыкальный сеанс";
+            interrupt(reason);
+            return {ok:false,code:"ERROR",message:reason};
           }
-          if(!bound){
-            interrupt("Не подтверждён аудиосеанс партитуры");
-            return {ok:false,code:"UNAVAILABLE",message:"Не подтверждён аудиосеанс партитуры"};
+          if(!bound.ok){
+            interrupt(bound.message);
+            return {ok:false,code:"ERROR",message:bound.message};
           }
           if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена"};
           // Once sound is active, native focus loss/headphone disconnect
@@ -473,7 +476,7 @@ export async function runNativeFermataSession(
     sessionAbort.abort();playbackGate.close();
     try{
       try{removePressureObserver?.();}catch{/* never block audio release */}
-      if(removeStopObserver)removeStopObserver();
+      try{if(removeStopObserver)removeStopObserver();}catch{/* optional observer cannot block audio release */}
       if(openingAttempted){
         awaitingNativeRelease=true;
         abandonedSessionId=nativeSessionId;

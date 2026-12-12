@@ -10,6 +10,8 @@ const driver=vi.hoisted(()=>({
   renderGate:null as null|Promise<void>,
   releaseProof:false,
   mismatchedProof:false,
+  bindGate:null as null|Promise<void>,
+  bindFailure:false,
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
@@ -25,7 +27,11 @@ vi.mock("@capacitor/core",()=>({
       driver.reads.push(input);
       return {...input,pcm:btoa("\x00".repeat(input.frameCount*4))};
     },
-    bindMidiPcm:async(input:{renderId:string;audioSessionId:number;startRequestId:number})=>{driver.binds.push(input);},
+    bindMidiPcm:async(input:{renderId:string;audioSessionId:number;startRequestId:number})=>{
+      driver.binds.push(input);
+      if(driver.bindFailure)throw {message:"Недостаточно оперативной памяти для подключения звука"};
+      if(driver.bindGate)await driver.bindGate;
+    },
     cancelMidiRender:async(input:{operationId:string})=>{driver.cancels.push(input.operationId);},
     releaseMidiPcm:async(input:{operationId:string})=>{
       driver.releases.push(input.operationId);
@@ -209,6 +215,38 @@ it("recovers a lost render callback only on matching native serial release proof
     await renderer.endScore!();
   }finally{
     finish?.();driver.renderGate=null;driver.releaseProof=false;driver.mismatchedProof=false;
+    await renderer.endScore!();await other.endScore!();vi.useRealTimers();
+  }
+});
+
+it("preserves native bind failure and times out a lost bind without unlocking the render",async()=>{
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
+  const renderer=createNativeSonivoxRenderer(),other=createNativeSonivoxRenderer();
+  let finish!:()=>void;
+  try{
+    await renderer.beginScore!(score(),2_880_000);
+    driver.bindFailure=true;
+    await expect(renderer.bindAudioSession(7,41)).rejects.toThrow("Недостаточно оперативной памяти");
+    driver.bindFailure=false;
+    driver.bindGate=new Promise<void>(resolve=>{finish=resolve;});
+    const pending=renderer.bindAudioSession(7,41);
+    const timed=expect(pending).rejects.toThrow("Android не ответил");
+    await vi.advanceTimersByTimeAsync(5100);
+    await timed;
+    const closing=renderer.endScore!();
+    const rejected=expect(closing).rejects.toThrow("Не подтверждено");
+    await vi.advanceTimersByTimeAsync(1100);
+    await rejected;
+    await expect(other.beginScore!(score(),2_880_000)).rejects.toThrow("занят");
+    driver.releaseProof=true;
+    const recovery=recoverNativeSonivoxRelease();
+    await vi.advanceTimersByTimeAsync(1100);
+    await recovery;
+    finish();driver.bindGate=null;
+    await other.beginScore!(score(),2_880_000);
+    await other.endScore!();
+  }finally{
+    finish?.();driver.bindFailure=false;driver.bindGate=null;driver.releaseProof=false;
     await renderer.endScore!();await other.endScore!();vi.useRealTimers();
   }
 });
