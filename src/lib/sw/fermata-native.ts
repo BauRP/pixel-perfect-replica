@@ -225,7 +225,7 @@ async function prepareNativeModelOnce(signal:AbortSignal|undefined,audioSessionI
 export async function generateNativeFermataTokens(header:Readonly<FermataHeader>,
     maxTokens=2048,diversity:"familiar"|"moderate"|"experimental"="moderate",
     signal?:AbortSignal,maxPerformance=false,previous:readonly string[]=[],audioSessionId=0,
-    reusePreparedModel=false,compositionDeadline?:number,beforeInference?:()=>void):Promise<readonly string[]> {
+    reusePreparedModel=false,compositionDeadline?:number,beforeInference?:()=>void,collectorOwnsRetry=false):Promise<readonly string[]> {
   const prefix=prepareFermataPrefix(header,previous,maxTokens);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   if(generationOwner)throw new Error("Музыкальная модель ещё занята");
@@ -291,6 +291,10 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   // Validate the first result as well as continuations. In particular,
   // never turn a real but mid-note initial sample into an invented BAR.
   if(prefix.length===0&&decoded[0]!=="<BAR>"&&attempt===0&&!signal?.aborted){
+    // Live collection already owns the one shared retry allowance for
+    // rejected opening, grammar, short EOS and exhausted context. Do not
+    // nest another full model load or grant a third/fourth candidate.
+    if(collectorOwnsRetry)throw new FermataGeneratedCandidateRejected();
     // Model loading can itself exceed the legacy ten-second diagnostic cutoff.
     // For an explicit live composition, allow the one fresh retry only if
     // at least 30 seconds remain in the SAME native sampling budget.

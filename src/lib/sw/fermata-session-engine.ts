@@ -4,7 +4,7 @@
  */
 import {getAdapters,unavailableAdapters,withTimeout,type MusicEngine,type Result,type SessionState,type ClipMeta} from "./engine";
 import {effectiveDirections,getSettingsSnapshot,type Settings} from "./settings";
-import {runFermataWithLiveInputs,type OriginalFermataDecoder} from "./fermata-session";
+import {runFermataWithLiveInputs,retainAdmittedPlayPackage,type OriginalFermataDecoder} from "./fermata-session";
 import {inspectFermataPackage,matchesReviewedFermataDecoder} from "./fermata-native";
 import {authorizeReviewedCompatibleFermataDecoder} from "./fermata-session-decoder";
 import {freezeFermataVelocityCalibration} from "./fermata-score-integrity";
@@ -150,6 +150,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
         ...(decodeSequence?{decodeSequence:decodeSequence.bind(decoder)}:{}),
         ...(decodeValidatedContext?{decodeValidatedContext:decodeValidatedContext.bind(decoder)}:{}),
       });
+      retainAdmittedPlayPackage(admitted,pack);
       return {ok:true,value:admitted};
     }catch(e){return {ok:false,code:"UNAVAILABLE",message:e instanceof Error?e.message:"Нет допуска Fermata"};}
   };

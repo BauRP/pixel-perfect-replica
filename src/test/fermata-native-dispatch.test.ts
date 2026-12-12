@@ -2,6 +2,7 @@ import {it,expect,vi} from "vitest";
 import {createFermataHeader} from "../lib/sw/fermata-conditioning";
 import {createNativeSonivoxRenderer,generateNativeFermataTokens,parseFermataPackageStatus,inspectFermataPackage} from "../lib/sw/fermata-native";
 import {MusicDispatchDeferredError} from "../lib/sw/continuous-midi-scores";
+import {FermataGeneratedCandidateRejected} from "../lib/sw/fermata-diagnostic-collection";
 const driver=vi.hoisted(()=>({encode:vi.fn(),generate:vi.fn(),cancel:vi.fn(),inspect:vi.fn()}));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
@@ -75,6 +76,25 @@ it("allows one genuine fresh opening retry after slow load only within the share
       await expect(generateNativeFermataTokens(h,16,"moderate",undefined,false,[],0,true,deadline)).rejects.toThrow();
       expect(driver.generate).toHaveBeenCalledTimes(1);
     }
+  }finally{clock.mockRestore();}
+});
+
+it("leaves the only live retry to the composition collector even after a slow wrong opening",async()=>{
+  const h=header();
+  let now=100;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  try{
+    driver.encode.mockReset().mockResolvedValue({tokenIds:h.tokens.map(()=>1)});
+    driver.generate.mockReset().mockImplementationOnce(async({operationId})=>{
+      now+=15000;
+      return {operationId,tokenIds:[1],tokens:["<EOS>"]};
+    }).mockImplementationOnce(async({operationId})=>({operationId,tokenIds:[2,1],tokens:["<BAR>","<EOS>"]}));
+    await expect(generateNativeFermataTokens(h,16,"moderate",undefined,false,[],0,true,100100,undefined,true))
+      .rejects.toBeInstanceOf(FermataGeneratedCandidateRejected);
+    expect(driver.generate).toHaveBeenCalledTimes(1);
+    await expect(generateNativeFermataTokens(h,16,"moderate",undefined,false,[],0,true,100100,undefined,true))
+      .resolves.toEqual(["<BAR>","<EOS>"]);
+    expect(driver.generate).toHaveBeenCalledTimes(2);
   }finally{clock.mockRestore();}
 });
 

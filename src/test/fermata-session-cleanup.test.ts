@@ -1,6 +1,6 @@
 import {it,expect,vi} from "vitest";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
-import {mergeFermataCleanupFailure,runFermataWithLiveInputs,runNativeFermataSession,type OriginalFermataDecoder} from "../lib/sw/fermata-session";
+import {mergeFermataCleanupFailure,retainAdmittedPlayPackage,takeAdmittedPlayPackage,runFermataWithLiveInputs,runNativeFermataSession,type OriginalFermataDecoder} from "../lib/sw/fermata-session";
 import type {LiveMusicRequestInputs} from "../lib/sw/adaptive-midi-source";
 import {MusicControlPlanner} from "../lib/sw/music-control";
 
@@ -74,4 +74,21 @@ it("preserves the confirmed completed prefix and never converts failed cleanup i
     ...result,message:"AudioTrack не принимает PCM. Ошибка завершения: Android не подтвердил освобождение аудиовыхода"});
   expect(mergeFermataCleanupFailure({ok:true,completedScores:2,totalFrames:5760000},new Error("WAV не закрыт")))
     .toEqual({...result,message:"WAV не закрыт"});
+});
+
+it("consumes an immutable exact Play package receipt only once and never for another decoder",()=>{
+  const table=Array.from({length:16},(_,i)=>i+1);
+  const admitted=Object.freeze({...decoder,velocityCalibration:Object.freeze([...table]),decoderStatus:"verified-original" as const});
+  const pack={model:"haster/Fermata-0.2B-v1" as const,runtime:"Alibaba/MNN" as const,
+    manifestPresent:true,modelPackaged:true,tokenizerPackaged:true,mnnPackaged:true,synthPackaged:true,
+    soundbankPackaged:true,licenseEvidencePackaged:true,packageComplete:true,arm64Supported:true,
+    generationReady:false as const,decoderStatus:"verified-original" as const,velocityCalibration:table};
+  retainAdmittedPlayPackage(admitted,pack);
+  expect(takeAdmittedPlayPackage(Object.freeze({...admitted}))).toBeUndefined();
+  table[0]=99;
+  const receipt=takeAdmittedPlayPackage(admitted);
+  expect(receipt?.velocityCalibration?.[0]).toBe(1);
+  expect(Object.isFrozen(receipt)).toBe(true);
+  expect(takeAdmittedPlayPackage(admitted)).toBeUndefined();
+  expect(()=>retainAdmittedPlayPackage(admitted,{...pack,arm64Supported:false})).toThrow();
 });

@@ -15,7 +15,7 @@ import type {FermataDecoderStatus} from "./fermata-velocity-profile";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
-import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, prepareNativeFermataModel, matchesReviewedFermataDecoder, recoverNativeSonivoxRelease, recoverAbandonedNativeModel } from "./fermata-native";
+import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, parseFermataPackageStatus, prepareNativeFermataModel, matchesReviewedFermataDecoder, recoverNativeSonivoxRelease, recoverAbandonedNativeModel, type FermataPackageStatus } from "./fermata-native";
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
@@ -39,6 +39,24 @@ export interface OriginalFermataDecoder {
   decodeSequence?(tokens:readonly string[],header:Readonly<FermataHeader>,structure:AtomicFermataSequence,notes:FermataAtomicNotes,budget?:FermataDecodeBudget):Promise<readonly unknown[]>;
 }
 
+// The engine has just independently inspected the package and frozen its
+// decoder for this exact Play. Avoid a third identical bridge inspection.
+// This is a single-use receipt, not a process-wide package cache. Native
+// prepareModel/renderMidi still perform their independent complete gates.
+const admittedPlayPackages=new WeakMap<OriginalFermataDecoder,Readonly<FermataPackageStatus>>();
+export function retainAdmittedPlayPackage(decoder:OriginalFermataDecoder,status:FermataPackageStatus|null):void{
+  const parsed=parseFermataPackageStatus(status);
+  if(!Object.isFrozen(decoder)||decoder.diagnosticOnly===true||
+     !parsed||!decoder.velocityCalibration||
+     !matchesReviewedFermataDecoder(parsed,decoder.velocityCalibration,decoder.decoderStatus))
+    throw Error("Не подтверждён музыкальный комплект этого сеанса");
+  admittedPlayPackages.set(decoder,Object.freeze(parsed));
+}
+export function takeAdmittedPlayPackage(decoder:OriginalFermataDecoder):Readonly<FermataPackageStatus>|undefined{
+  const status=admittedPlayPackages.get(decoder);
+  admittedPlayPackages.delete(decoder);
+  return status;
+}
 function sessionFailureMessage(error:unknown):string{
   const detail=error instanceof Error?error.message:
     error&&typeof error==="object"?(error as {message?:unknown}).message:error;
@@ -157,7 +175,7 @@ export async function runNativeFermataSession(
     }
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     options.onStartupStage?.("проверка музыкального комплекта");
-    const packageState=await inspectFermataPackage();
+    const packageState=takeAdmittedPlayPackage(decoder)??await inspectFermataPackage();
     if(packageState&&!packageState.arm64Supported)
       return {ok:false,code:"UNAVAILABLE",message:"Для музыкального движка нужен Android ARM64",completedScores:0,totalFrames:0};
     if(!packageState?.packageComplete||!packageState.arm64Supported)
@@ -244,7 +262,7 @@ export async function runNativeFermataSession(
           };
           options.onStartupStage?.("генерация нот");
           return generateNativeFermataTokens(header,budget,request.diversity,abort,
-            inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline,beforeInference);
+            inputs.currentSettings().batteryMode==="maxPerformance",previous,nativeSessionId??0,true,compositionDeadline,beforeInference,true);
         };
         const decodeBudget:FermataDecodeBudget={signal,deadline:compositionDeadline,
           preferShortOpening:!firstSoundConfirmed};
