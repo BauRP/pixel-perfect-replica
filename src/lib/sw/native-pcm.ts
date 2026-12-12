@@ -30,6 +30,9 @@ let activeSessionId:number|null = null;
 let activeStartRequestId:number|null=null;
 let requestGeneration = 0;
 let pendingStartupGeneration:number|null=null;
+// A lost cancellation receipt is not proof that the token's START was revoked.
+// Retain at most one exact token until a later read-only vacancy barrier.
+let abandonedStartupToken:string|null=null;
 // Coalesce only the same revoked generation's still-pending STOP. A newer
 // explicit START reservation must never reuse an earlier release receipt.
 let pendingStop:{generation:number;receipt:Promise<void>}|null=null;
@@ -142,6 +145,7 @@ export function requestNativeAudioSink(signal?:AbortSignal,admit?:()=>boolean):P
   if(retainedHold||retainedTransition)return Promise.resolve(unavailable("Сначала завершите сохранённую паузу"));
   if(activeSessionId!==null||pendingStartupGeneration!==null)
     return Promise.resolve(unavailable("Предыдущий аудиосеанс ещё активен или запускается"));
+  if(abandonedStartupToken!==null)return Promise.resolve(unavailable("Сначала подтвердите освобождение предыдущего запуска"));
   const clientRequestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
   clearAudioAbort();
   const generation = ++requestGeneration;
@@ -153,7 +157,9 @@ export function requestNativeAudioSink(signal?:AbortSignal,admit?:()=>boolean):P
   let cancellation:Promise<void>|undefined;
   const cancelStartup=async()=>{
     if(dispatched){
-      cancellation??=boundedNativeCall(()=>native.cancelStart({clientRequestId})).then(()=>undefined,()=>undefined);
+      cancellation??=boundedNativeCall(()=>native.cancelStart({clientRequestId})).then(receipt=>{
+        if(receipt?.requested!==true)abandonedStartupToken=clientRequestId;
+      },()=>{abandonedStartupToken=clientRequestId;});
       await cancellation;
     }
   };
@@ -409,6 +415,18 @@ export function validPlaybackObservation(played:number|null,previous:number,audi
 export async function confirmNativeAudioReleased(stillCurrent:()=>boolean=()=>true):Promise<Result<void>>{
   if(Capacitor.getPlatform()!=="android")return unavailable("Нет Android аудиослужбы");
   const deadline=performance.now()+4000;
+  const token=abandonedStartupToken,generation=requestGeneration;
+  const ownsRecovery=()=>stillCurrent()&&generation===requestGeneration&&
+    activeSessionId===null&&pendingStartupGeneration===null&&abandonedStartupToken===token;
+  if(token!==null){
+    if(!ownsRecovery())return unavailable("Восстановление запуска отменено");
+    // A retry is token-scoped, never a global STOP. Its receipt is not vacancy.
+    await boundedNativeCall(()=>{
+      if(!ownsRecovery())throw Error("Восстановление запуска отменено");
+      return native.cancelStart({clientRequestId:token});
+    },1000).catch(()=>undefined);
+    if(!ownsRecovery())return unavailable("Восстановление запуска отменено");
+  }
   do{
     if(!stillCurrent())return unavailable("Ожидание освобождения аудиовыхода отменено");
     const remaining=deadline-performance.now();
@@ -417,7 +435,13 @@ export async function confirmNativeAudioReleased(stillCurrent:()=>boolean=()=>tr
     if(!stillCurrent())return unavailable("Ожидание освобождения аудиовыхода отменено");
     if(performance.now()>=deadline)break;
     if(status!==null&&status.serviceActive===false&&status.writerActive===false&&status.sessionId===0&&
-       status.readyForPcm===false&&status.audible===false)return {ok:true,value:undefined};
+       status.readyForPcm===false&&status.audible===false){
+      if(token!==null){
+        if(!ownsRecovery())return unavailable("Восстановление запуска отменено");
+        abandonedStartupToken=null;
+      }
+      return {ok:true,value:undefined};
+    }
     await new Promise<void>(resolve=>setTimeout(resolve,Math.min(100,Math.max(0,deadline-performance.now()))));
   }while(performance.now()<deadline);
   return {ok:false,code:"TIMEOUT",message:"Android не подтвердил освобождение аудиовыхода"};

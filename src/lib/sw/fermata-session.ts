@@ -1,5 +1,5 @@
 import type { Settings } from "./settings";
-import {revokedPcm} from "./pcm-admission";
+import {isPcmRevoked,revokedPcm} from "./pcm-admission";
 import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
 import {getAdapters,type ClipMeta,type Result,type Unsubscribe} from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
@@ -297,7 +297,13 @@ export async function runNativeFermataSession(
           if(admit&&!admit())return revokedPcm();
           if(!vacant.ok)return {ok:false,code:"UNAVAILABLE",message:vacant.message};
           const ready=await requestNativeAudioSink(sessionAbort.signal,admit);
-          if(!ready.ok)return ready; // startup bridge owns its token cleanup
+          // A failed START may have acquired Android output without returning
+          // its identity. The next explicit Play runs the strict vacancy/token
+          // recovery BEFORE expensive model work. A preference revocation is not failure.
+          if(!ready.ok){
+            if(!isPcmRevoked(ready))awaitingNativeRelease=true;
+            return ready;
+          }
           openingAttempted=true;
           opened=true;
           // Save the authorized ID before asynchronous observer registration.

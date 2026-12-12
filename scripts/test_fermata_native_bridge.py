@@ -885,7 +885,12 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("pendingStartRequest==request",pending)
         self.assertIn("pendingStartupGeneration===generation",adapter)
         self.assertNotIn("existing.readyForPcm()",plugin)
-        self.assertLess(session.index("if(!ready.ok)return ready;"),session.index("openingAttempted=true;"))
+        self.assertLess(session.index("if(!ready.ok){"),session.index("openingAttempted=true;"))
+        self.assertIn("if(!isPcmRevoked(ready))awaitingNativeRelease=true;",session)
+        self.assertIn("abandonedStartupToken=clientRequestId",adapter)
+        self.assertIn("return native.cancelStart({clientRequestId:token})",adapter)
+        self.assertIn("abandonedStartupToken=null;",adapter)
+        self.assertIn("Недостаточно памяти для передачи PCM",plugin)
         self.assertIn('signal?.removeEventListener("abort",abortStart)',adapter)
         self.assertIn("requestNativeAudioSink(sessionAbort.signal,admit)",session)
         startup=adapter.split("export function requestNativeAudioSink(",1)[1].split("export function positivePcmAcknowledgment",1)[0]

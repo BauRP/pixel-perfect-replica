@@ -79,12 +79,18 @@ public class SoundWorldPlaybackPlugin extends Plugin {
       boolean requested=false;
       if(token!=null&&token.equals(startupToken)&&startupRequest>0){
         int request=startupRequest;
-        startupToken=null;startupRequest=0;
-        requested=SoundWorldPlaybackService.revokeStartupRequest(request);
-        if(requested){
+        try{
+          requested=SoundWorldPlaybackService.revokeStartupRequest(request);
           SoundWorldPlaybackService service=SoundWorldPlaybackService.current();
+          // A previous attempt can have revoked the reservation before an
+          // exception during release. Retry only its still-matching service.
           if(service!=null&&service.startRequestId()==request)
-            service.retryAbandonedRelease(service.sessionId(),request);
+            requested=service.retryAbandonedRelease(service.sessionId(),request)||requested;
+          startupToken=null;startupRequest=0;
+        }catch(RuntimeException ex){
+          call.reject("Не удалось отменить запуск: "+ex.getMessage());return;
+        }catch(OutOfMemoryError exhausted){
+          call.reject("Недостаточно памяти для отмены запуска");return;
         }
       }
       JSObject result=new JSObject();result.put("requested",requested);call.resolve(result);
@@ -124,6 +130,7 @@ public class SoundWorldPlaybackPlugin extends Plugin {
       r.put("backpressure", result == SoundWorldPlaybackService.EnqueueResult.BACKPRESSURE);
       call.resolve(r);
     } catch(Exception ex) {call.reject("Ошибка PCM: "+ex.getMessage());}
+    catch(OutOfMemoryError exhausted){call.reject("Недостаточно памяти для передачи PCM");}
     finally{if(!transferred&&pcm!=null)java.util.Arrays.fill(pcm,(byte)0);}
   }
 

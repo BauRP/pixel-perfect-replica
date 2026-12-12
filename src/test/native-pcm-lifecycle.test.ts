@@ -12,6 +12,7 @@ const driver=vi.hoisted(()=>({
   wrongStartToken:false,
   startTokens:[] as string[],
   cancelledStartTokens:[] as string[],
+  hangCancelStart:false,
   hangStatus: false,
   releaseStatus: null as null|{serviceActive:boolean;writerActive:boolean;sessionId:number;readyForPcm:boolean;audible:boolean;startRequestId?:number},
   rejectPacket: false,
@@ -45,7 +46,9 @@ vi.mock("@capacitor/core",()=>({
       if(driver.hangStart)driver.releaseStart=null;
     }),
     cancelStart:async({clientRequestId}:{clientRequestId:string})=>{
-      driver.cancelledStartTokens.push(clientRequestId);return {requested:true};
+      driver.cancelledStartTokens.push(clientRequestId);
+      if(driver.hangCancelStart)return new Promise<never>(()=>{});
+      return {requested:true};
     },
     status:()=>driver.statusOverride?driver.statusOverride():driver.hangStatus?new Promise<never>(()=>{}):
       Promise.resolve(driver.releaseStatus??{readyForPcm:true,serviceActive:true,audible:false,retainedPause:driver.held,sessionId:91,startRequestId:driver.statusRequestOverride??driver.startRequestId,lastAudioError:"",queuedChunks:0,acceptedFrames:0,writtenFrames:0,playedFrames:0,systemPauseRequested:false}),
@@ -422,6 +425,36 @@ describe("Android real PCM lifecycle ordering",()=>{
     await stopNativeAudioSink();
     expect(driver.events).toContain("stop");
     expect((await appendRealPcm(new Uint8Array(4))).ok).toBe(false);
+  });
+  it("retains an unanswered cancellation token until exact vacancy, without a global STOP",async()=>{
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","Date","performance"]});
+    try{
+      driver.events.length=0;driver.hangStart=true;driver.hangCancelStart=true;
+      const before=driver.cancelledStartTokens.length;
+      const starting=requestNativeAudioSink();
+      await waitForNativeStart(1);
+      await vi.advanceTimersByTimeAsync(7100);
+      expect(await starting).toMatchObject({ok:false,code:"TIMEOUT"});
+      const token=driver.startTokens.at(-1);
+      expect(driver.cancelledStartTokens.slice(before)).toEqual([token]);
+      expect(await requestNativeAudioSink()).toMatchObject({ok:false,code:"UNAVAILABLE"});
+      driver.hangStart=false;driver.hangCancelStart=false;
+      driver.releaseStatus={serviceActive:true,writerActive:true,sessionId:91,startRequestId:driver.startRequestId,readyForPcm:true,audible:false};
+      const blocked=confirmNativeAudioReleased();
+      await vi.advanceTimersByTimeAsync(4100);
+      expect(await blocked).toMatchObject({ok:false,code:"TIMEOUT"});
+      expect(driver.cancelledStartTokens.slice(before)).toEqual([token,token]);
+      expect(driver.events).toEqual(["start"]);
+      driver.releaseStatus={serviceActive:false,writerActive:false,sessionId:0,readyForPcm:false,audible:false};
+      expect(await confirmNativeAudioReleased()).toMatchObject({ok:true});
+      expect(driver.cancelledStartTokens.slice(before)).toEqual([token,token,token]);
+      driver.releaseStatus=null;
+      const next=requestNativeAudioSink();await waitForNativeStart(2);driver.releaseStart?.();
+      expect(await next).toMatchObject({ok:true});
+    }finally{
+      driver.hangStart=false;driver.hangCancelStart=false;driver.releaseStatus=null;
+      await stopNativeAudioSink();vi.useRealTimers();
+    }
   });
   it("cancels the acknowledged startup token while the first status read is pending",async()=>{
     driver.events.length=0;
