@@ -397,6 +397,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("await withNativeDeadline(()=>binding,5000)",adapter)
         self.assertIn("receipt?.bound!==true||receipt.renderId!==requestedId",adapter)
         self.assertIn("receipt.audioSessionId!==id||receipt.startRequestId!==startRequestId",adapter)
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        bind=native.split("@PluginMethod public void bindMidiPcm(",1)[1].split("@PluginMethod public void readMidiPcm",1)[0]
         self.assertIn('receipt.put("bound",true);receipt.put("renderId",id)',bind)
         self.assertIn('receipt.put("audioSessionId",session);receipt.put("startRequestId",start)',bind)
         session=src("src/lib/sw/fermata-session.ts")
