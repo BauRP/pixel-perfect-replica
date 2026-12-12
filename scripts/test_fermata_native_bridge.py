@@ -275,7 +275,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("if(info.lowMemory&&!cancelled.get())",watcher)
         self.assertIn('resourceFailure.compareAndSet(null,"Недостаточно оперативной памяти для синтеза музыки")',watcher)
         self.assertLess(watcher.index("resourceFailure.compareAndSet"),watcher.index("cancelled.set(true)"))
-        self.assertLess(render.index("renderMemoryWatcher.shutdownNow()"),render.index("call.resolve(result)"))
+        self.assertLess(render.index("renderMemoryWatcher.shutdownNow()"),render.index("call.resolve(response)"))
         self.assertLess(render.index("if(cancelled.get()||destroyed)",render.index("actual=renderSonivoxFile")),render.index("renderedPcm=output"))
         self.assertIn("if(output!=null)output.delete()",render)
 
@@ -332,12 +332,30 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn('failure="Недостаточно оперативной памяти для генерации Fermata"',generate)
         self.assertLess(generate.index("MODEL_OWNER.unlock()"),generate.index("else if(response!=null)call.resolve(response)"))
         render=native.split("@PluginMethod public void renderMidi(",1)[1].split("@PluginMethod public void cancelMidiRender",1)[0]
-        self.assertIn('cancelled.set(true);\n          call.reject("Недостаточно оперативной памяти для синтеза музыки")',render)
+        self.assertIn('cancelled.set(true);\n          failure="Недостаточно оперативной памяти для синтеза музыки"',render)
         self.assertIn("if(destroyed||cancelled.get())clearRenderedFile()",render)
         read=native.split("@PluginMethod public void readMidiPcm(",1)[1].split("@PluginMethod public void releaseMidiPcm",1)[0]
         self.assertIn("requestId.equals(renderedId)&&SYNTH_OWNER.get()==this",read)
         self.assertIn('call.reject("Недостаточно оперативной памяти для передачи звука")',read)
         self.assertIn("discardStoppedRenderedScore();",read)
+
+    def test_render_receipt_follows_exact_reservation_cleanup(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        render=native.split("@PluginMethod public void renderMidi(",1)[1].split("@PluginMethod public void cancelMidiRender",1)[0]
+        receipt=render.index("else if(response!=null)call.resolve(response)")
+        cleanup=render.index("renderCancellation.compareAndSet(request,null)")
+        self.assertLess(cleanup,receipt)
+        self.assertLess(render.index("discardStoppedRenderedScore();"),receipt)
+        self.assertLess(cleanup,render.index("if(failure!=null)call.reject(failure)"))
+        self.assertIn("if(ownsRender)cancelled.set(true);",render)
+        self.assertIn("destroyed||cancelled.get()||renderedRequest!=request",render)
+        self.assertNotIn("call.resolve(result)",render)
+        bind=native.split("@PluginMethod public void bindMidiPcm(",1)[1].split("@PluginMethod public void readMidiPcm",1)[0]
+        self.assertIn("id.equals(renderedId)&&SYNTH_OWNER.get()==this",bind)
+        self.assertIn("catch(OutOfMemoryError exhausted)",bind)
+        release=native.split("@PluginMethod public void releaseMidiPcm(",1)[1].split("@PluginMethod public void inspect",1)[0]
+        self.assertIn("catch(OutOfMemoryError exhausted)",release)
+        self.assertIn("Недостаточно оперативной памяти для освобождения синтезатора",release)
 
     def test_temporary_audio_buffers_are_wiped_on_failure(self):
         native=src("native/android/SoundWorldFermataPlugin.java")

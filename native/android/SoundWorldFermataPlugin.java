@@ -1268,6 +1268,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
       synthWorker.execute(()->{
         File midi=null,output=null;
         boolean ownsRender=false;
+        JSObject response=null;
+        String failure=null;
         String stage="проверка синтезатора";
         final java.util.concurrent.atomic.AtomicReference<String> resourceFailure=new java.util.concurrent.atomic.AtomicReference<>();
         try {
@@ -1395,20 +1397,23 @@ public final class SoundWorldFermataPlugin extends Plugin {
           JSObject result=new JSObject();result.put("frames",actual);result.put("renderId",completedId);
           result.put("operationId",operationId);
           if(firstPacket!=null)result.put("firstPacket",firstPacket);
-          call.resolve(result);
+          response=result;
         }catch(OutOfMemoryError exhausted){
           // Revoke this render so the existing finally removes any partially
           // published PCM and releases only this operation's synth owner.
           cancelled.set(true);
-          call.reject("Недостаточно оперативной памяти для синтеза музыки");
+          failure="Недостаточно оперативной памяти для синтеза музыки";
         }catch(Exception | LinkageError e){
           String reason=resourceFailure.get(),detail=e.getMessage();
-          if(reason!=null)call.reject(reason);
-          else if(cancelled.get()||destroyed)call.reject("Синтез музыки остановлен");
+          if(reason!=null)failure=reason;
+          else if(cancelled.get()||destroyed)failure="Синтез музыки остановлен";
           else if("Insufficient audio storage".equals(detail)||"Insufficient audio storage before synthesis".equals(detail))
-            call.reject("Недостаточно свободного места для создания музыки");
-          else if("Incomplete real PCM".equals(detail))call.reject("Синтезатор не создал полный звук композиции");
-          else call.reject("Локальный синтез MIDI: "+stage+" — ошибка");
+            failure="Недостаточно свободного места для создания музыки";
+          else if("Incomplete real PCM".equals(detail))failure="Синтезатор не создал полный звук композиции";
+          else failure="Локальный синтез MIDI: "+stage+" — ошибка";
+          // A failure after publishing the file must revoke this exact
+          // render, not leave a completed but undeliverable score owned.
+          if(ownsRender)cancelled.set(true);
         }
         finally{
           if(midi!=null)midi.delete();
@@ -1423,6 +1428,13 @@ public final class SoundWorldFermataPlugin extends Plugin {
           renderCancellation.compareAndSet(request,null);
           discardStoppedRenderedScore();
         }
+        // Publish only after the serial worker has released the in-flight
+        // reservation. Never return a successful receipt for a revoked score.
+        request.checkAudioSession();
+        if(failure!=null)call.reject(failure);
+        else if(destroyed||cancelled.get()||renderedRequest!=request)call.reject("Синтез музыки остановлен");
+        else if(response!=null)call.resolve(response);
+        else call.reject("Синтез музыки не завершился");
       });
     }catch(RejectedExecutionException e){
       renderCancellation.compareAndSet(request,null);
@@ -1473,6 +1485,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
             throw new java.io.IOException("Expired session");
           }
           call.resolve();
+        }catch(OutOfMemoryError exhausted){
+          RenderRequest request=renderedRequest;
+          if(request!=null&&id.equals(renderedId)&&SYNTH_OWNER.get()==this)request.cancelled.set(true);
+          call.reject("Недостаточно оперативной памяти для подключения звука");
         }catch(Exception e){call.reject("Аудиосеанс завершён");}
         finally{discardStoppedRenderedScore();}
       });
@@ -1538,6 +1554,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
             SYNTH_OWNER.compareAndSet(this,null);
             call.resolve();
           }else call.reject("Не удалось удалить временный PCM");
+        }catch(OutOfMemoryError exhausted){
+          // Keep the exact owner on failed deletion so release can be retried.
+          call.reject("Недостаточно оперативной памяти для освобождения синтезатора");
         }catch(RuntimeException error){call.reject("Не удалось удалить временный PCM");}
         finally{discardStoppedRenderedScore();}
       });
