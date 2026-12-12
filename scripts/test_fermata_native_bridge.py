@@ -262,7 +262,7 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("power.addThermalStatusListener(Runnable::run,renderThermal)",native)
         self.assertIn("power.removeThermalStatusListener(renderThermal)",native)
         self.assertIn("if(renderedPcm!=null&&renderedPcm.exists()&&!renderedPcm.delete())return false;",native)
-        self.assertIn("if(clearRenderedFile()){",native)
+        self.assertIn("if(!clearRenderedFile()){",native)
         self.assertIn("SYNTH_OWNER.compareAndSet(this,null);",native)
         self.assertIn("Temporary MIDI could not be deleted",native)
 
@@ -572,7 +572,7 @@ class FermataNativeContract(unittest.TestCase):
         native=src("native/android/SoundWorldFermataPlugin.java")
         adapter=src("src/lib/sw/fermata-native.ts")
         self.assertIn("active.id.equals(operationId)",native)
-        self.assertIn("!operationId.equals(renderOwnerId)",native)
+        self.assertIn("SYNTH_OWNER.get()==this&&operationId.equals(renderOwnerId)",native)
         self.assertIn("if(ownsRender&&SYNTH_OWNER.get()==this)",native)
         self.assertIn("Previous score has not been released",native)
         self.assertIn('result.put("fromFrame",from)',native)

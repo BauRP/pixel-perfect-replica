@@ -422,7 +422,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
       if(!request)throw new Error("Не подтверждён сеанс синтеза");
       abandonedSynthCleanup=()=>synthOwner===owner&&operationId===request?renderer.endScore!():Promise.resolve();
       // A JS deadline does not cancel a native render. Keep exclusive ownership
-      // until the pending call and release have actually completed.
+      // until the real native release is confirmed, with exact proof if its prior callback is missing.
       const work=(async()=>{
         // Cancel even when native finished just before JS timed out.
         // Native cancellation is operation-scoped; the next score is untouched.
