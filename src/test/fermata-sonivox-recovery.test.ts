@@ -8,10 +8,11 @@ const driver=vi.hoisted(()=>({
   binds:[] as Array<{renderId:string;audioSessionId:number;startRequestId:number}>,
   releaseGate:null as null|Promise<void>,
   renderGate:null as null|Promise<void>,
-  releaseProof:false,
+  releaseProof:true,
   mismatchedProof:false,
   bindGate:null as null|Promise<void>,
   bindFailure:false,
+  bindReceiptOverride:undefined as unknown,
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{getPlatform:()=>"android"},
@@ -31,6 +32,7 @@ vi.mock("@capacitor/core",()=>({
       driver.binds.push(input);
       if(driver.bindFailure)throw {message:"Недостаточно оперативной памяти для подключения звука"};
       if(driver.bindGate)await driver.bindGate;
+      return driver.bindReceiptOverride===undefined?{...input,bound:true}:driver.bindReceiptOverride;
     },
     cancelMidiRender:async(input:{operationId:string})=>{driver.cancels.push(input.operationId);},
     releaseMidiPcm:async(input:{operationId:string})=>{
@@ -126,9 +128,16 @@ it("binds the completed first score only with an exact positive START identity",
     await expect(renderer.bindAudioSession(7,0)).rejects.toThrow("Не подтверждён");
     await expect(renderer.bindAudioSession(7,Number.NaN)).rejects.toThrow("Не подтверждён");
     expect(driver.binds).toHaveLength(before);
+    const expected={renderId:"00000000-0000-0000-0000-000000000001",audioSessionId:7,startRequestId:41};
+    for(const wrong of [null,{...expected,bound:false},{...expected,bound:true,startRequestId:42},
+      {...expected,bound:true,audioSessionId:8},{...expected,bound:true,renderId:"another"}]){
+      driver.bindReceiptOverride=wrong;
+      await expect(renderer.bindAudioSession(7,41)).rejects.toThrow("не подтвердил");
+    }
+    driver.bindReceiptOverride=undefined;
     await renderer.bindAudioSession(7,41);
-    expect(driver.binds.at(-1)).toEqual({renderId:"00000000-0000-0000-0000-000000000001",audioSessionId:7,startRequestId:41});
-  }finally{await renderer.endScore!();}
+    expect(driver.binds.at(-1)).toEqual(expected);
+  }finally{driver.bindReceiptOverride=undefined;await renderer.endScore!();}
 });
 
 it("uses only one exact cold first PCM receipt and clears it on end",async()=>{
@@ -183,11 +192,28 @@ it("preserves a real native render failure and releases its exact owner before r
   }finally{driver.failRenderObject=false;await renderer.endScore!();}
 });
 
+it("retains a confirmed score on an empty or foreign normal release receipt",async()=>{
+  const renderer=createNativeSonivoxRenderer(),other=createNativeSonivoxRenderer();
+  try{
+    await renderer.beginScore!(score(),2_880_000);
+    const id=driver.operations.at(-1);
+    driver.releaseProof=false;
+    await expect(renderer.endScore!()).rejects.toThrow("Не подтверждено");
+    await expect(other.beginScore!(score(),2_880_000)).rejects.toThrow("занят");
+    driver.mismatchedProof=true;
+    await expect(recoverNativeSonivoxRelease()).rejects.toThrow("Не подтверждено");
+    driver.mismatchedProof=false;driver.releaseProof=true;
+    await recoverNativeSonivoxRelease();
+    expect(driver.releases.slice(-3)).toEqual([id,id,id]);
+    await other.beginScore!(score(),2_880_000);
+  }finally{driver.releaseProof=true;driver.mismatchedProof=false;await renderer.endScore!();await other.endScore!();}
+});
 it("recovers a lost render callback only on matching native serial release proof",async()=>{
   vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
   const renderer=createNativeSonivoxRenderer(),other=createNativeSonivoxRenderer();
   let finish!:()=>void;
   driver.renderGate=new Promise<void>(resolve=>{finish=resolve;});
+  driver.releaseProof=false;
   try{
     const old=renderer.beginScore!(score(),2_880_000);
     const oldRejected=expect(old).rejects.toThrow("остановлен");
@@ -214,7 +240,7 @@ it("recovers a lost render callback only on matching native serial release proof
     await expect(renderer.render({fromFrame:0,frameCount:12000,events:[]})).resolves.toHaveLength(48000);
     await renderer.endScore!();
   }finally{
-    finish?.();driver.renderGate=null;driver.releaseProof=false;driver.mismatchedProof=false;
+    finish?.();driver.renderGate=null;driver.releaseProof=true;driver.mismatchedProof=false;
     await renderer.endScore!();await other.endScore!();vi.useRealTimers();
   }
 });
@@ -233,6 +259,7 @@ it("preserves native bind failure and times out a lost bind without unlocking th
     const timed=expect(pending).rejects.toThrow("Android не ответил");
     await vi.advanceTimersByTimeAsync(5100);
     await timed;
+    driver.releaseProof=false;
     const closing=renderer.endScore!();
     const rejected=expect(closing).rejects.toThrow("Не подтверждено");
     await vi.advanceTimersByTimeAsync(1100);
@@ -246,7 +273,7 @@ it("preserves native bind failure and times out a lost bind without unlocking th
     await other.beginScore!(score(),2_880_000);
     await other.endScore!();
   }finally{
-    finish?.();driver.bindFailure=false;driver.bindGate=null;driver.releaseProof=false;
+    finish?.();driver.bindFailure=false;driver.bindGate=null;driver.releaseProof=true;
     await renderer.endScore!();await other.endScore!();vi.useRealTimers();
   }
 });

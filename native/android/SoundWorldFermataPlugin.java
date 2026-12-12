@@ -1517,7 +1517,10 @@ public final class SoundWorldFermataPlugin extends Plugin {
             request.cancelled.set(true);
             throw new java.io.IOException("Expired session");
           }
-          call.resolve();
+          JSObject receipt=new JSObject();
+          receipt.put("bound",true);receipt.put("renderId",id);
+          receipt.put("audioSessionId",session);receipt.put("startRequestId",start);
+          call.resolve(receipt);
         }catch(OutOfMemoryError exhausted){
           RenderRequest request=renderedRequest;
           if(request!=null&&id.equals(renderedId)&&SYNTH_OWNER.get()==this)request.cancelled.set(true);

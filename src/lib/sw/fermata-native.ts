@@ -39,7 +39,7 @@ type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:stri
   cancelGeneration(input:{operationId:string}):Promise<void>;
   confirmModelOperationReleased(input:{operationId:string;kind:"prepare"|"generate"}):Promise<unknown>;
   renderMidi(input:{midi:string;frames:number;operationId:string;audioSessionId:number}):Promise<unknown>;
-  bindMidiPcm(input:{renderId:string;audioSessionId:number;startRequestId:number}):Promise<void>;
+  bindMidiPcm(input:{renderId:string;audioSessionId:number;startRequestId:number}):Promise<unknown>;
   readMidiPcm(input:{fromFrame:number;frameCount:number;renderId:string}):Promise<unknown>;
   cancelMidiRender(input:{operationId:string}):Promise<void>;
   releaseMidiPcm(input:{operationId:string}):Promise<unknown>};
@@ -379,6 +379,9 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
   let renderId:string|null=null;
   let firstPacket:Uint8Array|null=null;
   let operationId:string|null=null;
+  // Positive native render evidence requires exact release even if its
+  // promise settled normally. Retain through failed/malformed release.
+  let confirmedRender=false;
   let pending:Promise<unknown>|null=null;
   let closing:Promise<void>|null=null;
   const track=<T>(work:Promise<T>):Promise<T>=>{
@@ -400,6 +403,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
       const requestedOperation=newOperationId();
       synthOwner=owner;
       operationId=requestedOperation;
+      confirmedRender=false;
       total=0;
       renderId=null;
       firstPacket=null;
@@ -410,6 +414,7 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
       if(receipt?.frames!==frames||receipt.operationId!==requestedOperation||typeof receipt.renderId!=="string"||
          !/^[a-f0-9-]{36}$/.test(receipt.renderId))
         throw new Error("Синтезатор не вернул полную композицию");
+      confirmedRender=true;
       // An omitted optional packet retains the independent native read
       // path. A supplied malformed packet is never accepted or substituted.
       if(receipt.firstPacket!==undefined){
@@ -428,9 +433,13 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
       // Bound only the caller's wait; exact native release proof is still
       // required if the outstanding callback never settles.
       const binding=track(native.bindMidiPcm({renderId:requestedId,audioSessionId:id,startRequestId}));
-      await withNativeDeadline(()=>binding,5000);
+      const receipt=await withNativeDeadline(()=>binding,5000) as
+        {renderId?:unknown;audioSessionId?:unknown;startRequestId?:unknown;bound?:unknown}|null;
       if(closing||synthOwner!==owner||renderId!==requestedId)
         throw new Error("Синтезатор остановлен");
+      if(receipt?.bound!==true||receipt.renderId!==requestedId||
+         receipt.audioSessionId!==id||receipt.startRequestId!==startRequestId)
+        throw new Error("Android не подтвердил подключение этой партитуры");
     },
     render:async({fromFrame,frameCount})=>{
       if(synthOwner!==owner||closing||pending||!renderId||total<1||!Number.isSafeInteger(fromFrame)||!Number.isSafeInteger(frameCount)||fromFrame<0||frameCount<1||fromFrame+frameCount>total)
@@ -470,12 +479,13 @@ export function createNativeSonivoxRenderer(currentSession:()=>number=()=>0,
         // A missing release callback must leave ownership intact but allow
         // an explicit retry. Native release is idempotent for this exact ID.
         const released=await withNativeDeadline(()=>native.releaseMidiPcm({operationId:request}),5000);
-        if(needsProof&&pending===inFlight&&
+        if((confirmedRender||(needsProof&&pending===inFlight))&&
            (released as {releasedOperationId?:unknown}|null)?.releasedOperationId!==request)
           throw new Error("Не подтверждено освобождение синтезатора");
         if(synthOwner===owner&&operationId===request){
           if(pending===inFlight)pending=null;
           operationId=null;
+          confirmedRender=false;
           synthOwner=null;
           abandonedSynthCleanup=null;
         }
