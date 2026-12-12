@@ -5,7 +5,7 @@
  */
 import type {FermataCompatibleTimeline} from "./fermata-compatible-timeline";
 import {fermataMeterTicks} from "./fermata-atomic-notes";
-import {validateDecodedMidiScore,fermataTickAtUs,MAX_FERMATA_SCORE_PARTS,type DecodedMidiScore} from "./decoded-midi-score";
+import {validateDecodedMidiScore,readValidatedDecodedMidiScore,fermataTickAtUs,MAX_FERMATA_SCORE_PARTS,type DecodedMidiScore} from "./decoded-midi-score";
 
 function mismatch(detail:string):never{
   throw Error("Fermata decoded score differs from original context: "+detail);
@@ -52,7 +52,11 @@ function inspectFermataDecodedParts(
   const scores:DecodedMidiScore[]=[];
   let from=0,noteIndex=0;
   for(let i=0;i<parts.length;i++){
-    const checked=validateDecodedMidiScore(parts[i]);
+    // Reuse only the validator's actual immutable production snapshot.
+    // The independent original-token, duration, note and velocity comparisons
+    // below still run in full; a foreign object is always fully validated.
+    const validated=readValidatedDecodedMidiScore(parts[i]);
+    const checked=validated?{ok:true as const,value:validated}:validateDecodedMidiScore(parts[i]);
     if(!checked.ok)mismatch(checked.reason);
     const score=checked.value,timing=score.fermataTiming;
     if(!timing||timing.tempoBpm!==bpm||timing.ticksPerQuarter!==24)mismatch("original timing missing");

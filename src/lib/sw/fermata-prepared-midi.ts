@@ -54,5 +54,6 @@ export function consumePreparedFermataMidi(score:unknown):string{
     }
   }
   const expression=score&&typeof score==="object"?expressions.get(score as DecodedMidiScore):undefined;
-  return expression?encodeForNative(score,undefined,expression):encodeForNative(score);
+  if(expression)return encodeForNative(score,undefined,expression);
+  return encodeForNative(score);
 }

@@ -633,6 +633,8 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("readPreparedFermataSchedule(score)??scheduleDecodedMidiNotes(score)",src("src/lib/sw/verified-midi-pcm-bridge.ts"))
         self.assertIn("prepared.delete(key)",prepared)
         self.assertIn("return encodeForNative(score)",prepared)
+        self.assertIn("if(expression)return encodeForNative(score,undefined,expression)",prepared)
+        self.assertIn("forkValidatedDecodedMidiScore(input)",prepared)
         self.assertIn("prepareFermataMidiForRender(part)",src("src/lib/sw/adaptive-midi-source.ts"))
 
     def test_native_cancel_release_and_pcm_offsets_are_scoped_to_score(self):

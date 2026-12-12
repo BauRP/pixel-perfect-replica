@@ -62,3 +62,27 @@ describe("Fermata performance layer, no new notes or tempo change",()=>{
     expect(prepareFermataMidiForRender({...validated.value,notes:[]} ).ok).toBe(false);
   });
 });
+
+it("actually serializes distinct scene expression for an explicitly selected solo, retaining exact original notes",async()=>{
+  const s={...DEFAULT_SETTINGS,chosenGenreIds:["g05-s01"],favoriteInstrumentIds:["i1-01"],mood:3};
+  const originalPiano={durationUs:60_000_000,notes:[{track:0,channel:0,program:0,pitch:60,velocity:90,startUs:0,endUs:60_000_000}]};
+  const sceneHeaders=new Set<string>(),music=new Set<string>();
+  for(const scene of ["rain","quiet","nature","traffic"] as const){
+    for(const nature of scene==="nature"?["wind","birds"]:["none"]){
+      const planner=new MusicControlPlanner();
+      planner.observeAmbient({atmosphere:scene,confidence:.99,timestamp:1000},s);
+      if(nature==="wind")planner.observeConfirmedWind(1000);
+      if(nature==="birds")planner.observeConfirmedBird(1000);
+      const source=new AdaptiveMidiSource({generate:async(_request,_signal,header)=>{
+        sceneHeaders.add(header.text);
+        expect(header.programs).toEqual([0]);expect(header.drums).toBe(false);
+        return originalPiano;
+      }},{currentSettings:()=>s,currentPlan:()=>planner.plan(s,1000),currentFavorites:()=>[],revision:()=>0});
+      const score=await source.next();
+      expect(score).toEqual(originalPiano);
+      music.add(consumePreparedFermataMidi(score));
+    }
+  }
+  expect(sceneHeaders.size).toBe(1);
+  expect(music.size).toBe(5);
+});

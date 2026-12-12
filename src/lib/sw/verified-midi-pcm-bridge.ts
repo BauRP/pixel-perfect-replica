@@ -101,7 +101,7 @@ export async function renderVerifiedMidiToPcm(
   score:unknown,
   renderer:VerifiedMidiRenderer,
   consumer:RealPcmConsumer,
-  options?:{isCancelled?:()=>boolean;onProgress?:(progress:RenderProgress)=>void;isCurrent?:()=>boolean;playbackGate?:SequenceOptions["playbackGate"]},
+  options?:{isCancelled?:()=>boolean;onProgress?:(progress:RenderProgress)=>void;isCurrent?:()=>boolean;playbackGate?:SequenceOptions["playbackGate"];onBeginSynthesis?:()=>void},
 ):Promise<RenderOutcome> {
   const submitTimeout=consumer.submitTimeoutMs??MIDI_EXTERNAL_DEADLINE_MS;
   if(!Number.isSafeInteger(submitTimeout)||submitTimeout<1||submitTimeout>72_000)
@@ -130,6 +130,9 @@ export async function renderVerifiedMidiToPcm(
       const began=await awaitMidiExternal(async()=>{
         // A settings revision may change in the dispatch microtask. Do not
         // acquire native synth ownership or render an already revoked score.
+        if(options?.isCurrent?.()===false)return false;
+        options?.onBeginSynthesis?.();
+        if(options?.isCancelled?.())throw Error("Рендер музыки остановлен");
         if(options?.isCurrent?.()===false)return false;
         beginAttempted=true;
         await renderer.beginScore!(score,total);
@@ -239,6 +242,7 @@ export async function renderContinuousVerifiedMidiToPcm(
       isCancelled:()=>finished||isRenderCancelled()||options?.signal?.aborted===true||options?.isCancelled?.()===true,
       onProgress,
       isCurrent:()=>source.isCurrent?.(score)!==false,
+      onBeginSynthesis:()=>options?.onStartupStage?.("синтез звука Sonivox"),
       ...(options?.playbackGate?{playbackGate:options.playbackGate}:{}),
     }),options);
   finished=true;

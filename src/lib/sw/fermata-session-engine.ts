@@ -31,6 +31,7 @@ type Owner={
   startupDeadline:number;
   startupTimedOut?:boolean;
   startupStage?:FirstSoundStage;
+  startupStageSince?:number;
   startupTimer?:ReturnType<typeof setTimeout>;
   done:Promise<Result>;
 };
@@ -49,7 +50,7 @@ const unavailable=(message:string):Result=>({ok:false,code:"UNAVAILABLE",message
 const failure=(e:unknown):Result=>({ok:false,code:"ERROR",message:e instanceof Error?e.message:"Ошибка музыкального сеанса"});
 
 export const FIRST_SOUND_TIMEOUT_MS=90_000;
-const firstSoundTimeoutMessage=(current:Owner)=>"Не удалось запустить музыку за 90 секунд. Этап: "+(current.startupStage??"проверка музыкального комплекта")+". Повторите Play после остановки модели.";
+const firstSoundTimeoutMessage=(current:Owner)=>"Не удалось запустить музыку за 90 секунд. Этап: "+(current.startupStage??"проверка музыкального комплекта")+(current.startupStageSince===undefined?"":` (на этом этапе ${Math.max(0,Math.min(90,Math.floor((performance.now()-current.startupStageSince)/1000)))} с)`)+". Повторите Play после остановки модели.";
 
 export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   const run=deps.run??runFermataWithLiveInputs;
@@ -228,7 +229,8 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       accept(ok()); // accepted Play, NOT audible success
       const result=await run(settings,genres,favorites,admission.value,{signal:abort.signal,firstSoundDeadline:current.startupDeadline,onStartupStage:stage=>{
           if(owner===current&&!abort.signal.aborted&&!current.everAudible&&!expireStartup(current)){
-            current.startupStage=stage;publishStartup(stage);
+            if(current.startupStage!==stage){current.startupStage=stage;current.startupStageSince=performance.now();}
+            publishStartup(stage);
           }
         }},
         controls=>{if(owner===current&&!abort.signal.aborted)current.controls=controls;},
@@ -262,7 +264,10 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       return final;
     });
     publish("PREPARING");
-    if(owner===current&&!abort.signal.aborted)publishStartup("проверка музыкального комплекта");
+    if(owner===current&&!abort.signal.aborted){
+      current.startupStage="проверка музыкального комплекта";current.startupStageSince=performance.now();
+      publishStartup(current.startupStage);
+    }
     return accepted;
   };
   const retainedTransition=async(hold:boolean,system=false):Promise<Result>=>{

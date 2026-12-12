@@ -272,7 +272,7 @@ export async function runNativeFermataSession(
           const decode=decoder.decodeValidatedContext.bind(decoder);
           const scores=await collectFermataPlayableResult(header,generate,signal,
             request.preferredInstruments.length>0,async (_tokens,timeline,receipt)=>{
-              options.onStartupStage?.("проверка и синтез музыки");
+              options.onStartupStage?.("проверка партитуры");
               const decoded=await decode(receipt,decodeBudget);
               assertFermataDecodeBudget(decodeBudget);
               return verifyFermataDecodedParts(timeline,decoded,calibration);
@@ -285,7 +285,7 @@ export async function runNativeFermataSession(
           const decode=decoder.decodeSequence.bind(decoder);
           const scores=await collectFermataPlayableResult(header,generate,signal,
             request.preferredInstruments.length>0,async (tokens,timeline)=>{
-              options.onStartupStage?.("проверка и синтез музыки");
+              options.onStartupStage?.("проверка партитуры");
               const decoded=await decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens),decodeBudget);
               assertFermataDecodeBudget(decodeBudget);
               return verifyFermataDecodedParts(timeline,decoded,calibration);
@@ -298,7 +298,7 @@ export async function runNativeFermataSession(
         // integrity contract; no truncated BAR or lost suffix may play.
         return collectFermataPlayableResult(header,generate,signal,
           request.preferredInstruments.length>0,async (tokens,timeline)=>{
-            options.onStartupStage?.("проверка и синтез музыки");
+            options.onStartupStage?.("проверка партитуры");
             const score=await decoder.decode(tokens,header,splitFermataAtomicBars(tokens),decodeFermataAtomicNotes(tokens));
             assertFermataDecodeBudget(decodeBudget);
             return verifyFermataDecodedParts(timeline,[score],calibration)[0]!;
