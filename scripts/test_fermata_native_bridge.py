@@ -920,6 +920,11 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("const released=await confirmNativeAudioReleased()",cleanup)
         self.assertIn("if(!released.ok)throw Error(released.message)",cleanup)
         self.assertLess(cleanup.index("awaitingNativeRelease=true"),cleanup.index("await session.stop()"))
+        self.assertLess(cleanup.index("catch(error){outcome=mergeFermataCleanupFailure(outcome,error);}"),
+                        cleanup.index("const released=await confirmNativeAudioReleased()"))
+        self.assertLess(cleanup.index("if(!released.ok)throw Error(released.message)"),
+                        cleanup.index("awaitingNativeRelease=false;"))
+        self.assertIn("outcome.message===detail",session)
         self.assertIn("if(awaitingNativeRelease){",session)
         self.assertIn("recoverNativeAudioRelease(abandonedSessionId,abandonedStartRequestId,sessionAbort.signal)",session)
         self.assertIn("abandonedSessionId=nativeSessionId",cleanup)

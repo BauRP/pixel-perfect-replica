@@ -39,6 +39,23 @@ export interface OriginalFermataDecoder {
   decodeSequence?(tokens:readonly string[],header:Readonly<FermataHeader>,structure:AtomicFermataSequence,notes:FermataAtomicNotes,budget?:FermataDecodeBudget):Promise<readonly unknown[]>;
 }
 
+function sessionFailureMessage(error:unknown):string{
+  const detail=error instanceof Error?error.message:
+    error&&typeof error==="object"?(error as {message?:unknown}).message:error;
+  return typeof detail==="string"&&detail.trim()?detail.slice(0,500):"Ошибка музыкального сеанса";
+}
+function failedSession(error:unknown):SequenceOutcome{
+  return {ok:false,code:"ERROR",message:sessionFailureMessage(error),completedScores:0,totalFrames:0};
+}
+/** Cleanup is mandatory, but a secondary failure must not erase the actual
+ * generation/output failure or the already confirmed completed prefix. */
+export function mergeFermataCleanupFailure(outcome:SequenceOutcome,error:unknown):SequenceOutcome{
+  const detail=sessionFailureMessage(error);
+  const message=outcome.ok?detail:outcome.message===detail?outcome.message:
+    outcome.message+". Ошибка завершения: "+detail;
+  return {ok:false,code:"ERROR",message,completedScores:outcome.completedScores,totalFrames:outcome.totalFrames};
+}
+
 let active=false;
 let liveWrapperActive=false;
 // A new owner cannot reuse a service whose release was not confirmed.
@@ -132,7 +149,7 @@ export async function runNativeFermataSession(
   const sessionOptions:SequenceOptions={...options,signal:sessionAbort.signal,isCancelled:cancelled,playbackGate,
     canPrefetch:()=>playbackGate.isOpen&&health.allows(inputs.currentSettings().batteryMode)&&
       options.canPrefetch?.()!==false};
-  try{
+  const produce=async():Promise<SequenceOutcome>=>{
     if(awaitingNativeRelease){
       const released=await recoverNativeAudioRelease(abandonedSessionId,abandonedStartRequestId,sessionAbort.signal);
       if(!released.ok)return {ok:false,code:"ERROR",message:released.message,completedScores:0,totalFrames:0};
@@ -476,7 +493,11 @@ export async function runNativeFermataSession(
         completedScores:result.completedScores,totalFrames:result.totalFrames};
     }
     return preserveInterruption(result);
-  }finally{
+  };
+  let outcome:SequenceOutcome;
+  try{outcome=await produce();}
+  catch(error){outcome=failedSession(error);}
+  finally{
     if(monitor!==undefined)clearInterval(monitor);
     options.signal?.removeEventListener("abort",externalAbort);
     sessionAbort.abort();playbackGate.close();
@@ -487,14 +508,21 @@ export async function runNativeFermataSession(
         awaitingNativeRelease=true;
         abandonedSessionId=nativeSessionId;
         abandonedStartRequestId=nativeStartRequestId;
-        const stopped=await session.stop();
-        const released=await confirmNativeAudioReleased();
-        if(released.ok){awaitingNativeRelease=false;abandonedSessionId=null;abandonedStartRequestId=null;}
-        if(!stopped.ok)throw Error(stopped.message);
-        if(!released.ok)throw Error(released.message);
+        // Even a throwing PCM cleanup must not skip independent native
+        // vacancy evidence. Keep the exact recovery identity until proven.
+        try{
+          const stopped=await session.stop();
+          if(!stopped.ok)throw Error(stopped.message);
+        }catch(error){outcome=mergeFermataCleanupFailure(outcome,error);}
+        try{
+          const released=await confirmNativeAudioReleased();
+          if(!released.ok)throw Error(released.message);
+          awaitingNativeRelease=false;abandonedSessionId=null;abandonedStartRequestId=null;
+        }catch(error){outcome=mergeFermataCleanupFailure(outcome,error);}
       }
     }finally{active=false;}
   }
+  return outcome;
 }
 
 /** Explicit Play entry for a future verified production decoder. Capture
@@ -511,7 +539,7 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
   liveWrapperActive=true;
   let closeCurrent:(()=>Promise<void>)|undefined;
   let captureAttempted=false;
-  try{
+  const execute=async():Promise<SequenceOutcome>=>{
     // Base music does not depend on the previous sensor owner's release.
     // Only the optional capture callback may recover that exact owner.
     if(options.signal?.aborted||options.isCancelled?.())
@@ -549,7 +577,11 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
     const shouldRecoverCapture=()=>!closed&&!captureAttempted&&pendingLiveClose!==undefined&&canRecoverSensors();
     live.activateMusic(); // Studio controls are independent of capture.
     return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause,shouldRecoverCapture);
-  }finally{
+  };
+  let outcome:SequenceOutcome;
+  try{outcome=await execute();}
+  catch(error){outcome=failedSession(error);}
+  finally{
     try{
       if(closeCurrent){
         const closing=closeCurrent;
@@ -557,9 +589,16 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
         // older unresolved owner. A controller that attempted capture has
         // already confirmed the old release before acquiring hardware.
         if(captureAttempted||!pendingLiveClose)pendingLiveClose=closing;
-        await waitForPreviousSensorCleanup(closing);
-        if(pendingLiveClose===closing)pendingLiveClose=undefined;
+        try{
+          await waitForPreviousSensorCleanup(closing);
+          if(pendingLiveClose===closing)pendingLiveClose=undefined;
+        }catch(error){
+          // Retain the unresolved sensor owner for optional later recovery.
+          // Do not replace the true audio/model failure with a sensor error.
+          outcome=mergeFermataCleanupFailure(outcome,error);
+        }
       }
     }finally{liveWrapperActive=false;}
   }
+  return outcome;
 }

@@ -1,6 +1,6 @@
 import {it,expect,vi} from "vitest";
 import {DEFAULT_SETTINGS} from "../lib/sw/settings";
-import {runFermataWithLiveInputs,runNativeFermataSession,type OriginalFermataDecoder} from "../lib/sw/fermata-session";
+import {mergeFermataCleanupFailure,runFermataWithLiveInputs,runNativeFermataSession,type OriginalFermataDecoder} from "../lib/sw/fermata-session";
 import type {LiveMusicRequestInputs} from "../lib/sw/adaptive-midi-source";
 import {MusicControlPlanner} from "../lib/sw/music-control";
 
@@ -34,8 +34,9 @@ it("bounds terminal sensor cleanup without blocking the next base decoder admiss
   const play=()=>runFermataWithLiveInputs(DEFAULT_SETTINGS,[],()=>[],diagnostic);
   try{
     const first=play();
-    const rejected=expect(first).rejects.toThrow("ещё заняты");
-    await vi.advanceTimersByTimeAsync(8000);await rejected;
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await first).toMatchObject({ok:false,code:"ERROR",
+      message:expect.stringMatching(/Диагностический декодер.*ещё заняты/)});
     expect(driver.create).toHaveBeenCalledTimes(1);
     expect(oldClose).toHaveBeenCalledTimes(1);
     const next=play();
@@ -56,4 +57,21 @@ it("does not permanently occupy native session ownership if PCM adapter construc
   expect(await run()).toMatchObject({ok:false,code:"ERROR",message:"adapter initialization failed"});
   expect(await run()).toMatchObject({ok:false,code:"ERROR",message:"second construction"});
   expect(driver.makePcm).toHaveBeenCalledTimes(2);
+});
+
+it("preserves the actual audio initialization failure when optional sensor cleanup also fails",async()=>{
+  driver.makePcm.mockReset().mockImplementation(()=>{throw Error("MNN: не удалось открыть звуковой тракт");});
+  driver.create.mockReset().mockReturnValue({close:async()=>{throw {message:"Датчики не освобождены"};},
+    inputs,activateMusic:()=>{}});
+  const result=await runFermataWithLiveInputs(DEFAULT_SETTINGS,[],()=>[],decoder);
+  expect(result).toMatchObject({ok:false,code:"ERROR",completedScores:0,totalFrames:0,
+    message:"MNN: не удалось открыть звуковой тракт. Ошибка завершения: Датчики не освобождены"});
+});
+it("preserves the confirmed completed prefix and never converts failed cleanup into success",()=>{
+  const result={ok:false as const,code:"ERROR" as const,message:"AudioTrack не принимает PCM",completedScores:2,totalFrames:5760000};
+  expect(mergeFermataCleanupFailure(result,new Error("AudioTrack не принимает PCM"))).toEqual(result);
+  expect(mergeFermataCleanupFailure(result,{message:"Android не подтвердил освобождение аудиовыхода"})).toEqual({
+    ...result,message:"AudioTrack не принимает PCM. Ошибка завершения: Android не подтвердил освобождение аудиовыхода"});
+  expect(mergeFermataCleanupFailure({ok:true,completedScores:2,totalFrames:5760000},new Error("WAV не закрыт")))
+    .toEqual({...result,message:"WAV не закрыт"});
 });
