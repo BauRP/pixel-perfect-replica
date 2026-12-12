@@ -376,8 +376,9 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
           planner.observeConfirmedBird(e.timestamp);
         lastBird=e.timestamp;
       }else lastBird=0;
+      const windThreshold=settings.environmentReaction==="weak"?.8:settings.environmentReaction==="strong"?.53:.65;
       if(e.label==="nature"&&typeof e.rawLabel==="string"&&windClass.test(e.rawLabel)&&
-         Number.isFinite(e.confidence)&&e.confidence>=.65&&e.confidence<=1){
+         Number.isFinite(e.confidence)&&e.confidence>=windThreshold&&e.confidence<=1){
         if(lastWind>0&&e.timestamp-lastWind>=650&&e.timestamp-lastWind<=10000)
           planner.observeConfirmedWind(e.timestamp);
         lastWind=e.timestamp;

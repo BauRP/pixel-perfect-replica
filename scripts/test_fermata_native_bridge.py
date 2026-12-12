@@ -1092,6 +1092,20 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("else if(cancelled.get())call.reject(systemStopReason.get()!=null?",generation)
         self.assertLess(generation.index("memoryWatcher.shutdownNow()"),generation.index("call.resolve(response)"))
 
+    def test_completed_native_work_survives_optional_observer_disposal_failure(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        for prefix, watcher, listener in (
+            ("inference", "memoryWatcher", "thermalListener"),
+            ("render", "renderMemoryWatcher", "renderThermal"),
+        ):
+            closed=prefix+"ObservationClosed"
+            self.assertIn("!"+closed+".get()&&status>=",native)
+            self.assertIn("!"+closed+".get()&&info.lowMemory",native)
+            cleanup=native.split(closed+".set(true);",1)[1]
+            self.assertLess(cleanup.index(watcher+".shutdownNow()"),cleanup.index("catch(RuntimeException ignored)"))
+            self.assertIn("try{if(thermalRegistered)power.removeThermalStatusListener("+listener+");}",cleanup)
+            self.assertLess(cleanup.index("catch(RuntimeException ignored)"),cleanup.index("power.removeThermalStatusListener("+listener+")"))
+
     def test_original_prompt_policy_applies_to_encoder_and_direct_ids(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         encode=native.split("public void encodeHeader(",1)[1].split("public void decodeTokens(",1)[0]

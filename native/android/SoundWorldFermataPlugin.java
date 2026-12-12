@@ -1079,8 +1079,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
           if(power!=null&&(power.isPowerSaveMode()||power.getCurrentThermalStatus()>=3))threads=1;
           // Thermal protection applies throughout the same native invocation,
           // not only before loading the model. No cross-thread MNN access.
+          final java.util.concurrent.atomic.AtomicBoolean inferenceObservationClosed=new java.util.concurrent.atomic.AtomicBoolean(false);
           android.os.PowerManager.OnThermalStatusChangedListener thermalListener=status->{
-            if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL&&!cancelled.get()){
+            if(!inferenceObservationClosed.get()&&status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL&&!cancelled.get()){
               systemStopReason.compareAndSet(null,"Fermata остановлена из-за перегрева устройства");
               cancelled.set(true);
             }
@@ -1103,7 +1104,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
                 try{
                   android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
                   memory.getMemoryInfo(info);
-                  if(info.lowMemory&&!cancelled.get()){
+                  if(!inferenceObservationClosed.get()&&info.lowMemory&&!cancelled.get()){
                     systemStopReason.compareAndSet(null,"Недостаточно оперативной памяти для Fermata");
                     cancelled.set(true);
                   }
@@ -1136,8 +1137,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
             stage="загрузка весов и генерация нот";
             output=generateMnnIdsGuarded(new File(dir,"config.json").getAbsolutePath(),ids,maximum,threads,diversity,requiredFirstId,(int)remaining,cancelled,outputGuard);
           }finally{
-            if(memoryWatcher!=null)memoryWatcher.shutdownNow();
-            if(thermalRegistered)power.removeThermalStatusListener(thermalListener);
+             inferenceObservationClosed.set(true);
+            try{if(memoryWatcher!=null)memoryWatcher.shutdownNow();}
+            catch(RuntimeException ignored){android.util.Log.w("SoundWorld","Music memory observer cleanup failed");}
+            try{if(thermalRegistered)power.removeThermalStatusListener(thermalListener);}
+            catch(RuntimeException ignored){android.util.Log.w("SoundWorld","Music thermal observer cleanup failed");}
             // The flag is also checked by JNI between decode batches.
           }
           request.checkAudioSession();
@@ -1339,8 +1343,9 @@ public final class SoundWorldFermataPlugin extends Plugin {
           stage="загрузка библиотеки синтезатора";
           ensureSonivoxLibrary(context,cancelled,()->false);
           android.os.PowerManager power=(android.os.PowerManager)context.getSystemService(Context.POWER_SERVICE);
+          final java.util.concurrent.atomic.AtomicBoolean renderObservationClosed=new java.util.concurrent.atomic.AtomicBoolean(false);
           android.os.PowerManager.OnThermalStatusChangedListener renderThermal=status->{
-            if(status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL&&!cancelled.get()){
+            if(!renderObservationClosed.get()&&status>=android.os.PowerManager.THERMAL_STATUS_CRITICAL&&!cancelled.get()){
               resourceFailure.compareAndSet(null,"Синтез музыки остановлен из-за перегрева устройства");
               cancelled.set(true);
             }
@@ -1367,7 +1372,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
                 try{
                   android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
                   renderMemory.getMemoryInfo(info);
-                  if(info.lowMemory&&!cancelled.get()){
+                  if(!renderObservationClosed.get()&&info.lowMemory&&!cancelled.get()){
                     resourceFailure.compareAndSet(null,"Недостаточно оперативной памяти для синтеза музыки");
                     cancelled.set(true);
                   }
@@ -1389,8 +1394,11 @@ public final class SoundWorldFermataPlugin extends Plugin {
             stage="преобразование MIDI в звук";
             actual=renderSonivoxFile(midi.getAbsolutePath(),output.getAbsolutePath(),frames,cancelled);
           }finally{
-            if(renderMemoryWatcher!=null)renderMemoryWatcher.shutdownNow();
-            if(thermalRegistered)power.removeThermalStatusListener(renderThermal);
+             renderObservationClosed.set(true);
+            try{if(renderMemoryWatcher!=null)renderMemoryWatcher.shutdownNow();}
+            catch(RuntimeException ignored){android.util.Log.w("SoundWorld","Music memory observer cleanup failed");}
+            try{if(thermalRegistered)power.removeThermalStatusListener(renderThermal);}
+            catch(RuntimeException ignored){android.util.Log.w("SoundWorld","Music thermal observer cleanup failed");}
           }
           request.checkAudioSession();
           if(cancelled.get()||destroyed)throw new java.io.IOException("Cancelled synthesis");
