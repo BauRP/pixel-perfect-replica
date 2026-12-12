@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 89b492bb0c720f44d54d44d8be52e6baf104eea7
-request: §291 — exact render cleanup and bind/release allocation failure recovery
+source-code-commit: e342f049f62b28c6be5527fc05c23ee99297fea1
+request: §292 — lost synthesizer callback recovery with exact serial release proof
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
