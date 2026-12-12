@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: f7c308e91b6847f656f07d4661e91c7c84621888
-request: §298 — Android media observation isolation and failed startup/service release
+source-code-commit: 7cbe76f7c6dddb3cfe714cfde50b5626d4ad534f
+request: §299 — exact Sonivox bind and confirmed-render release receipts
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
