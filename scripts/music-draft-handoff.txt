@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: ad87995520f5f75f8948c7b0497865cc7ad2a38f
-request: §305 — ID16/17; environment conditioning, truthful diagnostics and native result preservation
+source-code-commit: 8475fa5f7ba9ad7bdb50e78a5c5a442fd4270aca
+request: §307 — ID16/17; original score reuse, actual MIDI expression, world arrangements and startup stages
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
