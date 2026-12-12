@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: 13f22a97fcc98f9e989b60b4bd9fc21027abf686
-request: §294 — first PCM start threshold and bounded exact audio binding
+source-code-commit: 2640bb2b71a5beaa247ffa65edcbfca63535e4a5
+request: §295 — exact lost WAV begin recovery and stale test contract fixes
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
