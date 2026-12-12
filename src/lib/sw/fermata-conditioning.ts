@@ -161,34 +161,7 @@ const DEFAULT_INSTRUMENTS:Readonly<Record<FermataGenre,readonly string[]>>={
   unknown:[],
 };
 
-/** Compiles actual app preferences into a VALID Fermata conditioning header.
- * Hard dislikes always win, including aliases sharing a GM program and
- * percussion sub-instruments. Soft dislikes remain last-resort options.
- * A favorite with no faithful GM mapping fails instead of faking its sound. */
-export function buildFermataConditioning(request:Readonly<MusicRequest>,sequenceIndex=0):FermataConditioningResult {
-  if(!Number.isSafeInteger(sequenceIndex)||sequenceIndex<0)
-    return {ok:false,reason:"Некорректный номер композиции"};
-  if(request.instrumental!==true)
-    return {ok:false,reason:"SoundWorld AR запрещает вокальную генерацию"};
-  if(!validInt(request.compositionBpm,5,999))
-    return {ok:false,reason:"Темп не поддерживается Fermata"};
-  const allowed=request.genreCandidates.filter(id=>/^g(0[1-9]|1[0-5])-s0[1-9]$/.test(id));
-  const excluded=new Set(request.excludedGenres);
-  const permitted=allowed.filter(id=>!excluded.has(id) && !excluded.has(id.slice(0,3)));
-  if(permitted.length===0)return {ok:false,reason:"Все разрешённые направления исключены"};
-  const weak=new Set(request.deemphasizedGenres);
-  const emph=new Set(request.emphasizedGenres);
-  const notWeak=permitted.filter(id=>!weak.has(id) && !weak.has(id.slice(0,3)));
-  // Rotate distinct model-supported genre families, not every UI subgenre
-  // with the same coarse token. Familiar keeps favorite/history priority.
-  const weakGenres=permitted.filter(id=>!notWeak.includes(id));
-  // Preserve the actual history ranking, not the catalog ordering of
-  // favorited genres. No favorite may override exclusions or soft dislikes.
-  const rank=(pool:readonly string[])=>[
-    ...request.emphasizedGenres.filter((id,index,all)=>pool.includes(id)&&all.indexOf(id)===index),
-    ...pool.filter(id=>!emph.has(id)),
-  ];
-  const defaultsFor=(id:string):readonly string[]=>{
+function defaultsFor(id:string):readonly string[]{
     if(id.startsWith("g12-")&&id!=="g12-s04"&&id!=="g12-s03"&&id!=="g12-s06")return ["i3-01","i3-03","i4-07"];
     if(id==="g13-s04")return ["i8-05"]; // Japanese koto
     if(id==="g13-s08")return ["i8-03"]; // Indian sitar
@@ -227,7 +200,39 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     if(id==="g15-s04")return ["i8-08"]; // tango accordion
     if(id==="g15-s05")return ["i3-03"]; // flamenco guitar
     return DEFAULT_INSTRUMENTS[COARSE_GENRE[id.slice(0,3)]!]??[];
-  };
+}
+/** Baseline catalog support, before user exclusions/favorites. Never proof of actual playback. */
+export function hasFermataDefaultArrangement(id:string):boolean {
+  return /^g(0[1-9]|1[0-5])-s0[1-9]$/.test(id)&&defaultsFor(id).some(hasFermataInstrumentMapping);
+}
+
+/** Compiles actual app preferences into a VALID Fermata conditioning header.
+ * Hard dislikes always win, including aliases sharing a GM program and
+ * percussion sub-instruments. Soft dislikes remain last-resort options.
+ * A favorite with no faithful GM mapping fails instead of faking its sound. */
+export function buildFermataConditioning(request:Readonly<MusicRequest>,sequenceIndex=0):FermataConditioningResult {
+  if(!Number.isSafeInteger(sequenceIndex)||sequenceIndex<0)
+    return {ok:false,reason:"Некорректный номер композиции"};
+  if(request.instrumental!==true)
+    return {ok:false,reason:"SoundWorld AR запрещает вокальную генерацию"};
+  if(!validInt(request.compositionBpm,5,999))
+    return {ok:false,reason:"Темп не поддерживается Fermata"};
+  const allowed=request.genreCandidates.filter(id=>/^g(0[1-9]|1[0-5])-s0[1-9]$/.test(id));
+  const excluded=new Set(request.excludedGenres);
+  const permitted=allowed.filter(id=>!excluded.has(id) && !excluded.has(id.slice(0,3)));
+  if(permitted.length===0)return {ok:false,reason:"Все разрешённые направления исключены"};
+  const weak=new Set(request.deemphasizedGenres);
+  const emph=new Set(request.emphasizedGenres);
+  const notWeak=permitted.filter(id=>!weak.has(id) && !weak.has(id.slice(0,3)));
+  // Rotate distinct model-supported genre families, not every UI subgenre
+  // with the same coarse token. Familiar keeps favorite/history priority.
+  const weakGenres=permitted.filter(id=>!notWeak.includes(id));
+  // Preserve the actual history ranking, not the catalog ordering of
+  // favorited genres. No favorite may override exclusions or soft dislikes.
+  const rank=(pool:readonly string[])=>[
+    ...request.emphasizedGenres.filter((id,index,all)=>pool.includes(id)&&all.indexOf(id)===index),
+    ...pool.filter(id=>!emph.has(id)),
+  ];
   const exclusions=new Set(request.excludedInstruments);
   const excludedPrograms=new Set([...exclusions].map(id=>GM_BY_ID[id])
     .filter((p):p is number=>typeof p==="number"));

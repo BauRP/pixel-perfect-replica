@@ -94,5 +94,7 @@ describe("Director confirmed hardware step evidence",()=>{
     expect(gate.ingest(step(5500,"TYPE_STEP_COUNTER",2),5500)).toBeNull();
     expect(gate.ingest(step(6250,"TYPE_STEP_COUNTER",1),6250)).toBeUndefined();
     expect(gate.ingest(step(6250,"TYPE_STEP_COUNTER",2),11000)).toBeUndefined();
+    gate.reset(7000);
+    expect(gate.ingest(step(6500,"TYPE_STEP_COUNTER",3),7100)).toBeUndefined();
   });
 });

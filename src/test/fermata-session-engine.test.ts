@@ -21,6 +21,16 @@ const allowed=async():Promise<Result<OriginalFermataDecoder>>=>({ok:true,value:d
 const stopped:SequenceOutcome={ok:false,code:"UNAVAILABLE",message:"stopped",completedScores:0,totalFrames:0};
 
 describe("typed admitted Fermata session ownership",()=>{
+  it("rejects unsupported initial arrangements before starting the expensive native session",async()=>{
+    const run=vi.fn(async()=>stopped);
+    const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+    const states=vi.fn();engine.observeEngineState(states);
+    expect(await engine.startLiveSession({...settings,chosenGenreIds:["g14-s02"]})).toMatchObject({ok:false});
+    expect(run).not.toHaveBeenCalled();
+    await vi.waitFor(()=>expect(states).toHaveBeenLastCalledWith("UNAVAILABLE",expect.any(String)));
+    expect(await engine.startLiveSession({...settings,favoriteInstrumentIds:["i1-01","i8-01"]})).toMatchObject({ok:false});
+    expect(run).not.toHaveBeenCalled();
+  });
   it("cancels a stalled first sound and retains ownership through cleanup",async()=>{
     vi.useFakeTimers({toFake:["setTimeout","clearTimeout","performance"]});
     let finish!:(v:SequenceOutcome)=>void;

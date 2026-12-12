@@ -104,14 +104,14 @@ it("locks only confirmed atmosphere, fences explicit commands and revokes them o
     expect(await controls.lockAtmosphere(true)).toMatchObject({ok:false});
     expect(live.inputs.revision()).toBe(0);
     emit({label:"rain",confidence:.99,timestamp:1000,source:"phoneMic"});
-    expect(await controls.lockAtmosphere(true)).toMatchObject({ok:true});
+    expect(await controls.toggleAtmosphereLock?.()).toMatchObject({ok:true});
     expect(live.inputs.revision()).toBe(1);
     clock.mockReturnValue(40000);
     emit({label:"traffic",confidence:.99,timestamp:40000,source:"phoneMic"});
     expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"rain",lockedAtmosphere:true});
     expect(await controls.lockAtmosphere(true)).toMatchObject({ok:true});
     expect(live.inputs.revision()).toBe(1);
-    expect(await controls.lockAtmosphere(false)).toMatchObject({ok:true});
+    expect(await controls.toggleAtmosphereLock?.()).toMatchObject({ok:true});
     expect(live.inputs.currentPlan()).toMatchObject({atmosphere:"unknown",lockedAtmosphere:false});
     expect(live.inputs.revision()).toBe(2);
     expect(await controls.requestNextVariation({...getSettingsSnapshot(),speed:3})).toMatchObject({ok:false});

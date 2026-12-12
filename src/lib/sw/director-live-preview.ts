@@ -24,8 +24,8 @@ export class DirectorStepEvidenceGate {
        !Number.isSafeInteger(now)||event.timestamp>now||now-event.timestamp>4500||
        (event.sensor!=="TYPE_STEP_DETECTOR"&&event.sensor!=="TYPE_STEP_COUNTER"))return undefined;
     let revoked=false;
-    if(epoch>this.epoch){this.epoch=epoch;this.latest=0;this.pace.reset();revoked=true;}
     if(event.timestamp<=this.latest)return undefined;
+    if(epoch>this.epoch){this.epoch=epoch;this.pace.reset();revoked=true;}
     this.latest=event.timestamp;
     if(event.discontinuity===true||this.pace.hasDiscontinuity(event.timestamp)){
       this.pace.reset();revoked=true;
@@ -35,7 +35,7 @@ export class DirectorStepEvidenceGate {
     if(rate.activity==="unknown")return revoked?null:undefined;
     return {at:event.timestamp,bpm:rate.bpm};
   }
-  reset():void {this.pace.reset();this.latest=0;}
+  reset(now=Date.now()):void {this.pace.reset();this.latest=Math.max(this.latest,now);}
 }
 export type DirectorRuleLiveState="off"|"waiting"|"detected";
 export type DirectorRuleLiveItem=Readonly<{id:string;trigger:string;effect:string;state:DirectorRuleLiveState}>;

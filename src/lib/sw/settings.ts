@@ -72,7 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   musicOnlyMode: false,
   autoAudioRouting: true,
   microphonePreference: "auto",
-  directorRules: DIRECTOR_RULES.map((r) => ({ id: r.id, enabled: false })),
+  directorRules: DIRECTOR_RULES.map((r) => ({ id: r.id, enabled: true })),
 };
 
 /** Isolated settings defaults prevent an accidental nested-array mutation from
@@ -132,7 +132,7 @@ export function migrateSettings(raw: unknown): Settings {
     microphonePreference: oneOf(r.microphonePreference, ["auto", "headset", "phone"] as const, d.microphonePreference),
     directorRules: DIRECTOR_RULES.map((def) => ({
       id: def.id,
-      enabled: rulesIn.find((x) => x?.id === def.id)?.enabled === true,
+      enabled: rulesIn.find((x) => x?.id === def.id)?.enabled !== false,
     })),
   };
 }

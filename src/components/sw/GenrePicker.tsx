@@ -1,6 +1,7 @@
 import { ChevronDown, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GENRES, ALL_SUBGENRE_IDS } from "@/lib/sw/catalog";
+import {hasFermataDefaultArrangement} from "@/lib/sw/fermata-conditioning";
 import { groupState } from "@/lib/sw/settings";
 import { cn } from "@/lib/utils";
 import { TriCheck } from "./ui";
@@ -59,6 +60,7 @@ export function GenrePicker({ selected, onChange }: { selected: Set<string>; onC
       <p className="px-1 text-xs text-muted-foreground">
         Выбрано {selected.size} из {ALL_SUBGENRE_IDS.length} поджанров · {GENRES.filter((g) => groupState(g.id, selected) === "all").length} из 15 групп целиком
       </p>
+      <p className="px-1 text-xs text-muted-foreground">Поджанры без стандартной аранжировки можно сохранить в своих вкусах, но они пока не гарантируют создание музыки.</p>
       <ul className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
         {visible.length === 0 && <li className="p-6 text-center text-sm text-muted-foreground">Ничего не найдено</li>}
         {visible.map(({ g, subs, forceOpen }) => {
@@ -99,7 +101,7 @@ export function GenrePicker({ selected, onChange }: { selected: Set<string>; onC
                             onChange={() => toggleSub(s.id)}
                             className="size-5 shrink-0 accent-[var(--primary)]"
                           />
-                          <span className={cn("text-sm", on ? "text-foreground" : "text-foreground/80")}>{s.name}</span>
+                          <span className={cn("text-sm", on ? "text-foreground" : "text-foreground/80")}>{s.name}{!hasFermataDefaultArrangement(s.id)&&<span className="block text-xs text-muted-foreground">Нет стандартной аранжировки в текущем движке</span>}</span>
                         </label>
                       </li>
                     );

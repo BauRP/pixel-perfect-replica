@@ -4,6 +4,9 @@
  */
 import {getAdapters,unavailableAdapters,withTimeout,type MusicEngine,type Result,type SessionState,type ClipMeta} from "./engine";
 import {effectiveDirections,getSettingsSnapshot,type Settings} from "./settings";
+import {buildFermataConditioning} from "./fermata-conditioning";
+import {buildMusicRequest} from "./music-preferences";
+import {MusicControlPlanner} from "./music-control";
 import {runFermataWithLiveInputs,retainAdmittedPlayPackage,type OriginalFermataDecoder} from "./fermata-session";
 import {inspectFermataPackage,matchesReviewedFermataDecoder} from "./fermata-native";
 import {authorizeReviewedCompatibleFermataDecoder} from "./fermata-session-decoder";
@@ -215,6 +218,11 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       if(!genres.some(id=>/^g\d{2}-s\d{2}$/.test(id))){
         const result=unavailable("Выберите музыкальное направление");accept(result);return result;
       }
+      // The first composition deliberately starts without new sensor evidence.
+      // Validate that baseline before expensive extraction/inference; the real
+      // adaptive source still independently checks the latest settings and header.
+      const baseline=buildFermataConditioning(buildMusicRequest(settings,new MusicControlPlanner().plan(settings,Date.now()),[]));
+      if(!baseline.ok){const result=unavailable(baseline.reason);accept(result);return result;}
       const favorites=deps.createFavorites?.(()=>owner===current&&!abort.signal.aborted)??deps.favorites;
       current.admitted=true;
       accept(ok()); // accepted Play, NOT audible success

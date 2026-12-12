@@ -1,8 +1,9 @@
 import {describe,it,expect} from "vitest";
-import {buildFermataConditioning,createFermataHeader} from "../lib/sw/fermata-conditioning";
+import {buildFermataConditioning,createFermataHeader,hasFermataDefaultArrangement,hasFermataInstrumentMapping} from "../lib/sw/fermata-conditioning";
 import {buildMusicRequest} from "../lib/sw/music-preferences";
-import {DEFAULT_SETTINGS,applySkipAllGenres} from "../lib/sw/settings";
+import {DEFAULT_SETTINGS,applySkipAllGenres,migrateSettings} from "../lib/sw/settings";
 import {MusicControlPlanner} from "../lib/sw/music-control";
+import {ALL_SUBGENRE_IDS,INSTRUMENTS} from "../lib/sw/catalog";
 
 const mk=(settings=DEFAULT_SETTINGS)=>buildMusicRequest(
   settings,new MusicControlPlanner().plan(settings,1000),[],
@@ -229,4 +230,20 @@ it("does not reserve a weak genre slot for an identical preferred model arrangem
     return result.value.genre;
   });
   expect(genres).toEqual(["popular","jazz","popular","jazz","popular","jazz","popular","jazz"]);
+});
+
+it("catalog indicators match the real baseline conditioning for every subgenre and favorite",()=>{
+  for(const id of ALL_SUBGENRE_IDS){
+    expect(hasFermataDefaultArrangement(id)).toBe(buildFermataConditioning(mk({...active(),chosenGenreIds:[id]})).ok);
+  }
+  for(const {id} of INSTRUMENTS.flatMap(g=>g.items)){
+    expect(hasFermataInstrumentMapping(id)).toBe(buildFermataConditioning(mk({...active(),favoriteInstrumentIds:[id]})).ok);
+  }
+});
+it("enables director rules for new defaults while retaining explicit saved switches and privacy",()=>{
+  expect(migrateSettings(null).directorRules.every(r=>r.enabled)).toBe(true);
+  const migrated=migrateSettings({musicOnlyMode:true,directorRules:[{id:"rain-soft",enabled:false}]});
+  expect(migrated.directorRules.find(r=>r.id==="rain-soft")?.enabled).toBe(false);
+  expect(migrated.directorRules.find(r=>r.id==="steps-drums")?.enabled).toBe(true);
+  expect(new MusicControlPlanner().plan(migrated,1000).directorEffects).toEqual([]);
 });
