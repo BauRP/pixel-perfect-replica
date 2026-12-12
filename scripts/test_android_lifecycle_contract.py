@@ -605,6 +605,29 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("observer.stopped(stoppedSession)",revoke)
         self.assertNotIn("idleHandler.post",revoke)
 
+    def test_optional_media_observation_cannot_break_audio_or_hold(self):
+        src=MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")
+        publication=src.split("private synchronized void publishState(boolean playing)",1)[1].split("private void clearRetainedExpiry",1)[0]
+        self.assertIn("try{publishStateInternal(playing);}",publication)
+        self.assertIn("catch(RuntimeException|OutOfMemoryError ignored){}",publication)
+        self.assertIn("catch(RuntimeException|OutOfMemoryError ignored){/* Audio ownership is unchanged. */}",publication)
+        self.assertIn("actualPlayback=playing;publishState(playing)",src)
+
+    def test_failed_start_and_destroy_do_not_retain_service_owner(self):
+        src=MAIN.with_name("SoundWorldPlaybackService.java").read_text(encoding="utf-8")
+        startup=src.split("public synchronized int onStartCommand(",1)[1].split("public synchronized EnqueueResult offerPcm(",1)[0]
+        self.assertIn("catch (OutOfMemoryError exhausted)",startup)
+        self.assertIn("recordStartupFailure(requestedStart,lastAudioError)",startup)
+        self.assertIn("try{pauseAudio();}finally{stopSelf(startId);}",startup)
+        destroy=src.split("public void onDestroy()",1)[1].split("public IBinder onBind",1)[0]
+        self.assertIn("try{releaseSessionUnplug();}",destroy)
+        self.assertIn("try{releaseMediaSession();}",destroy)
+        self.assertIn("if(active==this)active=null;",destroy)
+        self.assertNotIn("WRITER_OWNER.compareAndSet",destroy)
+        pause=src.split("public synchronized void pauseAudio()",1)[1].split("public boolean readyForPcm()",1)[0]
+        self.assertIn("try {activeTrack.pause();} catch(RuntimeException|OutOfMemoryError ignored)",pause)
+        self.assertIn("try {activeTrack.flush();} catch(RuntimeException|OutOfMemoryError ignored)",pause)
+
     def test_webview_geometry_is_measured_not_guessed(self):
         src = MAIN.read_text(encoding="utf-8")
         self.assertIn("web.getLocationOnScreen(origin);", src)

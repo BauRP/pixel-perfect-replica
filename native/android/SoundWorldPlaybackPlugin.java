@@ -68,6 +68,9 @@ public class SoundWorldPlaybackPlugin extends Plugin {
       } catch (Exception ex) {
         if(request>0)SoundWorldPlaybackService.revokeStartupRequest(request);
         call.reject("Не удалось открыть музыкальную службу: " + ex.getMessage());
+      } catch (OutOfMemoryError exhausted) {
+        if(request>0)SoundWorldPlaybackService.revokeStartupRequest(request);
+        call.reject("Недостаточно оперативной памяти для открытия музыкальной службы");
       }
     });
   }

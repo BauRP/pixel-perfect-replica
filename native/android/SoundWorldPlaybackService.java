@@ -246,14 +246,15 @@ public final class SoundWorldPlaybackService extends Service {
   private void releaseSessionUnplug(){
     BroadcastReceiver old=unplug;
     unplug=null;
-    if(old!=null){try{unregisterReceiver(old);}catch(IllegalArgumentException ignored){}}
+    if(old!=null){try{unregisterReceiver(old);}catch(RuntimeException|OutOfMemoryError ignored){}}
   }
 
   private void releaseMediaSession(){
     MediaSession old=session;
     session=null;
     if(old!=null){
-      try{old.setActive(false);}finally{old.release();}
+      try{old.setActive(false);}catch(RuntimeException|OutOfMemoryError ignored){}
+      try{old.release();}catch(RuntimeException|OutOfMemoryError ignored){}
     }
   }
 
@@ -378,8 +379,11 @@ public final class SoundWorldPlaybackService extends Service {
     } catch (RuntimeException ex) {
       lastAudioError = "Android отказал в запуске фонового звука: " + ex.getMessage();
       recordStartupFailure(requestedStart,lastAudioError);
-      pauseAudio();
-      stopSelf(startId);
+      try{pauseAudio();}finally{stopSelf(startId);}
+    } catch (OutOfMemoryError exhausted) {
+      lastAudioError="Недостаточно оперативной памяти для запуска аудиослужбы";
+      recordStartupFailure(requestedStart,lastAudioError);
+      try{pauseAudio();}finally{stopSelf(startId);}
     }
     return START_NOT_STICKY; // Android must never auto-restart mic or audio by itself
   }
@@ -414,10 +418,11 @@ public final class SoundWorldPlaybackService extends Service {
         writer.start();
       }catch(RuntimeException|OutOfMemoryError ex){
         lastAudioError="Не удалось запустить вывод звука";
-        pauseAudio();
-        writerActive.set(false);
-        WRITER_OWNER.compareAndSet(this,null);
-        stopSelf();
+        try{pauseAudio();}finally{
+          writerActive.set(false);
+          WRITER_OWNER.compareAndSet(this,null);
+          stopSelf();
+        }
         return EnqueueResult.UNAVAILABLE;
       }
     } else {
@@ -707,7 +712,6 @@ public final class SoundWorldPlaybackService extends Service {
     } catch (Exception ex) {
       lastAudioError = ex.getClass().getSimpleName() + ": " + String.valueOf(ex.getMessage());
       actualPlayback = false;
-      publishState(false);
     } finally {
       // MediaSession must never remain PLAYING when the writer exits due to
       // an audio focus error, interrupted write, or normal output shutdown.
@@ -718,7 +722,7 @@ public final class SoundWorldPlaybackService extends Service {
       if (!lastAudioError.isEmpty()) foregroundReady.set(false);
       if(observedTrack!=null&&routingListener!=null){
         try{observedTrack.removeOnRoutingChangedListener(routingListener);}
-        catch(RuntimeException ignored){}
+        catch(RuntimeException|OutOfMemoryError ignored){}
       }
       try{releaseAudio();}
       finally{
@@ -760,6 +764,12 @@ public final class SoundWorldPlaybackService extends Service {
   }
 
   private synchronized void publishState(boolean playing) {
+    // MediaSession/notification are observations, not hardware admission.
+    // A broken vendor UI must never terminate genuine PCM or a retained hold.
+    try{publishStateInternal(playing);}
+    catch(RuntimeException|OutOfMemoryError ignored){}
+  }
+  private void publishStateInternal(boolean playing) {
     MediaSession currentSession = session;
     if (currentSession == null) return;
     final boolean held=retainedPause;
@@ -782,13 +792,12 @@ public final class SoundWorldPlaybackService extends Service {
         if(active!=this||pcmSessionId!=expectedSession||session!=currentSession||
            !foregroundReady.get()||!currentStartRequest(activeStartRequest)||
            actualPlayback!=playing||paused.get()||retainedPause!=held||retainedPauseRevision!=phase)return;
-        NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-        if(manager!=null){
-          try{
+        try{
+          NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+          if(manager!=null)
             manager.notify(NOTIFICATION_ID,notification(playing?
               "Воспроизведение музыки":retainedPause?"Пауза":"Ожидание настоящего аудио"));
-          }catch(RuntimeException ignored){/* Audio ownership is unchanged. */}
-        }
+        }catch(RuntimeException|OutOfMemoryError ignored){/* Audio ownership is unchanged. */}
       }
     });
   }
@@ -951,8 +960,9 @@ public final class SoundWorldPlaybackService extends Service {
     // loudspeaker after a headset is disconnected.
     AudioTrack activeTrack=audioTrack;
     if(activeTrack!=null) {
-      try {activeTrack.pause();} catch(IllegalStateException ignored) {}
-      try {activeTrack.flush();} catch(IllegalStateException ignored) {}
+      // A vendor pause failure must not skip flush or native termination.
+      try {activeTrack.pause();} catch(RuntimeException|OutOfMemoryError ignored) {}
+      try {activeTrack.flush();} catch(RuntimeException|OutOfMemoryError ignored) {}
     }
     actualPlayback = false;
     try{publishState(false);}catch(RuntimeException|OutOfMemoryError ignored){}
@@ -1029,18 +1039,29 @@ public final class SoundWorldPlaybackService extends Service {
       try { track.release(); } catch (Exception ignored) {}
     }
     if (audioManager != null && focusRequest != null) {
-      audioManager.abandonAudioFocusRequest(focusRequest);
-      focusRequest = null;
+      AudioFocusRequest oldFocus=focusRequest;
+      focusRequest=null;
+      try{audioManager.abandonAudioFocusRequest(oldFocus);}
+      catch(RuntimeException|OutOfMemoryError ignored){}
     }
   }
 
   @Override public void onDestroy() {
-    idleHandler.removeCallbacks(noFirstPcm);
-    pauseAudio();
-    releaseSessionUnplug();
-    releaseMediaSession();
-    if(active==this)active=null;
-    super.onDestroy();
+    try{
+      idleHandler.removeCallbacks(noFirstPcm);
+      pauseAudio();
+    }finally{
+      try{releaseSessionUnplug();}
+      finally{
+        try{releaseMediaSession();}
+        finally{
+          // The independent WRITER_OWNER still blocks replacement until
+          // actual hardware release. Do not retain a destroyed service.
+          if(active==this)active=null;
+          super.onDestroy();
+        }
+      }
+    }
   }
 
   @Override public IBinder onBind(Intent intent) { return null; }
