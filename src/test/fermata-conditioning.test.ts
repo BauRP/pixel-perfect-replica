@@ -247,3 +247,23 @@ it("enables director rules for new defaults while retaining explicit saved switc
   expect(migrated.directorRules.find(r=>r.id==="steps-drums")?.enabled).toBe(true);
   expect(new MusicControlPlanner().plan(migrated,1000).directorEffects).toEqual([]);
 });
+
+it("uses distinct original model requests for rain, quiet, wind and birds, including solo favorite",()=>{
+  const solo=mk({...active(),favoriteInstrumentIds:["i1-01"]});
+  const effects=["soften-arrangement","sparser-arrangement","wind-air","brighter-melody"];
+  const headers=effects.map(effect=>buildFermataConditioning({...solo,directorEffects:[effect]}));
+  expect(headers.every(h=>h.ok&&h.value.programs.join(",")==="0"&&!h.value.drums)).toBe(true);
+  expect(new Set(headers.map(h=>h.ok?h.value.text:"")).size).toBe(4);
+  const explicitMood=buildFermataConditioning({...solo,mood:3,directorEffects:["wind-air"]});
+  expect(explicitMood.ok&&explicitMood.value.tokens).toContain("<KEY_0:major>");
+  const rock=mk({...active(),chosenGenreIds:["g05-s01"]});
+  const rain=buildFermataConditioning({...rock,directorEffects:["soften-arrangement"]});
+  const quiet=buildFermataConditioning({...rock,directorEffects:["sparser-arrangement"]});
+  expect(rain.ok&&rain.value.programs.length).toBe(2);
+  expect(quiet.ok&&quiet.value.programs.length).toBe(1);
+});
+it("distinguishes house, techno, trance and drum-and-bass baseline arrangements",()=>{
+  const headers=["g02-s01","g02-s04","g02-s06","g02-s09"].map(id=>buildFermataConditioning(mk({...active(),chosenGenreIds:[id]})));
+  expect(headers.every(h=>h.ok)).toBe(true);
+  expect(new Set(headers.map(h=>h.ok?h.value.text:"")).size).toBe(4);
+});

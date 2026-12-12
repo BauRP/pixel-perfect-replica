@@ -179,6 +179,9 @@ function defaultsFor(id:string):readonly string[]{
     if(id==="g03-s03")return ["i1-03","i3-04","i5-01"]; // lo-fi hip-hop
     if(id==="g04-s05")return ["i3-02","i3-04","i6-01","i5-01"]; // funk
     if(id==="g12-s06")return ["i3-03"]; // acoustic fingerstyle
+    if(id==="g02-s04")return ["i2-03","i5-01"]; // techno: synth bass and kit
+    if(id==="g02-s06")return ["i2-04","i2-03","i5-01"]; // trance: pad and synth bass
+    if(id==="g02-s09")return ["i2-03","i1-03","i5-01"]; // drum and bass: bass, keys, kit
     if(id==="g02-s07")return ["i2-04","i3-04","i1-03"]; // downtempo
     if(id==="g08-s02")return ["i1-01","i4-01","i4-02","i4-03"]; // classical chamber
     if(id==="g11-s03")return ["i1-03","i3-04","i5-01"]; // lo-fi beats
@@ -266,6 +269,12 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
         const reduced=automatic.filter(part=>part!=="i5-01"||effects.has("accent-step-percussion"));
         if(reduced.some(canUse))automatic=reduced;
       }
+      // Quiet reduces melodic layers as well; rain keeps the melodic arrangement.
+      if(effects.has("sparser-arrangement")){
+        const firstMelodic=automatic.find(part=>part!=="i5-01"&&canUse(part));
+        if(firstMelodic)automatic=automatic.filter(part=>part===firstMelodic||part==="i5-01");
+      }
+      if(effects.has("wind-air")&&!automatic.includes("i2-04"))automatic.push("i2-04");
       if(effects.has("brighter-melody")&&!automatic.includes("i6-06"))
         automatic.push("i6-06");
       if(effects.has("deeper-pads")&&!automatic.includes("i2-04"))
@@ -341,8 +350,12 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const ensemble:FermataEnsemble=programs.length+(drums?1:0)===1?"solo":
     programs.length+(drums?1:0)===2?"duo":
     genre==="classical"?"chamber":genre==="soundtrack"?"orchestral":"band";
-  // Mood shifts modal bias; no claim to choose the user's exact musical key.
-  const mode:FermataMode=request.mood<0?"minor":request.mood>0?"major":"none";
+  // Explicit mood wins. With neutral mood, use only original supported
+  // modal tokens to distinguish confirmed scenes even for a solo favorite.
+  // This changes the model's real input, not the original generated notes.
+  const mode:FermataMode=request.mood<0?"minor":request.mood>0?"major":
+    effects.has("soften-arrangement")?"minor":effects.has("brighter-melody")?"major":
+    effects.has("wind-air")?"lydian":effects.has("deeper-pads")?"dorian":"none";
   const header=createFermataHeader({
     genre,ensemble,tempoBpm:request.compositionBpm,keySignature:0,
     mode,numerator:4,denominator:4,programs,drums,

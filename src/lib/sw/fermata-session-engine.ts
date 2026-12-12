@@ -210,10 +210,6 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     // Assign the completion promise before notifying observers (which may Stop).
     current.done=Promise.resolve().then(async():Promise<Result>=>{
       if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
-      const admission=await cancellableAdmission(abort.signal);
-      expireStartup(current);
-      if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
-      if(!admission.ok){accept(admission);return admission;}
       const genres=effectiveDirections(settings);
       if(!genres.some(id=>/^g\d{2}-s\d{2}$/.test(id))){
         const result=unavailable("Выберите музыкальное направление");accept(result);return result;
@@ -223,6 +219,10 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       // adaptive source still independently checks the latest settings and header.
       const baseline=buildFermataConditioning(buildMusicRequest(settings,new MusicControlPlanner().plan(settings,Date.now()),[]));
       if(!baseline.ok){const result=unavailable(baseline.reason);accept(result);return result;}
+      const admission=await cancellableAdmission(abort.signal);
+      expireStartup(current);
+      if(abort.signal.aborted){accept(unavailable("Музыкальный сеанс остановлен"));return ok();}
+      if(!admission.ok){accept(admission);return admission;}
       const favorites=deps.createFavorites?.(()=>owner===current&&!abort.signal.aborted)??deps.favorites;
       current.admitted=true;
       accept(ok()); // accepted Play, NOT audible success

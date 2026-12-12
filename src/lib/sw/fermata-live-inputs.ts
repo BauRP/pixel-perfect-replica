@@ -14,6 +14,7 @@ import type {LiveMusicRequestInputs} from "./adaptive-midi-source";
 export type FermataLiveControls=Pick<MusicEngine,"lockAtmosphere"|"toggleAtmosphereLock"|"requestNextVariation"|"undoAtmosphereChange">;
 const known=new Set<Atmosphere>(["rain","traffic","nature","indoor","quiet"]);
 const birdClass=/\b(?:bird|birds|birdsong|chirp|chirping|tweet)\b/i;
+const windClass=/\b(?:wind|windy)\b/i;
 
 /** Explicit music session owns the subscriptions. Does not request permission,
  * open a microphone until startCapture is explicitly called after Play and
@@ -25,7 +26,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const adapters=getAdapters();
   const planner=new MusicControlPlanner();
   const cleanup:Unsubscribe[]=[];
-  let closed=false,revision=0,lastBird=0,lastBirdObservation=0;
+  let closed=false,revision=0,lastBird=0,lastBirdObservation=0,lastWind=0;
   const requestRevision=createFavoriteAwareRevision(()=>revision);
   const lifecycle=new NativeSensorOperations();
   let requested=false,captureEnabled=false,ownsMic=false,ownsSteps=false;
@@ -70,7 +71,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let ambientEvidence=false,paceEvidence=false;
   const invalidateAmbient=()=>{
     if(ambientEvidence){revision++;ambientEvidence=false;}
-    ambientAfter=Date.now();planner.invalidateAmbient();lastBird=lastBirdObservation=0;
+    ambientAfter=Date.now();planner.invalidateAmbient();lastBird=lastBirdObservation=lastWind=0;
   };
   const visible=()=>nativeForeground&&(typeof document==="undefined"||document.visibilityState!=="hidden");
   let lastRoute=getSettingsSnapshot().microphonePreference;
@@ -87,7 +88,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     if(ambientEvidence||paceEvidence)revision++;
     ambientEvidence=paceEvidence=false;
     ambientAfter=stepsAfter=Date.now();
-    planner.reset();lastBird=lastBirdObservation=0;
+    planner.reset();lastBird=lastBirdObservation=lastWind=0;
     if(releaseMicNow)void beginMicRelease();
     if(releaseStepsNow)void beginStepsRelease();
   };
@@ -131,7 +132,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     // Retain ownership on failure. A full stop revokes both streams.
     await Promise.all([stopMic(),stopSteps()]);
     ambientAfter=stepsAfter=Date.now();
-    planner.reset();lastBird=lastBirdObservation=0;
+    planner.reset();lastBird=lastBirdObservation=lastWind=0;
   };
   const reconcile=(microphoneOnly=false)=>{
     // Reserve each lane synchronously: a later route change follows the
@@ -202,7 +203,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         return unavailable("Нет активного подтверждённого анализа атмосферы");
       if(!planner.undoAtmosphereChange(getSettingsSnapshot(),Date.now()))
         return unavailable("Нет предыдущей актуальной атмосферы");
-      lastBird=0;
+      lastBird=lastWind=0;
       revision++;
       return {ok:true,value:undefined};
     },
@@ -375,6 +376,12 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
           planner.observeConfirmedBird(e.timestamp);
         lastBird=e.timestamp;
       }else lastBird=0;
+      if(e.label==="nature"&&typeof e.rawLabel==="string"&&windClass.test(e.rawLabel)&&
+         Number.isFinite(e.confidence)&&e.confidence>=.65&&e.confidence<=1){
+        if(lastWind>0&&e.timestamp-lastWind>=650&&e.timestamp-lastWind<=10000)
+          planner.observeConfirmedWind(e.timestamp);
+        lastWind=e.timestamp;
+      }else lastWind=0;
     }));
     if(adapters.activity.observeCaptureEnded){
       stepsEndObserved=subscribeOptional(()=>adapters.activity.observeCaptureEnded!(()=>{

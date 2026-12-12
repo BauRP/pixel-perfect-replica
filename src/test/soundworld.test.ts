@@ -41,10 +41,10 @@ describe("settings", () => {
   });
   it("never mutates default director rules through a fresh migration",()=>{
     const first=migrateSettings(null);
-    first.directorRules[0]!.enabled=true;
+    first.directorRules[0]!.enabled=false;
     first.chosenGenreIds.push("g01-s01");
     const again=migrateSettings(null);
-    expect(again.directorRules[0]!.enabled).toBe(false);
+    expect(again.directorRules[0]!.enabled).toBe(true);
     expect(again.chosenGenreIds).toEqual([]);
   });
   it("migrates microphone preferences and rejects invalid values", () => {

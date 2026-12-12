@@ -308,3 +308,15 @@ describe("audio interruption safety rules",()=>{
     expect(transitionAudioPolicy(b.state,"audio-focus-gain",true).action).toBe("play");
   });
 });
+
+it("distinguishes confirmed wind from generic nature and revokes it with sensor evidence",()=>{
+  const p=new MusicControlPlanner(),s=DEFAULT_SETTINGS;
+  p.observeAmbient({atmosphere:"nature",confidence:.95,timestamp:1000},s);
+  expect(p.plan(s,1000).directorEffects).not.toContain("wind-air");
+  expect(p.observeConfirmedWind(2000)).toBe(true);
+  expect(p.plan(s,2000).directorEffects).toContain("wind-air");
+  expect(p.plan(s,2000).directorEffects).not.toContain("brighter-melody");
+  expect(p.plan(s,12001).directorEffects).not.toContain("wind-air");
+  p.invalidateAmbient();
+  expect(p.plan(s,12002).directorEffects).not.toContain("wind-air");
+});

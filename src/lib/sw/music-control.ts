@@ -39,6 +39,7 @@ export class MusicControlPlanner {
   private lastPaceEventAt = -Infinity;
   private regenerationDue = false;
   private birdVerifiedAt = 0;
+  private windVerifiedAt = 0;
   private previousAtmosphere:{atmosphere:Atmosphere;evidenceAt:number}|null=null;
 
   /** Undo one confirmed scene change, not an invented or expired observation. */
@@ -53,6 +54,7 @@ export class MusicControlPlanner {
     this.lastAmbientEvidenceAt=previous.evidenceAt; // Never renew old sensor evidence.
     this.lastMajorChangeAt=now; // Respect cooldown after the explicit command.
     this.birdVerifiedAt=0;
+    this.windVerifiedAt=0;
     this.regenerationDue=true;
     return true;
   }
@@ -67,6 +69,7 @@ export class MusicControlPlanner {
     this.lastAmbientObservationAt=-Infinity;
     this.lastMajorChangeAt=-Infinity;
     this.birdVerifiedAt=0;
+    this.windVerifiedAt=0;
     this.regenerationDue=false;
     if(!this.locked)this.atmosphere="unknown";
   }
@@ -83,6 +86,7 @@ export class MusicControlPlanner {
     this.lastAmbientObservationAt=-Infinity;
     this.regenerationDue=false;
     this.birdVerifiedAt=0;
+    this.windVerifiedAt=0;
   }
   /** Confirmed bird-only YAMNet evidence, never generic wind/nature. */
   observeConfirmedBird(timestamp:number):boolean {
@@ -90,6 +94,13 @@ export class MusicControlPlanner {
        timestamp<=0||timestamp<=this.birdVerifiedAt||
        timestamp<this.lastMajorChangeAt)return false;
     this.birdVerifiedAt=timestamp;
+    return true;
+  }
+  /** Wind is distinct from birds; only a confirmed specific classifier label qualifies. */
+  observeConfirmedWind(timestamp:number):boolean {
+    if(this.atmosphere!=="nature"||!Number.isSafeInteger(timestamp)||timestamp<=0||
+       timestamp<=this.windVerifiedAt||timestamp<this.lastMajorChangeAt)return false;
+    this.windVerifiedAt=timestamp;
     return true;
   }
   /** Expiry is a transition back to the baseline, not merely a display
@@ -101,6 +112,7 @@ export class MusicControlPlanner {
     this.lastAmbientEvidenceAt=-Infinity;
     this.lastMajorChangeAt=-Infinity;
     this.birdVerifiedAt=0;
+    this.windVerifiedAt=0;
     this.regenerationDue=false;
   }
   observeAmbient(input: StableAmbientEvent, settings: Settings): boolean {
@@ -134,7 +146,7 @@ export class MusicControlPlanner {
     this.previousAtmosphere=this.atmosphere!=="unknown"&&Number.isSafeInteger(this.lastAmbientEvidenceAt)
       ?{atmosphere:this.atmosphere,evidenceAt:this.lastAmbientEvidenceAt}:null;
     this.atmosphere = input.atmosphere;
-    if(input.atmosphere!=="nature")this.birdVerifiedAt=0;
+    if(input.atmosphere!=="nature"){this.birdVerifiedAt=0;this.windVerifiedAt=0;}
     this.lastMajorChangeAt = input.timestamp;
     this.lastAmbientEvidenceAt = input.timestamp;
     this.regenerationDue = true;
@@ -209,6 +221,9 @@ export class MusicControlPlanner {
     if (env === "nature" && enabled.has("birds-melody") &&
         this.birdVerifiedAt>0 && now>=this.birdVerifiedAt &&
         now-this.birdVerifiedAt<=10000) directorEffects.push("brighter-melody");
+    // Wind uses the general environment reaction setting, not the bird rule.
+    if (env==="nature"&&this.windVerifiedAt>0&&now>=this.windVerifiedAt&&
+        now-this.windVerifiedAt<=10000) directorEffects.push("wind-air");
     if (env === "quiet" && enabled.has("quiet-sparse")) directorEffects.push("sparser-arrangement");
     const regenerate = ambientFresh && !this.locked && this.regenerationDue;
     this.regenerationDue = false;
