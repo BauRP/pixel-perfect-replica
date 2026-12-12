@@ -276,10 +276,17 @@ public class SoundWorldMusicLibraryPlugin extends Plugin {
         ArrayList<String> evicted = prune(index);
         saveIndex(index);
         for (String previous : evicted) clipFile(previous).delete();
-        JSObject r = new JSObject();r.put("clip", recordingMetadata);call.resolve(r);
+        JSObject r = new JSObject();r.put("clip", recordingMetadata);
+        // Clear the writer before delivering the receipt. Preserve a fully
+        // committed WAV if delivery itself fails; never delete its index.
         partial=null;recordingId=null;recordingMetadata=null;written=0;
+        call.resolve(r);
+      } catch(OutOfMemoryError exhausted){
+        if(id.equals(recordingId))abortRecording();
+        call.reject("Недостаточно оперативной памяти для завершения WAV");
       } catch(Exception ex) {
-        abortRecording();call.reject("Файл не завершён: " + ex.getMessage());
+        if(id.equals(recordingId))abortRecording();
+        call.reject("Файл не завершён: " + ex.getMessage());
       }
     });
   }
@@ -329,12 +336,22 @@ public class SoundWorldMusicLibraryPlugin extends Plugin {
   /** Abort the active incomplete temporary file, never a finished favorite/export. */
   @PluginMethod public void abortClip(PluginCall call) {
     String id = call.getString("id");
+    if(!validId(id)){call.reject("Недопустимый идентификатор аудио");return;}
     writer.execute(() -> {
-      if (id == null || !id.equals(recordingId)) {
-        call.reject("Запись не найдена или уже завершена"); return;
+      try{
+        boolean matched=id.equals(recordingId);
+        if(matched)abortRecording();
+        // This serial receipt proves only release of the exact requested
+        // writer, including an already absent owner. It never deletes a
+        // completed file or a different recording.
+        JSObject result = new JSObject();
+        result.put("id",id);result.put("released",!id.equals(recordingId));
+        result.put("aborted",matched);call.resolve(result);
+      }catch(OutOfMemoryError exhausted){
+        call.reject("Недостаточно оперативной памяти для освобождения WAV");
+      }catch(RuntimeException ex){
+        call.reject("Ошибка освобождения WAV: "+ex.getMessage());
       }
-      abortRecording();
-      JSObject result = new JSObject(); result.put("aborted", true); call.resolve(result);
     });
   }
 

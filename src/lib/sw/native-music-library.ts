@@ -13,7 +13,7 @@ interface LibraryPlugin {
   beginClip(args:{id:string;genreIdsJson:string;instrumentIdsJson:string;mood:number;speed:number}):Promise<{id:string}>;
   appendPcm(args:{id:string;base64:string}):Promise<{bytesWritten:number}>;
   finishClip(args:{id:string;genreIdsJson?:string}):Promise<{clip:ClipMeta}>;
-  abortClip(args:{id:string}):Promise<{aborted:boolean}>;
+  abortClip(args:{id:string}):Promise<{id:string;released:boolean;aborted:boolean}>;
   list(args:{filter:"recent"|"favorites"|"exports"|"journey"}):Promise<{items:ClipMeta[]}>;
   favorite(args:{id:string;value:boolean}):Promise<{updated:boolean}>;
   export(args:{id:string}):Promise<{uri:string}>;
@@ -42,28 +42,58 @@ export async function currentStoredPlayback(){
   // polling forever. This bounds the UI wait, not the actual MediaPlayer.
   try{return await withNativeDeadline(()=>native.playbackStatus(),2500);}catch{return null;}
 }
+// Keep exactly one current recording identity across failed native replies.
+// Only an explicitly abandoned owner can be recovered by the next begin.
+type RecordingOwner={id:string;phase:"opening"|"active"|"abandoned"};
+let recordingOwner:RecordingOwner|null=null;
+let beginInProgress=false;
+async function releaseOwnedRecording(owner:RecordingOwner):Promise<void>{
+  if(recordingOwner!==owner)return;
+  owner.phase="abandoned";
+  const id=owner.id;
+  const receipt=await withNativeDeadline(()=>native.abortClip({id}),1000);
+  if(receipt?.id!==id||receipt.released!==true)
+    throw Error("Android не подтвердил освобождение записи WAV");
+  if(recordingOwner===owner)recordingOwner=null;
+}
 /** Only the approved, genuinely running instrumental model may begin this transaction. */
 export async function beginGenuineClip(settings:Settings,genreIds:string[]):Promise<Result<string>> {
   if(!nativeMusicLibraryAvailable())return unavailable("Только Android");
-  // Choose the exact recording ID before dispatch. The outer PCM owner
-  // waits 12s; leave room for an exact abort on an ambiguous begin.
+  if(beginInProgress)return unavailable("Запуск WAV уже выполняется");
+  if(recordingOwner!==null&&recordingOwner.phase!=="abandoned")
+    return unavailable("Другой музыкальный фрагмент ещё записывается");
+  beginInProgress=true;
+  try{
+  const previous=recordingOwner;
+  if(previous!==null){
+    try{await releaseOwnedRecording(previous);}
+    catch(e){return error(e);}
+  }
+  // Choose the exact recording ID before dispatch. Leave room for
+  // recovery and exact abort within the outer PCM owner's 12s budget.
   const bytes=crypto.getRandomValues(new Uint8Array(16));
   bytes[6]=(bytes[6]!&15)|64;bytes[8]=(bytes[8]!&63)|128;
   const hex=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
   const id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
-  const abortUnknownBegin=()=>withNativeDeadline(()=>native.abortClip({id}),1000).catch(()=>undefined);
+  const owner:RecordingOwner={id,phase:"opening"};
+  recordingOwner=owner;
+  const abortUnknownBegin=()=>releaseOwnedRecording(owner).catch(()=>undefined);
   try {
-    const r=await withNativeDeadline(()=>native.beginClip({id,mood:settings.mood,speed:settings.speed,genreIdsJson:JSON.stringify(genreIds),instrumentIdsJson:JSON.stringify(settings.favoriteInstrumentIds)}),10000);
+    const r=await withNativeDeadline(()=>native.beginClip({id,mood:settings.mood,speed:settings.speed,genreIdsJson:JSON.stringify(genreIds),instrumentIdsJson:JSON.stringify(settings.favoriteInstrumentIds)}),previous===null?10000:9000);
     if(r?.id!==id){
       await abortUnknownBegin();
       return {ok:false,code:"ERROR",message:"Android вернул неверный ID новой записи"};
     }
+    if(recordingOwner!==owner||owner.phase!=="opening")return unavailable("Запуск WAV отозван");
+    owner.phase="active";
     return {ok:true,value:id};
   }
   catch(e){
     if(e instanceof NativeCallDeadlineExceeded)await abortUnknownBegin();
+    else if(recordingOwner===owner&&owner.phase==="opening")recordingOwner=null;
     return error(e);
   }
+  }finally{beginInProgress=false;}
 }
 /** PCM belongs to the actual generator output; never pass ambient microphone buffers. */
 export async function appendGenuineClipPcm(id:string,pcm:Uint8Array):Promise<Result<number>> {
@@ -80,13 +110,17 @@ export async function finishGenuineClip(id:string,conditionedGenres?:string[]):P
     if(!confirmedFinishedClip(r.clip,id)||
        (genres!==undefined&&(r.clip.genreIds.length!==genres.length||!genres.every((genre,i)=>r.clip.genreIds[i]===genre))))
       return {ok:false,code:"ERROR",message:"Android вернул неверные данные завершённого WAV"};
+    if(recordingOwner?.id===id)recordingOwner=null;
     return {ok:true,value:r.clip};
   }
   catch(e){return error(e);}
 }
 export async function abortGenuineClip(id:string):Promise<void> {
   if(!nativeMusicLibraryAvailable())return;
-  try {await native.abortClip({id});} catch { /* already finished / unavailable */ }
+  const owner=recordingOwner;
+  // Late cleanup must never invalidate a newer recording.
+  if(owner?.id!==id)return;
+  await releaseOwnedRecording(owner);
 }
 /** Remove a completed WAV if Android confirms its finish too late.
  * A partial-file abort cannot remove an already committed WAV index entry. */

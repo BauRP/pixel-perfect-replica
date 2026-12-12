@@ -372,6 +372,16 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("native.beginClip({id,",adapter)
         self.assertIn("native.abortClip({id}),1000",adapter)
         self.assertIn("if(r?.id!==id)",adapter)
+        self.assertIn("if(recordingOwner===owner)recordingOwner=null",adapter)
+        self.assertIn('owner.phase="abandoned"',adapter)
+        self.assertIn("receipt?.id!==id||receipt.released!==true",adapter)
+        abort=native.split("@PluginMethod public void abortClip(",1)[1].split("@PluginMethod public void list(",1)[0]
+        self.assertIn("if(matched)abortRecording()",abort)
+        self.assertIn('result.put("released",!id.equals(recordingId))',abort)
+        self.assertNotIn("clipFile(",abort)
+        finish=native.split("@PluginMethod public void finishClip(",1)[1].split("private ArrayList<String> prune",1)[0]
+        self.assertLess(finish.index("partial=null;recordingId=null;"),finish.index("call.resolve(r)"))
+        self.assertIn("catch(OutOfMemoryError exhausted)",finish)
 
     def test_first_pcm_threshold_and_writer_release_survive_optional_ui_failure(self):
         service=src("native/android/SoundWorldPlaybackService.java")
