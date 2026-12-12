@@ -37,6 +37,7 @@ export type FermataPackageStatus = {
 };
 type NativeFermata = {inspect():Promise<unknown>;encodeHeader(input:{tokens:string[];prefixTokens?:string[]}):Promise<unknown>;decodeTokens(input:{tokenIds:number[]}):Promise<unknown>;prepareModel(input:{operationId:string;audioSessionId:number}):Promise<unknown>;cancelPreparation(input:{operationId:string}):Promise<void>;generateIds(input:{tokenIds:number[];maxTokens:number;diversity:number;maxPerformance:boolean;operationId:string;audioSessionId:number;timeoutMs:number}):Promise<unknown>;
   cancelGeneration(input:{operationId:string}):Promise<void>;
+  confirmModelOperationReleased(input:{operationId:string;kind:"prepare"|"generate"}):Promise<unknown>;
   renderMidi(input:{midi:string;frames:number;operationId:string;audioSessionId:number}):Promise<unknown>;
   bindMidiPcm(input:{renderId:string;audioSessionId:number;startRequestId:number}):Promise<void>;
   readMidiPcm(input:{fromFrame:number;frameCount:number;renderId:string}):Promise<unknown>;
@@ -160,19 +161,44 @@ export async function decodeNativeFermataTokens(ids:readonly number[]):Promise<r
 }
 
 /** Explicit developer/runtime preparation, never invoked during UI startup. */
-let preparing:Promise<string>|null=null;
+type ModelOwner={signal:AbortSignal|undefined;operationId:string|null};
+let preparing:ModelOwner|null=null;
+let generationOwner:ModelOwner|null=null;
+
+// A new Play may recover only abandoned, exact operations. The native
+// inspector must attest actual completion; a timeout is never proof.
+export async function recoverAbandonedNativeModel(signal:AbortSignal):Promise<void>{
+  for(const kind of ["prepare","generate"] as const){
+    const previous=kind==="prepare"?preparing:generationOwner;
+    if(!previous)continue;
+    if(signal.aborted)throw new Error("Музыкальная операция остановлена");
+    if(!previous.signal?.aborted||!previous.operationId)
+      throw new Error("Предыдущая музыкальная операция ещё завершается");
+    const operationId=previous.operationId;
+    const receipt=await withNativeDeadline(()=>native.confirmModelOperationReleased({operationId,kind}),2500)
+      .catch(error=>{throw nativeFermataError(error);});
+    if(signal.aborted)throw new Error("Музыкальная операция остановлена");
+    const current=kind==="prepare"?preparing:generationOwner;
+    if(current!==previous)continue;
+    const proof=receipt as {releasedOperationId?:unknown;kind?:unknown}|null;
+    if(proof?.releasedOperationId!==operationId||proof.kind!==kind)
+      throw new Error("Не подтверждено завершение музыкальной операции");
+    if(kind==="prepare")preparing=null;else generationOwner=null;
+  }
+}
 export function prepareNativeFermataModel(signal?:AbortSignal,audioSessionId=0):Promise<string> {
   if(Capacitor.getPlatform()!=="android")return Promise.reject(new Error("MNN доступен только в Android"));
   if(signal?.aborted)return Promise.reject(new Error("Подготовка модели остановлена"));
   // A timed-out caller must not attach to or cancel a different native owner.
   if(preparing)return Promise.reject(new Error("Предыдущая подготовка модели ещё завершается"));
-  const work=prepareNativeModelOnce(signal,audioSessionId);
-  preparing=work;
-  void work.finally(()=>{if(preparing===work)preparing=null;}).catch(()=>undefined);
+  const operationId=newOperationId();
+  const owner:ModelOwner={signal,operationId};
+  preparing=owner;
+  const work=prepareNativeModelOnce(signal,audioSessionId,operationId);
+  void work.finally(()=>{if(preparing===owner)preparing=null;}).catch(()=>undefined);
   return work;
 }
-async function prepareNativeModelOnce(signal:AbortSignal|undefined,audioSessionId:number):Promise<string>{
-  const operationId=newOperationId();
+async function prepareNativeModelOnce(signal:AbortSignal|undefined,audioSessionId:number,operationId:string):Promise<string>{
   let cancellation:Promise<void>|undefined;
   const cancel=()=>{cancellation??=requestCancellation(()=>native.cancelPreparation({operationId}));};
   signal?.addEventListener("abort",cancel,{once:true});
@@ -196,15 +222,15 @@ async function prepareNativeModelOnce(signal:AbortSignal|undefined,audioSessionI
 
 /** Run actual model inference with original atomic token IDs. The full
  * player remains unavailable until the musical decoder and synth exist. */
-let nativeGenerationBusy=false;
 export async function generateNativeFermataTokens(header:Readonly<FermataHeader>,
     maxTokens=2048,diversity:"familiar"|"moderate"|"experimental"="moderate",
     signal?:AbortSignal,maxPerformance=false,previous:readonly string[]=[],audioSessionId=0,
     reusePreparedModel=false,compositionDeadline?:number,beforeInference?:()=>void):Promise<readonly string[]> {
   const prefix=prepareFermataPrefix(header,previous,maxTokens);
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
-  if(nativeGenerationBusy)throw new Error("Музыкальная модель ещё занята");
-  nativeGenerationBusy=true;
+  if(generationOwner)throw new Error("Музыкальная модель ещё занята");
+  const generation:ModelOwner={signal,operationId:null};
+  generationOwner=generation;
   try{
   // An explicitly prepared native session already owns a verified model
   // directory. Avoid re-reading the full package and license evidence for
@@ -230,6 +256,7 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   if(signal?.aborted)throw new Error("Музыкальная генерация остановлена");
   let cancellation:Promise<void>|undefined;
   const operationId=newOperationId();
+  generation.operationId=operationId;
   const cancel=()=>{cancellation??=requestCancellation(()=>native.cancelGeneration({operationId}));};
   signal?.addEventListener("abort",cancel,{once:true});
   let value:unknown;
@@ -276,7 +303,7 @@ export async function generateNativeFermataTokens(header:Readonly<FermataHeader>
   return combined;
   }
   throw new Error("Fermata не вернула начало партитуры");
-  }finally{nativeGenerationBusy=false;}
+  }finally{if(generationOwner===generation)generationOwner=null;}
 }
 
 /** Explicit diagnostic-only native bridge. No playback, production activation,

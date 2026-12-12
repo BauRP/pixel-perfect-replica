@@ -43,6 +43,8 @@ public final class SoundWorldFermataPlugin extends Plugin {
   private static final java.util.concurrent.atomic.AtomicReference<SoundWorldFermataPlugin> SYNTH_OWNER =
     new java.util.concurrent.atomic.AtomicReference<>();
   private File preparedModelDirectory;
+  // Bounded, inspector-only evidence for a lost Capacitor callback.
+  private String lastFinishedPreparationId,lastFinishedGenerationId;
   // Cache only the metadata of files whose full SHA-256 was checked by
   // this inspector. Missing/changed files force real re-verification.
   private final java.util.Map<String,long[]> preparedFileStamps=new java.util.HashMap<>();
@@ -929,6 +931,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
           preparationCancellation.compareAndSet(request,null);
+          lastFinishedPreparationId=operationId;
           // Both the cached and freshly extracted model receipts become
           // visible only after the native operation has released ownership.
           request.checkAudioSession();
@@ -1182,6 +1185,7 @@ public final class SoundWorldFermataPlugin extends Plugin {
         finally{
           if(ownsModel)MODEL_OWNER.unlock();
           generationCancellation.compareAndSet(request,null);
+          lastFinishedGenerationId=operationId;
         }
         // A legitimate immediate retry must not see the old operation busy.
         request.checkAudioSession();
@@ -1203,6 +1207,32 @@ public final class SoundWorldFermataPlugin extends Plugin {
     RenderRequest active=generationCancellation.get();
     if(active!=null&&active.id.equals(operationId))active.cancelled.set(true);
     call.resolve();
+  }
+
+  /** A cancellation receipt alone is not evidence that model work ended.
+   * Run behind actual inspector work and attest only an observed exact ID. */
+  @PluginMethod public void confirmModelOperationReleased(PluginCall call) {
+    final String id=call.getString("operationId"),kind=call.getString("kind");
+    if(id==null||!id.matches("[a-f0-9]{32}")||
+       !("prepare".equals(kind)||"generate".equals(kind))){
+      call.reject("Не подтверждена музыкальная операция");return;
+    }
+    try{
+      inspector.execute(()->{
+        try{
+          boolean preparation="prepare".equals(kind);
+          RenderRequest active=preparation?preparationCancellation.get():generationCancellation.get();
+          String finished=preparation?lastFinishedPreparationId:lastFinishedGenerationId;
+          if(destroyed||!id.equals(finished)||(active!=null&&id.equals(active.id))){
+            call.reject("Не подтверждено завершение музыкальной операции");return;
+          }
+          JSObject receipt=new JSObject();
+          receipt.put("releasedOperationId",id);receipt.put("kind",kind);
+          call.resolve(receipt);
+        }catch(OutOfMemoryError exhausted){call.reject("Недостаточно памяти для проверки музыкальной операции");}
+        catch(Exception error){call.reject("Не удалось подтвердить завершение музыкальной операции");}
+      });
+    }catch(RejectedExecutionException error){call.reject("Музыкальный движок занят");}
   }
 
   // Only the serial synth worker may verify/load this library or publish its flag.

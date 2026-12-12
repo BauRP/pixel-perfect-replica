@@ -15,7 +15,7 @@ import type {FermataDecoderStatus} from "./fermata-velocity-profile";
 import {splitFermataAtomicBars, type AtomicFermataSequence} from "./fermata-atomic-bars";
 import {decodeFermataAtomicNotes,type FermataAtomicNotes} from "./fermata-atomic-notes";
 import { AdaptiveMidiSource, type LiveMusicRequestInputs, type FermataScoreBatch } from "./adaptive-midi-source";
-import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, prepareNativeFermataModel, matchesReviewedFermataDecoder, recoverNativeSonivoxRelease } from "./fermata-native";
+import { generateNativeFermataTokens, createNativeSonivoxRenderer, inspectFermataPackage, prepareNativeFermataModel, matchesReviewedFermataDecoder, recoverNativeSonivoxRelease, recoverAbandonedNativeModel } from "./fermata-native";
 import { renderContinuousVerifiedMidiToPcm } from "./verified-midi-pcm-bridge";
 import type { SequenceOptions, SequenceOutcome } from "./continuous-midi-scores";
 import { createNativeGeneratedPcmSession } from "./generated-pcm-session";
@@ -176,7 +176,11 @@ export async function runNativeFermataSession(
         preparePoll=setInterval(()=>{if(cancelled())abortPreparation();},100);
       });
       options.onStartupStage?.("подготовка модели");
-      await Promise.race([prepareNativeFermataModel(preparationController.signal),preparationGuard]);
+      await Promise.race([(async()=>{
+        await recoverAbandonedNativeModel(preparationController.signal);
+        if(preparationController.signal.aborted||cancelled())throw new Error("Музыка остановлена");
+        return prepareNativeFermataModel(preparationController.signal);
+      })(),preparationGuard]);
       if(cancelled())throw new Error("Музыка остановлена");
       if(performance.now()>=preparationDeadline){
         preparationController.abort();

@@ -357,6 +357,23 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("catch(OutOfMemoryError exhausted)",release)
         self.assertIn("Недостаточно оперативной памяти для освобождения синтезатора",release)
 
+    def test_lost_model_reply_requires_exact_inspector_release_proof(self):
+        native=src("native/android/SoundWorldFermataPlugin.java")
+        prepare=native.split("@PluginMethod public void prepareModel(",1)[1].split("@PluginMethod public void cancelPreparation",1)[0]
+        generate=native.split("@PluginMethod public void generateIds(",1)[1].split("@PluginMethod public void cancelGeneration",1)[0]
+        self.assertLess(prepare.index("MODEL_OWNER.unlock()"),prepare.index("lastFinishedPreparationId=operationId"))
+        self.assertLess(generate.index("MODEL_OWNER.unlock()"),generate.index("lastFinishedGenerationId=operationId"))
+        proof=native.split("@PluginMethod public void confirmModelOperationReleased(",1)[1].split("private void ensureSonivoxLibrary",1)[0]
+        self.assertIn("inspector.execute",proof)
+        self.assertIn("!id.equals(finished)||(active!=null&&id.equals(active.id))",proof)
+        adapter=src("src/lib/sw/fermata-native.ts")
+        self.assertIn("!previous.signal?.aborted||!previous.operationId",adapter)
+        self.assertIn("proof?.releasedOperationId!==operationId||proof.kind!==kind",adapter)
+        self.assertIn("if(preparing===owner)preparing=null",adapter)
+        self.assertIn("if(generationOwner===generation)generationOwner=null",adapter)
+        session=src("src/lib/sw/fermata-session.ts")
+        self.assertLess(session.index("await recoverAbandonedNativeModel(preparationController.signal)"),session.index("prepareNativeFermataModel(preparationController.signal)"))
+
     def test_lost_synth_reply_requires_exact_serial_release_proof(self):
         native=src("native/android/SoundWorldFermataPlugin.java")
         render=native.split("@PluginMethod public void renderMidi(",1)[1].split("@PluginMethod public void cancelMidiRender",1)[0]

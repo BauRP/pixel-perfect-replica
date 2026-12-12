@@ -33,6 +33,7 @@ vi.mock("@capacitor/core",()=>({
       if(driver.releaseGate)await driver.releaseGate;
       if(driver.mismatchedProof)return {releasedOperationId:"other"};
       if(driver.releaseProof)return {releasedOperationId:input.operationId};
+      return undefined;
     },
   }),
 }));
