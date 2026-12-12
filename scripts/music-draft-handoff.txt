@@ -1,4 +1,4 @@
 SoundWorld AR explicit owner-private music APK handoff
-source-code-commit: f431ee7ca281000008616df6738ac72099ab9469
-request: §297 — exact abandoned WAV writer release recovery and native finish failure handling
+source-code-commit: f7c308e91b6847f656f07d4661e91c7c84621888
+request: §298 — Android media observation isolation and failed startup/service release
 Delivery requires the explicit [music-draft-handoff] commit message; this file is only a stable path trigger.
