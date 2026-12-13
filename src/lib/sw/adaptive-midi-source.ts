@@ -10,7 +10,7 @@ import type { ControlPlan } from "./music-control";
 import { buildMusicRequest, type MusicRequest } from "./music-preferences";
 import { MAX_FERMATA_SCORE_PARTS, type DecodedMidiScore } from "./decoded-midi-score";
 import {prepareFermataMidiForRender} from "./fermata-prepared-midi";
-import {performanceExpression} from "./fermata-performance-expression";
+import {performanceExpression,performanceScene,type PerformanceScene} from "./fermata-performance-expression";
 import {missingFermataPlanParts} from "./fermata-plan-coverage";
 import {createFermataCompositionDeadline,remainingFermataGenerationMs} from "./fermata-generation-deadline";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
@@ -55,6 +55,16 @@ export class AdaptiveMidiSource implements RealScoreSource {
   private pendingRevision:number|null=null;
   private readonly scoreRevisions=new WeakMap<object,number>();
   private readonly scoreGenres=new WeakMap<object,string>();
+  private readonly scoreScenes=new WeakMap<object,PerformanceScene>();
+  private admittedScene:{scene:PerformanceScene;revision:number}|undefined;
+  /** Only an actual accepted PCM packet can establish a previous scene.
+   * Speculative, discarded or foreign scores never seed a transition. */
+  confirmQueuedScore(score:unknown):void{
+    if(typeof score!=="object"||score===null)return;
+    const revision=this.scoreRevisions.get(score),scene=this.scoreScenes.get(score);
+    if(revision===undefined||scene===undefined||revision!==this.inputs.revision())return;
+    this.admittedScene={scene,revision};
+  }
   /** Preserve the admitted conditioning even when preferences change during playback. */
   genreFor(score:unknown):string|undefined{
     return typeof score==="object"&&score!==null?this.scoreGenres.get(score):undefined;
@@ -246,9 +256,11 @@ export class AdaptiveMidiSource implements RealScoreSource {
         assertRevision();
       };
       let performanceOffsetUs=0;
+      const scene=performanceScene(frozen);
+      const previousScene=this.admittedScene?.revision===revision?this.admittedScene.scene:undefined;
       for(const part of scoreBatch(value)){
         assertBatchActive();
-        const expression=performanceExpression(frozen,conditioning.value.drums,performanceOffsetUs);
+        const expression=performanceExpression(frozen,conditioning.value.drums,performanceOffsetUs,previousScene);
         const checked=expression?prepareFermataMidiForRender(part,expression):prepareFermataMidiForRender(part);
         assertBatchActive();
         if(!checked.ok)throw new Error("Генератор вернул неправильную партитуру: "+checked.reason);
@@ -277,6 +289,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
       for(const part of accepted){
         this.scoreRevisions.set(part,revision);
         this.scoreGenres.set(part,conditioning.selectedGenreId);
+        this.scoreScenes.set(part,scene);
       }
       this.pending=Object.freeze(accepted.slice(1));
       this.pendingRevision=this.pending.length?revision:null;

@@ -488,7 +488,9 @@ export async function runNativeFermataSession(
         // first real PCM queue receipt arrives, before the WAV disk write.
         // Only actual matching played frames can confirm first sound.
         return session.submit(bytes,admit,selectedGenre,()=>{
-          if(firstPacketAcknowledged||cancelled())return;
+          if(cancelled())return;
+          source.confirmQueuedScore(score);
+          if(firstPacketAcknowledged)return;
           firstPacketAcknowledged=true;
           if(!firstHardwareConfirmed&&!cancelled())probePlayback?.(true);
         });

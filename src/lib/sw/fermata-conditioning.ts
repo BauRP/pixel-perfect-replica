@@ -166,7 +166,15 @@ function defaultsFor(id:string):readonly string[]{
     if(id==="g13-s04")return ["i8-05"]; // Japanese koto
     if(id==="g13-s08")return ["i8-03"]; // Indian sitar
     if(id==="g08-s06")return ["i1-01"]; // solo piano
-    if(id.startsWith("g05-"))return ["i3-02","i3-04","i5-01"]; // rock
+    if(id==="g05-s02")return ["i3-02","i3-01","i3-04","i5-01"]; // indie rock
+    if(id==="g05-s03")return ["i3-01","i1-03","i3-04","i5-01"]; // soft rock
+    if(id==="g05-s04")return ["i3-02","i2-04","i4-03","i5-01"]; // post-rock
+    if(id==="g05-s05")return ["i3-02","i1-04","i3-04","i5-01"]; // classic rock
+    if(id==="g05-s06")return ["i3-02","i1-04","i2-04","i5-01"]; // psychedelic rock
+    if(id==="g05-s07")return ["i3-02","i1-01","i2-03","i5-01"]; // progressive rock
+    if(id==="g05-s08")return ["i3-02","i3-04","i1-03","i5-01"]; // surf rock
+    if(id==="g05-s09")return ["i3-01","i4-07","i3-04","i5-01"]; // folk rock
+    if(id.startsWith("g05-"))return ["i3-02","i3-04","i5-01"]; // alternative rock
     if(id==="g10-s01")return ["i2-04","i4-03"]; // dark ambient
     if(id==="g10-s02")return ["i2-04"]; // drone ambient
     if(id==="g10-s03")return ["i2-04","i6-06"]; // nature ambient

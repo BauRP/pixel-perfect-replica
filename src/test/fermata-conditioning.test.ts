@@ -296,3 +296,10 @@ it("keeps explicit favorite rotation and exclusions independent of genre arrange
     }
   }
 });
+
+it("provides nine distinct rock arrangements with existing original GM tokens",()=>{
+  const headers=ALL_SUBGENRE_IDS.filter(id=>id.startsWith("g05-"))
+    .map(id=>buildFermataConditioning(mk({...active(),chosenGenreIds:[id]})));
+  expect(headers.every(h=>h.ok&&h.value.drums)).toBe(true);
+  expect(new Set(headers.map(h=>h.ok?h.value.text:"")).size).toBe(9);
+});

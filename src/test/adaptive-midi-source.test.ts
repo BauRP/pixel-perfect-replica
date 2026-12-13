@@ -487,3 +487,56 @@ it("passes base, confirmed rain and expired base through the actual request and 
   expect(seen[1]!.request.directorEffects).toContain("soften-arrangement");
   expect(seen[2]!.request.directorEffects).not.toContain("soften-arrangement");
 });
+
+it("applies actual smooth, auto and fast atmosphere transitions to serialized original attacks",async()=>{
+  const run=async(transition:"smooth"|"auto"|"fast")=>{
+    const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"],favoriteInstrumentIds:["i1-03"],
+      atmosphereTransition:transition,directorRules:[{id:"rain-soft",enabled:true}]};
+    const planner=new MusicControlPlanner();
+    let now=1000;
+    const original={durationUs:60_000_000,notes:[0,1,4,9].map((sec,i)=>({
+      track:0,channel:0,program:4,pitch:60+i,velocity:100,startUs:sec*1_000_000,endUs:(sec+1)*1_000_000,
+    }))};
+    const source=new AdaptiveMidiSource({generate:async()=>original},{
+      currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,now),currentFavorites:()=>[],revision:()=>0});
+    const before=await source.next();
+    source.confirmQueuedScore(before);
+    now=2000;
+    expect(planner.observeAmbient({atmosphere:"rain",confidence:.99,timestamp:now},settings)).toBe(true);
+    const after=await source.next();
+    expect(after).toEqual(original);
+    const events=readPreparedFermataSchedule(after)?.events.filter(e=>e.kind==="noteOn")??[];
+    expect(events.map(e=>e.atUs)).toEqual([0,1_000_000,4_000_000,9_000_000]);
+    const midi=consumePreparedFermataMidi(after);
+    source.confirmQueuedScore(after);
+    now=32001;
+    const expired=await source.next();
+    const returnEvents=readPreparedFermataSchedule(expired)?.events.filter(e=>e.kind==="noteOn")??[];
+    expect(returnEvents[0]?.velocity).toBe(88);
+    expect(returnEvents.at(-1)?.velocity).toBe(100);
+    return {velocities:events.map(e=>e.velocity),midi};
+  };
+  const [smooth,auto,fast]=await Promise.all([run("smooth"),run("auto"),run("fast")]);
+  expect(smooth.velocities).toEqual([100,99,94,88]);
+  expect(auto.velocities[2]).toBeLessThan(smooth.velocities[2]!);
+  expect(fast.velocities[2]).toBe(88);
+  expect(new Set([smooth.midi,auto.midi,fast.midi]).size).toBe(3);
+});
+it("does not seed atmosphere transitions from unqueued or revoked scores",async()=>{
+  let revision=0,now=1000;
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"],favoriteInstrumentIds:["i1-03"],
+    directorRules:[{id:"rain-soft",enabled:true}]};
+  const planner=new MusicControlPlanner();
+  const source=new AdaptiveMidiSource({generate:async()=>score()},{
+    currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,now),currentFavorites:()=>[],revision:()=>revision});
+  await source.next(); // never entered the PCM queue
+  now=2000;planner.observeAmbient({atmosphere:"rain",confidence:.99,timestamp:now},settings);
+  const rain=await source.next();
+  expect(readPreparedFermataSchedule(rain)?.events.find(e=>e.kind==="noteOn")?.velocity).toBe(84);
+  source.confirmQueuedScore(rain);
+  revision++;
+  now=32001;
+  source.confirmQueuedScore(rain); // stale receipt cannot renew previous scene
+  const baseline=await source.next();
+  expect(readPreparedFermataSchedule(baseline)?.events.find(e=>e.kind==="noteOn")?.velocity).toBe(96);
+});
