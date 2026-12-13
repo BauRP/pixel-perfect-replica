@@ -811,7 +811,10 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("validPlaybackObservation(played,lastConfirmedFrames,status.audible)",monitor)
         self.assertIn("if(played>0)firstHardwareConfirmed=true;",monitor)
         submit=session.split("return session.submit(bytes,admit,selectedGenre,()=>{",1)[1].split("});",1)[0]
-        self.assertIn("if(firstPacketAcknowledged||cancelled())return;",submit)
+        self.assertIn("if(cancelled())return;",submit)
+        self.assertIn("if(firstPacketAcknowledged)return;",submit)
+        self.assertLess(submit.index("if(cancelled())return;"),submit.index("source.confirmQueuedScore(score);"))
+        self.assertLess(submit.index("source.confirmQueuedScore(score);"),submit.index("if(firstPacketAcknowledged)return;"))
         pcm=src("src/lib/sw/generated-pcm-session.ts")
         process=pcm.split("private async process(",1)[1].split("private async bestEffortCleanup",1)[0]
         self.assertLess(process.index("if(!pushed.ok)"),process.index("onQueued?.()"))
