@@ -11,6 +11,8 @@ export interface ControlPlan {
   atmosphere: Atmosphere;
   tempoBpm: number; // requested composition tempo, NOT playback-rate manipulation
   stepPulseBpm: number | null; // separate accent layer; does not speed up source music
+  /** Fraction of a pulse since the latest confirmed step at request snapshot. */
+  stepPulsePhase?: number;
   stepAccentStrength: number; // weak/normal/active affect intensity, not sensor availability
   mood: number;
   activity: "walking" | "running" | "unknown";
@@ -197,6 +199,10 @@ export class MusicControlPlanner {
     const halfTime = basePulse !== null && settings.speed <= -2 && basePulse > 125;
     const stepPulseBpm = basePulse === null ? null :
       Math.round(clamp(halfTime ? basePulse / 2 : basePulse, 55, 180));
+    // Use actual elapsed time from the last accepted hardware step, not an
+    // invented phase zero. This is the request clock, not Android output clock.
+    const stepPulsePhase=stepPulseBpm!==null&&fresh&&Number.isSafeInteger(now)?
+      ((now-fresh.timestamp)*stepPulseBpm/60_000)%1:undefined;
     const activity = settings.musicOnlyMode ? "unknown" :
       settings.activityMode === "running" ? "running" : settings.activityMode === "walking" ? "walking" :
       settings.activityMode === "rest" || settings.activityMode === "transport" ? "unknown" :
@@ -229,6 +235,7 @@ export class MusicControlPlanner {
     this.regenerationDue = false;
     return {
       atmosphere: env, tempoBpm, stepPulseBpm,
+      ...(stepPulsePhase!==undefined?{stepPulsePhase}:{}),
       stepAccentStrength: stepStrength,
       mood: settings.mood,
       activity, density, transitionMs: transitions[settings.atmosphereTransition],

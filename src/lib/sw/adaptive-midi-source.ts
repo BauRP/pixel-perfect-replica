@@ -246,6 +246,9 @@ export class AdaptiveMidiSource implements RealScoreSource {
       if(value===null)return null;
       const allowedPrograms=new Set(conditioning.value.programs);
       const accepted:DecodedMidiScore[]=[];
+      // Collect exact planned-part coverage in the existing validation pass.
+      // Avoid allocating and walking a second complete batch of note objects.
+      const requiredCoverage=frozen.preferredInstruments.length>0?new Map<number,{channel:number;program:number}>():undefined;
       // Validate the complete batch atomically; never play the first part
       // of a batch that contains a malformed or excluded later part.
       // Large MIDI serialization is synchronous: a timer cannot interrupt
@@ -267,6 +270,10 @@ export class AdaptiveMidiSource implements RealScoreSource {
         for(const note of checked.value.notes){
           if(note.channel===9 ? !conditioning.value.drums : !allowedPrograms.has(note.program))
             throw new Error("Fermata вернула запрещённую или незапланированную партию");
+          if(requiredCoverage){
+            const key=note.channel===9?128:note.program;
+            if(!requiredCoverage.has(key))requiredCoverage.set(key,{channel:note.channel,program:note.program});
+          }
         }
         // The prepared snapshot already passed full MIDI serialization,
         // including voice capacity and the native file-size limit. The
@@ -277,8 +284,8 @@ export class AdaptiveMidiSource implements RealScoreSource {
       // Explicit favorites are required across the entire current plan,
       // not in each individual cut. Automatic arrangements remain preferences.
       assertBatchActive();
-      if(frozen.preferredInstruments.length>0){
-        const missing=missingFermataPlanParts(conditioning.value,accepted.flatMap(p=>p.notes));
+      if(requiredCoverage){
+        const missing=missingFermataPlanParts(conditioning.value,requiredCoverage.values());
         assertBatchActive();
         if(missing.length)throw Error("Fermata пропустила выбранные инструменты: "+missing.join(", "));
       }

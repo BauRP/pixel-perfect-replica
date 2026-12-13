@@ -400,7 +400,9 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   };
   const arrangementKey=(id:string)=>{
     const {programs,drums}=partsFor(id);
-    return COARSE_GENRE[id.slice(0,3)]+":"+programs.join(",")+":"+Number(drums);
+    // Reordered copies of the same instruments are not extra diversity.
+    // Preserve the actual original header order; canonicalize only this key.
+    return COARSE_GENRE[id.slice(0,3)]+":"+[...programs].sort((a,b)=>a-b).join(",")+":"+Number(drums);
   };
   const seenArrangements=new Set<string>();
   const distinctPlayable=(pool:readonly string[])=>rank(pool).filter(id=>{

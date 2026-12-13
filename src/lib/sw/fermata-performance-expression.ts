@@ -5,6 +5,7 @@ import type {MusicRequest} from "./music-preferences";
 export type PerformanceScene="rain"|"quiet"|"wind"|"birds"|"traffic"|"none";
 export type FermataPerformanceExpression=Readonly<{
   pulseBpm:number|null;strength:number;density:number;offsetUs:number;
+  pulsePhase?:number;
   scene:PerformanceScene;
   transitionFrom?:PerformanceScene;
   transitionUs?:number;
@@ -29,6 +30,8 @@ export function performanceExpression(request:Readonly<MusicRequest>,drums:boole
   return Object.freeze({pulseBpm:pulse,strength:pulse===null?0:Math.min(.6,request.stepAccentStrength),
     density:Number.isFinite(request.density)?Math.max(.25,Math.min(.7,request.density)):.36,
     offsetUs,scene,drums,melodic:request.preferredInstruments.length>0&&!drums,
+    ...(pulse!==null&&typeof request.stepAccentPhase==="number"&&Number.isFinite(request.stepAccentPhase)&&
+      request.stepAccentPhase>=0&&request.stepAccentPhase<1?{pulsePhase:request.stepAccentPhase}:{}),
     ...(transitionUs>0&&previousScene!==undefined?{transitionFrom:previousScene,transitionUs}:{})});
 }
 function sceneFactor(scene:PerformanceScene,channel:number,t:number):number{
@@ -54,7 +57,7 @@ export function performanceVelocity(velocity:number,channel:number,atUs:number,p
   // A solo favorite may use its own existing melodic attacks instead;
   // it is not percussion and no new instrument is introduced.
   if(p.pulseBpm!==null&&(channel===9?p.drums:p.melodic)){
-    const phase=t*p.pulseBpm/60_000_000;
+    const phase=t*p.pulseBpm/60_000_000+(p.pulsePhase??0);
     const distance=Math.abs(phase-Math.round(phase));
     const accent=Math.max(0,1-distance/.35);
     const strength=p.strength*(channel===9?1:.45);

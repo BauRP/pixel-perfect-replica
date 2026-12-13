@@ -319,3 +319,15 @@ it("distinguishes every supported baseline genre by real GM membership, not prog
   expect(unavailable).toEqual(["g13-s01","g13-s02","g13-s03","g13-s05","g13-s06","g13-s07","g13-s09",
     "g14-s01","g14-s02","g14-s03","g14-s04","g14-s05","g14-s06","g14-s07","g14-s08","g14-s09"]);
 });
+
+it("does not rotate equivalent unordered instrument plans after exclusions",()=>{
+  const request=mk({...active(),chosenGenreIds:["g12-s01","g12-s04"],diversity:"experimental"});
+  // Removing nylon leaves acoustic+banjo for the first; removing bass leaves
+  // banjo+acoustic for bluegrass. Only track order differs.
+  const withExclusions={...request,excludedInstruments:["i3-03","i3-04"]};
+  for(let i=0;i<4;i++){
+    const result=buildFermataConditioning(withExclusions,i);
+    expect(result.ok).toBe(true);
+    if(result.ok)expect(result.selectedGenreId).toBe("g12-s01");
+  }
+});

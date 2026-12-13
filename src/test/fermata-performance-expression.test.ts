@@ -86,3 +86,26 @@ it("actually serializes distinct scene expression for an explicitly selected sol
   expect(sceneHeaders.size).toBe(1);
   expect(music.size).toBe(5);
 });
+
+it("uses real step timestamp phase in serialized MIDI without changing notes or composition tempo",async()=>{
+  const s={...settings,stepsInfluence:"active" as const};
+  const run=async(now:number)=>{
+    const planner=new MusicControlPlanner();
+    expect(planner.observePace({bpm:160,confidence:.95,timestamp:1000})).toBe(true);
+    const source=new AdaptiveMidiSource({generate:async(request,_signal,header)=>{
+      expect(request.stepAccentPhase).toBeCloseTo((now-1000)*160/60000);
+      expect(header.tokens).toContain("<TEMPO_"+(94+s.speed*10)+">");
+      return original();
+    }},{currentSettings:()=>s,currentPlan:()=>planner.plan(s,now),currentFavorites:()=>[],revision:()=>0});
+    const result=await source.next();
+    expect(result).toEqual(original());
+    const events=readPreparedFermataSchedule(result)!.events;
+    return {events,midi:consumePreparedFermataMidi(result)};
+  };
+  const aligned=await run(1000),shifted=await run(1187);
+  const shape=(events:typeof aligned.events)=>events.map(({velocity,...rest})=>rest);
+  expect(shape(aligned.events)).toEqual(shape(shifted.events));
+  expect(aligned.events.find(e=>e.channel===9&&e.kind==="noteOn")!.velocity)
+    .toBeGreaterThan(shifted.events.find(e=>e.channel===9&&e.kind==="noteOn")!.velocity);
+  expect(aligned.midi).not.toBe(shifted.midi);
+});

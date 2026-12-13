@@ -320,3 +320,20 @@ it("distinguishes confirmed wind from generic nature and revokes it with sensor 
   p.invalidateAmbient();
   expect(p.plan(s,12002).directorEffects).not.toContain("wind-air");
 });
+
+it("anchors request phase to actual fresh step time and revokes it with pace evidence",()=>{
+  const planner=new MusicControlPlanner();
+  const s={...DEFAULT_SETTINGS,activityMode:"auto" as const};
+  expect(planner.observePace({bpm:120,confidence:.95,timestamp:1000})).toBe(true);
+  expect(planner.plan(s,1000).stepPulsePhase).toBe(0);
+  expect(planner.plan(s,1125).stepPulsePhase).toBe(.25);
+  expect(planner.plan(s,1250).stepPulsePhase).toBe(.5);
+  expect(planner.plan(s,1500).stepPulsePhase).toBe(0);
+  expect(planner.plan({...s,activityMode:"rest"},1250).stepPulsePhase).toBeUndefined();
+  expect(planner.plan(s,5501).stepPulsePhase).toBeUndefined();
+  expect(planner.invalidatePace(6000)).toBe(true);
+  expect(planner.plan(s,6000).stepPulsePhase).toBeUndefined();
+  expect(planner.observePace({bpm:160,confidence:.95,timestamp:7000})).toBe(true);
+  expect(planner.plan({...s,speed:-2},7375).stepPulsePhase).toBe(.5);
+  expect(planner.plan({...s,musicOnlyMode:true},7375).stepPulsePhase).toBeUndefined();
+});

@@ -21,6 +21,8 @@ export interface MusicRequest {
   mood: number;
   compositionBpm: number;
   stepAccentBpm: number | null;
+  /** Phase at the request snapshot, not a promise of speaker-clock sync. */
+  stepAccentPhase?: number;
   atmosphere: ControlPlan["atmosphere"];
   transitionMs: number;
   directorEffects: string[];
@@ -82,6 +84,7 @@ export function buildMusicRequest(settings:Settings, plan:ControlPlan, favorites
     deemphasizedInstruments,
     mood:settings.mood, compositionBpm:plan.tempoBpm,
     stepAccentBpm:plan.stepPulseBpm,atmosphere:plan.atmosphere,
+    ...(plan.stepPulsePhase!==undefined?{stepAccentPhase:plan.stepPulsePhase}:{}),
     transitionMs:plan.transitionMs,directorEffects:plan.directorEffects,
     diversity:settings.diversity,activity:plan.activity,density:plan.density,
     stepAccentStrength:plan.stepAccentStrength,
