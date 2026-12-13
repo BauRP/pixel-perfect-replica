@@ -495,7 +495,7 @@ it("applies actual smooth, auto and fast atmosphere transitions to serialized or
     const planner=new MusicControlPlanner();
     let now=1000;
     const original={durationUs:60_000_000,notes:[0,1,4,9].map((sec,i)=>({
-      track:0,channel:0,program:4,pitch:60+i,velocity:100,startUs:sec*1_000_000,endUs:(sec+1)*1_000_000,
+      track:0,channel:0,program:4,pitch:60+i,velocity:100,startUs:sec*1_000_000,endUs:[1,4,9,60][i]!*1_000_000,
     }))};
     const source=new AdaptiveMidiSource({generate:async()=>original},{
       currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,now),currentFavorites:()=>[],revision:()=>0});
