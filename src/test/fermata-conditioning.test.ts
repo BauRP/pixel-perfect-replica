@@ -303,3 +303,19 @@ it("provides nine distinct rock arrangements with existing original GM tokens",(
   expect(headers.every(h=>h.ok&&h.value.drums)).toBe(true);
   expect(new Set(headers.map(h=>h.ok?h.value.text:"")).size).toBe(9);
 });
+
+it("distinguishes every supported baseline genre by real GM membership, not program order",()=>{
+  const keys=new Map<string,string>();
+  const unavailable:string[]=[];
+  for(const id of ALL_SUBGENRE_IDS){
+    const result=buildFermataConditioning(mk({...active(),chosenGenreIds:[id]}));
+    if(!result.ok){unavailable.push(id);continue;}
+    const header=result.value;
+    const key=header.genre+":"+[...header.programs].sort((a,b)=>a-b).join(",")+":"+header.drums;
+    expect(keys.has(key),id+" duplicates "+keys.get(key)).toBe(false);
+    keys.set(key,id);
+  }
+  expect(keys.size).toBe(119);
+  expect(unavailable).toEqual(["g13-s01","g13-s02","g13-s03","g13-s05","g13-s06","g13-s07","g13-s09",
+    "g14-s01","g14-s02","g14-s03","g14-s04","g14-s05","g14-s06","g14-s07","g14-s08","g14-s09"]);
+});
