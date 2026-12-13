@@ -273,3 +273,26 @@ it("admits five additional world genres with distinct real supported GM arrangem
   expect(headers.every(h=>h.ok&&h.value.genre==="world"&&h.value.drums)).toBe(true);
   expect(new Set(headers.map(h=>h.ok?h.value.text:"")).size).toBe(5);
 });
+
+it("uses nine distinct original arrangement headers for electronic and ambient groups",()=>{
+  for(const group of ["g02","g10"]){
+    const ids=ALL_SUBGENRE_IDS.filter(id=>id.startsWith(group+"-"));
+    const headers=ids.map(id=>buildFermataConditioning(mk({...active(),chosenGenreIds:[id]})));
+    expect(headers.every(h=>h.ok)).toBe(true);
+    expect(new Set(headers.map(h=>h.ok?h.value.text:"")).size).toBe(9);
+    if(group==="g10")expect(headers.every(h=>h.ok&&!h.value.drums)).toBe(true);
+  }
+});
+it("keeps explicit favorite rotation and exclusions independent of genre arrangement",()=>{
+  const request=mk({...active(),chosenGenreIds:["g02-s01","g02-s02","g10-s01","g06-s01"],
+    favoriteInstrumentIds:["i1-01","i1-03","i1-05","i3-01","i3-02","i3-03","i6-06"],
+    dislikes:{"i1-02":"excluded" as const},diversity:"experimental"});
+  for(let i=0;i<8;i++){
+    const result=buildFermataConditioning(request,i);
+    expect(result.ok).toBe(true);
+    if(result.ok){
+      expect(result.value.programs).toEqual([4,6,25,27,24,73]);
+      expect(result.value.drums).toBe(false);
+    }
+  }
+});

@@ -167,7 +167,15 @@ function defaultsFor(id:string):readonly string[]{
     if(id==="g13-s08")return ["i8-03"]; // Indian sitar
     if(id==="g08-s06")return ["i1-01"]; // solo piano
     if(id.startsWith("g05-"))return ["i3-02","i3-04","i5-01"]; // rock
-    if(id.startsWith("g10-"))return ["i2-04","i1-03"]; // ambient
+    if(id==="g10-s01")return ["i2-04","i4-03"]; // dark ambient
+    if(id==="g10-s02")return ["i2-04"]; // drone ambient
+    if(id==="g10-s03")return ["i2-04","i6-06"]; // nature ambient
+    if(id==="g10-s04")return ["i2-04","i7-01"]; // space ambient
+    if(id==="g10-s05")return ["i2-04","i4-05"]; // meditative ambient
+    if(id==="g10-s07")return ["i1-01","i4-05","i2-04"]; // new age
+    if(id==="g10-s08")return ["i2-04","i2-03"]; // electronic ambient
+    if(id==="g10-s09")return ["i2-04","i7-01","i4-03"]; // cinematic ambient
+    if(id.startsWith("g10-"))return ["i2-04","i1-03"]; // atmospheric ambient
     if(id==="g15-s01")return ["i3-03","i3-04","i5-01","i6-06"]; // samba ensemble
     if(id==="g15-s06")return ["i1-03","i2-03","i5-01"]; // instrumental reggaeton
     if(id==="g15-s07")return ["i3-02","i3-04","i6-01","i5-01"]; // afrobeat ensemble
@@ -184,6 +192,11 @@ function defaultsFor(id:string):readonly string[]{
     if(id==="g03-s03")return ["i1-03","i3-04","i5-01"]; // lo-fi hip-hop
     if(id==="g04-s05")return ["i3-02","i3-04","i6-01","i5-01"]; // funk
     if(id==="g12-s06")return ["i3-03"]; // acoustic fingerstyle
+    // Distinct compatible ensembles, not new model genre tokens.
+    if(id==="g02-s02")return ["i1-03","i2-03","i2-04","i5-01"]; // deep house
+    if(id==="g02-s03")return ["i1-03","i2-04","i5-01"]; // progressive house
+    if(id==="g02-s05")return ["i2-03","i2-04","i1-01","i5-01"]; // melodic techno
+    if(id==="g02-s08")return ["i3-04","i2-03","i5-01"]; // breakbeat
     if(id==="g02-s04")return ["i2-03","i5-01"]; // techno: synth bass and kit
     if(id==="g02-s06")return ["i2-04","i2-03","i5-01"]; // trance: pad and synth bass
     if(id==="g02-s09")return ["i2-03","i1-03","i5-01"]; // drum and bass: bass, keys, kit
@@ -234,13 +247,17 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const notWeak=permitted.filter(id=>!weak.has(id) && !weak.has(id.slice(0,3)));
   // Rotate distinct model-supported genre families, not every UI subgenre
   // with the same coarse token. Familiar keeps favorite/history priority.
-  const weakGenres=permitted.filter(id=>!notWeak.includes(id));
+  const strongIds=new Set(notWeak);
+  const weakGenres=permitted.filter(id=>!strongIds.has(id));
   // Preserve the actual history ranking, not the catalog ordering of
   // favorited genres. No favorite may override exclusions or soft dislikes.
-  const rank=(pool:readonly string[])=>[
-    ...request.emphasizedGenres.filter((id,index,all)=>pool.includes(id)&&all.indexOf(id)===index),
-    ...pool.filter(id=>!emph.has(id)),
-  ];
+  const rank=(pool:readonly string[])=>{
+    const ids=new Set(pool);
+    return [
+      ...[...emph].filter(id=>ids.has(id)),
+      ...pool.filter(id=>!emph.has(id)),
+    ];
+  };
   const exclusions=new Set(request.excludedInstruments);
   const excludedPrograms=new Set([...exclusions].map(id=>GM_BY_ID[id])
     .filter((p):p is number=>typeof p==="number"));
@@ -264,9 +281,12 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const weakPrograms=new Set([...weakInstruments].map(id=>GM_BY_ID[id]).filter(p=>p!==undefined));
   const plans=new Map<string,{programs:number[];drums:boolean}>();
   const partsFor=(id:string)=>{
-    const cached=plans.get(id);
+    // Explicit favorites have exactly the same admitted parts for every
+    // selected genre. Reuse only within this request/sequence.
+    const planKey=explicit?"explicit-favorites":id;
+    const cached=plans.get(planKey);
     if(cached)return cached;
-    let automatic=[...defaultsFor(id)];
+    let automatic=explicit?[]:[...defaultsFor(id)];
     if(automatic.length>0){
       if(effects.has("accent-step-percussion")&&!automatic.includes("i5-01"))
         automatic.push("i5-01");
@@ -301,7 +321,7 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     const programs=[...new Set(prioritized.map(part=>GM_BY_ID[part]).filter((p):p is number=>typeof p==="number"))];
     const drums=prioritized.some(part=>GM_BY_ID[part]==="drums");
     const plan={programs,drums};
-    plans.set(id,plan);
+    plans.set(planKey,plan);
     return plan;
   };
   const available=(id:string)=>{
