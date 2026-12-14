@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
+import {allowsEarlyCapture,createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
 const tick=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
 describe("optional capture on the genuine music path",()=>{
   it("does not wait for an unresolved sensor before the first score",async()=>{
@@ -174,4 +174,53 @@ it("does not admit an old sensor release while privacy or visibility forbids rec
   await admission.start();expect(old).toHaveBeenCalledTimes(1);
   allow=true;await admission.start();
   expect(previous).toBeUndefined();expect(start).toHaveBeenCalledTimes(1);
+});
+
+describe("early recognition is independent of first-sound admission",()=>{
+  const healthy={lowMemory:false,powerSaveMode:false,thermalStatus:1,battery:80};
+  it("requires complete healthy evidence, not optimistic defaults",()=>{
+    expect(allowsEarlyCapture(healthy)).toBe(true);
+    for(const health of [null,{}, {...healthy,lowMemory:true},{...healthy,powerSaveMode:true},
+      {...healthy,battery:39},{...healthy,battery:101},{...healthy,thermalStatus:2},
+      {...healthy,thermalStatus:NaN},{...healthy,lowMemory:undefined}]){
+      expect(allowsEarlyCapture(health)).toBe(false);
+    }
+  });
+  it("does not block music and shares one capture schedule with hardware fallback",async()=>{
+    let release!:(health:typeof healthy)=>void;
+    const health=new Promise<typeof healthy>(resolve=>{release=resolve;});
+    const start=vi.fn(async()=>{});
+    const schedule=createOptionalCaptureSchedule(start,()=>false,()=>false);
+    const first=schedule.forComposition();
+    const read=vi.fn(()=>health);
+    const probe=createEarlyCaptureProbe({eligible:()=>true,readHealth:read,
+      microphoneGranted:async()=>true,start:first});
+    expect(probe()).toBeUndefined();probe();
+    await tick();expect(read).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    first();await tick();expect(start).toHaveBeenCalledTimes(1);
+    release(healthy);await tick();expect(start).toHaveBeenCalledTimes(1);
+  });
+  it("starts early once only after a granted microphone and healthy receipt",async()=>{
+    const start=vi.fn(),read=vi.fn(async()=>healthy);
+    const probe=createEarlyCaptureProbe({eligible:()=>true,readHealth:read,
+      microphoneGranted:async()=>true,start});
+    probe();probe();await tick();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+  it("rejects denied, expired, revoked and failed probes without blocking fallback",async()=>{
+    for(const mode of ["denied","late","revoked","failure"]){
+      let allowed=true,now=0;
+      const start=vi.fn();
+      const probe=createEarlyCaptureProbe({eligible:()=>allowed,clock:()=>now,
+        readHealth:async()=>{
+          if(mode==="late")now=2001;
+          if(mode==="revoked")allowed=false;
+          if(mode==="failure")throw Error("no data");
+          return healthy;
+        },microphoneGranted:async()=>mode!=="denied",start});
+      probe();await tick();expect(start,mode).not.toHaveBeenCalled();
+    }
+  });
 });

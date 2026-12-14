@@ -108,3 +108,40 @@ export function createOptionalCaptureSchedule(start:(()=>Promise<void>)|undefine
     },
   };
 }
+
+// Early recognition is optional even on a fast device. Never request a
+// permission, wait for a previous hardware owner, or hold first PCM.
+// Keep this probe outside the model's native inference window.
+export type EarlyCaptureHealth=Readonly<{lowMemory?:boolean;thermalStatus?:number;battery?:number;powerSaveMode?:boolean}>;
+export function allowsEarlyCapture(health:EarlyCaptureHealth|null):boolean{
+  return health?.lowMemory===false&&health.powerSaveMode===false&&
+    typeof health.thermalStatus==="number"&&Number.isInteger(health.thermalStatus)&&
+    health.thermalStatus>=0&&health.thermalStatus<=1&&
+    typeof health.battery==="number"&&Number.isInteger(health.battery)&&
+    health.battery>=40&&health.battery<=100;
+}
+
+/** Exactly one read-only, non-blocking early admission probe per Play.
+ * A late or failed probe leaves the ordinary first-hardware capture path
+ * available; it cannot dispatch after Stop, privacy or the phase changed. */
+export function createEarlyCaptureProbe(deps:{
+  eligible:()=>boolean;readHealth:()=>Promise<EarlyCaptureHealth|null>;
+  microphoneGranted:()=>Promise<boolean>;start:()=>void;
+  clock?:()=>number;
+}):()=>void{
+  let attempted=false;
+  const clock=deps.clock??(()=>performance.now());
+  return ()=>{
+    if(attempted||!deps.eligible())return;
+    attempted=true;
+    const started=clock();
+    void Promise.resolve().then(async()=>{
+      if(!deps.eligible())return;
+      const [health,granted]=await Promise.all([deps.readHealth(),deps.microphoneGranted()]);
+      const elapsed=clock()-started;
+      if(!Number.isFinite(elapsed)||elapsed<0||elapsed>2000||
+         !granted||!allowsEarlyCapture(health)||!deps.eligible())return;
+      deps.start();
+    }).catch(()=>{/* Normal first-hardware capture remains independent. */});
+  };
+}

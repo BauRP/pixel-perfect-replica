@@ -3,7 +3,7 @@ import {isPcmRevoked,revokedPcm} from "./pcm-admission";
 import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
 import {getAdapters,type ClipMeta,type Result,type Unsubscribe} from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
-import {createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
+import {createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
 import {getNativePerformanceSnapshot} from "./native-sensors";
 import {createFermataPrefetchHealth} from "./fermata-prefetch-policy";
 import type { FermataHeader } from "./fermata-conditioning";
@@ -93,6 +93,7 @@ export async function runNativeFermataSession(
   onSuspendCapture?:()=>Promise<void>,
   onSystemPause?:()=>Promise<Result>,
   shouldRecoverCapture?:()=>boolean,
+  canStartEarlyCapture?:()=>boolean,
 ):Promise<SequenceOutcome> {
   if(decoder.diagnosticOnly===true)
     return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен к воспроизведению",completedScores:0,totalFrames:0};
@@ -236,6 +237,26 @@ export async function runNativeFermataSession(
       ()=>shouldRecoverCapture?.()===true);
     let firstSoundConfirmed=false;
     const startCaptureAfterFirstSound=captureSchedule.forComposition();
+    // Only after actual original score synthesis begins, never during
+    // model extraction/inference. Normal mode retains first-hardware capture.
+    // The original first request is already frozen; this only prepares
+    // genuine environment evidence for subsequent compositions.
+    const earlyCapture=createEarlyCaptureProbe({
+      eligible:()=>{
+        const deadline=firstDeadline();
+        return Boolean(onPrepared&&canStartEarlyCapture?.()===true&&
+          !cancelled()&&!firstSoundConfirmed&&playbackGate.isOpen&&
+          !inputs.currentSettings().musicOnlyMode&&
+          inputs.currentSettings().batteryMode==="maxPerformance"&&
+          deadline!==undefined&&deadline-performance.now()>=25_000);
+      },
+      readHealth:getNativePerformanceSnapshot,
+      microphoneGranted:async()=>{
+        const receipt=await getAdapters().permissions.microphone();
+        return receipt.ok&&receipt.value==="granted";
+      },
+      start:startCaptureAfterFirstSound,
+    });
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     const source=new AdaptiveMidiSource({
       generate:async(request,signal,header,scoreDeadline,assertNativeDispatch)=>{
@@ -498,7 +519,10 @@ export async function runNativeFermataSession(
       // A failed preflight owns neither Android output nor a WAV. The
       // generic renderer failure cleanup must not stop the unknown owner.
       stop:()=>openingAttempted?session.stop():Promise.resolve({ok:true,value:undefined}),
-    },sessionOptions);
+    },{...sessionOptions,onStartupStage:stage=>{
+      options.onStartupStage?.(stage);
+      if(stage==="синтез звука Sonivox")earlyCapture();
+    }});
     // No next composition needs sensor evidence once the producer ends.
     stopCapture();
     if(result.ok&&opened){
@@ -595,8 +619,9 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
       return capture.start();
     };
     const shouldRecoverCapture=()=>!closed&&!captureAttempted&&pendingLiveClose!==undefined&&canRecoverSensors();
+    const canStartEarlyCapture=()=>!closed&&!captureAttempted&&pendingLiveClose===undefined&&canRecoverSensors();
     live.activateMusic(); // Studio controls are independent of capture.
-    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause,shouldRecoverCapture);
+    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause,shouldRecoverCapture,canStartEarlyCapture);
   };
   let outcome:SequenceOutcome=failedSession("Музыкальный сеанс не завершён");
   try{outcome=await execute();}

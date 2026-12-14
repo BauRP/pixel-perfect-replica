@@ -56,6 +56,10 @@ class FermataNativeContract(unittest.TestCase):
         self.assertIn("!captureAttempted&&pendingLiveClose!==undefined",session)
         self.assertIn("!live.inputs.currentSettings().musicOnlyMode",session)
         self.assertIn("canRecover:canRecoverSensors",session)
+        self.assertIn('if(stage==="синтез звука Sonivox")earlyCapture();',session)
+        self.assertIn("pendingLiveClose===undefined&&canRecoverSensors()",session)
+        self.assertIn("start:startCaptureAfterFirstSound",session)
+        self.assertIn('receipt.ok&&receipt.value==="granted"',session)
         self.assertLess(source.index("const frozen:Readonly<MusicRequest>"),source.index("this.generator.generate(frozen"))
 
     def test_live_sensor_shutdown_precedes_audio_drain_and_cleanup(self):
