@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { PageHeader, Section } from "@/components/sw/ui";
 import { INSTRUMENTS, capitalize } from "@/lib/sw/catalog";
-import {hasFermataInstrumentMapping} from "@/lib/sw/fermata-conditioning";
+import {hasConditionalFermataDrumMapping,hasFermataInstrumentMapping} from "@/lib/sw/fermata-conditioning";
 import { getSettingsSnapshot, toggleFavoriteInstrument, updateSettings, useSettings } from "@/lib/sw/settings";
 import { notify } from "@/lib/sw/notify";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,9 @@ function Instruments() {
     }
     const r = toggleFavoriteInstrument(snapshot, id);
     if (r.conflict) { notify.error("Этот инструмент исключён в пункте 4 — сначала снимите исключение"); return; }
+    if(!snapshot.favoriteInstrumentIds.includes(id)&&hasConditionalFermataDrumMapping(id)){
+      notify.queued("Условный выбор: модель должна сгенерировать именно эти ударные. Неподходящая композиция не будет воспроизведена.");
+    }
     updateSettings((current) => toggleFavoriteInstrument(current, id).next);
   };
   return (
@@ -44,7 +47,7 @@ function Instruments() {
                     className={cn("inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 text-xs",
                       on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background/40",
                       excluded && "line-through opacity-50")}>
-                    {on && <Check className="size-4" />} {capitalize(i.name)}{!supported&&<span className="text-[10px]"> · пока не поддерживается</span>}
+                    {on && <Check className="size-4" />} {capitalize(i.name)}{!supported&&<span className="text-[10px]"> · пока не поддерживается</span>}{hasConditionalFermataDrumMapping(i.id)&&<span className="text-[10px]"> · условно</span>}
                   </button>
                 );
               })}

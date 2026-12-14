@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {buildFermataConditioning,createFermataHeader,hasFermataDefaultArrangement,hasFermataInstrumentMapping} from "../lib/sw/fermata-conditioning";
+import {buildFermataConditioning,createFermataHeader,hasFermataDefaultArrangement,hasFermataInstrumentMapping,hasConditionalFermataDrumMapping} from "../lib/sw/fermata-conditioning";
 import {buildMusicRequest} from "../lib/sw/music-preferences";
 import {DEFAULT_SETTINGS,applySkipAllGenres,migrateSettings} from "../lib/sw/settings";
 import {MusicControlPlanner} from "../lib/sw/music-control";
@@ -330,4 +330,25 @@ it("does not rotate equivalent unordered instrument plans after exclusions",()=>
     expect(result.ok).toBe(true);
     if(result.ok)expect(result.selectedGenreId).toBe("g12-s01");
   }
+});
+
+it("admits eight conditional GM drum families without inventing model tokens",()=>{
+  const families=["i5-02","i5-03","i5-04","i5-05","i5-06","i5-07","i5-08","i5-10"];
+  for(const id of families){
+    expect(hasConditionalFermataDrumMapping(id)).toBe(true);
+    const result=buildFermataConditioning(mk({...active(),favoriteInstrumentIds:[id]}));
+    if(!result.ok)throw Error(result.reason);
+    expect(result.value.programs).toEqual([]);
+    expect(result.value.tokens.filter(t=>t==="<DRUM_TRACK>")).toHaveLength(1);
+    expect(result.value.drumFamilies?.map(f=>f.id)).toEqual([id]);
+    expect(result.value.restrictDrumKeys).toBe(true);
+  }
+  const result=buildFermataConditioning(mk({...active(),favoriteInstrumentIds:families}));
+  if(!result.ok)throw Error(result.reason);
+  expect(result.value.drumFamilies).toHaveLength(8);
+  expect(result.value.tokens.filter(t=>t==="<DRUM_TRACK>")).toHaveLength(1);
+  const kit=buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i5-01","i5-02"]}));
+  expect(kit.ok&&kit.value.restrictDrumKeys).toBe(false);
+  expect(buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i5-02"],dislikes:{"i5-03":"excluded"}})).ok).toBe(false);
+  for(const id of ["i5-09","i5-11"])expect(hasFermataInstrumentMapping(id)).toBe(false);
 });

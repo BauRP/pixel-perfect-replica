@@ -18,3 +18,20 @@ export function missingFermataPlanParts(
     ...(header.drums&&!drums?["<DRUM_TRACK>"]:[]),
   ]);
 }
+
+/** Validate the actual corrected MIDI drum keys, not a generic track label.
+ * A selected family must really occur. Without a full-kit favorite, all
+ * other drum keys are rejected. Never delete, remap or manufacture notes. */
+export function fermataDrumSelectionProblems(header:Readonly<FermataHeader>,keys:ReadonlySet<number>):readonly string[]{
+  const families=header.drumFamilies;
+  if(!families?.length)return [];
+  const problems:string[]=[];
+  for(const family of families){
+    if(!family.keys.some(key=>keys.has(key)))problems.push("missing "+family.id);
+  }
+  if(header.restrictDrumKeys){
+    const allowed=new Set(families.flatMap(f=>f.keys));
+    for(const key of keys)if(!allowed.has(key))problems.push("unselected drum key "+key);
+  }
+  return Object.freeze(problems);
+}

@@ -6,7 +6,7 @@ import type { FermataHeader } from "./fermata-conditioning";
 import { prepareFermataPrefix } from "./fermata-prefix";
 import {remainingFermataGenerationMs} from "./fermata-generation-deadline";
 import {createFermataContextReceipt,type FermataContextReceipt,type FermataCompatibleTimeline} from "./fermata-compatible-timeline";
-import {missingFermataPlanParts} from "./fermata-plan-coverage";
+import {fermataDrumSelectionProblems,missingFermataPlanParts} from "./fermata-plan-coverage";
 import {FermataUnrenderableCompositionError} from "./fermata-complete-sequence";
 import { prepareFermataDiagnosticSegment, type FermataSegmentResult } from "./fermata-score-segment";
 
@@ -152,6 +152,8 @@ export async function collectFermataPlayableResult<T>(
       throw Error("Fermata complete score lacks original EOS");
     const durationUs=Math.round(timeline.durationTicks*60_000_000/(24*timeline.tempoBpm));
     const missing=requireAllPlanned?missingFermataPlanParts(header,timeline.notes):[];
+    const drumProblems=header.drumFamilies?.length?fermataDrumSelectionProblems(header,
+      new Set(timeline.notes.filter(n=>n.channel===9).map(n=>n.pitch))):[];
     let rejection:Error;
     // A structurally valid EOS with only rests is a rejected musical
     // candidate, not a broken decoder. It can use the same ONE bounded
@@ -159,6 +161,7 @@ export async function collectFermataPlayableResult<T>(
     if(!timeline.notes.length)rejection=Error("Fermata complete score has no valid closed notes");
     else if(durationUs<60_000_000)rejection=Error("Fermata complete score is shorter than 60 seconds");
     else if(missing.length)rejection=Error("Fermata omitted explicitly selected instruments: "+missing.join(", "));
+    else if(drumProblems.length)rejection=Error("Fermata did not generate the selected percussion: "+drumProblems.join(", "));
     else{
       try{
         assertCollectionActive(signal,deadline);

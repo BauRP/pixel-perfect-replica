@@ -11,7 +11,7 @@ import { buildMusicRequest, type MusicRequest } from "./music-preferences";
 import { MAX_FERMATA_SCORE_PARTS, type DecodedMidiScore } from "./decoded-midi-score";
 import {prepareFermataMidiForRender} from "./fermata-prepared-midi";
 import {performanceExpression,performanceScene,type PerformanceScene} from "./fermata-performance-expression";
-import {missingFermataPlanParts} from "./fermata-plan-coverage";
+import {fermataDrumSelectionProblems,missingFermataPlanParts} from "./fermata-plan-coverage";
 import {createFermataCompositionDeadline,remainingFermataGenerationMs} from "./fermata-generation-deadline";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
 
@@ -249,6 +249,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
       // Collect exact planned-part coverage in the existing validation pass.
       // Avoid allocating and walking a second complete batch of note objects.
       const requiredCoverage=frozen.preferredInstruments.length>0?new Map<number,{channel:number;program:number}>():undefined;
+      const drumKeys=conditioning.value.drumFamilies?.length?new Set<number>():undefined;
       // Validate the complete batch atomically; never play the first part
       // of a batch that contains a malformed or excluded later part.
       // Large MIDI serialization is synchronous: a timer cannot interrupt
@@ -270,6 +271,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
         for(const note of checked.value.notes){
           if(note.channel===9 ? !conditioning.value.drums : !allowedPrograms.has(note.program))
             throw new Error("Fermata вернула запрещённую или незапланированную партию");
+          if(note.channel===9)drumKeys?.add(note.pitch);
           if(requiredCoverage){
             const key=note.channel===9?128:note.program;
             if(!requiredCoverage.has(key))requiredCoverage.set(key,{channel:note.channel,program:note.program});
@@ -288,6 +290,10 @@ export class AdaptiveMidiSource implements RealScoreSource {
         const missing=missingFermataPlanParts(conditioning.value,requiredCoverage.values());
         assertBatchActive();
         if(missing.length)throw Error("Fermata пропустила выбранные инструменты: "+missing.join(", "));
+      }
+      if(drumKeys){
+        const problems=fermataDrumSelectionProblems(conditioning.value,drumKeys);
+        if(problems.length)throw Error("Fermata не создала выбранные ударные: "+problems.join(", "));
       }
       // A delayed timer or synchronous MIDI work must not admit an expired batch.
       remainingFermataGenerationMs(compositionDeadline);

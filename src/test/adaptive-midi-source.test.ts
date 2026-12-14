@@ -540,3 +540,22 @@ it("does not seed atmosphere transitions from unqueued or revoked scores",async(
   const baseline=await source.next();
   expect(readPreparedFermataSchedule(baseline)?.events.find(e=>e.kind==="noteOn")?.velocity).toBe(96);
 });
+
+it("admits only original selected drum keys across the whole decoded batch",async()=>{
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"],favoriteInstrumentIds:["i5-02","i5-03"]};
+  const planner=new MusicControlPlanner();
+  const inputs={currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,1000),
+    currentFavorites:()=>[],revision:()=>0};
+  const drum=(pitch:number)=>({durationUs:60_000_000,notes:[{
+    track:0,channel:9,program:0,pitch,velocity:80,startUs:0,endUs:60_000_000,
+  }]});
+  const make=(pitches:number[])=>new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:pitches.map(drum)})},inputs);
+  const accepted=make([36,38]);
+  expect(await accepted.next()).toEqual(drum(36));
+  expect(await accepted.next()).toEqual(drum(38));
+  await expect(make([36]).next()).rejects.toThrow("выбранные ударные");
+  await expect(make([36,38,42]).next()).rejects.toThrow("выбранные ударные");
+  settings.favoriteInstrumentIds=["i5-01","i5-02"];
+  const kit=make([36,42]);expect(await kit.next()).toEqual(drum(36));
+  await expect(make([42]).next()).rejects.toThrow("выбранные ударные");
+});

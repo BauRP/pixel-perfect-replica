@@ -326,3 +326,19 @@ it("replaces only a typed native rejected candidate once under the original live
     expect(calls).toBe(1);
   }finally{clock.mockRestore();}
 });
+
+it("retries a complete original candidate with the wrong corrected drum key within the existing limit",async()=>{
+  const h=createFermataHeader({genre:"popular",ensemble:"solo",tempoBpm:90,keySignature:0,
+    mode:"major",numerator:3,denominator:4,programs:[],drums:true});
+  if(!h.ok)throw Error(h.reason);
+  const selected=Object.freeze({...h.value,drumFamilies:[{id:"i5-02",keys:[35,36]}],restrictDrumKeys:true});
+  const candidate=(pitch:number)=>[...Array.from({length:30},()=>testBar.map(t=>t==="<PITCH_60>"?`<DRUM_NOTE_${pitch+1}>`:t)).flat(),"<EOS>"];
+  let calls=0;
+  const result=await collectFermataPlayableResult(selected,async()=>candidate(++calls===1?42:36),signal(),true,
+    async(raw,timeline)=>({raw,keys:new Set(timeline.notes.map(n=>n.pitch))}));
+  expect(calls).toBe(2);expect(result.raw).toEqual(candidate(36));expect([...result.keys]).toEqual([36]);
+  let rejectedCalls=0;
+  await expect(collectFermataPlayableResult(selected,async()=>{rejectedCalls++;return candidate(42);},signal(),true,
+    async()=>{throw Error("must not admit");})).rejects.toThrow("selected percussion");
+  expect(rejectedCalls).toBe(2);
+});

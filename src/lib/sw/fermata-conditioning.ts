@@ -22,6 +22,9 @@ export type FermataHeader = Readonly<{
   ensemble:FermataEnsemble;
   programs:readonly number[];
   drums:boolean;
+  /** Local admission policy only; no new original tokenizer symbols. */
+  drumFamilies?:readonly Readonly<{id:string;keys:readonly number[]}>[];
+  restrictDrumKeys?:boolean;
 }>;
 export type FermataHeaderResult =
   | {ok:true;value:FermataHeader}
@@ -123,6 +126,8 @@ const GM_BY_ID:Readonly<Record<string,number|"drums">>={
   "i4-05":46,  // orchestral harp
   "i4-07":105, // banjo
   "i5-01":"drums",
+  "i5-02":"drums", "i5-03":"drums", "i5-04":"drums", "i5-05":"drums",
+  "i5-06":"drums", "i5-07":"drums", "i5-08":"drums", "i5-10":"drums",
   "i6-01":65,  // alto saxophone
   "i6-02":56,  // trumpet
   "i6-03":57,  // trombone
@@ -143,6 +148,22 @@ const GM_BY_ID:Readonly<Record<string,number|"drums">>={
   "i8-08":21,  // accordion
   "i8-09":109, // bagpipe
 };
+/** Standard GM percussion keys, after the original codec's drum correction.
+ * The model has only DRUM_TRACK, so these are conditional admission choices,
+ * not direct conditioning tokens or guaranteed generation of a family. */
+const DRUM_FAMILY_KEYS:Readonly<Record<string,readonly number[]>>=Object.freeze({
+  "i5-02":Object.freeze([35,36]), // kick
+  "i5-03":Object.freeze([38,40]), // snare
+  "i5-04":Object.freeze([41,43,45,47,48,50]), // toms
+  "i5-05":Object.freeze([49,51,52,53,55,57,59]), // cymbals
+  "i5-06":Object.freeze([42,44,46]), // hi-hat
+  "i5-07":Object.freeze([62,63,64]), // congas
+  "i5-08":Object.freeze([60,61]), // bongos
+  "i5-10":Object.freeze([70]), // maracas
+});
+export function hasConditionalFermataDrumMapping(id:string):boolean{
+  return Object.prototype.hasOwnProperty.call(DRUM_FAMILY_KEYS,id);
+}
 /** Whether this catalog entry has an explicit model-compatible mapping; not proof of actual audio playback. */
 export function hasFermataInstrumentMapping(id:string):boolean {
   return Object.prototype.hasOwnProperty.call(GM_BY_ID,id);
@@ -341,6 +362,11 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   // Excluded instruments, aliases and explicit favorites can make different
   // UI subgenres identical to the model; do not spend separate turns on them.
   const explicit=request.preferredInstruments.length>0;
+  const selectedDrumFamilies=[...new Set(request.preferredInstruments.filter(hasConditionalFermataDrumMapping))];
+  // Keep the prior conservative kit-wide exclusion; never silently drop a
+  // specifically requested family because another percussion item is banned.
+  if(selectedDrumFamilies.length&&kitExcluded)
+    return {ok:false,reason:"Выбранные ударные конфликтуют с исключением барабанной установки или её частей"};
   if(explicit&&request.preferredInstruments.some(id=>GM_BY_ID[id]===undefined))
     return {ok:false,reason:"Любимый инструмент не имеет подтверждённого соответствия General MIDI"};
   const effects=new Set(request.directorEffects);
@@ -454,5 +480,11 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     genre,ensemble,tempoBpm:request.compositionBpm,keySignature:0,
     mode,numerator:4,denominator:4,programs,drums,
   });
-  return header.ok?{...header,selectedGenreId:preferred}:header;
+  if(!header.ok)return header;
+  if(drums&&selectedDrumFamilies.length){
+    const drumFamilies=Object.freeze(selectedDrumFamilies.map(id=>Object.freeze({id,keys:DRUM_FAMILY_KEYS[id]!})));
+    return {ok:true,selectedGenreId:preferred,value:Object.freeze({...header.value,drumFamilies,
+      restrictDrumKeys:!request.preferredInstruments.includes("i5-01")})};
+  }
+  return {...header,selectedGenreId:preferred};
 }
