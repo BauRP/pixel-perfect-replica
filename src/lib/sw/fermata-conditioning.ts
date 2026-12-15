@@ -186,6 +186,18 @@ export function hasFermataInstrumentMapping(id:string):boolean {
   return hasConditionalFermataEnsembleMapping(id)||
     (id!=="@gm-shakuhachi"&&Object.prototype.hasOwnProperty.call(GM_BY_ID,id));
 }
+/** Optional style guidance using original modal tokens, not a claim of
+ * acoustic genre recognition. Explicit mood and live scene modes win. */
+const SUBGENRE_MODE:Readonly<Partial<Record<string,FermataMode>>>=Object.freeze({
+  "g06-s05":"dorian", // modal jazz
+  "g07-s01":"mixolydian", // delta blues
+  "g07-s08":"major", // piano blues
+  "g09-s03":"minor", // suspense
+  "g10-s01":"minor", // dark ambient
+  "g10-s05":"major", // meditative ambient
+  "g10-s07":"lydian", // new age
+  "g15-s05":"phrygian", // flamenco
+});
 const DEFAULT_INSTRUMENTS:Readonly<Record<FermataGenre,readonly string[]>>={
   popular:["i1-01","i3-04","i5-01"],
   electronic:["i1-03","i3-04","i5-01"],
@@ -484,11 +496,17 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     const {programs,drums}=partsFor(id);
     return programs.length>0||drums;
   };
+  // Same function for rotation and actual header: a style distinction
+  // that is overridden by explicit mood or live scene is not extra variety.
+  const modeFor=(id:string):FermataMode=>request.mood<0?"minor":request.mood>0?"major":
+    effects.has("soften-arrangement")?"minor":effects.has("brighter-melody")?"major":
+    effects.has("wind-air")?"lydian":effects.has("deeper-pads")?"dorian":
+    SUBGENRE_MODE[id]??"none";
   const arrangementKey=(id:string)=>{
     const {programs,drums}=partsFor(id);
     // Reordered copies of the same instruments are not extra diversity.
     // Preserve the actual original header order; canonicalize only this key.
-    return COARSE_GENRE[id.slice(0,3)]+":"+[...programs].sort((a,b)=>a-b).join(",")+":"+Number(drums);
+    return COARSE_GENRE[id.slice(0,3)]+":"+[...programs].sort((a,b)=>a-b).join(",")+":"+Number(drums)+":"+modeFor(id);
   };
   const seenArrangements=new Set<string>();
   const distinctPlayable=(pool:readonly string[])=>rank(pool).filter(id=>{
@@ -533,9 +551,7 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   // Explicit mood wins. With neutral mood, use only original supported
   // modal tokens to distinguish confirmed scenes even for a solo favorite.
   // This changes the model's real input, not the original generated notes.
-  const mode:FermataMode=request.mood<0?"minor":request.mood>0?"major":
-    effects.has("soften-arrangement")?"minor":effects.has("brighter-melody")?"major":
-    effects.has("wind-air")?"lydian":effects.has("deeper-pads")?"dorian":"none";
+  const mode=modeFor(preferred);
   const header=createFermataHeader({
     genre,ensemble,tempoBpm:request.compositionBpm,keySignature:0,
     mode,numerator:4,denominator:4,programs,drums,

@@ -607,3 +607,28 @@ it("requires every selected ensemble member across the original decoded batch",a
   expect(await accepted.next()).toEqual(part(9));
   expect(await accepted.next()).toEqual(part(13));
 });
+
+it("delivers distinct original style headers to the actual generator without changing selected piano",async()=>{
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g10-s01","g10-s02","g10-s05","g10-s07"],
+    favoriteInstrumentIds:["i1-01"],mood:0,diversity:"experimental" as const};
+  const planner=new MusicControlPlanner();
+  const inputs={currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,1000),
+    currentFavorites:()=>[],revision:()=>0};
+  const original={durationUs:60_000_000,notes:[{
+    track:0,channel:0,program:0,pitch:60,velocity:80,startUs:0,endUs:60_000_000,
+  }]};
+  const keys:string[]=[];
+  const source=new AdaptiveMidiSource({generate:async(_request,_signal,header)=>{
+    keys.push(header.tokens.find(token=>token.startsWith("<KEY_"))!);
+    expect(header.programs).toEqual([0]);
+    return original;
+  }},inputs);
+  const ids:string[]=[];
+  for(let i=0;i<4;i++){
+    const result=await source.next();
+    expect(result).toEqual(original);
+    ids.push(source.genreFor(result)!);
+  }
+  expect(keys).toEqual(["<KEY_0:minor>","<KEY_0:none>","<KEY_0:major>","<KEY_0:lydian>"]);
+  expect(ids).toEqual(["g10-s01","g10-s02","g10-s05","g10-s07"]);
+});

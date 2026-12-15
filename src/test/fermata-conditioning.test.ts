@@ -438,3 +438,47 @@ it("reserves the complete selected wind ensemble while fairly rotating other fav
   }
   expect([...extras]).toEqual([0,4,27]);
 });
+
+it("keeps genuine modal distinctions for the same favorite instrument with neutral mood",()=>{
+  const req={...mk({...active(),chosenGenreIds:["g10-s01","g10-s02","g10-s05","g10-s07"],
+    favoriteInstrumentIds:["i1-01"]}),diversity:"experimental" as const,mood:0,directorEffects:[]};
+  const ids:string[]=[],keys:string[]=[];
+  for(let i=0;i<8;i++){
+    const result=buildFermataConditioning(req,i);
+    if(!result.ok)throw Error(result.reason);
+    ids.push(result.selectedGenreId);
+    keys.push(result.value.tokens.find(token=>token.startsWith("<KEY_"))!);
+    expect(result.value.programs).toEqual([0]);
+    expect(result.value.drums).toBe(false);
+    expect(result.value.tokens).toContain(`<TEMPO_${req.compositionBpm}>`);
+  }
+  expect(ids).toEqual(["g10-s01","g10-s02","g10-s05","g10-s07","g10-s01","g10-s02","g10-s05","g10-s07"]);
+  expect(keys).toEqual(["<KEY_0:minor>","<KEY_0:none>","<KEY_0:major>","<KEY_0:lydian>",
+    "<KEY_0:minor>","<KEY_0:none>","<KEY_0:major>","<KEY_0:lydian>"]);
+});
+it("does not count modal distinctions overridden by mood or confirmed environment",()=>{
+  const req={...mk({...active(),chosenGenreIds:["g10-s01","g10-s02","g10-s05","g10-s07"],
+    favoriteInstrumentIds:["i1-01"]}),diversity:"experimental" as const};
+  for(const variant of [{mood:3,directorEffects:["wind-air"],key:"major"},
+    {mood:0,directorEffects:["soften-arrangement"],key:"minor"},
+    {mood:0,directorEffects:["wind-air"],key:"lydian"}]){
+    for(let i=0;i<6;i++){
+      const result=buildFermataConditioning({...req,mood:variant.mood,directorEffects:variant.directorEffects},i);
+      if(!result.ok)throw Error(result.reason);
+      expect(result.selectedGenreId).toBe("g10-s01");
+      expect(result.value.tokens).toContain(`<KEY_0:${variant.key}>`);
+      expect(result.value.programs).toEqual([0]);
+    }
+  }
+  const unavailable=buildFermataConditioning({...req,genreCandidates:["g14-s02"],preferredInstruments:[]});
+  expect(unavailable.ok).toBe(false);
+});
+it("uses only supported original mode tokens in eight curated style profiles",()=>{
+  const cases=[["g06-s05","dorian"],["g07-s01","mixolydian"],["g07-s08","major"],
+    ["g09-s03","minor"],["g10-s01","minor"],["g10-s05","major"],["g10-s07","lydian"],["g15-s05","phrygian"]];
+  for(const [id,mode] of cases){
+    const result=buildFermataConditioning({...mk({...active(),chosenGenreIds:[id!]}),mood:0,directorEffects:[]});
+    if(!result.ok)throw Error(result.reason);
+    expect(result.value.tokens).toContain(`<KEY_0:${mode}>`);
+  }
+});
