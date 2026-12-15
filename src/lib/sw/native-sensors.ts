@@ -7,7 +7,7 @@ import {
   registerAdapters, type Adapters, type EnvironmentEvent, type Result, type Unsubscribe,
 } from "./engine";
 import { AmbientStabilizer, StepPaceEstimator, type Atmosphere } from "./environment-smoothing";
-import { getSettingsSnapshot, type Settings } from "./settings";
+import { getSettingsSnapshot, subscribeSettings, type Settings } from "./settings";
 import { sensorsAllowed, SENSOR_MODE_BLOCKED } from "./sensor-mode";
 import { manageNativeListener } from "./native-listener";
 import { SoundRouteFence } from "./sound-route-fence";
@@ -52,6 +52,7 @@ interface SensorsPlugin {
   stopAnalysis(): Promise<NativeResult>;
   startSteps(): Promise<NativeResult>;
   stopSteps(): Promise<NativeResult>;
+  updateStepAccent(options:{stepCaptureEpoch:number;serial:number;timestamp:number;bpm:number;strength:number}):Promise<{configured:boolean}>;
   actualMicrophone(): Promise<{ name: string; kind: string; active: boolean; output: string; routeConfirmed?:boolean; inputCategory?:"phone"|"headset"|"unknown" }>;
   performanceSnapshot(): Promise<{ramMb?:number;battery?:number;elapsedSec:number;thermalStatus?:number;lowMemory?:boolean;powerSaveMode?:boolean;inferenceSkipped:number;inferenceThrottled:number;analysisStride:number;analysisActive:boolean;captureRateHz:number;batteryMode:string;recording:boolean}>;
   addListener(event: "yamnet" | "step" | "stepCaptureEnded" | "sensorForegroundChanged" | "resourcePressure" | "analysisError" | "micLevel" | "audioRouteChanged", callback: (value: any) => void): Promise<PluginListenerHandle>;
@@ -90,6 +91,23 @@ let admittedMicCommand=-1;
 // A queued step with a plausible timestamp still needs a matching native owner.
 let activeLiveStepEpoch:number|null=null,lastEndedStepEpoch=-1;
 let admittedStepCommand=-1;
+let stepAccentSerial=0;
+// Existing explicit director rule and motion settings govern the output-only
+// accent. This neither adds an instrument nor records microphone samples.
+function stepAccentPolicy(s:Settings):number{
+  if(!sensorsAllowed(s)||s.musicOnlyMode||s.activityMode==="rest"||s.activityMode==="transport"||
+    !s.directorRules.some(rule=>rule.id==="steps-drums"&&rule.enabled))return 0;
+  return s.stepsInfluence==="weak"?6:s.stepsInfluence==="active"?18:12;
+}
+function sendStepAccent(epoch:number,timestamp:number,bpm:number,strength:number):void{
+  const serial=++stepAccentSerial;
+  void Promise.resolve().then(()=>{
+    if(activeLiveStepEpoch!==epoch||admittedStepCommand!==liveStepCommand)return;
+    const s=getSettingsSnapshot();
+    if(strength>0&&(stepAccentPolicy(s)!==strength||!sensorsAllowed(s)))return;
+    return native.updateStepAccent({stepCaptureEpoch:epoch,serial,timestamp,bpm,strength});
+  }).catch(()=>{/* No optional accent can block base music or sensor events. */});
+}
 function validCaptureEpoch(value:unknown):value is number{
   return typeof value==="number"&&Number.isSafeInteger(value)&&value>0;
 }
@@ -586,7 +604,19 @@ export function installNativeSensorAdapters(): void {
         const pace=new StepPaceEstimator();
         let seenEpoch=activityEpoch;
         let latestEventAt=0;
-        return observeRawSteps(e=>{
+        let policyKey="";
+        const policy=()=>{
+          const s=getSettingsSnapshot();
+          return `${stepAccentPolicy(s)}:${s.speed<=-2}`;
+        };
+        policyKey=policy();
+        const stopPolicy=subscribeSettings(()=>{
+          const next=policy();
+          if(next===policyKey)return;
+          policyKey=next;
+          if(activeLiveStepEpoch!==null)sendStepAccent(activeLiveStepEpoch,0,0,0);
+        });
+        const observed=observeRawSteps(e=>{
         if (!sensorsAllowed(getSettingsSnapshot())) {
           activityEpoch++;pace.reset();latestEventAt=0;return;
         }
@@ -600,11 +630,19 @@ export function installNativeSensorAdapters(): void {
           // Invalidate the director's previous cadence immediately. Unknown
           // is not a fabricated rest or transport classification.
           cb({activity:"unknown",confidence:0,timestamp:e.timestamp});
+          if(activeLiveStepEpoch!==null)sendStepAccent(activeLiveStepEpoch,0,0,0);
         }
         if(e.stepObserved===false)return;
         const rate=pace.ingest(e.timestamp);
-        if(rate.activity!=="unknown")cb({activity:rate.activity,confidence:rate.confidence,bpm:rate.bpm,timestamp:e.timestamp});
+        if(rate.activity!=="unknown"){
+          const s=getSettingsSnapshot(),strength=stepAccentPolicy(s);
+          const bpm=Math.round(Math.min(180,Math.max(55,s.speed<=-2&&rate.bpm>125?rate.bpm/2:rate.bpm)));
+          if(strength>0&&activeLiveStepEpoch!==null&&age>=0&&age<=1200)
+            sendStepAccent(activeLiveStepEpoch,e.timestamp,bpm,strength);
+          cb({activity:rate.activity,confidence:rate.confidence,bpm:rate.bpm,timestamp:e.timestamp});
+        }
         });
+        return Object.assign(()=>{stopPolicy();observed();},{ready:observed.ready});
       },
     },
     performance: {

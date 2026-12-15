@@ -70,6 +70,67 @@ public final class SoundWorldAmbientTexture {
        candidateSession!=session||candidateStart!=start)return 0;
     return candidateKind*100+activeLevel*10+activeBrightness;
   }
+  /** Independent rhythm envelope on real musical samples. Only a confirmed
+   * motion event and an exact output owner may supply timing. No extra notes,
+   * percussion samples, waveform capture or changes to the exported PCM. */
+  public static final class StepAccent {
+    private static volatile StepAccent active;
+    private final long epoch,stepNanos,period;
+    private final int session,start,strength;
+    private StepAccent(long epoch,int session,int start,long stepNanos,int bpm,int strength){
+      this.epoch=epoch;this.session=session;this.start=start;this.stepNanos=stepNanos;
+      this.period=60_000_000_000L/bpm;this.strength=strength;
+    }
+    public static synchronized void update(long epoch,int session,int start,long event,int bpm,int strength){
+      if(epoch<=0||session<=0||start<=0||event<=0||bpm<55||bpm>180||
+          (strength!=6&&strength!=12&&strength!=18))return;
+      if(active!=null&&active.epoch==epoch&&active.session==session&&active.start==start&&
+          event<=active.stepNanos)return;
+      active=new StepAccent(epoch,session,start,event,bpm,strength);
+    }
+    public static synchronized void clear(long epoch){
+      if(active!=null&&active.epoch==epoch)active=null;
+    }
+    public static StepAccent current(long now,int session,int start){
+      StepAccent value=active;
+      return value!=null&&value.session==session&&value.start==start&&now>=value.stepNanos&&
+          now-value.stepNanos<=Math.min(2_200_000_000L,value.period*2)?value:null;
+    }
+    /** AudioTrack timestamps use the monotonic clock. Translate that to
+     * sensor elapsed-realtime and project ONLY a short, credible hardware
+     * queue. An unavailable/stale timestamp must not invent alignment. */
+    public static long project(long hardwareFrame,long hardwareNanos,long written,
+        long monotonicNow,long elapsedNow){
+      if(hardwareFrame<0||hardwareFrame>written||written-hardwareFrame>24000||
+          hardwareNanos<=0||hardwareNanos>monotonicNow||
+          monotonicNow-hardwareNanos>500_000_000L)return -1;
+      long offset=(written-hardwareFrame)*1_000_000_000L/48000L;
+      long predicted=elapsedNow-(monotonicNow-hardwareNanos)+offset;
+      return predicted>=elapsedNow-20_000_000L&&predicted<=elapsedNow+500_000_000L?predicted:-1;
+    }
+    public int mix(byte[] source,int at,int length,byte[] scratch,long firstNanos){
+      if(firstNanos<stepNanos||at<0||length<4||length%4!=0||
+          length>scratch.length||at>source.length-length)return 0;
+      long maxAge=Math.min(2_200_000_000L,period*2);
+      for(int i=0;i<length;i+=4){
+        long age=firstNanos-stepNanos+(i/4L)*1_000_000_000L/48000L;
+        long phase=age%period;
+        long distance=Math.min(phase,period-phase);
+        double accent=Math.max(0.0,1.0-distance/100_000_000.0);
+        // Fade the effect as measured cadence expires. At the beat the
+        // original sample is unchanged; attenuation never clips or adds sound.
+        double freshness=Math.max(0.0,Math.min(1.0,(maxAge-age)/150_000_000.0));
+        double gain=1.0-strength/100.0*(1.0-accent)*freshness;
+        for(int channel=0;channel<4;channel+=2){
+          int p=at+i+channel;
+          int original=(short)((source[p]&255)|(source[p+1]<<8));
+          int value=(int)Math.round(original*gain);
+          scratch[i+channel]=(byte)value;scratch[i+channel+1]=(byte)(value>>8);
+        }
+      }
+      return length;
+    }
+  }
   public static final class Mixer {
     private int noise=0x1c93e8a7;
     private int low;

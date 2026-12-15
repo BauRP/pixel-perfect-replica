@@ -170,6 +170,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private long activeStepCaptureEpoch=0;
   private long stepSessionStartNanos=0;
   private long lastStepEventNanos=0;
+  private long lastObservedStepNanos=0,lastObservedStepWall=0,stepAccentRevision=0;
   private volatile boolean listeningSteps = false;
   // One looper owns vendor motion registration, callbacks and unregister.
   // Activity lifecycle never waits for this worker or a vendor Sensor HAL.
@@ -1353,6 +1354,41 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     r.put("stepCaptureEpoch",confirmedEpoch);call.resolve(r);
   }
 
+  /** Optional step effect accepts only a live admitted, still-current physical
+   * event, never a diagnostic reading or a fabricated JS timestamp. */
+  @PluginMethod
+  public void updateStepAccent(PluginCall call){
+    Long epoch=call.getLong("stepCaptureEpoch"),serial=call.getLong("serial"),wall=call.getLong("timestamp");
+    Integer bpm=call.getInt("bpm"),strength=call.getInt("strength");
+    if(epoch==null||serial==null||wall==null||bpm==null||strength==null||
+        stepHandler==null){call.reject("Некорректный акцент шагов");return;}
+    final long revision=stepCommandRevision.get();
+    if(!stepHandler.post(()->{
+      synchronized(stepCommandLock){
+        if(!currentStepCommand(revision)||!listeningSteps||epoch!=activeStepCaptureEpoch||
+            serial<=stepAccentRevision||!granted(Manifest.permission.ACTIVITY_RECOGNITION)){
+          call.reject("Сеанс шагомера отозван");return;
+        }
+        stepAccentRevision=serial;
+        if(strength==0){
+          SoundWorldAmbientTexture.StepAccent.clear(epoch);
+        }else{
+          long now=SystemClock.elapsedRealtimeNanos();
+          SoundWorldPlaybackService output=SoundWorldPlaybackService.current();
+          if(wall!=lastObservedStepWall||lastObservedStepNanos<=0||
+              now<lastObservedStepNanos||now-lastObservedStepNanos>1_200_000_000L||
+              bpm<55||bpm>180||(strength!=6&&strength!=12&&strength!=18)||
+              output==null||!output.readyForPcm()){
+            call.reject("Нет актуального шага и аудиосеанса");return;
+          }
+          SoundWorldAmbientTexture.StepAccent.update(epoch,output.sessionId(),output.startRequestId(),
+              lastObservedStepNanos,bpm,strength);
+        }
+      }
+      JSObject result=new JSObject();result.put("configured",true);call.resolve(result);
+    }))call.reject("Служба шагомера остановлена");
+  }
+
   @PluginMethod
   public void stopSteps(PluginCall call) {queueStepsStop(call);}
 
@@ -1361,6 +1397,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       // Revoke even before the vendor worker can run. A quick Pause/Resume
       // must not revalidate an old START or queued step event.
       stepCommandRevision.incrementAndGet();
+      SoundWorldAmbientTexture.StepAccent.clear(activeStepCaptureEpoch);
       if(call!=null){
         if(stepStopCalls.size()>=8){call.reject("Очередь остановки шагомера занята");return;}
         stepStopCalls.add(call);
@@ -1404,6 +1441,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     // Revoke evidence BEFORE a possibly failing vendor call. Keep an
     // unresolved hardware owner for the next explicit release attempt.
     long endedStepCaptureEpoch=activeStepCaptureEpoch;
+    SoundWorldAmbientTexture.StepAccent.clear(endedStepCaptureEpoch);
+    lastObservedStepNanos=lastObservedStepWall=stepAccentRevision=0;
     activeStepCaptureEpoch=0;
     activeStepCommandRevision=-1;
     listeningSteps = false;
@@ -1464,7 +1503,15 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     r.put("discontinuity",discontinuity);
     r.put("stepObserved",!discontinuity);
     // Final fence after native reads. JS also matches the capture epoch.
-    if(currentStepCommand(revision))notifyListeners("step", r);
+    if(currentStepCommand(revision)){
+      if(discontinuity){
+        lastObservedStepNanos=lastObservedStepWall=0;
+        SoundWorldAmbientTexture.StepAccent.clear(activeStepCaptureEpoch);
+      }else{
+        lastObservedStepNanos=event.timestamp;lastObservedStepWall=when;
+      }
+      notifyListeners("step", r);
+    }
   }
 
   @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}

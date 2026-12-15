@@ -46,6 +46,28 @@ public class SoundWorldAmbientTextureTest {
     SoundWorldAmbientTexture.observe(rain,samples,6000,7,9,1,3,()->false);
     SoundWorldAmbientTexture.observe(rain,samples,7000,7,9,1,3,()->false);
     check(SoundWorldAmbientTexture.parameters(7000,7,9)==0,"revoked capture");
-    System.out.println("Ambient texture privacy and PCM tests passed");
+    long stepAt=10_000_000_000L;
+    SoundWorldAmbientTexture.StepAccent.update(11,7,9,stepAt,120,18);
+    SoundWorldAmbientTexture.StepAccent pulse=SoundWorldAmbientTexture.StepAccent.current(stepAt,7,9);
+    check(pulse!=null,"confirmed step pulse");
+    check(SoundWorldAmbientTexture.StepAccent.current(stepAt,8,9)==null,"foreign playback owner");
+    check(SoundWorldAmbientTexture.StepAccent.current(stepAt+1_000_000_001L,7,9)==null,"expired cadence");
+    long projection=SoundWorldAmbientTexture.StepAccent.project(1000,2_000_000_000L,5800,2_050_000_000L,stepAt);
+    check(projection==stepAt+50_000_000L,"hardware clock projection");
+    check(SoundWorldAmbientTexture.StepAccent.project(1000,1_000_000_000L,5800,2_050_000_000L,stepAt)<0,"stale hardware timestamp");
+    Arrays.fill(original,(byte)32);copy=original.clone();
+    byte[] onBeat=new byte[original.length],offBeat=new byte[original.length];
+    pulse.mix(original,0,original.length,onBeat,stepAt);
+    pulse.mix(original,0,original.length,offBeat,stepAt+250_000_000L);
+    check(onBeat[0]==original[0]&&onBeat[1]==original[1],"beat preserves sample");
+    check(!Arrays.equals(onBeat,offBeat),"independent step accents affect PCM");
+    check(Arrays.equals(original,copy),"step effect cannot change original");
+    Arrays.fill(original,(byte)0);pulse.mix(original,0,original.length,scratch,stepAt);
+    check(Arrays.equals(original,scratch),"step effect cannot synthesize sound");
+    SoundWorldAmbientTexture.StepAccent.clear(12);
+    check(SoundWorldAmbientTexture.StepAccent.current(stepAt,7,9)==pulse,"foreign capture revoke");
+    SoundWorldAmbientTexture.StepAccent.clear(11);
+    check(SoundWorldAmbientTexture.StepAccent.current(stepAt,7,9)==null,"capture revoked");
+    System.out.println("Ambient texture and output-clock step accent tests passed");
   }
 }

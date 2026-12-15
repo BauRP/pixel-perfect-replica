@@ -15,6 +15,7 @@ import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.media.AudioTimestamp;
 import android.media.AudioDeviceInfo;
 import android.media.AudioRouting;
 import android.media.session.MediaSession;
@@ -438,6 +439,7 @@ public final class SoundWorldPlaybackService extends Service {
 
   private final SoundWorldAmbientTexture.Mixer ambientMixer=new SoundWorldAmbientTexture.Mixer();
   private byte[] ambientScratch;
+  private final AudioTimestamp stepOutputTimestamp=new AudioTimestamp();
   private static boolean texturePrivateRoute(AudioTrack track){
     try{
       if(Build.VERSION.SDK_INT>=36){
@@ -698,8 +700,35 @@ public final class SoundWorldPlaybackService extends Service {
                 mixed=ambientMixer.mix(pcm,at,Math.min(remaining,ambientScratch.length),ambientScratch,texture);
               }catch(RuntimeException|OutOfMemoryError ignored){mixed=0;}
             }
-            if(mixed>0&&SoundWorldAmbientTexture.parameters(SystemClock.elapsedRealtime(),
-                expectedSession,activeStartRequest)==texture){
+            final boolean ambientApplied=mixed>0;
+            SoundWorldAmbientTexture.StepAccent step=playedFrames.get()>0?
+                SoundWorldAmbientTexture.StepAccent.current(SystemClock.elapsedRealtimeNanos(),
+                    expectedSession,activeStartRequest):null;
+            boolean stepApplied=false;
+            if(step!=null){
+              try{
+                if(routeTrack.getTimestamp(stepOutputTimestamp)){
+                  long projected=SoundWorldAmbientTexture.StepAccent.project(
+                      stepOutputTimestamp.framePosition,stepOutputTimestamp.nanoTime,writtenFrames.get(),
+                      System.nanoTime(),SystemClock.elapsedRealtimeNanos());
+                  if(projected>=0){
+                    if(ambientScratch==null)ambientScratch=new byte[4096];
+                    int length=ambientApplied?mixed:Math.min(remaining,ambientScratch.length);
+                    int accented=step.mix(ambientApplied?ambientScratch:pcm,ambientApplied?0:at,
+                        length,ambientScratch,projected);
+                    if(accented>0){mixed=accented;stepApplied=true;}
+                  }
+                }
+              }catch(RuntimeException|OutOfMemoryError ignored){
+                // A partial modification of shared scratch is not valid PCM.
+                if(ambientScratch!=null)java.util.Arrays.fill(ambientScratch,(byte)0);
+                mixed=0;
+              }
+            }
+            if(mixed>0&&(!ambientApplied||SoundWorldAmbientTexture.parameters(SystemClock.elapsedRealtime(),
+                expectedSession,activeStartRequest)==texture)&&
+                (!stepApplied||SoundWorldAmbientTexture.StepAccent.current(SystemClock.elapsedRealtimeNanos(),
+                    expectedSession,activeStartRequest)==step)){
               try{written=routeTrack.write(ambientScratch,0,mixed,AudioTrack.WRITE_NON_BLOCKING);}
               finally{java.util.Arrays.fill(ambientScratch,(byte)0);}
             }else{
