@@ -370,3 +370,14 @@ it("requires the genre-defining flute before decoding an automatic arrangement",
   await expect(collectFermataPlayableResult(selected,async()=>candidate(1),signal(),false,
     async()=>{throw Error("must not admit");})).rejects.toThrow("<TRACK_77>");
 });
+
+it("rejects an incomplete original ensemble and admits only a complete bounded replacement",async()=>{
+  const h=createFermataHeader({genre:"classical",ensemble:"chamber",tempoBpm:90,keySignature:0,
+    mode:"major",numerator:3,denominator:4,programs:[47,9,13],drums:false});
+  if(!h.ok)throw Error(h.reason);
+  const candidate=(count:number)=>[...Array.from({length:30},(_,i)=>testBar.map(t=>t==="<TRK_0>"?`<TRK_${i%count}>`:t)).flat(),"<EOS>"];
+  let calls=0,admitted=0;
+  const result=await collectFermataPlayableResult(h.value,async()=>candidate(++calls===1?2:3),signal(),true,
+    async(_raw,timeline)=>{admitted++;return [...new Set(timeline.notes.map(n=>n.program))];});
+  expect(calls).toBe(2);expect(admitted).toBe(1);expect(result).toEqual([47,9,13]);
+});

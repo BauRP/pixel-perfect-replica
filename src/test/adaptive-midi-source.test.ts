@@ -591,3 +591,19 @@ it("requires the Japanese flute across the complete automatic batch, without req
   expect(await accepted.next()).toEqual(part(77));
   expect(await make([77]).next()).toEqual(part(77));
 });
+
+it("requires every selected ensemble member across the original decoded batch",async()=>{
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g08-s01"],favoriteInstrumentIds:["i7-04"]};
+  const planner=new MusicControlPlanner();
+  const inputs={currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,1000),
+    currentFavorites:()=>[],revision:()=>0};
+  const part=(program:number)=>({durationUs:60_000_000,notes:[{
+    track:0,channel:0,program,pitch:60,velocity:80,startUs:0,endUs:60_000_000,
+  }]});
+  const make=(programs:number[])=>new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:programs.map(part)})},inputs);
+  await expect(make([47,9]).next()).rejects.toThrow("<TRACK_13>");
+  const accepted=make([47,9,13]);
+  expect(await accepted.next()).toEqual(part(47));
+  expect(await accepted.next()).toEqual(part(9));
+  expect(await accepted.next()).toEqual(part(13));
+});

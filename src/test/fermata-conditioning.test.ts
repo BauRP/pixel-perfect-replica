@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {buildFermataConditioning,createFermataHeader,hasFermataDefaultArrangement,hasFermataInstrumentMapping,hasConditionalFermataDrumMapping} from "../lib/sw/fermata-conditioning";
+import {buildFermataConditioning,createFermataHeader,hasFermataDefaultArrangement,hasFermataInstrumentMapping,hasConditionalFermataDrumMapping,hasConditionalFermataEnsembleMapping} from "../lib/sw/fermata-conditioning";
 import {buildMusicRequest} from "../lib/sw/music-preferences";
 import {DEFAULT_SETTINGS,applySkipAllGenres,migrateSettings} from "../lib/sw/settings";
 import {MusicControlPlanner} from "../lib/sw/music-control";
@@ -403,4 +403,38 @@ it("uses the disclosed real GM saw synth and exact Japanese flute without changi
   expect(favorite.ok&&favorite.value.requiredPrograms).toBeUndefined();
   expect(INSTRUMENTS.flatMap(g=>g.items)).toHaveLength(65);
   expect(ALL_SUBGENRE_IDS).toHaveLength(135);
+});
+
+it("expands two conditional ensemble favorites into real mandatory parts with no new catalog IDs",()=>{
+  const wind=mk({...active(),favoriteInstrumentIds:["i7-02"]});
+  const percussion=mk({...active(),favoriteInstrumentIds:["i7-04"]});
+  const h=buildFermataConditioning(wind);
+  const p=buildFermataConditioning(percussion);
+  expect(hasConditionalFermataEnsembleMapping("i7-02")).toBe(true);
+  expect(hasConditionalFermataEnsembleMapping("i7-04")).toBe(true);
+  expect(h.ok&&h.value.programs).toEqual([56,57,58,71,73]);
+  expect(p.ok&&p.value.programs).toEqual([47,9,13]);
+  expect(h.ok&&h.value.drums).toBe(false);
+  expect(p.ok&&p.value.drums).toBe(false);
+  expect(buildFermataConditioning({...wind,excludedInstruments:["i6-02"]}).ok).toBe(false);
+  expect(buildFermataConditioning({...wind,preferredInstruments:["i7-02","i7-04"]}).ok).toBe(false);
+  expect(buildFermataConditioning({...wind,preferredInstruments:["i7-02","i5-02","i1-01"]}).ok).toBe(false);
+  expect(buildFermataConditioning({...wind,preferredInstruments:["i7-02","i5-02"]}).ok).toBe(true);
+  const blocked=buildFermataConditioning({...wind,preferredInstruments:["i6-02"],excludedInstruments:["i7-02"]});
+  expect(blocked.ok).toBe(false);
+  const blockedPerc=buildFermataConditioning({...percussion,preferredInstruments:["i7-03"],excludedInstruments:["i7-04"]});
+  expect(blockedPerc.ok).toBe(false);
+});
+
+it("reserves the complete selected wind ensemble while fairly rotating other favorite programs",()=>{
+  const req=mk({...active(),favoriteInstrumentIds:["i7-02","i6-02","i1-01","i1-03","i3-02"]});
+  const extras=new Set<number>();
+  for(let i=0;i<6;i++){
+    const h=buildFermataConditioning(req,i);
+    if(!h.ok)throw Error(h.reason);
+    expect(h.value.programs.slice(0,5)).toEqual([56,57,58,71,73]);
+    expect(h.value.programs).toHaveLength(6);
+    extras.add(h.value.programs[5]!);
+  }
+  expect([...extras]).toEqual([0,4,27]);
 });

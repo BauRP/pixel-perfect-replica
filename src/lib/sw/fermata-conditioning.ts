@@ -170,9 +170,21 @@ const DRUM_FAMILY_KEYS:Readonly<Record<string,readonly number[]>>=Object.freeze(
 export function hasConditionalFermataDrumMapping(id:string):boolean{
   return Object.prototype.hasOwnProperty.call(DRUM_FAMILY_KEYS,id);
 }
+/** A conditional ensemble is a disclosed group of real existing GM parts,
+ * not a synthetic orchestra patch. Every member must occur in the score. */
+const ENSEMBLE_PARTS:Readonly<Record<string,readonly string[]>>=Object.freeze({
+  "i7-02":Object.freeze(["i6-02","i6-03","i6-05","i6-07","i6-06"]), // trumpet, trombone, tuba, clarinet, flute
+  "i7-04":Object.freeze(["i7-03","i7-05","i7-06"]), // timpani, glockenspiel, xylophone
+});
+export function hasConditionalFermataEnsembleMapping(id:string):boolean{
+  return Object.prototype.hasOwnProperty.call(ENSEMBLE_PARTS,id);
+}
+const expandEnsembleParts=(ids:readonly string[])=>[...new Set(ids.flatMap(id=>
+  hasConditionalFermataEnsembleMapping(id)?ENSEMBLE_PARTS[id]!: [id]))];
 /** Whether this catalog entry has an explicit model-compatible mapping; not proof of actual audio playback. */
 export function hasFermataInstrumentMapping(id:string):boolean {
-  return id!=="@gm-shakuhachi"&&Object.prototype.hasOwnProperty.call(GM_BY_ID,id);
+  return hasConditionalFermataEnsembleMapping(id)||
+    (id!=="@gm-shakuhachi"&&Object.prototype.hasOwnProperty.call(GM_BY_ID,id));
 }
 const DEFAULT_INSTRUMENTS:Readonly<Record<FermataGenre,readonly string[]>>={
   popular:["i1-01","i3-04","i5-01"],
@@ -354,18 +366,19 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     ];
   };
   const exclusions=new Set(request.excludedInstruments);
-  const excludedPrograms=new Set([...exclusions].map(id=>GM_BY_ID[id])
+  const excludedPrograms=new Set(expandEnsembleParts([...exclusions]).map(id=>GM_BY_ID[id])
     .filter((p):p is number=>typeof p==="number"));
   if(exclusions.has("i2-01")||exclusions.has("i2-02")){
     excludedPrograms.add(38);excludedPrograms.add(89);excludedPrograms.add(81);
   }
   // A broad flute exclusion also bans the genre-only Japanese flute.
-  if(exclusions.has("i6-06"))excludedPrograms.add(77);
+  if(exclusions.has("i6-06")||exclusions.has("i7-02"))excludedPrograms.add(77);
   // A known exact family can be excluded independently when the user
   // explicitly requests percussion. Automatic plans retain the conservative
   // kit-wide exclusion, and unknown/whole-kit exclusions always ban the kit.
   const explicit=request.preferredInstruments.length>0;
-  const explicitPercussion=request.preferredInstruments.some(id=>GM_BY_ID[id]==="drums");
+  const expandedFavorites=expandEnsembleParts(request.preferredInstruments);
+  const explicitPercussion=expandedFavorites.some(id=>GM_BY_ID[id]==="drums");
   const excludedDrumKeys=Object.freeze([...new Set([...exclusions]
     .flatMap(id=>DRUM_FAMILY_KEYS[id]??[]))].sort((a,b)=>a-b));
   const kitExcluded=[...exclusions].some(id=>id==="i2-07"||id==="i7-04"||
@@ -387,8 +400,24 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     return {ok:false,reason:"Выбранные ударные конфликтуют с исключением барабанной установки или её частей"};
   if(explicit&&request.preferredInstruments.some(id=>!hasFermataInstrumentMapping(id)))
     return {ok:false,reason:"Любимый инструмент не имеет подтверждённого соответствия General MIDI"};
+  // Reserve all members of each selected ensemble, not a single alias.
+  // A conflicting exclusion or impossible six-part budget is reported before
+  // native inference instead of silently dropping selected ensemble members.
+  const selectedEnsembles=request.preferredInstruments.filter(hasConditionalFermataEnsembleMapping);
+  if(selectedEnsembles.some(id=>exclusions.has(id)))
+    return {ok:false,reason:"Выбранный ансамбль исключён"};
+  const requiredEnsembleParts=expandEnsembleParts(selectedEnsembles);
+  if(requiredEnsembleParts.some(part=>!canUse(part)))
+    return {ok:false,reason:"Выбранный ансамбль содержит исключённый инструмент"};
+  const requiredEnsemblePrograms=new Set(requiredEnsembleParts.map(part=>GM_BY_ID[part]));
+  const mandatoryCount=requiredEnsemblePrograms.size+Number(selectedDrumFamilies.length>0);
+  const availableOptional=expandedFavorites.some(part=>canUse(part)&&
+    !requiredEnsemblePrograms.has(GM_BY_ID[part])&&
+    !(selectedDrumFamilies.length>0&&GM_BY_ID[part]==="drums"));
+  if(mandatoryCount>6||(mandatoryCount===6&&availableOptional))
+    return {ok:false,reason:"Выбранные ансамбли и ударные не оставляют места для остальных любимых инструментов (до 6 партий)"};
   const effects=new Set(request.directorEffects);
-  const weakInstruments=new Set(request.deemphasizedInstruments);
+  const weakInstruments=new Set(expandEnsembleParts(request.deemphasizedInstruments));
   const weakPrograms=new Set([...weakInstruments].map(id=>GM_BY_ID[id]).filter(p=>p!==undefined));
   const plans=new Map<string,{programs:number[];drums:boolean}>();
   const partsFor=(id:string)=>{
@@ -416,7 +445,7 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
       if(effects.has("deeper-pads")&&!automatic.includes("i2-04"))
         automatic.push("i2-04");
     }
-    const permittedInstruments=(explicit?request.preferredInstruments:automatic).filter(canUse);
+    const permittedInstruments=(explicit?expandedFavorites:automatic).filter(canUse);
     // Rotate six distinct confirmed GM parts, not duplicate UI aliases.
     const distinctParts=permittedInstruments.filter((part,i,all)=>
       all.findIndex(other=>GM_BY_ID[other]===GM_BY_ID[part])===i);
@@ -425,17 +454,18 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     // Otherwise a family near the end of a long favorite list disappears.
     const mandatoryDrum=explicit&&selectedDrumFamilies.length
       ?distinctParts.find(part=>GM_BY_ID[part]==="drums"):undefined;
-    const rotatable=mandatoryDrum
-      ?distinctParts.filter(part=>GM_BY_ID[part]!=="drums"):distinctParts;
-    const slots=mandatoryDrum?5:6;
-    const offset=rotatable.length>slots?(sequenceIndex*slots)%rotatable.length:0;
+    const mandatoryMelodic=explicit?distinctParts.filter(part=>requiredEnsemblePrograms.has(GM_BY_ID[part])):[];
+    const rotatable=distinctParts.filter(part=>
+      !requiredEnsemblePrograms.has(GM_BY_ID[part])&&(!mandatoryDrum||GM_BY_ID[part]!=="drums"));
+    const slots=6-mandatoryMelodic.length-Number(Boolean(mandatoryDrum));
+    const offset=slots>0&&rotatable.length>slots?(sequenceIndex*slots)%rotatable.length:0;
     const rotated=[...rotatable.slice(offset),...rotatable.slice(0,offset)];
     const preferredParts=permittedInstruments.filter(part=>{
       const program=GM_BY_ID[part];
       return program!==undefined&&!weakInstruments.has(part)&&!weakPrograms.has(program);
     });
     const softParts=permittedInstruments.filter(part=>!preferredParts.includes(part));
-    const prioritized=explicit?[...rotated.slice(0,slots),...(mandatoryDrum?[mandatoryDrum]:[])]:
+    const prioritized=explicit?[...mandatoryMelodic,...rotated.slice(0,slots),...(mandatoryDrum?[mandatoryDrum]:[])]:
       preferredParts.length===0||sequenceIndex%4===3?[...preferredParts,...softParts]:preferredParts;
     // Environmental effects may add other admitted parts but must not
     // remove the genre-defining flute in favor of a pad or generic flute.
