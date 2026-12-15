@@ -5,7 +5,7 @@ import type {DecodedMidiNote} from "./decoded-midi-score";
  * in every measure or partition. Channel 9 is percussion, never a melodic
  * program. No notes are added or substituted. */
 export function missingFermataPlanParts(
-  header:Readonly<FermataHeader>,notes:Iterable<Pick<DecodedMidiNote,"channel"|"program">>,
+  header:Readonly<FermataHeader>,notes:Iterable<Pick<DecodedMidiNote,"channel"|"program">>,requireAll=true,
 ):readonly string[]{
   const heard=new Set<number>();
   let drums=false;
@@ -14,8 +14,8 @@ export function missingFermataPlanParts(
     else heard.add(note.program);
   }
   return Object.freeze([
-    ...header.programs.filter(p=>!heard.has(p)).map(p=>`<TRACK_${p}>`),
-    ...(header.drums&&!drums?["<DRUM_TRACK>"]:[]),
+    ...(requireAll?header.programs:header.requiredPrograms??[]).filter(p=>!heard.has(p)).map(p=>`<TRACK_${p}>`),
+    ...(requireAll&&header.drums&&!drums?["<DRUM_TRACK>"]:[]),
   ]);
 }
 

@@ -315,8 +315,8 @@ it("distinguishes every supported baseline genre by real GM membership, not prog
     expect(keys.has(key),id+" duplicates "+keys.get(key)).toBe(false);
     keys.set(key,id);
   }
-  expect(keys.size).toBe(119);
-  expect(unavailable).toEqual(["g13-s01","g13-s02","g13-s03","g13-s05","g13-s06","g13-s07","g13-s09",
+  expect(keys.size).toBe(120);
+  expect(unavailable).toEqual(["g13-s01","g13-s02","g13-s03","g13-s06","g13-s07","g13-s09",
     "g14-s01","g14-s02","g14-s03","g14-s04","g14-s05","g14-s06","g14-s07","g14-s08","g14-s09"]);
 });
 
@@ -378,4 +378,29 @@ it("preserves selected percussion during rotation and admits exact disjoint excl
   expect(kit.ok&&kit.value.excludedDrumKeys).toEqual([38,40]);
   const unknown=buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i5-01"],dislikes:{"i5-09":"excluded"}}));
   expect(unknown.ok).toBe(false);
+});
+
+it("uses the disclosed real GM saw synth and exact Japanese flute without changing the catalog",()=>{
+  const synth=buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i2-01"]}));
+  expect(synth.ok&&synth.value.programs).toEqual([81]);
+  expect(synth.ok&&synth.value.tokens).toContain("<TRACK_81>");
+  expect(hasFermataInstrumentMapping("i2-02")).toBe(false);
+  expect(hasFermataInstrumentMapping("@gm-shakuhachi")).toBe(false);
+  expect(buildFermataConditioning({...mk(active()),preferredInstruments:["@gm-shakuhachi"]}).ok).toBe(false);
+  expect(buildFermataConditioning({...mk(active()),preferredInstruments:["i2-01"],excludedInstruments:["i2-02"]}).ok).toBe(false);
+  const req=mk({...active(),chosenGenreIds:["g13-s05"]});
+  const flute=buildFermataConditioning(req);
+  expect(flute.ok&&flute.value.programs).toEqual([77]);
+  expect(flute.ok&&flute.value.tokens).toContain("<TRACK_77>");
+  expect(flute.ok&&flute.value.requiredPrograms).toEqual([77]);
+  expect(flute.ok&&Object.isFrozen(flute.value.requiredPrograms)).toBe(true);
+  const wind=buildFermataConditioning({...req,directorEffects:["wind-air"]});
+  expect(wind.ok&&wind.value.programs).toEqual([77,89]);
+  expect(wind.ok&&wind.value.requiredPrograms).toEqual([77]);
+  expect(buildFermataConditioning({...req,excludedInstruments:["i6-06"],directorEffects:["wind-air"]}).ok).toBe(false);
+  const favorite=buildFermataConditioning({...req,preferredInstruments:["i1-01"]});
+  expect(favorite.ok&&favorite.value.programs).toEqual([0]);
+  expect(favorite.ok&&favorite.value.requiredPrograms).toBeUndefined();
+  expect(INSTRUMENTS.flatMap(g=>g.items)).toHaveLength(65);
+  expect(ALL_SUBGENRE_IDS).toHaveLength(135);
 });

@@ -575,3 +575,19 @@ it("rejects excluded drum keys in a later cut even with a full-kit favorite",asy
   expect(await accepted.next()).toEqual(drum(36));
   expect(await accepted.next()).toEqual(drum(42));
 });
+
+it("requires the Japanese flute across the complete automatic batch, without requiring optional pads",async()=>{
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g13-s05"]};
+  const planner=new MusicControlPlanner();
+  const inputs={currentSettings:()=>settings,currentPlan:()=>({...planner.plan(settings,1000),directorEffects:["wind-air"]}),
+    currentFavorites:()=>[],revision:()=>0};
+  const part=(program:number)=>({durationUs:60_000_000,notes:[{
+    track:0,channel:0,program,pitch:60,velocity:80,startUs:0,endUs:60_000_000,
+  }]});
+  const make=(programs:number[])=>new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:programs.map(part)})},inputs);
+  await expect(make([89]).next()).rejects.toThrow("<TRACK_77>");
+  const accepted=make([89,77]);
+  expect(await accepted.next()).toEqual(part(89));
+  expect(await accepted.next()).toEqual(part(77));
+  expect(await make([77]).next()).toEqual(part(77));
+});

@@ -27,6 +27,8 @@ export type FermataHeader = Readonly<{
   restrictDrumKeys?:boolean;
   /** Exact corrected GM keys banned by explicit user exclusions. */
   excludedDrumKeys?:readonly number[];
+  /** Genre-defining real program(s), required even for automatic plans. */
+  requiredPrograms?:readonly number[];
 }>;
 export type FermataHeaderResult =
   | {ok:true;value:FermataHeader}
@@ -115,6 +117,7 @@ const GM_BY_ID:Readonly<Record<string,number|"drums">>={
   "i1-05":6,   // harpsichord
   "i1-06":4,   // Rhodes / electric piano 1
   "i1-07":5,   // electric piano 2
+  "i2-01":81,  // GM Lead 2 (sawtooth); one disclosed synth timbre, not analog hardware
   "i2-03":38,  // synth bass 1
   "i2-04":89,  // warm pad
   "i3-01":25,  // acoustic steel guitar
@@ -149,6 +152,7 @@ const GM_BY_ID:Readonly<Record<string,number|"drums">>={
   "i8-07":106, // shamisen
   "i8-08":21,  // accordion
   "i8-09":109, // bagpipe
+  "@gm-shakuhachi":77, // private genre plan part, never a new catalog instrument
 };
 /** Standard GM percussion keys, after the original codec's drum correction.
  * The model has only DRUM_TRACK, so these are conditional admission choices,
@@ -168,7 +172,7 @@ export function hasConditionalFermataDrumMapping(id:string):boolean{
 }
 /** Whether this catalog entry has an explicit model-compatible mapping; not proof of actual audio playback. */
 export function hasFermataInstrumentMapping(id:string):boolean {
-  return Object.prototype.hasOwnProperty.call(GM_BY_ID,id);
+  return id!=="@gm-shakuhachi"&&Object.prototype.hasOwnProperty.call(GM_BY_ID,id);
 }
 const DEFAULT_INSTRUMENTS:Readonly<Record<FermataGenre,readonly string[]>>={
   popular:["i1-01","i3-04","i5-01"],
@@ -247,6 +251,7 @@ function defaultsFor(id:string):readonly string[]{
     if(distinct)return distinct;
     if(id.startsWith("g12-")&&id!=="g12-s04"&&id!=="g12-s03"&&id!=="g12-s06")return ["i3-01","i3-03","i4-07"];
     if(id==="g13-s04")return ["i8-05"]; // Japanese koto
+    if(id==="g13-s05")return ["@gm-shakuhachi"]; // GM Shakuhachi, not concert flute
     if(id==="g13-s08")return ["i8-03"]; // Indian sitar
     if(id==="g08-s06")return ["i1-01"]; // solo piano
     if(id==="g05-s02")return ["i3-02","i3-01","i3-04","i5-01"]; // indie rock
@@ -314,7 +319,7 @@ function defaultsFor(id:string):readonly string[]{
 }
 /** Baseline catalog support, before user exclusions/favorites. Never proof of actual playback. */
 export function hasFermataDefaultArrangement(id:string):boolean {
-  return /^g(0[1-9]|1[0-5])-s0[1-9]$/.test(id)&&defaultsFor(id).some(hasFermataInstrumentMapping);
+  return /^g(0[1-9]|1[0-5])-s0[1-9]$/.test(id)&&defaultsFor(id).some(part=>Object.prototype.hasOwnProperty.call(GM_BY_ID,part));
 }
 
 /** Compiles actual app preferences into a VALID Fermata conditioning header.
@@ -352,8 +357,10 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const excludedPrograms=new Set([...exclusions].map(id=>GM_BY_ID[id])
     .filter((p):p is number=>typeof p==="number"));
   if(exclusions.has("i2-01")||exclusions.has("i2-02")){
-    excludedPrograms.add(38);excludedPrograms.add(89);
+    excludedPrograms.add(38);excludedPrograms.add(89);excludedPrograms.add(81);
   }
+  // A broad flute exclusion also bans the genre-only Japanese flute.
+  if(exclusions.has("i6-06"))excludedPrograms.add(77);
   // A known exact family can be excluded independently when the user
   // explicitly requests percussion. Automatic plans retain the conservative
   // kit-wide exclusion, and unknown/whole-kit exclusions always ban the kit.
@@ -378,7 +385,7 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   if(selectedDrumFamilies.length&&(kitExcluded||selectedDrumFamilies.some(id=>
     DRUM_FAMILY_KEYS[id]!.some(key=>bannedKeys.has(key)))))
     return {ok:false,reason:"Выбранные ударные конфликтуют с исключением барабанной установки или её частей"};
-  if(explicit&&request.preferredInstruments.some(id=>GM_BY_ID[id]===undefined))
+  if(explicit&&request.preferredInstruments.some(id=>!hasFermataInstrumentMapping(id)))
     return {ok:false,reason:"Любимый инструмент не имеет подтверждённого соответствия General MIDI"};
   const effects=new Set(request.directorEffects);
   const weakInstruments=new Set(request.deemphasizedInstruments);
@@ -430,6 +437,10 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     const softParts=permittedInstruments.filter(part=>!preferredParts.includes(part));
     const prioritized=explicit?[...rotated.slice(0,slots),...(mandatoryDrum?[mandatoryDrum]:[])]:
       preferredParts.length===0||sequenceIndex%4===3?[...preferredParts,...softParts]:preferredParts;
+    // Environmental effects may add other admitted parts but must not
+    // remove the genre-defining flute in favor of a pad or generic flute.
+    if(!explicit&&id==="g13-s05"&&canUse("@gm-shakuhachi")&&!prioritized.includes("@gm-shakuhachi"))
+      prioritized.push("@gm-shakuhachi");
     const programs=[...new Set(prioritized.map(part=>GM_BY_ID[part]).filter((p):p is number=>typeof p==="number"))];
     const drums=prioritized.some(part=>GM_BY_ID[part]==="drums");
     const plan={programs,drums};
@@ -500,11 +511,13 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     mode,numerator:4,denominator:4,programs,drums,
   });
   if(!header.ok)return header;
+  const baseHeader:FermataHeader=!explicit&&preferred==="g13-s05"
+    ?Object.freeze({...header.value,requiredPrograms:Object.freeze([77])}):header.value;
   if(drums&&(selectedDrumFamilies.length||excludedDrumKeys.length)){
     const drumFamilies=Object.freeze(selectedDrumFamilies.map(id=>Object.freeze({id,keys:DRUM_FAMILY_KEYS[id]!})));
-    return {ok:true,selectedGenreId:preferred,value:Object.freeze({...header.value,drumFamilies,
+    return {ok:true,selectedGenreId:preferred,value:Object.freeze({...baseHeader,drumFamilies,
       restrictDrumKeys:selectedDrumFamilies.length>0&&!request.preferredInstruments.includes("i5-01"),
       ...(excludedDrumKeys.length?{excludedDrumKeys}:{})})};
   }
-  return {...header,selectedGenreId:preferred};
+  return {ok:true,value:baseHeader,selectedGenreId:preferred};
 }

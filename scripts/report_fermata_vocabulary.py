@@ -8,6 +8,11 @@ from prepare_fermata_mnn import original_vocabulary
 
 def main():
     vocab=original_vocabulary(Path(sys.argv[1]))
+    # Exact original symbols used by the newly admitted catalog plans.
+    # No invented token IDs; fail if the real pinned vocabulary lacks either.
+    required={"<TRACK_77>", "<TRACK_81>"}
+    if not required <= vocab.keys():
+        raise ValueError("Required original GM track tokens missing: "+", ".join(sorted(required-vocab.keys())))
     families=defaultdict(list)
     for token,identifier in sorted(vocab.items(),key=lambda pair:pair[1]):
         # Group only by the actual prefix in the source file; this is an

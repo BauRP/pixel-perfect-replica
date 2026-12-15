@@ -151,7 +151,8 @@ export async function collectFermataPlayableResult<T>(
     if(!timeline.ended||timeline.unfinishedTokens.length)
       throw Error("Fermata complete score lacks original EOS");
     const durationUs=Math.round(timeline.durationTicks*60_000_000/(24*timeline.tempoBpm));
-    const missing=requireAllPlanned?missingFermataPlanParts(header,timeline.notes):[];
+    const missing=requireAllPlanned||header.requiredPrograms?.length
+      ?missingFermataPlanParts(header,timeline.notes,requireAllPlanned):[];
     const drumKeys=new Set<number>();
     if(header.drumFamilies?.length||header.excludedDrumKeys?.length){
       // Avoid two temporary arrays of the full original note sequence.

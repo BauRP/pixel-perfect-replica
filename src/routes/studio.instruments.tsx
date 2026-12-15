@@ -47,7 +47,7 @@ function Instruments() {
                     className={cn("inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 text-xs",
                       on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background/40",
                       excluded && "line-through opacity-50")}>
-                    {on && <Check className="size-4" />} {capitalize(i.name)}{!supported&&<span className="text-[10px]"> · пока не поддерживается</span>}{hasConditionalFermataDrumMapping(i.id)&&<span className="text-[10px]"> · условно</span>}
+                    {on && <Check className="size-4" />} {capitalize(i.name)}{!supported&&<span className="text-[10px]"> · пока не поддерживается</span>}{hasConditionalFermataDrumMapping(i.id)&&<span className="text-[10px]"> · условно</span>}{i.id==="i2-01"&&<span className="text-[10px]"> · GM пилообразный лид</span>}
                   </button>
                 );
               })}

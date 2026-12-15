@@ -248,7 +248,9 @@ export class AdaptiveMidiSource implements RealScoreSource {
       const accepted:DecodedMidiScore[]=[];
       // Collect exact planned-part coverage in the existing validation pass.
       // Avoid allocating and walking a second complete batch of note objects.
-      const requiredCoverage=frozen.preferredInstruments.length>0?new Map<number,{channel:number;program:number}>():undefined;
+      const requireAllPlanned=frozen.preferredInstruments.length>0;
+      const requiredCoverage=requireAllPlanned||conditioning.value.requiredPrograms?.length
+        ?new Map<number,{channel:number;program:number}>():undefined;
       const drumKeys=conditioning.value.drumFamilies?.length||conditioning.value.excludedDrumKeys?.length
         ?new Set<number>():undefined;
       // Validate the complete batch atomically; never play the first part
@@ -288,7 +290,7 @@ export class AdaptiveMidiSource implements RealScoreSource {
       // not in each individual cut. Automatic arrangements remain preferences.
       assertBatchActive();
       if(requiredCoverage){
-        const missing=missingFermataPlanParts(conditioning.value,requiredCoverage.values());
+        const missing=missingFermataPlanParts(conditioning.value,requiredCoverage.values(),requireAllPlanned);
         assertBatchActive();
         if(missing.length)throw Error("Fermata пропустила выбранные инструменты: "+missing.join(", "));
       }

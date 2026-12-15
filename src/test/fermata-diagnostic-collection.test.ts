@@ -356,3 +356,17 @@ it("rejects specifically excluded percussion from a full-kit original candidate 
   await expect(collectFermataPlayableResult(selected,async()=>candidate(40),signal(),true,
     async()=>{throw Error("must not admit");})).rejects.toThrow("excluded drum key 40");
 });
+
+it("requires the genre-defining flute before decoding an automatic arrangement",async()=>{
+  const h=createFermataHeader({genre:"world",ensemble:"duo",tempoBpm:90,keySignature:0,
+    mode:"major",numerator:3,denominator:4,programs:[77,89],drums:false});
+  if(!h.ok)throw Error(h.reason);
+  const selected=Object.freeze({...h.value,requiredPrograms:[77]});
+  const candidate=(track:number)=>[...Array.from({length:30},()=>testBar.map(t=>t==="<TRK_0>"?`<TRK_${track}>`:t)).flat(),"<EOS>"];
+  let calls=0,admitted=0;
+  const result=await collectFermataPlayableResult(selected,async()=>candidate(++calls===1?1:0),signal(),false,
+    async(_raw,timeline)=>{admitted++;return [...new Set(timeline.notes.map(n=>n.program))];});
+  expect(calls).toBe(2);expect(admitted).toBe(1);expect(result).toEqual([77]);
+  await expect(collectFermataPlayableResult(selected,async()=>candidate(1),signal(),false,
+    async()=>{throw Error("must not admit");})).rejects.toThrow("<TRACK_77>");
+});

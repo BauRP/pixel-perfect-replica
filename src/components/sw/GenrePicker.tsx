@@ -101,7 +101,7 @@ export function GenrePicker({ selected, onChange }: { selected: Set<string>; onC
                             onChange={() => toggleSub(s.id)}
                             className="size-5 shrink-0 accent-[var(--primary)]"
                           />
-                          <span className={cn("text-sm", on ? "text-foreground" : "text-foreground/80")}>{s.name}{!hasFermataDefaultArrangement(s.id)&&<span className="block text-xs text-muted-foreground">Нет стандартной аранжировки в текущем движке</span>}</span>
+                          <span className={cn("text-sm", on ? "text-foreground" : "text-foreground/80")}>{s.name}{!hasFermataDefaultArrangement(s.id)&&<span className="block text-xs text-muted-foreground">Нет стандартной аранжировки в текущем движке</span>}{s.id==="g13-s05"&&<span className="block text-xs text-muted-foreground">GM сякухати; традиционная манера исполнения пока не подтверждена</span>}</span>
                         </label>
                       </li>
                     );
