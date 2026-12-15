@@ -8,10 +8,10 @@ import type { Settings } from "./settings";
 import type { ClipMeta } from "./engine";
 import type { ControlPlan } from "./music-control";
 import { buildMusicRequest, type MusicRequest } from "./music-preferences";
-import { MAX_FERMATA_SCORE_PARTS, type DecodedMidiScore } from "./decoded-midi-score";
+import { fermataTickAtUs, MAX_FERMATA_SCORE_PARTS, type DecodedMidiScore } from "./decoded-midi-score";
 import {prepareFermataMidiForRender} from "./fermata-prepared-midi";
 import {performanceExpression,performanceScene,type PerformanceScene} from "./fermata-performance-expression";
-import {fermataDrumSelectionProblems,missingFermataPlanParts} from "./fermata-plan-coverage";
+import {createFermataTechniqueCoverage,fermataDrumSelectionProblems,missingFermataPlanParts} from "./fermata-plan-coverage";
 import {createFermataCompositionDeadline,remainingFermataGenerationMs} from "./fermata-generation-deadline";
 import { buildFermataConditioning, type FermataHeader } from "./fermata-conditioning";
 
@@ -253,6 +253,8 @@ export class AdaptiveMidiSource implements RealScoreSource {
         ?new Map<number,{channel:number;program:number}>():undefined;
       const drumKeys=conditioning.value.drumFamilies?.length||conditioning.value.excludedDrumKeys?.length
         ?new Set<number>():undefined;
+      const techniqueCoverage=conditioning.value.techniques?.length
+        ?createFermataTechniqueCoverage(conditioning.value):undefined;
       // Validate the complete batch atomically; never play the first part
       // of a batch that contains a malformed or excluded later part.
       // Large MIDI serialization is synchronous: a timer cannot interrupt
@@ -275,6 +277,9 @@ export class AdaptiveMidiSource implements RealScoreSource {
           if(note.channel===9 ? !conditioning.value.drums : !allowedPrograms.has(note.program))
             throw new Error("Fermata вернула запрещённую или незапланированную партию");
           if(note.channel===9)drumKeys?.add(note.pitch);
+          if(techniqueCoverage)techniqueCoverage.observe({channel:note.channel,program:note.program,pitch:note.pitch,
+            startTick:fermataTickAtUs(performanceOffsetUs+note.startUs,frozen.compositionBpm),
+            endTick:fermataTickAtUs(performanceOffsetUs+note.endUs,frozen.compositionBpm)});
           if(requiredCoverage){
             const key=note.channel===9?128:note.program;
             if(!requiredCoverage.has(key))requiredCoverage.set(key,{channel:note.channel,program:note.program});
@@ -298,6 +303,8 @@ export class AdaptiveMidiSource implements RealScoreSource {
         const problems=fermataDrumSelectionProblems(conditioning.value,drumKeys);
         if(problems.length)throw Error("Fermata не создала выбранные ударные: "+problems.join(", "));
       }
+      const missingTechniques=techniqueCoverage?.missing()??[];
+      if(missingTechniques.length)throw Error("Fermata не создала выбранную технику: "+missingTechniques.join(", "));
       // A delayed timer or synchronous MIDI work must not admit an expired batch.
       remainingFermataGenerationMs(compositionDeadline);
       if(signal?.aborted)throw Error("Музыкальная генерация остановлена");

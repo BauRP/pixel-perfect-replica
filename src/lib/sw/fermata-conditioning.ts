@@ -29,6 +29,8 @@ export type FermataHeader = Readonly<{
   excludedDrumKeys?:readonly number[];
   /** Genre-defining real program(s), required even for automatic plans. */
   requiredPrograms?:readonly number[];
+  /** Local admission only: real generated notes must exhibit these techniques. */
+  techniques?:readonly Readonly<{kind:"arpeggio"|"sequence";program:number}>[];
 }>;
 export type FermataHeaderResult =
   | {ok:true;value:FermataHeader}
@@ -120,6 +122,9 @@ const GM_BY_ID:Readonly<Record<string,number|"drums">>={
   "i2-01":81,  // GM Lead 2 (sawtooth); one disclosed synth timbre, not analog hardware
   "i2-03":38,  // synth bass 1
   "i2-04":89,  // warm pad
+  "i2-05":81,  // arpeggio on saw lead, only when actual note pattern qualifies
+  "i2-06":80,  // repeated sequence on square lead, pattern required
+  "i2-07":118, // GM Synth Drum, pitched synth percussion, not an electronic kit
   "i3-01":25,  // acoustic steel guitar
   "i3-02":27,  // clean electric guitar
   "i3-03":24,  // classical nylon guitar
@@ -176,6 +181,13 @@ const ENSEMBLE_PARTS:Readonly<Record<string,readonly string[]>>=Object.freeze({
   "i7-02":Object.freeze(["i6-02","i6-03","i6-05","i6-07","i6-06"]), // trumpet, trombone, tuba, clarinet, flute
   "i7-04":Object.freeze(["i7-03","i7-05","i7-06"]), // timpani, glockenspiel, xylophone
 });
+const SYNTH_TECHNIQUES=Object.freeze({
+  "i2-05":Object.freeze({kind:"arpeggio" as const,program:81}),
+  "i2-06":Object.freeze({kind:"sequence" as const,program:80}),
+});
+export function hasConditionalFermataTechniqueMapping(id:string):boolean{
+  return Object.prototype.hasOwnProperty.call(SYNTH_TECHNIQUES,id);
+}
 export function hasConditionalFermataEnsembleMapping(id:string):boolean{
   return Object.prototype.hasOwnProperty.call(ENSEMBLE_PARTS,id);
 }
@@ -381,7 +393,7 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const excludedPrograms=new Set(expandEnsembleParts([...exclusions]).map(id=>GM_BY_ID[id])
     .filter((p):p is number=>typeof p==="number"));
   if(exclusions.has("i2-01")||exclusions.has("i2-02")){
-    excludedPrograms.add(38);excludedPrograms.add(89);excludedPrograms.add(81);
+    excludedPrograms.add(38);excludedPrograms.add(89);excludedPrograms.add(81);excludedPrograms.add(80);excludedPrograms.add(118);
   }
   // A broad flute exclusion also bans the genre-only Japanese flute.
   if(exclusions.has("i6-06")||exclusions.has("i7-02"))excludedPrograms.add(77);
@@ -396,6 +408,7 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const kitExcluded=[...exclusions].some(id=>id==="i2-07"||id==="i7-04"||
     (/^i5-(0[1-9]|1[01])$/.test(id)&&
       (!explicitPercussion||!hasConditionalFermataDrumMapping(id))));
+  if(kitExcluded)excludedPrograms.add(118);
   const canUse=(id:string)=>{
     const program=GM_BY_ID[id];
     return !exclusions.has(id)&&program!==undefined&&
@@ -421,7 +434,12 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const requiredEnsembleParts=expandEnsembleParts(selectedEnsembles);
   if(requiredEnsembleParts.some(part=>!canUse(part)))
     return {ok:false,reason:"Выбранный ансамбль содержит исключённый инструмент"};
-  const requiredEnsemblePrograms=new Set(requiredEnsembleParts.map(part=>GM_BY_ID[part]));
+  const selectedTechniques=[...new Set(request.preferredInstruments.filter(hasConditionalFermataTechniqueMapping))];
+  const electronicDrum=request.preferredInstruments.includes("i2-07");
+  const requiredElectronicParts=[...selectedTechniques,...(electronicDrum?["i2-07"]:[])];
+  if(requiredElectronicParts.some(part=>!canUse(part)))
+    return {ok:false,reason:"Выбранная электронная партия конфликтует с исключённым инструментом"};
+  const requiredEnsemblePrograms=new Set([...requiredEnsembleParts,...requiredElectronicParts].map(part=>GM_BY_ID[part]));
   const mandatoryCount=requiredEnsemblePrograms.size+Number(selectedDrumFamilies.length>0);
   const availableOptional=expandedFavorites.some(part=>canUse(part)&&
     !requiredEnsemblePrograms.has(GM_BY_ID[part])&&
@@ -558,7 +576,9 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   });
   if(!header.ok)return header;
   const baseHeader:FermataHeader=!explicit&&preferred==="g13-s05"
-    ?Object.freeze({...header.value,requiredPrograms:Object.freeze([77])}):header.value;
+    ?Object.freeze({...header.value,requiredPrograms:Object.freeze([77])}):
+    selectedTechniques.length?Object.freeze({...header.value,techniques:Object.freeze(
+      selectedTechniques.map(id=>SYNTH_TECHNIQUES[id as keyof typeof SYNTH_TECHNIQUES]))}):header.value;
   if(drums&&(selectedDrumFamilies.length||excludedDrumKeys.length)){
     const drumFamilies=Object.freeze(selectedDrumFamilies.map(id=>Object.freeze({id,keys:DRUM_FAMILY_KEYS[id]!})));
     return {ok:true,selectedGenreId:preferred,value:Object.freeze({...baseHeader,drumFamilies,

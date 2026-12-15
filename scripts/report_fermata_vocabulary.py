@@ -10,7 +10,7 @@ def main():
     vocab=original_vocabulary(Path(sys.argv[1]))
     # Exact original symbols used by the newly admitted catalog plans.
     # No invented token IDs; fail if the real pinned vocabulary lacks either.
-    required={"<TRACK_77>", "<TRACK_81>"}
+    required={"<TRACK_77>", "<TRACK_80>", "<TRACK_81>", "<TRACK_118>"}
     if not required <= vocab.keys():
         raise ValueError("Required original GM track tokens missing: "+", ".join(sorted(required-vocab.keys())))
     families=defaultdict(list)

@@ -6,7 +6,7 @@ import type { FermataHeader } from "./fermata-conditioning";
 import { prepareFermataPrefix } from "./fermata-prefix";
 import {remainingFermataGenerationMs} from "./fermata-generation-deadline";
 import {createFermataContextReceipt,type FermataContextReceipt,type FermataCompatibleTimeline} from "./fermata-compatible-timeline";
-import {fermataDrumSelectionProblems,missingFermataPlanParts} from "./fermata-plan-coverage";
+import {createFermataTechniqueCoverage,fermataDrumSelectionProblems,missingFermataPlanParts} from "./fermata-plan-coverage";
 import {FermataUnrenderableCompositionError} from "./fermata-complete-sequence";
 import { prepareFermataDiagnosticSegment, type FermataSegmentResult } from "./fermata-score-segment";
 
@@ -159,6 +159,9 @@ export async function collectFermataPlayableResult<T>(
       for(const note of timeline.notes)if(note.channel===9)drumKeys.add(note.pitch);
     }
     const drumProblems=fermataDrumSelectionProblems(header,drumKeys);
+    const techniqueCoverage=createFermataTechniqueCoverage(header);
+    if(header.techniques?.length)for(const note of timeline.notes)techniqueCoverage.observe(note);
+    const missingTechniques=techniqueCoverage.missing();
     let rejection:Error;
     // A structurally valid EOS with only rests is a rejected musical
     // candidate, not a broken decoder. It can use the same ONE bounded
@@ -167,6 +170,7 @@ export async function collectFermataPlayableResult<T>(
     else if(durationUs<60_000_000)rejection=Error("Fermata complete score is shorter than 60 seconds");
     else if(missing.length)rejection=Error("Fermata omitted explicitly selected instruments: "+missing.join(", "));
     else if(drumProblems.length)rejection=Error("Fermata did not generate the selected percussion: "+drumProblems.join(", "));
+    else if(missingTechniques.length)rejection=Error("Fermata did not generate the selected technique: "+missingTechniques.join(", "));
     else{
       try{
         assertCollectionActive(signal,deadline);

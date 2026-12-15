@@ -381,3 +381,20 @@ it("rejects an incomplete original ensemble and admits only a complete bounded r
     async(_raw,timeline)=>{admitted++;return [...new Set(timeline.notes.map(n=>n.program))];});
   expect(calls).toBe(2);expect(admitted).toBe(1);expect(result).toEqual([47,9,13]);
 });
+
+it("retries an original score missing the requested arpeggio instead of inventing notes",async()=>{
+  const h=createFermataHeader({genre:"electronic",ensemble:"solo",tempoBpm:90,keySignature:0,
+    mode:"major",numerator:3,denominator:4,programs:[81],drums:false});
+  if(!h.ok)throw Error(h.reason);
+  const selected=Object.freeze({...h.value,techniques:[{kind:"arpeggio" as const,program:81}]});
+  const candidate=(valid:boolean)=>[...Array.from({length:30},(_,i)=>{
+    const pitches=[60,64,67,72];
+    const pitch=valid?pitches[i%4]!:60;
+    return testBar.map(t=>t==="<PITCH_60>"?`<PITCH_${pitch}>`:t);
+  }).flat(),"<EOS>"];
+  // Whole-bar attacks are deliberately not a qualifying fast arpeggio.
+  let calls=0;
+  await expect(collectFermataPlayableResult(selected,async()=>candidate(++calls===2),signal(),true,
+    async()=>{throw Error("must not admit");})).rejects.toThrow("selected technique");
+  expect(calls).toBe(2);
+});

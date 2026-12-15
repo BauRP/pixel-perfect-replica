@@ -482,3 +482,20 @@ it("uses only supported original mode tokens in eight curated style profiles",()
     expect(result.value.tokens).toContain(`<KEY_0:${mode}>`);
   }
 });
+
+it("admits electronic percussion and real pattern favorites with immutable mandatory technique policy",()=>{
+  const req=mk({...active(),favoriteInstrumentIds:["i2-05","i2-06","i2-07","i1-01","i1-03","i1-05","i3-01"]});
+  for(let i=0;i<5;i++){
+    const result=buildFermataConditioning(req,i);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.value.programs).toHaveLength(6);
+    expect(result.value.programs.slice(0,3)).toEqual([81,80,118]);
+    expect(result.value.techniques).toEqual([{kind:"arpeggio",program:81},{kind:"sequence",program:80}]);
+    expect(Object.isFrozen(result.value.techniques)).toBe(true);
+    expect(result.value.tokens).toContain("<TRACK_118>");
+    expect(result.value.drums).toBe(false);
+  }
+  expect(buildFermataConditioning({...req,excludedInstruments:["i2-01"]}).ok).toBe(false);
+  expect(buildFermataConditioning({...req,excludedInstruments:["i5-01"]}).ok).toBe(false);
+  expect(buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i2-07"]})).ok).toBe(true);
+});

@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { PageHeader, Section } from "@/components/sw/ui";
 import { INSTRUMENTS, capitalize } from "@/lib/sw/catalog";
-import {hasConditionalFermataDrumMapping,hasConditionalFermataEnsembleMapping,hasFermataInstrumentMapping} from "@/lib/sw/fermata-conditioning";
+import {hasConditionalFermataDrumMapping,hasConditionalFermataEnsembleMapping,hasConditionalFermataTechniqueMapping,hasFermataInstrumentMapping} from "@/lib/sw/fermata-conditioning";
 import { getSettingsSnapshot, toggleFavoriteInstrument, updateSettings, useSettings } from "@/lib/sw/settings";
 import { notify } from "@/lib/sw/notify";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,9 @@ function Instruments() {
     if(!snapshot.favoriteInstrumentIds.includes(id)&&hasConditionalFermataEnsembleMapping(id)){
       notify.queued("Условный ансамбль: все указанные партии должны присутствовать в композиции. Максимум 6 партий; исключённые инструменты не добавляются.");
     }
+    if(!snapshot.favoriteInstrumentIds.includes(id)&&hasConditionalFermataTechniqueMapping(id)){
+      notify.queued("Условная техника: модель должна создать подходящую последовательность нот. Неподходящая музыка не воспроизводится.");
+    }
     updateSettings((current) => toggleFavoriteInstrument(current, id).next);
   };
   return (
@@ -50,7 +53,7 @@ function Instruments() {
                     className={cn("inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 text-xs",
                       on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background/40",
                       excluded && "line-through opacity-50")}>
-                    {on && <Check className="size-4" />} {capitalize(i.name)}{!supported&&<span className="text-[10px]"> · пока не поддерживается</span>}{hasConditionalFermataDrumMapping(i.id)&&<span className="text-[10px]"> · условно</span>}{i.id==="i2-01"&&<span className="text-[10px]"> · GM пилообразный лид</span>}{i.id==="i7-02"&&<span className="text-[10px]"> · условно: труба, тромбон, туба, кларнет, флейта</span>}{i.id==="i7-04"&&<span className="text-[10px]"> · условно: литавры, колокольчики, ксилофон</span>}
+                    {on && <Check className="size-4" />} {capitalize(i.name)}{!supported&&<span className="text-[10px]"> · пока не поддерживается</span>}{hasConditionalFermataDrumMapping(i.id)&&<span className="text-[10px]"> · условно</span>}{i.id==="i2-01"&&<span className="text-[10px]"> · GM пилообразный лид</span>}{i.id==="i2-05"&&<span className="text-[10px]"> · условно: арпеджио GM</span>}{i.id==="i2-06"&&<span className="text-[10px]"> · условно: повторяемая последовательность GM</span>}{i.id==="i2-07"&&<span className="text-[10px]"> · GM Synth Drum, один тембр</span>}{i.id==="i7-02"&&<span className="text-[10px]"> · условно: труба, тромбон, туба, кларнет, флейта</span>}{i.id==="i7-04"&&<span className="text-[10px]"> · условно: литавры, колокольчики, ксилофон</span>}
                   </button>
                 );
               })}

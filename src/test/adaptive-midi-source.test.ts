@@ -632,3 +632,27 @@ it("delivers distinct original style headers to the actual generator without cha
   expect(keys).toEqual(["<KEY_0:minor>","<KEY_0:none>","<KEY_0:major>","<KEY_0:lydian>"]);
   expect(ids).toEqual(["g10-s01","g10-s02","g10-s05","g10-s07"]);
 });
+
+it("rejects a generated synth part without the chosen technique before any audio can play",async()=>{
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"],favoriteInstrumentIds:["i2-05","i2-06"]};
+  const planner=new MusicControlPlanner();
+  const inputs={currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,1000),
+    currentFavorites:()=>[],revision:()=>0};
+  const bpm=planner.plan(settings,1000).tempoBpm;
+  const at=(tick:number)=>Math.round(tick*60_000_000/(24*bpm));
+  const note=(program:number,pitch:number,start:number,end:number)=>({
+    track:program===81?0:1,channel:program===81?0:1,program,pitch,velocity:80,
+    startUs:at(start),endUs:at(end),
+  });
+  const pitches=[60,64,67,72,60,64,67,72];
+  const seq=[48,55,52,55,48,55,52,55];
+  const make=(valid:boolean)=>{
+    const notes=pitches.flatMap((pitch,i)=>[note(81,valid?pitch:60,i*6,i*6+3),note(80,seq[i]!,i*6,i*6+3)]);
+    const durationUs=60_000_000;
+    notes.push({...note(81,60,48,49),endUs:durationUs});
+    const score={durationUs,notes};
+    return {score,source:new AdaptiveMidiSource({generate:async()=>score},inputs)};
+  };
+  await expect(make(false).source.next()).rejects.toThrow("arpeggio");
+  const accepted=make(true);expect(await accepted.source.next()).toEqual(accepted.score);
+});
