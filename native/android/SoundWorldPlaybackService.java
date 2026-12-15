@@ -436,6 +436,19 @@ public final class SoundWorldPlaybackService extends Service {
     return EnqueueResult.ACCEPTED; // queued, NOT necessarily audible
   }
 
+  private final SoundWorldAmbientTexture.Mixer ambientMixer=new SoundWorldAmbientTexture.Mixer();
+  private byte[] ambientScratch;
+  private static boolean texturePrivateRoute(AudioTrack track){
+    try{
+      if(Build.VERSION.SDK_INT>=36){
+        java.util.List<AudioDeviceInfo> devices=track.getRoutedDevices();
+        if(devices.isEmpty())return false;
+        for(AudioDeviceInfo device:devices)if(!isPrivateOutput(device))return false;
+        return true;
+      }
+      return isPrivateOutput(track.getRoutedDevice());
+    }catch(RuntimeException e){return false;}
+  }
   private static boolean isPrivateOutput(AudioDeviceInfo device) {
     if(device==null)return false;
     int type=device.getType();
@@ -676,7 +689,23 @@ public final class SoundWorldPlaybackService extends Service {
             if(pcmSessionId!=expectedSession||audioTrack!=routeTrack||
                !currentStartRequest(activeStartRequest)||
                !SoundWorldPcmLifecyclePolicy.mayPrepareOutput(foregroundReady.get(),paused.get(),running.get()))break;
-            written=routeTrack.write(pcm,at,remaining,AudioTrack.WRITE_NON_BLOCKING);
+            int texture=playedFrames.get()>0?SoundWorldAmbientTexture.parameters(
+                SystemClock.elapsedRealtime(),expectedSession,activeStartRequest):0;
+            int mixed=0;
+            if(texture!=0&&texturePrivateRoute(routeTrack)){
+              try{
+                if(ambientScratch==null)ambientScratch=new byte[4096];
+                mixed=ambientMixer.mix(pcm,at,Math.min(remaining,ambientScratch.length),ambientScratch,texture);
+              }catch(RuntimeException|OutOfMemoryError ignored){mixed=0;}
+            }
+            if(mixed>0&&SoundWorldAmbientTexture.parameters(SystemClock.elapsedRealtime(),
+                expectedSession,activeStartRequest)==texture){
+              try{written=routeTrack.write(ambientScratch,0,mixed,AudioTrack.WRITE_NON_BLOCKING);}
+              finally{java.util.Arrays.fill(ambientScratch,(byte)0);}
+            }else{
+              if(ambientScratch!=null&&mixed>0)java.util.Arrays.fill(ambientScratch,(byte)0);
+              written=routeTrack.write(pcm,at,remaining,AudioTrack.WRITE_NON_BLOCKING);
+            }
             if(written>0&&written%4==0&&written<=remaining){
               writtenFrames.addAndGet(written/4);
               at+=written;

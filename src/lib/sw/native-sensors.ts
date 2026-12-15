@@ -45,6 +45,7 @@ interface SensorsPlugin {
   requestActivity(): Promise<{ granted: boolean }>;
   setInputPreference(options:{preference:"auto"|"headset"|"phone"}): Promise<{selected:string}>;
   startAnalysis(): Promise<NativeResult>;
+  enableAmbientTexture(options:{captureEpoch:number}):Promise<{enabled:boolean}>;
   setBatteryMode(options:{mode:Settings["batteryMode"]}): Promise<{configured:boolean;mode:string}>;
   startMicrophoneProbe(): Promise<NativeResult>;
   stopMicrophoneProbe(): Promise<NativeResult>;
@@ -428,6 +429,19 @@ export function installNativeSensorAdapters(): void {
             activeLiveCaptureEpoch=result.captureEpoch;
             admittedMicCommand=epoch;
             ambientEpoch++;
+            const captureEpoch=result.captureEpoch;
+            // No consent travels with an unconfirmed START. Only the
+            // current live owner can enable the optional texture afterward.
+            const textureAllowed=()=>{
+              const s=getSettingsSnapshot();
+              return !cancelled()&&activeLiveCaptureEpoch===captureEpoch&&
+                admittedMicCommand===epoch&&s.useOfEnvironmentSounds==="mixProcessed"&&
+                s.processedAmbientConsent===true&&!s.musicOnlyMode;
+            };
+            if(textureAllowed())void Promise.resolve().then(()=>{
+              if(textureAllowed())return native.enableAmbientTexture({captureEpoch});
+              return undefined;
+            }).catch(()=>undefined);
             return {ok:true as const,value:undefined};
           }catch(e){
             // Do not release an independent step stream, or issue a redundant

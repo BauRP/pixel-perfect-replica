@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {musicSettingsRevisionKey} from "../lib/sw/music-preferences";
-import {DEFAULT_SETTINGS} from "../lib/sw/settings";
+import {DEFAULT_SETTINGS,migrateSettings} from "../lib/sw/settings";
 describe("musical request revision",()=>{
   it("ignores unrelated UI/call preferences and equivalent map ordering",()=>{
     const s={...DEFAULT_SETTINGS,dislikes:{"i1-01":"excluded" as const,"g01-s01":"notPreferred" as const}};
@@ -12,4 +12,15 @@ describe("musical request revision",()=>{
       expect(musicSettingsRevisionKey(s)).not.toBe(base);
     }
   });
+});
+
+it("never treats an old mixProcessed selection as explicit texture consent",()=>{
+  const old=migrateSettings({useOfEnvironmentSounds:"mixProcessed"});
+  expect(old.useOfEnvironmentSounds).toBe("mixProcessed");
+  expect(old.processedAmbientConsent).toBe(false);
+  const confirmed=migrateSettings({...old,processedAmbientConsent:true});
+  expect(confirmed.processedAmbientConsent).toBe(true);
+  expect(musicSettingsRevisionKey(confirmed)).not.toBe(musicSettingsRevisionKey(old));
+  expect(migrateSettings({...confirmed,musicOnlyMode:true}).processedAmbientConsent).toBe(false);
+  expect(migrateSettings({...confirmed,useOfEnvironmentSounds:"controlOnly"}).processedAmbientConsent).toBe(false);
 });

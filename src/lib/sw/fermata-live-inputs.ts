@@ -77,6 +77,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let lastRoute=getSettingsSnapshot().microphonePreference;
   let lastAuto=getSettingsSnapshot().autoAudioRouting;
   let lastMusicOnly=getSettingsSnapshot().musicOnlyMode;
+  const textureConsent=(s:Settings)=>s.useOfEnvironmentSounds==="mixProcessed"&&s.processedAmbientConsent===true&&!s.musicOnlyMode;
+  let lastTextureConsent=textureConsent(getSettingsSnapshot());
   let lastMusicKey=musicSettingsRevisionKey(getSettingsSnapshot());
   const revokeEvidence=()=>{
     // A confirmed sensor belongs to this live epoch. Release it now even if
@@ -289,7 +291,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       const settings=getSettingsSnapshot();
       const key=musicSettingsRevisionKey(settings);
       if(key!==lastMusicKey){revision++;lastMusicKey=key;}
-      const modeChanged=lastMusicOnly!==settings.musicOnlyMode;
+      const textureChanged=lastTextureConsent!==textureConsent(settings);
+      const modeChanged=lastMusicOnly!==settings.musicOnlyMode||textureChanged;
       const routeChanged=lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting;
       if(modeChanged)revokeEvidence();
       if(requested&&captureEnabled){
@@ -333,6 +336,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       }
       lastRoute=settings.microphonePreference;lastAuto=settings.autoAudioRouting;
       lastMusicOnly=settings.musicOnlyMode;
+      lastTextureConsent=textureConsent(settings);
     }));
     if(adapters.environment.observeCaptureEnded){
       micEndObserved=subscribeOptional(()=>adapters.environment.observeCaptureEnded!(()=>{

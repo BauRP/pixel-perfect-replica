@@ -34,6 +34,8 @@ export interface Settings {
   activityMode: ActivityMode;
   segmentSeconds: 120;
   useOfEnvironmentSounds: EnvSoundUse;
+  /** Separate opt-in for the playback-only irreversible ambient texture. */
+  processedAmbientConsent?: boolean;
   stepsInfluence: StepsInfluence;
   afterCallAutoResume: boolean;
   batteryMode: BatteryMode;
@@ -66,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   activityMode: "auto",
   segmentSeconds: 120,
   useOfEnvironmentSounds: "controlOnly",
+  processedAmbientConsent: false,
   stepsInfluence: "normal",
   afterCallAutoResume: true,
   batteryMode: "auto",
@@ -124,6 +127,7 @@ export function migrateSettings(raw: unknown): Settings {
     activityMode: oneOf(r.activityMode, ["auto", "walking", "running", "rest", "transport"] as const, d.activityMode),
     segmentSeconds: 120,
     useOfEnvironmentSounds: oneOf(r.useOfEnvironmentSounds, ["controlOnly", "mixProcessed"] as const, d.useOfEnvironmentSounds),
+    processedAmbientConsent: r.useOfEnvironmentSounds==="mixProcessed"&&r.processedAmbientConsent===true&&r.musicOnlyMode!==true,
     stepsInfluence: oneOf(r.stepsInfluence, ["weak", "normal", "active"] as const, d.stepsInfluence),
     afterCallAutoResume: typeof r.afterCallAutoResume === "boolean" ? r.afterCallAutoResume : d.afterCallAutoResume,
     batteryMode: oneOf(r.batteryMode, ["auto", "maxPerformance"] as const, d.batteryMode),
@@ -245,6 +249,8 @@ export function hydrateSettings() {
 
 export function updateSettings(fn: (s: Settings) => Settings) {
   state = fn(state);
+  if(state.musicOnlyMode||state.useOfEnvironmentSounds!=="mixProcessed")
+    state={...state,processedAmbientConsent:false};
   saveSettings(browserStorage(), state);
   emit();
 }

@@ -5,6 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 target=android/app/src/main/java/kz/soundworld/ar
 mkdir -p "$target"
 cp native/android/SoundWorldSensorsPlugin.java "$target/SoundWorldSensorsPlugin.java"
+cp native/android/SoundWorldAmbientTexture.java "$target/SoundWorldAmbientTexture.java"
 cp native/android/SoundWorldStepTime.java "$target/SoundWorldStepTime.java"
 cp native/android/SoundWorldMicResampler.java "$target/SoundWorldMicResampler.java"
 cp native/android/SoundWorldCapturePolicy.java "$target/SoundWorldCapturePolicy.java"
