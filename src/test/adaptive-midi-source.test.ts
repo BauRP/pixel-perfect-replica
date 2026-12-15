@@ -559,3 +559,19 @@ it("admits only original selected drum keys across the whole decoded batch",asyn
   const kit=make([36,42]);expect(await kit.next()).toEqual(drum(36));
   await expect(make([42]).next()).rejects.toThrow("выбранные ударные");
 });
+
+it("rejects excluded drum keys in a later cut even with a full-kit favorite",async()=>{
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:["g02-s01"],favoriteInstrumentIds:["i5-01"],
+    dislikes:{"i5-03":"excluded" as const}};
+  const planner=new MusicControlPlanner();
+  const inputs={currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,1000),
+    currentFavorites:()=>[],revision:()=>0};
+  const drum=(pitch:number)=>({durationUs:60_000_000,notes:[{
+    track:0,channel:9,program:0,pitch,velocity:80,startUs:0,endUs:60_000_000,
+  }]});
+  const make=(pitches:number[])=>new AdaptiveMidiSource({generate:async()=>({kind:"fermata-score-batch",scores:pitches.map(drum)})},inputs);
+  await expect(make([36,38]).next()).rejects.toThrow("excluded drum key 38");
+  const accepted=make([36,42]);
+  expect(await accepted.next()).toEqual(drum(36));
+  expect(await accepted.next()).toEqual(drum(42));
+});

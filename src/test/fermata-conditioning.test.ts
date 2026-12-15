@@ -349,6 +349,33 @@ it("admits eight conditional GM drum families without inventing model tokens",()
   expect(result.value.tokens.filter(t=>t==="<DRUM_TRACK>")).toHaveLength(1);
   const kit=buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i5-01","i5-02"]}));
   expect(kit.ok&&kit.value.restrictDrumKeys).toBe(false);
-  expect(buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i5-02"],dislikes:{"i5-03":"excluded"}})).ok).toBe(false);
+  const kickOnly=buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i5-02"],dislikes:{"i5-03":"excluded"}}));
+  expect(kickOnly.ok&&kickOnly.value.excludedDrumKeys).toEqual([38,40]);
+  expect(kickOnly.ok&&kickOnly.value.restrictDrumKeys).toBe(true);
+  expect(buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i5-02"],dislikes:{"i5-09":"excluded"}})).ok).toBe(false);
   for(const id of ["i5-09","i5-11"])expect(hasFermataInstrumentMapping(id)).toBe(false);
+});
+
+it("preserves selected percussion during rotation and admits exact disjoint exclusions",()=>{
+  const ids=["i1-01","i1-03","i1-05","i3-01","i3-02","i3-03","i6-06","i5-02","i5-06"];
+  const request=mk({...active(),favoriteInstrumentIds:ids,dislikes:{"i5-03":"excluded"}});
+  const heard=new Set<number>();
+  for(let i=0;i<7;i++){
+    const h=buildFermataConditioning(request,i);
+    if(!h.ok)throw Error(h.reason);
+    expect(h.value.programs).toHaveLength(5);
+    expect(h.value.drums).toBe(true);
+    expect(h.value.drumFamilies?.map(f=>f.id)).toEqual(["i5-02","i5-06"]);
+    expect(h.value.excludedDrumKeys).toEqual([38,40]);
+    expect(Object.isFrozen(h.value.excludedDrumKeys)).toBe(true);
+    h.value.programs.forEach(p=>heard.add(p));
+  }
+  expect(heard.size).toBe(7);
+  expect(buildFermataConditioning({...request,excludedInstruments:["i5-02"]}).ok).toBe(false);
+  const kit=buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i5-01"],dislikes:{"i5-03":"excluded"}}));
+  expect(kit.ok&&kit.value.drums).toBe(true);
+  expect(kit.ok&&kit.value.restrictDrumKeys).toBe(false);
+  expect(kit.ok&&kit.value.excludedDrumKeys).toEqual([38,40]);
+  const unknown=buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i5-01"],dislikes:{"i5-09":"excluded"}}));
+  expect(unknown.ok).toBe(false);
 });

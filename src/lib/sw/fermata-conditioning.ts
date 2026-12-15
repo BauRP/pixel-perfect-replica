@@ -25,6 +25,8 @@ export type FermataHeader = Readonly<{
   /** Local admission policy only; no new original tokenizer symbols. */
   drumFamilies?:readonly Readonly<{id:string;keys:readonly number[]}>[];
   restrictDrumKeys?:boolean;
+  /** Exact corrected GM keys banned by explicit user exclusions. */
+  excludedDrumKeys?:readonly number[];
 }>;
 export type FermataHeaderResult =
   | {ok:true;value:FermataHeader}
@@ -352,7 +354,16 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   if(exclusions.has("i2-01")||exclusions.has("i2-02")){
     excludedPrograms.add(38);excludedPrograms.add(89);
   }
-  const kitExcluded=[...exclusions].some(id=>id==="i2-07"||id==="i7-04"||/^i5-(0[1-9]|1[01])$/.test(id));
+  // A known exact family can be excluded independently when the user
+  // explicitly requests percussion. Automatic plans retain the conservative
+  // kit-wide exclusion, and unknown/whole-kit exclusions always ban the kit.
+  const explicit=request.preferredInstruments.length>0;
+  const explicitPercussion=request.preferredInstruments.some(id=>GM_BY_ID[id]==="drums");
+  const excludedDrumKeys=Object.freeze([...new Set([...exclusions]
+    .flatMap(id=>DRUM_FAMILY_KEYS[id]??[]))].sort((a,b)=>a-b));
+  const kitExcluded=[...exclusions].some(id=>id==="i2-07"||id==="i7-04"||
+    (/^i5-(0[1-9]|1[01])$/.test(id)&&
+      (!explicitPercussion||!hasConditionalFermataDrumMapping(id))));
   const canUse=(id:string)=>{
     const program=GM_BY_ID[id];
     return !exclusions.has(id)&&program!==undefined&&
@@ -361,11 +372,11 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   // Use the same actual GM plan for diversity and for the final header.
   // Excluded instruments, aliases and explicit favorites can make different
   // UI subgenres identical to the model; do not spend separate turns on them.
-  const explicit=request.preferredInstruments.length>0;
   const selectedDrumFamilies=[...new Set(request.preferredInstruments.filter(hasConditionalFermataDrumMapping))];
-  // Keep the prior conservative kit-wide exclusion; never silently drop a
-  // specifically requested family because another percussion item is banned.
-  if(selectedDrumFamilies.length&&kitExcluded)
+  const bannedKeys=new Set(excludedDrumKeys);
+  // Never accept a contradictory exact choice or an unresolvable kit ban.
+  if(selectedDrumFamilies.length&&(kitExcluded||selectedDrumFamilies.some(id=>
+    DRUM_FAMILY_KEYS[id]!.some(key=>bannedKeys.has(key)))))
     return {ok:false,reason:"Выбранные ударные конфликтуют с исключением барабанной установки или её частей"};
   if(explicit&&request.preferredInstruments.some(id=>GM_BY_ID[id]===undefined))
     return {ok:false,reason:"Любимый инструмент не имеет подтверждённого соответствия General MIDI"};
@@ -402,14 +413,22 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     // Rotate six distinct confirmed GM parts, not duplicate UI aliases.
     const distinctParts=permittedInstruments.filter((part,i,all)=>
       all.findIndex(other=>GM_BY_ID[other]===GM_BY_ID[part])===i);
-    const offset=distinctParts.length>6?(sequenceIndex*6)%distinctParts.length:0;
-    const rotated=[...distinctParts.slice(offset),...distinctParts.slice(0,offset)];
+    // Specific drum families are a per-composition contract. Reserve one
+    // of the existing six slots, then rotate the five melodic slots fairly.
+    // Otherwise a family near the end of a long favorite list disappears.
+    const mandatoryDrum=explicit&&selectedDrumFamilies.length
+      ?distinctParts.find(part=>GM_BY_ID[part]==="drums"):undefined;
+    const rotatable=mandatoryDrum
+      ?distinctParts.filter(part=>GM_BY_ID[part]!=="drums"):distinctParts;
+    const slots=mandatoryDrum?5:6;
+    const offset=rotatable.length>slots?(sequenceIndex*slots)%rotatable.length:0;
+    const rotated=[...rotatable.slice(offset),...rotatable.slice(0,offset)];
     const preferredParts=permittedInstruments.filter(part=>{
       const program=GM_BY_ID[part];
       return program!==undefined&&!weakInstruments.has(part)&&!weakPrograms.has(program);
     });
     const softParts=permittedInstruments.filter(part=>!preferredParts.includes(part));
-    const prioritized=explicit?rotated.slice(0,6):
+    const prioritized=explicit?[...rotated.slice(0,slots),...(mandatoryDrum?[mandatoryDrum]:[])]:
       preferredParts.length===0||sequenceIndex%4===3?[...preferredParts,...softParts]:preferredParts;
     const programs=[...new Set(prioritized.map(part=>GM_BY_ID[part]).filter((p):p is number=>typeof p==="number"))];
     const drums=prioritized.some(part=>GM_BY_ID[part]==="drums");
@@ -481,10 +500,11 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     mode,numerator:4,denominator:4,programs,drums,
   });
   if(!header.ok)return header;
-  if(drums&&selectedDrumFamilies.length){
+  if(drums&&(selectedDrumFamilies.length||excludedDrumKeys.length)){
     const drumFamilies=Object.freeze(selectedDrumFamilies.map(id=>Object.freeze({id,keys:DRUM_FAMILY_KEYS[id]!})));
     return {ok:true,selectedGenreId:preferred,value:Object.freeze({...header.value,drumFamilies,
-      restrictDrumKeys:!request.preferredInstruments.includes("i5-01")})};
+      restrictDrumKeys:selectedDrumFamilies.length>0&&!request.preferredInstruments.includes("i5-01"),
+      ...(excludedDrumKeys.length?{excludedDrumKeys}:{})})};
   }
   return {...header,selectedGenreId:preferred};
 }

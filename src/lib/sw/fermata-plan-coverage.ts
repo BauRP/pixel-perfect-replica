@@ -23,11 +23,14 @@ export function missingFermataPlanParts(
  * A selected family must really occur. Without a full-kit favorite, all
  * other drum keys are rejected. Never delete, remap or manufacture notes. */
 export function fermataDrumSelectionProblems(header:Readonly<FermataHeader>,keys:ReadonlySet<number>):readonly string[]{
-  const families=header.drumFamilies;
-  if(!families?.length)return [];
+  const families=header.drumFamilies??[];
   const problems:string[]=[];
   for(const family of families){
     if(!family.keys.some(key=>keys.has(key)))problems.push("missing "+family.id);
+  }
+  // A full kit favorite does not override a specific hard exclusion.
+  for(const key of header.excludedDrumKeys??[]){
+    if(keys.has(key))problems.push("excluded drum key "+key);
   }
   if(header.restrictDrumKeys){
     const allowed=new Set(families.flatMap(f=>f.keys));

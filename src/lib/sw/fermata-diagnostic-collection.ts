@@ -152,8 +152,12 @@ export async function collectFermataPlayableResult<T>(
       throw Error("Fermata complete score lacks original EOS");
     const durationUs=Math.round(timeline.durationTicks*60_000_000/(24*timeline.tempoBpm));
     const missing=requireAllPlanned?missingFermataPlanParts(header,timeline.notes):[];
-    const drumProblems=header.drumFamilies?.length?fermataDrumSelectionProblems(header,
-      new Set(timeline.notes.filter(n=>n.channel===9).map(n=>n.pitch))):[];
+    const drumKeys=new Set<number>();
+    if(header.drumFamilies?.length||header.excludedDrumKeys?.length){
+      // Avoid two temporary arrays of the full original note sequence.
+      for(const note of timeline.notes)if(note.channel===9)drumKeys.add(note.pitch);
+    }
+    const drumProblems=fermataDrumSelectionProblems(header,drumKeys);
     let rejection:Error;
     // A structurally valid EOS with only rests is a rejected musical
     // candidate, not a broken decoder. It can use the same ONE bounded

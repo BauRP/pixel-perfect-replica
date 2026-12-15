@@ -342,3 +342,17 @@ it("retries a complete original candidate with the wrong corrected drum key with
     async()=>{throw Error("must not admit");})).rejects.toThrow("selected percussion");
   expect(rejectedCalls).toBe(2);
 });
+
+it("rejects specifically excluded percussion from a full-kit original candidate before decode",async()=>{
+  const h=createFermataHeader({genre:"popular",ensemble:"solo",tempoBpm:90,keySignature:0,
+    mode:"major",numerator:3,denominator:4,programs:[],drums:true});
+  if(!h.ok)throw Error(h.reason);
+  const selected=Object.freeze({...h.value,excludedDrumKeys:[38,40]});
+  const candidate=(pitch:number)=>[...Array.from({length:30},()=>testBar.map(t=>t==="<PITCH_60>"?`<DRUM_NOTE_${pitch+1}>`:t)).flat(),"<EOS>"];
+  let calls=0,admitted=0;
+  const result=await collectFermataPlayableResult(selected,async()=>candidate(++calls===1?38:36),signal(),true,
+    async(raw,timeline)=>{admitted++;return {raw,keys:new Set(timeline.notes.map(n=>n.pitch))};});
+  expect(calls).toBe(2);expect(admitted).toBe(1);expect([...result.keys]).toEqual([36]);
+  await expect(collectFermataPlayableResult(selected,async()=>candidate(40),signal(),true,
+    async()=>{throw Error("must not admit");})).rejects.toThrow("excluded drum key 40");
+});
