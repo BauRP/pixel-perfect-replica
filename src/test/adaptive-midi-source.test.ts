@@ -656,3 +656,20 @@ it("rejects a generated synth part without the chosen technique before any audio
   await expect(make(false).source.next()).rejects.toThrow("arpeggio");
   const accepted=make(true);expect(await accepted.source.next()).toEqual(accepted.score);
 });
+
+
+it("passes differentiated soundtrack requests to the actual generator with the same favorite",async()=>{
+  const ids=["g09-s01","g09-s03","g09-s05","g09-s06","g09-s07"];
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"],mood:0,diversity:"experimental" as const};
+  const planner=new MusicControlPlanner();
+  const inputs={currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,1000),currentFavorites:()=>[],revision:()=>0};
+  const original={durationUs:60_000_000,notes:[{track:0,channel:0,program:0,pitch:60,velocity:80,startUs:0,endUs:60_000_000}]};
+  const keys:string[]=[];
+  const source=new AdaptiveMidiSource({generate:async(_request,_signal,header)=>{
+    keys.push(header.tokens.find(token=>token.startsWith("<KEY_"))!);
+    expect(header.programs).toEqual([0]);
+    return original;
+  }},inputs);
+  for(const id of ids){const score=await source.next();expect(score).toEqual(original);expect(source.genreFor(score)).toBe(id);}
+  expect(keys).toEqual(["<KEY_0:none>","<KEY_0:minor>","<KEY_0:lydian>","<KEY_0:major>","<KEY_0:dorian>"]);
+});

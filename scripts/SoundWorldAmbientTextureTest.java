@@ -12,7 +12,7 @@ public class SoundWorldAmbientTextureTest {
     check(SoundWorldAmbientTexture.parameters(1000,7,9)==0,"one window");
     SoundWorldAmbientTexture.observe(rain,samples,2000,7,9,1,2,()->true);
     int params=SoundWorldAmbientTexture.parameters(2000,7,9);
-    check(params==22,"coarse parameters");
+    check(params==122,"coarse rain parameters");
     check(SoundWorldAmbientTexture.parameters(2000,8,9)==0,"foreign owner");
     check(SoundWorldAmbientTexture.parameters(2000,7,10)==0,"foreign start");
     check(SoundWorldAmbientTexture.parameters(6501,7,9)==0,"expired");
@@ -23,6 +23,17 @@ public class SoundWorldAmbientTextureTest {
     check(mixer.mix(original,0,original.length,scratch,params)==original.length,"mixed length");
     check(Arrays.equals(original,copy),"original mutated");
     check(!Arrays.equals(original,scratch),"no actual texture");
+    byte[] rainPcm=scratch.clone(),windPcm=new byte[original.length];
+    SoundWorldAmbientTexture.clear();
+    Map<String,Float> wind=Map.of("Wind",.92f);
+    SoundWorldAmbientTexture.observe(wind,samples,1000,7,9,1,2,()->true);
+    SoundWorldAmbientTexture.observe(wind,samples,2000,7,9,1,2,()->true);
+    int windParams=SoundWorldAmbientTexture.parameters(2000,7,9);
+    check(windParams==222,"coarse wind parameters");
+    check(new SoundWorldAmbientTexture.Mixer().mix(original,0,original.length,windPcm,windParams)==original.length,"wind texture");
+    check(!Arrays.equals(rainPcm,windPcm),"rain and wind must produce different PCM");
+    SoundWorldAmbientTexture.observe(Map.of("Rain",.91f,"Wind",.3f),samples,2500,7,9,1,2,()->true);
+    check(SoundWorldAmbientTexture.parameters(2500,7,9)==0,"ambiguous class veto");
     Arrays.fill(original,(byte)0);
     mixer.mix(original,0,original.length,scratch,params);
     check(Arrays.equals(original,scratch),"silence created audio");

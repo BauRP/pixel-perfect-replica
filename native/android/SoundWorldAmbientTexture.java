@@ -38,7 +38,7 @@ public final class SoundWorldAmbientTexture {
       Float value=item.getValue();
       if(value==null||!Float.isFinite(value)||value<0.18f||value>1f)continue;
       int k=kind(item.getKey());
-      if(k==0){clear();return;}
+      if(k==0||(selected!=0&&selected!=k)){clear();return;}
       if(value>strongest){strongest=value;selected=k;}
     }
     if(selected==0||strongest<0.80f){clear();return;}
@@ -68,7 +68,7 @@ public final class SoundWorldAmbientTexture {
   public static synchronized int parameters(long now,int session,int start){
     if(activeAt<0||now<activeAt||now-activeAt>FRESH_MS||
        candidateSession!=session||candidateStart!=start)return 0;
-    return activeLevel*10+activeBrightness;
+    return candidateKind*100+activeLevel*10+activeBrightness;
   }
   public static final class Mixer {
     private int noise=0x1c93e8a7;
@@ -86,12 +86,15 @@ public final class SoundWorldAmbientTexture {
     public int mix(byte[] source,int at,int length,byte[] scratch,int params){
       if(params==0||at<0||length<4||length%4!=0||length>scratch.length||
           at>source.length-length)return 0;
-      int level=params/10,brightness=params%10;
-      if(level<1||level>3||brightness<1||brightness>2)return 0;
+      int kind=params/100,level=(params/10)%10,brightness=params%10;
+      if((kind!=1&&kind!=2)||level<1||level>3||brightness<1||brightness>2)return 0;
       for(int i=0;i<length;i+=4){
         int raw=nextNoise();
-        low+=(raw-low)/8;
-        int texture=brightness==1?low:(raw+low)/2;
+        // Rain has a finer, brighter grain; wind has a slower low-frequency
+        // texture. Both are independent noise, never a replay of microphone PCM.
+        low+=(raw-low)/(kind==1?8:64);
+        int texture=kind==1?(brightness==1?(raw+low)/2:raw):
+            (brightness==1?low:(raw+low*7)/8);
         for(int channel=0;channel<4;channel+=2){
           int original=sample(source,at+i+channel);
           // <= 3.75% of each real musical sample, never creates sound in silence.

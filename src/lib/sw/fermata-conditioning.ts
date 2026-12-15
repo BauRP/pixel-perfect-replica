@@ -203,8 +203,13 @@ export function hasFermataInstrumentMapping(id:string):boolean {
 const SUBGENRE_MODE:Readonly<Partial<Record<string,FermataMode>>>=Object.freeze({
   "g06-s05":"dorian", // modal jazz
   "g07-s01":"mixolydian", // delta blues
+  "g07-s03":"minor", // minor electric blues profile
+  "g07-s07":"dorian", // modal blues-rock profile
   "g07-s08":"major", // piano blues
   "g09-s03":"minor", // suspense
+  "g09-s05":"lydian", // bright fantasy score profile
+  "g09-s06":"major", // documentary score profile
+  "g09-s07":"dorian", // atmospheric score profile
   "g10-s01":"minor", // dark ambient
   "g10-s05":"major", // meditative ambient
   "g10-s07":"lydian", // new age

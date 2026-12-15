@@ -449,7 +449,10 @@ class FermataNativeContract(unittest.TestCase):
     def test_input_hotplug_and_stop_revoke_queued_evidence(self):
         sensors=src("native/android/SoundWorldSensorsPlugin.java")
         adapter=src("src/lib/sw/native-sensors.ts")
-        self.assertIn('if(inputChanged)event.put("routeGeneration",micRouteGeneration.incrementAndGet())',sensors)
+        hotplug=sensors.split("if(inputChanged){",1)[1].split("}",1)[0]
+        self.assertIn('event.put("routeGeneration",micRouteGeneration.incrementAndGet())',hotplug)
+        self.assertIn("SoundWorldAmbientTexture.clear()",hotplug)
+        self.assertLess(sensors.index("if(inputChanged){"),sensors.index('notifyListeners("audioRouteChanged", event)'))
         self.assertIn('event.put("routeGeneration",stoppedGeneration)',sensors)
         self.assertIn("acceptMicEvidence(value,floor,Date.now(),maxAge)",adapter)
         self.assertIn('observeMicEvidence<RawSound>("yamnet",12000',adapter)

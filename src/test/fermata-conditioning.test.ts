@@ -499,3 +499,27 @@ it("admits electronic percussion and real pattern favorites with immutable manda
   expect(buildFermataConditioning({...req,excludedInstruments:["i5-01"]}).ok).toBe(false);
   expect(buildFermataConditioning(mk({...active(),favoriteInstrumentIds:["i2-07"]})).ok).toBe(true);
 });
+
+
+it("rotates five distinct blues and five distinct soundtrack requests for a single favorite",()=>{
+  const groups=[
+    {ids:["g07-s01","g07-s02","g07-s03","g07-s07","g07-s08"],modes:["mixolydian","none","minor","dorian","major"]},
+    {ids:["g09-s01","g09-s03","g09-s05","g09-s06","g09-s07"],modes:["none","minor","lydian","major","dorian"]},
+  ];
+  for(const {ids,modes} of groups){
+    const request={...mk({...active(),chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"]}),
+      diversity:"experimental" as const,mood:0,directorEffects:[]};
+    for(let i=0;i<10;i++){
+      const result=buildFermataConditioning(request,i);
+      if(!result.ok)throw Error(result.reason);
+      expect(result.selectedGenreId).toBe(ids[i%5]);
+      expect(result.value.tokens).toContain(`<KEY_0:${modes[i%5]}>`);
+      expect(result.value.programs).toEqual([0]);
+      expect(result.value.tokens).toContain(`<TEMPO_${request.compositionBpm}>`);
+    }
+    const overridden=buildFermataConditioning({...request,mood:3},4);
+    if(!overridden.ok)throw Error(overridden.reason);
+    expect(overridden.selectedGenreId).toBe(ids[0]);
+    expect(overridden.value.tokens).toContain("<KEY_0:major>");
+  }
+});
