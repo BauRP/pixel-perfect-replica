@@ -201,6 +201,37 @@ export function hasFermataInstrumentMapping(id:string):boolean {
 /** Optional style guidance using original modal tokens, not a claim of
  * acoustic genre recognition. Explicit mood and live scene modes win. */
 const SUBGENRE_MODE:Readonly<Partial<Record<string,FermataMode>>>=Object.freeze({
+  // Curated profiles, not acoustic genre guarantees.
+  "g01-s02":"major",
+  "g01-s03":"lydian",
+  "g01-s05":"mixolydian",
+  "g01-s06":"phrygian",
+  "g01-s07":"dorian",
+  "g02-s02":"dorian",
+  "g02-s03":"lydian",
+  "g02-s04":"minor",
+  "g02-s05":"phrygian",
+  "g02-s06":"major",
+  "g03-s02":"minor",
+  "g03-s04":"dorian",
+  "g03-s06":"lydian",
+  "g03-s07":"phrygian",
+  "g03-s08":"mixolydian",
+  "g04-s02":"dorian",
+  "g04-s03":"minor",
+  "g04-s04":"major",
+  "g04-s05":"mixolydian",
+  "g04-s06":"lydian",
+  "g05-s02":"major",
+  "g05-s04":"lydian",
+  "g05-s05":"mixolydian",
+  "g05-s06":"dorian",
+  "g05-s07":"phrygian",
+  "g11-s02":"dorian",
+  "g11-s03":"minor",
+  "g11-s05":"major",
+  "g11-s06":"lydian",
+  "g11-s08":"mixolydian",
   "g06-s02":"minor", // minor bebop profile
   "g06-s03":"major", // cool jazz profile
   "g06-s05":"dorian", // modal jazz

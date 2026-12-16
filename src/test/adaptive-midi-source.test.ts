@@ -691,3 +691,23 @@ it("rejects a decoded automatic koto or sitar composition that omits its definin
     expect(await accepted.next()).toEqual(part(program));
   }
 });
+
+
+it("passes differentiated rock and electronic requests to the generator with unchanged piano and tempo",async()=>{
+  const groups=[{"ids":["g02-s01","g02-s02","g02-s03","g02-s04","g02-s05","g02-s06"],"modes":["none","dorian","lydian","minor","phrygian","major"]},{"ids":["g05-s01","g05-s02","g05-s04","g05-s05","g05-s06","g05-s07"],"modes":["none","major","lydian","mixolydian","dorian","phrygian"]}];
+  for(const {ids,modes} of groups){
+    const settings={...DEFAULT_SETTINGS,chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"],mood:0,diversity:"experimental" as const};
+    const planner=new MusicControlPlanner();
+    const inputs={currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,1000),currentFavorites:()=>[],revision:()=>0};
+    const original={durationUs:60_000_000,notes:[{track:0,channel:0,program:0,pitch:60,velocity:80,startUs:0,endUs:60_000_000}]};
+    const keys:string[]=[];
+    const source=new AdaptiveMidiSource({generate:async(request,_signal,header)=>{
+      keys.push(header.tokens.find(token=>token.startsWith("<KEY_"))!);
+      expect(header.programs).toEqual([0]);expect(header.drums).toBe(false);
+      expect(header.tokens).toContain(`<TEMPO_${request.compositionBpm}>`);
+      return original;
+    }},inputs);
+    for(const id of ids){const score=await source.next();expect(score).toEqual(original);expect(source.genreFor(score)).toBe(id);}
+    expect(keys).toEqual(modes.map(mode=>`<KEY_0:${mode}>`));
+  }
+});

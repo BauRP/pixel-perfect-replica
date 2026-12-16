@@ -566,3 +566,26 @@ it("rotates five jazz and five classical original profiles with the same piano",
     expect(overridden.selectedGenreId).toBe(ids[0]);
   }
 });
+
+
+it("rotates six original modal requests within six additional genre families",()=>{
+  const groups=[{"ids":["g01-s01","g01-s02","g01-s03","g01-s05","g01-s06","g01-s07"],"modes":["none","major","lydian","mixolydian","phrygian","dorian"]},{"ids":["g02-s01","g02-s02","g02-s03","g02-s04","g02-s05","g02-s06"],"modes":["none","dorian","lydian","minor","phrygian","major"]},{"ids":["g03-s01","g03-s02","g03-s04","g03-s06","g03-s07","g03-s08"],"modes":["none","minor","dorian","lydian","phrygian","mixolydian"]},{"ids":["g04-s01","g04-s02","g04-s03","g04-s04","g04-s05","g04-s06"],"modes":["none","dorian","minor","major","mixolydian","lydian"]},{"ids":["g05-s01","g05-s02","g05-s04","g05-s05","g05-s06","g05-s07"],"modes":["none","major","lydian","mixolydian","dorian","phrygian"]},{"ids":["g11-s01","g11-s02","g11-s03","g11-s05","g11-s06","g11-s08"],"modes":["none","dorian","minor","major","lydian","mixolydian"]}];
+  for(const {ids,modes} of groups){
+    const req={...mk({...active(),chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"]}),diversity:"experimental" as const,mood:0,directorEffects:[]};
+    for(let i=0;i<ids.length*2;i++){
+      const result=buildFermataConditioning(req,i);
+      if(!result.ok)throw Error(result.reason);
+      expect(result.selectedGenreId).toBe(ids[i%ids.length]);
+      expect(result.value.tokens).toContain(`<KEY_0:${modes[i%ids.length]}>`);
+      expect(result.value.programs).toEqual([0]);
+      expect(result.value.drums).toBe(false);
+      expect(result.value.tokens).toContain(`<TEMPO_${req.compositionBpm}>`);
+    }
+    for(const variant of [{mood:3,directorEffects:[],mode:"major"},{mood:0,directorEffects:["wind-air"],mode:"lydian"}]){
+      const result=buildFermataConditioning({...req,mood:variant.mood,directorEffects:variant.directorEffects},4);
+      if(!result.ok)throw Error(result.reason);
+      expect(result.selectedGenreId).toBe(ids[0]);
+      expect(result.value.tokens).toContain(`<KEY_0:${variant.mode}>`);
+    }
+  }
+});
