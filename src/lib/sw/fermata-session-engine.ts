@@ -2,7 +2,7 @@
  * Deliberately NOT installed by installNativeFermataAdapter: independent
  * production admission is still missing. No diagnostic decoder is accepted.
  */
-import {getAdapters,unavailableAdapters,withTimeout,type MusicEngine,type Result,type SessionState,type ClipMeta} from "./engine";
+import {getAdapters,unavailableAdapters,withTimeout,type MusicEngine,type Result,type SessionState,type ClipMeta,type StartupTiming} from "./engine";
 import {effectiveDirections,getSettingsSnapshot,type Settings} from "./settings";
 import {buildFermataConditioning} from "./fermata-conditioning";
 import {buildMusicRequest} from "./music-preferences";
@@ -29,6 +29,9 @@ type Owner={
   everAudible?:boolean;
   admitted?:boolean;
   startupDeadline:number;
+  startupStarted:number;
+  startupDurations:Map<FirstSoundStage,number>;
+  startupMeasured?:true;
   startupTimedOut?:boolean;
   startupStage?:FirstSoundStage;
   startupStageSince?:number;
@@ -61,6 +64,23 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
   let lastFailure:string|undefined;
   let startupStage:FirstSoundStage|null=null;
   const startupListeners=new Set<(stage:FirstSoundStage|null)=>void>();
+  let lastTiming:StartupTiming|null=null;
+  const recordStage=(current:Owner,now:number)=>{
+    if(current.startupStage===undefined||current.startupStageSince===undefined||
+       !Number.isFinite(now)||now<current.startupStageSince)return;
+    const stage=current.startupStage;
+    current.startupDurations.set(stage,(current.startupDurations.get(stage)??0)+now-current.startupStageSince);
+  };
+  const finishTiming=(current:Owner,outcome:StartupTiming["outcome"])=>{
+    if(owner!==current||current.startupMeasured)return;
+    current.startupMeasured=true;
+    const now=performance.now();
+    if(!Number.isFinite(now)||now<current.startupStarted)return;
+    recordStage(current,now);
+    lastTiming=Object.freeze({outcome,elapsedMs:Math.round(now-current.startupStarted),
+      stages:Object.freeze([...current.startupDurations].map(([stage,elapsed])=>
+        Object.freeze({stage,elapsedMs:Math.round(elapsed)})))});
+  };
   const publishStartup=(stage:FirstSoundStage|null)=>{
     if(startupStage===stage)return;
     startupStage=stage;
@@ -79,10 +99,10 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     if(owner!==current||current.abort.signal.aborted||current.everAudible)return false;
     if(!timerExpired&&performance.now()<current.startupDeadline)return false;
     current.startupTimedOut=true;clearStartup(current);
-    current.abort.abort();publish("ERROR",firstSoundTimeoutMessage(current));
+    finishTiming(current,"timeout");current.abort.abort();publish("ERROR",firstSoundTimeoutMessage(current));
     return true;
   };
-  const confirmFirstSound=(current:Owner)=>{current.everAudible=true;clearStartup(current);publishStartup(null);};
+  const confirmFirstSound=(current:Owner)=>{current.everAudible=true;clearStartup(current);finishTiming(current,"confirmed");publishStartup(null);};
   type Playback=Parameters<Parameters<MusicEngine["observePlaybackState"]>[0]>[0];
   const playbackListeners=new Set<(p:Playback)=>void>();
   const playbackAt=(frames:number):Playback=>({positionSec:((frames-1)%(120*48000)+1)/48000,segmentSec:120});
@@ -195,7 +215,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     if(!current.abort.signal.aborted||target==="IDLE")current.target=target;
     delete current.controls;delete current.retained;delete current.holdState;
     clearStartup(current);delete current.startupTimedOut;
-    current.abort.abort();
+    finishTiming(current,"cancelled");current.abort.abort();
     publish("RECOVERING");
     return withTimeout(current.done,4000);
   };
@@ -204,7 +224,9 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     const abort=new AbortController();
     let accept!:(result:Result)=>void;
     const accepted=new Promise<Result>(resolve=>{accept=resolve;});
-    const current:Owner={abort,target:"IDLE",startupDeadline:performance.now()+FIRST_SOUND_TIMEOUT_MS,done:Promise.resolve(ok())};
+    const started=performance.now();
+    const current:Owner={abort,target:"IDLE",startupStarted:started,startupDurations:new Map(),startupDeadline:started+FIRST_SOUND_TIMEOUT_MS,done:Promise.resolve(ok())};
+    lastTiming=null;
     owner=current;
     // One watchdog for admission, extraction, inference and render. Keep native ownership through cleanup.
     current.startupTimer=setTimeout(()=>{expireStartup(current,true);},FIRST_SOUND_TIMEOUT_MS);
@@ -229,7 +251,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       accept(ok()); // accepted Play, NOT audible success
       const result=await run(settings,genres,favorites,admission.value,{signal:abort.signal,firstSoundDeadline:current.startupDeadline,onStartupStage:stage=>{
           if(owner===current&&!abort.signal.aborted&&!current.everAudible&&!expireStartup(current)){
-            if(current.startupStage!==stage){current.startupStage=stage;current.startupStageSince=performance.now();}
+            if(current.startupStage!==stage){const now=performance.now();recordStage(current,now);current.startupStage=stage;current.startupStageSince=now;}
             publishStartup(stage);
           }
         }},
@@ -256,6 +278,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       clearStartup(current);
       const final:Result=current.startupTimedOut?{ok:false,code:"TIMEOUT",message:firstSoundTimeoutMessage(current)}:result;
       if(owner===current){
+        finishTiming(current,abort.signal.aborted?"cancelled":"failed");
         owner=null;delete current.controls;delete current.retained;delete current.holdState;
         publish(final.ok?(abort.signal.aborted?current.target:"IDLE"):
           final.code==="UNAVAILABLE"?"UNAVAILABLE":"ERROR",
@@ -265,7 +288,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
     });
     publish("PREPARING");
     if(owner===current&&!abort.signal.aborted){
-      current.startupStage="проверка музыкального комплекта";current.startupStageSince=performance.now();
+      current.startupStage="проверка музыкального комплекта";current.startupStageSince=started;
       publishStartup(current.startupStage);
     }
     return accepted;
@@ -333,6 +356,7 @@ export function createFermataSessionEngine(deps:Dependencies):MusicEngine{
       Promise.resolve(unavailable("Музыкальный сеанс не готов")),
     observeEngineState:cb=>{listeners.add(cb);try{if(lastFailure)cb(state,lastFailure);else cb(state);}catch{/* observer isolation */}return ()=>{listeners.delete(cb);};},
     observeStartupStage:cb=>{startupListeners.add(cb);try{cb(startupStage);}catch{/* observer isolation */}return ()=>{startupListeners.delete(cb);};},
+    lastStartupTiming:()=>lastTiming,
     observePlaybackState:cb=>{
       playbackListeners.add(cb);
       const current=owner;

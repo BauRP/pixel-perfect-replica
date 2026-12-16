@@ -24,6 +24,13 @@ const unavailable = <T = void>(message = NOT_CONNECTED): Promise<Result<T>> =>
  * Synchronous/local observers retain the existing unsubscribe contract. */
 export type Unsubscribe = (() => void) & {readonly ready?:Promise<boolean>};
 
+/** Last explicit Play measurement, local and in-memory only. */
+export type StartupTiming=Readonly<{
+  outcome:"confirmed"|"timeout"|"cancelled"|"failed";
+  elapsedMs:number;
+  stages:readonly Readonly<{stage:import("./continuous-midi-scores").FirstSoundStage;elapsedMs:number}>[];
+}>;
+
 export interface MusicEngine {
   checkAvailability(): Promise<Result<{ model: string }>>;
   startLiveSession(settings: Settings): Promise<Result>;
@@ -37,6 +44,7 @@ export interface MusicEngine {
   observeEngineState(cb: (s: SessionState, failureMessage?:string) => void): Unsubscribe;
   /** Actual startup step, not an estimated percentage or audible success. */
   observeStartupStage?(cb:(stage:import("./continuous-midi-scores").FirstSoundStage|null)=>void):Unsubscribe;
+  lastStartupTiming?():StartupTiming|null;
   observePlaybackState(cb: (p: { positionSec: number; segmentSec: 120; clipId?: string }) => void): Unsubscribe;
 }
 

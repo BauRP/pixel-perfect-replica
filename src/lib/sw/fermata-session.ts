@@ -205,6 +205,7 @@ export async function runNativeFermataSession(
       const fresh=()=>{const age=performance.now()-started;return Number.isFinite(age)&&age>=0&&age<=2000;};
       void health.then(snapshot=>{
         if(fresh()&&allowsEarlyCapture(snapshot)&&earlyMotionEligible())return onEarlyMotion?.();
+        return undefined;
       }).catch(()=>{/* Optional motion cannot block music. */});
       const warmEligible=()=>earlyMotionEligible()&&packageState.preparedCacheWarm===true&&
         inputs.revision()===earlyRevision&&fresh();
@@ -216,6 +217,7 @@ export async function runNativeFermataSession(
         })]).then(([snapshot,granted])=>{
           if(granted&&allowsWarmEarlyMicrophone(snapshot,true)&&warmEligible())
             return onEarlyMicrophone(warmEligible);
+          return undefined;
         }).catch(()=>{/* First sound never depends on early YAMNet. */});
       }
     }

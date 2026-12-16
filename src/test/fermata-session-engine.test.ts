@@ -740,3 +740,37 @@ it("retains an actual failed Play admission reason across Player remount",async(
     expect(reopened).toHaveBeenCalledWith("UNAVAILABLE","ARM64 недоступен");
   });
 });
+
+
+it("measures actual first-sound elapsed time and accumulates repeated stages once",async()=>{
+  let now=100;const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  let finish!:(v:SequenceOutcome)=>void;
+  let stage!:NonNullable<import("../lib/sw/continuous-midi-scores").SequenceOptions["onStartupStage"]>;
+  let frames!:(n:number)=>void;
+  const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=async(_s,_g,_f,_d,options,_controls,_audible,onPlayed)=>{
+    stage=options!.onStartupStage!;frames=onPlayed!;return new Promise(resolve=>{finish=resolve;});
+  };
+  const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+  try{
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+    now=300;stage("генерация нот");now=600;stage("проверка партитуры");now=700;stage("генерация нот");now=900;frames(480);
+    expect(engine.lastStartupTiming!()).toEqual({outcome:"confirmed",elapsedMs:800,stages:[{stage:"проверка музыкального комплекта",elapsedMs:200},{stage:"генерация нот",elapsedMs:500},{stage:"проверка партитуры",elapsedMs:100}]});
+    const receipt=engine.lastStartupTiming!();now=1000;frames(960);expect(engine.lastStartupTiming!()).toBe(receipt);
+    const stop=engine.stopLiveSession();finish(stopped);await stop;
+    expect(engine.lastStartupTiming!()).toBe(receipt);
+  }finally{clock.mockRestore();}
+});
+
+it("records cancelled startup separately and ignores late hardware callbacks",async()=>{
+  let now=100;const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  let finish!:(v:SequenceOutcome)=>void;let frames!:(n:number)=>void;
+  const run:NonNullable<Parameters<typeof createFermataSessionEngine>[0]["run"]>=async(_s,_g,_f,_d,_options,_controls,_audible,onPlayed)=>{
+    frames=onPlayed!;return new Promise(resolve=>{finish=resolve;});
+  };
+  const engine=createFermataSessionEngine({authorize:allowed,inspect:async()=>pack,favorites:()=>[],run});
+  try{
+    expect(await engine.startLiveSession(settings)).toMatchObject({ok:true});
+    now=450;const stop=engine.stopLiveSession();frames(480);finish(stopped);await stop;
+    expect(engine.lastStartupTiming!()).toEqual({outcome:"cancelled",elapsedMs:350,stages:[{stage:"проверка музыкального комплекта",elapsedMs:350}]});
+  }finally{clock.mockRestore();}
+});

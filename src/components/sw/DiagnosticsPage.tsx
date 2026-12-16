@@ -18,7 +18,7 @@ import { currentAudioSinkStatus } from "@/lib/sw/native-pcm";
 import { currentStoredPlayback } from "@/lib/sw/native-music-library";
 import { resetDiagnosticEvidence } from "@/lib/sw/diagnostic-evidence";
 import { SoundRouteFence } from "@/lib/sw/sound-route-fence";
-import {getAdapters,type SessionState} from "@/lib/sw/engine";
+import {getAdapters,type SessionState,type StartupTiming} from "@/lib/sw/engine";
 
 export default function Diagnostics() {
   const settings = useSettings();
@@ -28,12 +28,18 @@ export default function Diagnostics() {
   const request=plan?buildMusicRequest(settings,plan,[]):null;
   const [status,setStatus] = useState<SensorsStatus | null>(null);
   const [musicState,setMusicState]=useState<SessionState>("IDLE");
+  const [startupTiming,setStartupTiming]=useState<StartupTiming|null>(null);
   const [musicAdmission,setMusicAdmission]=useState("Не проверено");
   const [musicChecking,setMusicChecking]=useState(false);
   const musicCheckOwner=useRef(0);
   useEffect(()=>{
-    const off=getAdapters().engine.observeEngineState(next=>setMusicState(next));
-    return ()=>{musicCheckOwner.current++;off();};
+    const engine=getAdapters().engine;
+    const refresh=()=>setStartupTiming(engine.lastStartupTiming?.()??null);
+    const off=engine.observeEngineState(next=>{setMusicState(next);refresh();});
+    const offStage=engine.observeStartupStage?.(refresh);
+    const offPlayback=engine.observePlaybackState(refresh);
+    refresh();
+    return ()=>{musicCheckOwner.current++;off();offStage?.();offPlayback();};
   },[]);
   const checkMusic=async()=>{
     if(musicChecking)return;
@@ -291,6 +297,11 @@ export default function Diagnostics() {
             <p>YAMNet: {status?.yamnetIncluded?"Модель найдена":"Модель не подключена"}</p>
             <p>Fermata: {musicAdmission}</p>
             <p>Музыкальный сеанс: {musicState==="LIVE"?"Движок сообщил активное воспроизведение":musicState==="PREPARING"?"Подготовка":musicState==="ERROR"?"Ошибка":musicState==="UNAVAILABLE"?"Недоступен":musicState==="PAUSED"?"Пауза":"Не активен"}</p>
+            <div className="space-y-1 text-xs text-muted-foreground" aria-label="Фактическое время последнего запуска">
+              <p className="font-medium">Время запуска музыки: {startupTiming===null?"Нет завершённого замера":(startupTiming.elapsedMs/1000).toFixed(2)+" с · "+({confirmed:"Первый звук подтверждён",timeout:"Истекло время",cancelled:"Отменён",failed:"Звук не подтверждён"}[startupTiming.outcome])}</p>
+              {startupTiming?.stages.map(item=><p key={item.stage}>{item.stage}: {(item.elapsedMs/1000).toFixed(2)} с</p>)}
+              <p>Замер только текущего процесса приложения. Отменённый запуск не считается первым звуком.</p>
+            </div>
             <button disabled={musicChecking||musicState==="PREPARING"||musicState==="LIVE"} onClick={()=>void checkMusic()} className="min-h-11 rounded-lg border border-border px-3 disabled:opacity-50">{musicChecking?"Проверяется…":"Проверить музыкальный комплект"}</button>
             <p>Микрофон: {status?.microphoneGranted?"Разрешение есть":"Разрешение не получено"}</p>
             <p>Источник микрофона: {active?(micInput||status?.actualInput||"Определяется"):"Не используется"}</p>

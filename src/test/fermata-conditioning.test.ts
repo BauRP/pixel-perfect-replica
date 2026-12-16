@@ -625,17 +625,31 @@ it("rotates all nine distinct world baseline style requests for one piano at neu
   expect(new Set(result.map(r=>r.ok?r.value.text:"")).size).toBe(4);
 });
 
-it("counts 63 distinct coarse-genre/mode/meter requests across the 120 available baselines for the same piano",()=>{
+it("counts 81 distinct coarse-genre/mode/meter requests across the 120 available baselines for the same piano",()=>{
   const ids=ALL_SUBGENRE_IDS.filter(hasFermataDefaultArrangement);
   expect(ids).toHaveLength(120);
   const req={...mk({...active(),chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"]}),mood:0,directorEffects:[],diversity:"experimental" as const};
   const keys=new Set<string>();
-  for(let i=0;i<63;i++){
+  for(let i=0;i<81;i++){
     const result=buildFermataConditioning(req,i);
     if(!result.ok)throw Error(result.reason);
     keys.add(result.value.text);
   }
-  expect(keys.size).toBe(63);
-  const first=buildFermataConditioning(req,0),next=buildFermataConditioning(req,63);
+  expect(keys.size).toBe(81);
+  const first=buildFermataConditioning(req,0),next=buildFermataConditioning(req,81);
   expect(next).toEqual(first);
+});
+
+
+it("adds nineteen original rhythm and mode profiles without altering the piano or tempo",()=>{
+  const profiles={"g01-s04":["none",2,4],"g01-s08":["minor",3,4],"g01-s09":["major",3,4],"g03-s05":["dorian",6,8],"g03-s09":["mixolydian",3,4],"g04-s09":["minor",2,4],"g05-s08":["mixolydian",6,8],"g02-s07":["minor",6,8],"g02-s08":["dorian",2,4],"g02-s09":["phrygian",2,4],"g10-s03":["lydian",6,8],"g10-s04":["dorian",6,8],"g10-s06":["mixolydian",3,4],"g10-s08":["phrygian",6,8],"g10-s09":["minor",3,4],"g11-s04":["mixolydian",4,4],"g06-s04":["minor",6,8],"g06-s08":["dorian",2,4],"g06-s09":["major",3,4]} as const;
+  for(const [id,[mode,n,d]] of Object.entries(profiles)){
+    const request={...mk({...active(),chosenGenreIds:[id],favoriteInstrumentIds:["i1-01"]}),mood:0,directorEffects:[]};
+    const result=buildFermataConditioning(request);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.value.tokens).toContain(`<KEY_0:${mode}>`);
+    expect(result.value.tokens).toContain(`<METER_${n}/${d}>`);
+    expect(result.value.tokens).toContain(`<TEMPO_${request.compositionBpm}>`);
+    expect(result.value.programs).toEqual([0]);
+  }
 });
