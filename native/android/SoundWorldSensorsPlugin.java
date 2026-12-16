@@ -167,7 +167,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private volatile long lastCounterValue=-1;
   // Process-wide identity survives Activity/plugin recreation.
   private static final AtomicLong nextStepCaptureEpoch = new AtomicLong();
-  private long activeStepCaptureEpoch=0;
+  private volatile long activeStepCaptureEpoch=0;
   private long stepSessionStartNanos=0;
   private long lastStepEventNanos=0;
   private long lastObservedStepNanos=0,lastObservedStepWall=0,stepAccentRevision=0;
@@ -1510,8 +1510,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       }else{
         lastObservedStepNanos=event.timestamp;lastObservedStepWall=when;
       }
-      notifyListeners("step", r);
     }
+    if(currentStepCommand(revision))notifyListeners("step", r);
   }
 
   @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}

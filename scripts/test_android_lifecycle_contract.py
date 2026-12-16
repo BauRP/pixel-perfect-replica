@@ -43,6 +43,8 @@ class AndroidLifecycleContractTests(unittest.TestCase):
         self.assertIn("stepHandler.post(this::completeStepsStop)",stop)
         callback=source.split("public void onSensorChanged(SensorEvent event)",1)[1].split("@Override public void onAccuracyChanged",1)[0]
         self.assertIn("if(currentStepCommand(revision))notifyListeners",callback)
+        self.assertIn("SoundWorldAmbientTexture.StepAccent.clear(activeStepCaptureEpoch)",callback)
+        self.assertLess(callback.index("lastObservedStepNanos=event.timestamp"),callback.index("if(currentStepCommand(revision))notifyListeners"))
         pause=source.split("protected void handleOnPause()",1)[1].split("protected void handleOnDestroy()",1)[0]
         self.assertNotIn("stopStepsInternal()",pause)
         destroy=source.split("protected void handleOnDestroy()",1)[1]

@@ -21,7 +21,7 @@ const windClass=/\b(?:wind|windy)\b/i;
  * package checks, or fabricate pace. Ordinary sensor events update the next
  * composition, never invalidate an already running model invocation. */
 export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(controls:FermataLiveControls)=>void):{
-  inputs:LiveMusicRequestInputs;close:()=>Promise<void>;activateMusic:()=>void;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;suspendCapture:()=>Promise<void>;
+  inputs:LiveMusicRequestInputs;close:()=>Promise<void>;activateMusic:()=>void;startEarlyMotion:()=>Promise<void>;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;suspendCapture:()=>Promise<void>;
 }{
   const adapters=getAdapters();
   const planner=new MusicControlPlanner();
@@ -29,7 +29,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let closed=false,revision=0,lastBird=0,lastBirdObservation=0,lastWind=0;
   const requestRevision=createFavoriteAwareRevision(()=>revision);
   const lifecycle=new NativeSensorOperations();
-  let requested=false,captureEnabled=false,ownsMic=false,ownsSteps=false;
+  let requested=false,captureEnabled=false,earlyMotionEnabled=false,ownsMic=false,ownsSteps=false;
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0,stepsFaultVersion=0;
   let closing:Promise<void>|undefined;
   let routeRevision=0,routePending=false;
@@ -83,6 +83,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const revokeEvidence=()=>{
     // A confirmed sensor belongs to this live epoch. Release it now even if
     // another sensor START or a mutable route command is still settling.
+    earlyMotionEnabled=false;
     const releaseMicNow=ownsMic&&micEpoch===captureEpoch;
     const releaseStepsNow=ownsSteps&&stepsEpoch===captureEpoch;
     revokeRouteSelection();
@@ -136,12 +137,14 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     ambientAfter=stepsAfter=Date.now();
     planner.reset();lastBird=lastBirdObservation=lastWind=0;
   };
-  const reconcile=(microphoneOnly=false)=>{
+  const reconcile=(microphoneOnly=false,motionOnly=false)=>{
     // Reserve each lane synchronously: a later route change follows the
     // microphone START, never the unrelated motion START. Full privacy
     // barriers still reserve both lanes and wait for every old owner.
     const epoch=captureEpoch;
     const allowed=()=>epoch===captureEpoch&&requested&&captureEnabled&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
+    const motionAllowed=()=>epoch===captureEpoch&&requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode&&
+      (captureEnabled||(earlyMotionEnabled&&getSettingsSnapshot().batteryMode==="maxPerformance"));
     const startMic=async()=>{
       const foregroundReady=typeof foregroundObserved==="boolean"?foregroundObserved:await foregroundObserved;
       if(!foregroundReady)return;
@@ -163,21 +166,21 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     const startMotion=async()=>{
       const foregroundReady=typeof foregroundObserved==="boolean"?foregroundObserved:await foregroundObserved;
       if(!foregroundReady)return;
-      if(!allowed()){await stopSteps();return;}
+      if(!motionAllowed()){await stopSteps();return;}
       if(pendingStepsRelease!==undefined||(ownsSteps&&stepsEpoch!==epoch))await stopSteps();
-      if(!allowed())return;
+      if(!motionAllowed())return;
       const stepsReady=typeof stepsObserved==="boolean"?stepsObserved:await stepsObserved;
       const stepsEndReady=typeof stepsEndObserved==="boolean"?stepsEndObserved:await stepsEndObserved;
-      if(allowed()&&stepsReady&&stepsEndReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
+      if(motionAllowed()&&stepsReady&&stepsEndReady&&!ownsSteps&&adapters.activity.startCapture&&adapters.activity.stopCapture){
         const fault=stepsFaultVersion;
         stepsAfter=Date.now();
-        const result=await Promise.resolve().then(()=>allowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
+        const result=await Promise.resolve().then(()=>motionAllowed()?adapters.activity.startCapture?.():unavailable("Запуск датчика движения отозван")).catch(()=>null);
         ownsSteps=result?.ok===true||result===null||result?.code==="ERROR"||result?.code==="TIMEOUT";
-        if(result?.ok===true&&allowed()&&fault===stepsFaultVersion)stepsEpoch=epoch;
+        if(result?.ok===true&&motionAllowed()&&fault===stepsFaultVersion)stepsEpoch=epoch;
         else if(ownsSteps)await stopSteps();
       }
     };
-    const microphone=lifecycle.enqueueFor("microphone",startMic);
+    const microphone=motionOnly?Promise.resolve():lifecycle.enqueueFor("microphone",startMic);
     const motion=microphoneOnly?Promise.resolve():lifecycle.enqueueFor("motion",startMotion);
     return Promise.allSettled([microphone,motion]).then(attempts=>{
       for(const attempt of attempts)if(attempt.status==="rejected")throw attempt.reason;
@@ -231,9 +234,16 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       try{onControls?.(controls);}catch{/* optional listener cannot block music */}
     }
   };
+  // Early motion never starts microphone/YAMNet or requests permission.
+  const startEarlyMotion=()=>{
+    if(closed||!requested||!visible()||captureEnabled||earlyMotionEnabled||
+        getSettingsSnapshot().musicOnlyMode||getSettingsSnapshot().batteryMode!=="maxPerformance")return Promise.resolve();
+    earlyMotionEnabled=true;
+    return reconcile(false,true);
+  };
   const startCapture=()=>{
     if(closed)return Promise.resolve();
-    captureEnabled=true;
+    captureEnabled=true;earlyMotionEnabled=false;
     activateMusic();
     return reconcile();
   };
@@ -295,6 +305,12 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       const modeChanged=lastMusicOnly!==settings.musicOnlyMode||textureChanged;
       const routeChanged=lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting;
       if(modeChanged)revokeEvidence();
+      if(!captureEnabled&&earlyMotionEnabled&&settings.batteryMode!=="maxPerformance"){
+        revokeEvidence();
+        void lifecycle.enqueue(stopOwned).catch(()=>undefined);
+      }else if(modeChanged&&!captureEnabled){
+        void lifecycle.enqueue(stopOwned).catch(()=>undefined);
+      }
       if(requested&&captureEnabled){
         // Genre/mood or an unrelated UI update cannot repeatedly request
         // denied sensors or queue another native capture start.
@@ -425,5 +441,5 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   return {inputs:{currentSettings:getSettingsSnapshot,
     currentPlan:()=>planner.plan(getSettingsSnapshot(),Date.now()),
     currentFavorites:()=>favorites().slice(),
-    revision:requestRevision},close,activateMusic,startCapture,stopCapture,suspendCapture};
+    revision:requestRevision},close,activateMusic,startEarlyMotion,startCapture,stopCapture,suspendCapture};
 }

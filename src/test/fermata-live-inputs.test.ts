@@ -903,3 +903,43 @@ it("does not start hardware without confirmed native Activity observation",async
   try{await live.startCapture();expect(mic).not.toHaveBeenCalled();expect(motion).not.toHaveBeenCalled();}
   finally{await live.close();}
 });
+
+
+it("admits early motion without microphone and reuses the confirmed owner",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  const clock=vi.spyOn(Date,"now").mockReturnValue(1000);
+  updateSettings(()=>({...DEFAULT_SETTINGS,batteryMode:"maxPerformance",musicOnlyMode:false}));
+  const startMic=vi.fn(async()=>ok()),startSteps=vi.fn(async()=>ok()),stopSteps=vi.fn(async()=>ok());
+  type Motion=Parameters<Parameters<typeof previous.activity.observeWalkingRunningTransportRest>[0]>[0];
+  let emit:(event:Motion)=>void=()=>{};
+  registerAdapters({environment:{...previous.environment,startCapture:startMic,stopCapture:async()=>ok()},
+    activity:{...previous.activity,startCapture:startSteps,stopCapture:stopSteps,
+      observeWalkingRunningTransportRest:cb=>{emit=cb;return ()=>{};}}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startEarlyMotion();expect(startSteps).not.toHaveBeenCalled();
+    live.activateMusic();await live.startEarlyMotion();
+    expect(startSteps).toHaveBeenCalledTimes(1);expect(startMic).not.toHaveBeenCalled();
+    clock.mockReturnValue(2000);
+    emit({activity:"walking",confidence:.9,bpm:120,timestamp:2000});
+    expect(live.inputs.currentPlan()).toMatchObject({stepPulseBpm:120,tempoBpm:94});
+    await live.startCapture();
+    expect(startMic).toHaveBeenCalledTimes(1);expect(startSteps).toHaveBeenCalledTimes(1);
+  }finally{await live.close();}
+  expect(stopSteps).toHaveBeenCalledTimes(1);
+});
+it("revokes early motion when maximum performance is disabled",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,batteryMode:"maxPerformance",musicOnlyMode:false}));
+  const startMic=vi.fn(async()=>ok()),startSteps=vi.fn(async()=>ok()),stopSteps=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:startMic,stopCapture:async()=>ok()},
+    activity:{...previous.activity,startCapture:startSteps,stopCapture:stopSteps}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    live.activateMusic();await live.startEarlyMotion();
+    updateSettings(s=>({...s,batteryMode:"auto"}));await live.startEarlyMotion();
+    expect(startSteps).toHaveBeenCalledTimes(1);expect(startMic).not.toHaveBeenCalled();
+    expect(live.inputs.currentPlan().stepPulseBpm).toBeNull();
+  }finally{await live.close();}
+  expect(stopSteps).toHaveBeenCalled();
+});
