@@ -3,7 +3,7 @@ import {isPcmRevoked,revokedPcm} from "./pcm-admission";
 import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
 import {getAdapters,type ClipMeta,type Result,type Unsubscribe} from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
-import {allowsEarlyCapture,createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
+import {allowsEarlyCapture,allowsWarmEarlyMicrophone,createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
 import {getNativePerformanceSnapshot} from "./native-sensors";
 import {createFermataPrefetchHealth} from "./fermata-prefetch-policy";
 import type { FermataHeader } from "./fermata-conditioning";
@@ -95,6 +95,7 @@ export async function runNativeFermataSession(
   shouldRecoverCapture?:()=>boolean,
   canStartEarlyCapture?:()=>boolean,
   onEarlyMotion?:()=>Promise<void>,
+  onEarlyMicrophone?:(eligible:()=>boolean)=>Promise<void>,
 ):Promise<SequenceOutcome> {
   if(decoder.diagnosticOnly===true)
     return {ok:false,code:"UNAVAILABLE",message:"Диагностический декодер не допущен к воспроизведению",completedScores:0,totalFrames:0};
@@ -184,24 +185,39 @@ export async function runNativeFermataSession(
       return {ok:false,code:"UNAVAILABLE",message:"Полный локальный музыкальный пакет отсутствует",completedScores:0,totalFrames:0};
     if(!matchesReviewedFermataDecoder(packageState,calibration,decoder.decoderStatus))
       return {ok:false,code:"UNAVAILABLE",message:"Не подтверждены оригинальный декодер и его шкала громкости для локального пакета",completedScores:0,totalFrames:0};
-    // Admit only lightweight motion after package review. Never delay the
-    // first request, and never run microphone analysis during extraction.
+    // After package review, motion is lightweight; microphone recognition
+    // is optional only on an already verified warm cache with ample RAM.
+    // Neither path delays the required model preparation or first request.
     let earlyMotionWindow=true;
+    const earlyRevision=inputs.revision();
     const earlyMotionEligible=()=>{
       const deadline=firstDeadline();
-      return Boolean(earlyMotionWindow&&onEarlyMotion&&canStartEarlyCapture?.()===true&&
+      return Boolean(earlyMotionWindow&&(onEarlyMotion||onEarlyMicrophone)&&canStartEarlyCapture?.()===true&&
         !cancelled()&&playbackGate.isOpen&&!inputs.currentSettings().musicOnlyMode&&
         inputs.currentSettings().batteryMode==="maxPerformance"&&
         deadline!==undefined&&deadline-performance.now()>=25_000);
     };
     if(earlyMotionEligible()){
       const started=performance.now();
-      void Promise.resolve().then(async()=>{
-        if(!earlyMotionEligible())return;
-        const snapshot=await getNativePerformanceSnapshot();
-        const age=performance.now()-started;
-        if(age>=0&&age<=2000&&allowsEarlyCapture(snapshot)&&earlyMotionEligible())await onEarlyMotion?.();
+      // Share the single native resource receipt; concurrent snapshots can
+      // be rejected by Android. Permission lookup never holds motion.
+      const health=Promise.resolve().then(()=>earlyMotionEligible()?getNativePerformanceSnapshot():null);
+      const fresh=()=>{const age=performance.now()-started;return Number.isFinite(age)&&age>=0&&age<=2000;};
+      void health.then(snapshot=>{
+        if(fresh()&&allowsEarlyCapture(snapshot)&&earlyMotionEligible())return onEarlyMotion?.();
       }).catch(()=>{/* Optional motion cannot block music. */});
+      const warmEligible=()=>earlyMotionEligible()&&packageState.preparedCacheWarm===true&&
+        inputs.revision()===earlyRevision&&fresh();
+      if(onEarlyMicrophone&&warmEligible()){
+        void Promise.all([health,Promise.resolve().then(async()=>{
+          if(!warmEligible())return false;
+          const receipt=await getAdapters().permissions.microphone();
+          return receipt.ok&&receipt.value==="granted";
+        })]).then(([snapshot,granted])=>{
+          if(granted&&allowsWarmEarlyMicrophone(snapshot,true)&&warmEligible())
+            return onEarlyMicrophone(warmEligible);
+        }).catch(()=>{/* First sound never depends on early YAMNet. */});
+      }
     }
     // Reclaim only an explicitly ended renderer with its original operation ID.
     // Never start MNN work while a previous native synthesizer is still owned.
@@ -210,7 +226,7 @@ export async function runNativeFermataSession(
     catch(error){return {ok:false,code:cancelled()?"UNAVAILABLE":"ERROR",message:error instanceof Error?error.message:"Синтезатор ещё занят",completedScores:0,totalFrames:0};}
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
     // Extraction of large verified assets is separate from the first
-    // score's inference deadline. Never start sensors while unpacking.
+    // score's inference deadline. Cold package extraction never opts into early YAMNet.
     let prepareTimer:ReturnType<typeof setTimeout>|undefined;
     let preparePoll:ReturnType<typeof setInterval>|undefined;
     const preparationController=new AbortController();
@@ -257,9 +273,8 @@ export async function runNativeFermataSession(
       ()=>shouldRecoverCapture?.()===true);
     let firstSoundConfirmed=false;
     const startCaptureAfterFirstSound=captureSchedule.forComposition();
-    // Only after actual original score synthesis begins, never during
-    // model extraction/inference. Normal mode retains first-hardware capture.
-    // Microphone still starts at verified synthesis or first sound.
+    // Ordinary fallback starts after original inference or first hardware.
+    // An already confirmed warm early owner is reused, not started twice.
     const earlyCapture=createEarlyCaptureProbe({
       eligible:()=>{
         const deadline=firstDeadline();
@@ -643,8 +658,12 @@ export async function runFermataWithLiveInputs(settings:Settings,genres:string[]
       if(!canStartEarlyCapture()||options.signal?.aborted||options.isCancelled?.())return Promise.resolve();
       return live.startEarlyMotion();
     };
+    const prepareEarlyMicrophone=(eligible:()=>boolean)=>{
+      if(!canStartEarlyCapture()||options.signal?.aborted||options.isCancelled?.())return Promise.resolve();
+      return live.startEarlyMicrophone(()=>canStartEarlyCapture()&&!options.signal?.aborted&&!options.isCancelled?.()&&eligible());
+    };
     live.activateMusic(); // Studio controls are independent of capture.
-    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause,shouldRecoverCapture,canStartEarlyCapture,prepareEarlyMotion);
+    return await runNativeFermataSession(settings,genres,live.inputs,decoder,options,prepareCapture,closeCurrent,onAudible,onPlayedFrames,onRetainedControls,suspend,onSystemPause,shouldRecoverCapture,canStartEarlyCapture,prepareEarlyMotion,prepareEarlyMicrophone);
   };
   let outcome:SequenceOutcome=failedSession("Музыкальный сеанс не завершён");
   try{outcome=await execute();}

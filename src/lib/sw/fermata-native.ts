@@ -30,6 +30,8 @@ export type FermataPackageStatus = {
   packageComplete:boolean;
   arm64Supported:boolean;
   generationReady:false;
+  /** Read-only hint from the native verified file cache, not Play admission. */
+  preparedCacheWarm?:boolean;
   /** Present only after independent calibration review, not Play readiness. */
   velocityCalibration?:readonly number[];
   /** Present only for the independently reviewed, hash-bound codec descriptor. */
@@ -85,6 +87,8 @@ export function parseFermataPackageStatus(value:unknown):FermataPackageStatus|nu
   // preparation or rendering through the typed bridge.
   if(status["packageComplete"]===true&&fields.some(field=>field!=="arm64Supported"&&status[field]!==true))
     return null;
+  if(data["preparedCacheWarm"]===true&&status["packageComplete"]===true&&status["arm64Supported"]===true)
+    status["preparedCacheWarm"]=true;
   if(data["velocityCalibration"]!==undefined){
     if(status["packageComplete"]!==true)return null;
     try{status["velocityCalibration"]=freezeFermataVelocityCalibration(data["velocityCalibration"]);}

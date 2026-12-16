@@ -1625,7 +1625,16 @@ public final class SoundWorldFermataPlugin extends Plugin {
       packageWorker.execute(() -> {
         try {
           if(destroyed)throw new IllegalStateException("Destroyed package");
-          call.resolve(inspectPackage(context));
+          JSObject status=inspectPackage(context);
+          // Optional warm-cache evidence only. Never block inspection on an
+          // active model operation; prepareModel still rechecks every stamp.
+          boolean warm=false;
+          if(status.optBoolean("packageComplete",false)&&MODEL_OWNER.tryLock()){
+            try{warm=!destroyed&&preparedFilesUnchanged();}
+            finally{MODEL_OWNER.unlock();}
+          }
+          status.put("preparedCacheWarm",warm);
+          call.resolve(status);
         }
         catch(OutOfMemoryError exhausted){call.reject("Недостаточно оперативной памяти для проверки Fermata");}
         catch(Exception ignored){call.reject("Не удалось проверить пакет Fermata");}

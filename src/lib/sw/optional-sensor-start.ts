@@ -112,13 +112,22 @@ export function createOptionalCaptureSchedule(start:(()=>Promise<void>)|undefine
 // Early recognition is optional even on a fast device. Never request a
 // permission, wait for a previous hardware owner, or hold first PCM.
 // Keep this probe outside the model's native inference window.
-export type EarlyCaptureHealth=Readonly<{lowMemory?:boolean;thermalStatus?:number;battery?:number;powerSaveMode?:boolean}>;
+export type EarlyCaptureHealth=Readonly<{lowMemory?:boolean;thermalStatus?:number;battery?:number;powerSaveMode?:boolean;ramMb?:number}>;
 export function allowsEarlyCapture(health:EarlyCaptureHealth|null):boolean{
   return health?.lowMemory===false&&health.powerSaveMode===false&&
     typeof health.thermalStatus==="number"&&Number.isInteger(health.thermalStatus)&&
     health.thermalStatus>=0&&health.thermalStatus<=1&&
     typeof health.battery==="number"&&Number.isInteger(health.battery)&&
     health.battery>=40&&health.battery<=100;
+}
+
+/** Before the first model request, YAMNet needs more headroom than motion.
+ * A previously prepared package is essential: unknown/cold devices fall
+ * back to the existing synthesis/first-sound capture policy. */
+export function allowsWarmEarlyMicrophone(health:EarlyCaptureHealth|null,warm:boolean):boolean{
+  return warm&&allowsEarlyCapture(health)&&health?.thermalStatus===0&&
+    typeof health.battery==="number"&&health.battery>=50&&
+    typeof health.ramMb==="number"&&Number.isFinite(health.ramMb)&&health.ramMb>=2048;
 }
 
 /** Exactly one read-only, non-blocking early admission probe per Play.

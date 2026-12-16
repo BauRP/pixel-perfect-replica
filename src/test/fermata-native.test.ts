@@ -96,3 +96,13 @@ it("keeps the authorized SoundWorld velocity profile separate from original deco
   expect(parseFermataPackageStatus({...base,packageComplete:false})).toBeNull();
   expect(compatible?.generationReady).toBe(false);
 });
+
+
+it("treats warm cache evidence as optional and never as playback authorization",()=>{
+  expect(parseFermataPackageStatus({...status,preparedCacheWarm:true})?.preparedCacheWarm).toBe(true);
+  expect(parseFermataPackageStatus(status)?.preparedCacheWarm).toBeUndefined();
+  expect(parseFermataPackageStatus({...status,preparedCacheWarm:"true"})?.preparedCacheWarm).toBeUndefined();
+  expect(parseFermataPackageStatus({...status,preparedCacheWarm:true,packageComplete:false})?.preparedCacheWarm).toBeUndefined();
+  expect(parseFermataPackageStatus({...status,preparedCacheWarm:true,arm64Supported:false})?.preparedCacheWarm).toBeUndefined();
+  expect(parseFermataPackageStatus({...status,preparedCacheWarm:true})?.generationReady).toBe(false);
+});

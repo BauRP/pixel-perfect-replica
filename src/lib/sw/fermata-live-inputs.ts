@@ -17,11 +17,11 @@ const birdClass=/\b(?:bird|birds|birdsong|chirp|chirping|tweet)\b/i;
 const windClass=/\b(?:wind|windy)\b/i;
 
 /** Explicit music session owns the subscriptions. Does not request permission,
- * open a microphone until startCapture is explicitly called after Play and
+ * open a microphone until explicit ordinary or early capture after Play and
  * package checks, or fabricate pace. Ordinary sensor events update the next
  * composition, never invalidate an already running model invocation. */
 export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(controls:FermataLiveControls)=>void):{
-  inputs:LiveMusicRequestInputs;close:()=>Promise<void>;activateMusic:()=>void;startEarlyMotion:()=>Promise<void>;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;suspendCapture:()=>Promise<void>;
+  inputs:LiveMusicRequestInputs;close:()=>Promise<void>;activateMusic:()=>void;startEarlyMotion:()=>Promise<void>;startEarlyMicrophone:(eligible:()=>boolean)=>Promise<void>;startCapture:()=>Promise<void>;stopCapture:()=>Promise<void>;suspendCapture:()=>Promise<void>;
 }{
   const adapters=getAdapters();
   const planner=new MusicControlPlanner();
@@ -29,7 +29,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let closed=false,revision=0,lastBird=0,lastBirdObservation=0,lastWind=0;
   const requestRevision=createFavoriteAwareRevision(()=>revision);
   const lifecycle=new NativeSensorOperations();
-  let requested=false,captureEnabled=false,earlyMotionEnabled=false,ownsMic=false,ownsSteps=false;
+  let requested=false,captureEnabled=false,earlyMotionEnabled=false,earlyMicEnabled=false,ownsMic=false,ownsSteps=false;
+  let earlyMicAdmission:(()=>boolean)|undefined;
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0,stepsFaultVersion=0;
   let closing:Promise<void>|undefined;
   let routeRevision=0,routePending=false;
@@ -84,7 +85,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const revokeEvidence=()=>{
     // A confirmed sensor belongs to this live epoch. Release it now even if
     // another sensor START or a mutable route command is still settling.
-    earlyMotionEnabled=false;
+    earlyMotionEnabled=false;earlyMicEnabled=false;earlyMicAdmission=undefined;
     const releaseMicNow=ownsMic&&micEpoch===captureEpoch;
     const releaseStepsNow=ownsSteps&&stepsEpoch===captureEpoch;
     revokeRouteSelection();
@@ -143,7 +144,9 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     // microphone START, never the unrelated motion START. Full privacy
     // barriers still reserve both lanes and wait for every old owner.
     const epoch=captureEpoch;
-    const allowed=()=>epoch===captureEpoch&&requested&&captureEnabled&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode;
+    const allowed=()=>epoch===captureEpoch&&requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode&&
+      (captureEnabled||(earlyMicEnabled&&getSettingsSnapshot().batteryMode==="maxPerformance"&&
+        ((ownsMic&&micEpoch===epoch)||earlyMicAdmission?.()===true)));
     const motionAllowed=()=>epoch===captureEpoch&&requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode&&
       (captureEnabled||(earlyMotionEnabled&&getSettingsSnapshot().batteryMode==="maxPerformance"));
     const startMic=async()=>{
@@ -242,9 +245,18 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     earlyMotionEnabled=true;
     return reconcile(false,true);
   };
+  // The warm-path caller supplies its current Play/resource/permission
+  // admission. No permission UI, no new capture owner, no waiting for music.
+  const startEarlyMicrophone=(eligible:()=>boolean)=>{
+    if(closed||!requested||!visible()||captureEnabled||earlyMicEnabled||
+        getSettingsSnapshot().musicOnlyMode||getSettingsSnapshot().batteryMode!=="maxPerformance"||!eligible())
+      return Promise.resolve();
+    earlyMicEnabled=true;earlyMicAdmission=eligible;
+    return reconcile(true);
+  };
   const startCapture=()=>{
     if(closed)return Promise.resolve();
-    captureEnabled=true;earlyMotionEnabled=false;
+    captureEnabled=true;earlyMotionEnabled=false;earlyMicEnabled=false;earlyMicAdmission=undefined;
     activateMusic();
     return reconcile();
   };
@@ -306,7 +318,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       const modeChanged=lastMusicOnly!==settings.musicOnlyMode||textureChanged;
       const routeChanged=lastRoute!==settings.microphonePreference||lastAuto!==settings.autoAudioRouting;
       if(modeChanged)revokeEvidence();
-      if(!captureEnabled&&earlyMotionEnabled&&settings.batteryMode!=="maxPerformance"){
+      if(!captureEnabled&&((earlyMotionEnabled||earlyMicEnabled)&&settings.batteryMode!=="maxPerformance"||earlyMicEnabled&&routeChanged)){
         revokeEvidence();
         void lifecycle.enqueue(stopOwned).catch(()=>undefined);
       }else if(modeChanged&&!captureEnabled){
@@ -442,5 +454,5 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   return {inputs:{currentSettings:getSettingsSnapshot,
     currentPlan:()=>planner.plan(getSettingsSnapshot(),Date.now()),
     currentFavorites:()=>favorites().slice(),
-    revision:requestRevision},close,activateMusic,startEarlyMotion,startCapture,stopCapture,suspendCapture};
+    revision:requestRevision},close,activateMusic,startEarlyMotion,startEarlyMicrophone,startCapture,stopCapture,suspendCapture};
 }

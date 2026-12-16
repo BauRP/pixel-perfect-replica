@@ -2,6 +2,7 @@ import {describe,it,expect,vi,afterEach} from "vitest";
 import {getAdapters,registerAdapters,type EnvironmentEvent,type Result} from "../lib/sw/engine";
 import {getSettingsSnapshot,updateSettings,DEFAULT_SETTINGS,migrateSettings} from "../lib/sw/settings";
 import {createLiveFermataInputs,type FermataLiveControls} from "../lib/sw/fermata-live-inputs";
+import {AdaptiveMidiSource} from "../lib/sw/adaptive-midi-source";
 import {trackMusicCatalogMutation,publishCommittedMusic} from "../lib/sw/music-catalog-refresh";
 const previous=getAdapters();
 const saved=getSettingsSnapshot();
@@ -1010,4 +1011,69 @@ it("restarts only the confirmed live capture when independent transport consent 
     for(let i=0;i<100&&mic.mock.calls.length<3;i++)await Promise.resolve();
     expect(stopMic).toHaveBeenCalledTimes(2);expect(mic).toHaveBeenCalledTimes(3);
   }finally{await live.close();}
+});
+
+
+it("uses admitted early rain in the first actual generator request and reuses the microphone",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  const clock=vi.spyOn(Date,"now").mockReturnValue(1000);
+  updateSettings(()=>({...DEFAULT_SETTINGS,batteryMode:"maxPerformance",musicOnlyMode:false,mood:0,chosenGenreIds:["g02-s01"],favoriteInstrumentIds:["i1-01"]}));
+  let emit:(event:EnvironmentEvent)=>void=()=>{};
+  const mic=vi.fn(async()=>ok()),stop=vi.fn(async()=>ok()),motion=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:mic,stopCapture:stop,observeEnvironment:cb=>{emit=cb;return ()=>{};}},activity:{...previous.activity,startCapture:motion,stopCapture:async()=>ok()}});
+  const live=createLiveFermataInputs(()=>[]);
+  let allowed=true;
+  try{
+    await live.startEarlyMicrophone(()=>allowed);expect(mic).not.toHaveBeenCalled();
+    live.activateMusic();await live.startEarlyMicrophone(()=>allowed);
+    expect(mic).toHaveBeenCalledTimes(1);expect(motion).not.toHaveBeenCalled();
+    clock.mockReturnValue(2000);
+    emit({label:"rain",confidence:.99,timestamp:2000,source:"phoneMic"});
+    allowed=false; // initial admission window closed; confirmed owner is retained
+    const score={durationUs:60_000_000,notes:[{track:0,channel:0,program:0,pitch:60,velocity:80,startUs:0,endUs:60_000_000}]};
+    const source=new AdaptiveMidiSource({generate:async(request,_signal,header)=>{
+      expect(request.atmosphere).toBe("rain");expect(request.directorEffects).toContain("soften-arrangement");
+      expect(header.tokens).toContain("<KEY_0:minor>");return score;
+    }},live.inputs);
+    expect(await source.next()).toEqual(score);
+    await live.startCapture();expect(mic).toHaveBeenCalledTimes(1);expect(motion).toHaveBeenCalledTimes(1);
+  }finally{await live.close();}
+  expect(stop).toHaveBeenCalledTimes(1);
+});
+
+it("rejects late early-microphone admission and leaves ordinary capture available",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,batteryMode:"maxPerformance",musicOnlyMode:false}));
+  let allowed=true,ready!:(value:boolean)=>void;
+  const receipt=new Promise<boolean>(resolve=>{ready=resolve;});
+  const mic=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:mic,stopCapture:async()=>ok(),observeEnvironment:()=>Object.assign(()=>{},{ready:receipt})}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    live.activateMusic();const pending=live.startEarlyMicrophone(()=>allowed);
+    allowed=false;ready(true);await pending;
+    expect(mic).not.toHaveBeenCalled();
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    await live.startCapture();expect(mic).toHaveBeenCalledTimes(1);
+  }finally{ready(true);await live.close();}
+});
+
+it("revokes warm early microphone evidence on route or maximum-performance changes",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  for(const change of [{batteryMode:"auto" as const},{microphonePreference:"phone" as const}]){
+    updateSettings(()=>({...DEFAULT_SETTINGS,batteryMode:"maxPerformance",musicOnlyMode:false,microphonePreference:"auto"}));
+    let emit:(event:EnvironmentEvent)=>void=()=>{};
+    const mic=vi.fn(async()=>ok()),stop=vi.fn(async()=>ok());
+    registerAdapters({environment:{...previous.environment,startCapture:mic,stopCapture:stop,observeEnvironment:cb=>{emit=cb;return ()=>{};}}});
+    const live=createLiveFermataInputs(()=>[]);
+    try{
+      live.activateMusic();await live.startEarlyMicrophone(()=>true);
+      const rain=()=>emit({label:"rain",confidence:.99,timestamp:Date.now(),source:"phoneMic"});
+      rain();expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+      updateSettings(s=>({...s,...change}));rain();
+      expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+      for(let i=0;i<30&&stop.mock.calls.length===0;i++)await Promise.resolve();
+      expect(stop).toHaveBeenCalledTimes(1);expect(mic).toHaveBeenCalledTimes(1);
+    }finally{await live.close();}
+  }
 });

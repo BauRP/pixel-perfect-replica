@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {allowsEarlyCapture,createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
+import {allowsEarlyCapture,allowsWarmEarlyMicrophone,createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
 const tick=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
 describe("optional capture on the genuine music path",()=>{
   it("does not wait for an unresolved sensor before the first score",async()=>{
@@ -223,4 +223,13 @@ describe("early recognition is independent of first-sound admission",()=>{
       probe();await tick();expect(start,mode).not.toHaveBeenCalled();
     }
   });
+});
+
+
+it("requires genuine warm-cache and stricter available RAM, battery and thermal evidence before early YAMNet",()=>{
+  const healthy={lowMemory:false,powerSaveMode:false,thermalStatus:0,battery:80,ramMb:2048};
+  expect(allowsWarmEarlyMicrophone(healthy,true)).toBe(true);
+  expect(allowsWarmEarlyMicrophone(healthy,false)).toBe(false);
+  for(const health of [null,{}, {...healthy,ramMb:2047},{...healthy,ramMb:NaN},{...healthy,thermalStatus:1},{...healthy,battery:49},{...healthy,powerSaveMode:true},{...healthy,lowMemory:true}])
+    expect(allowsWarmEarlyMicrophone(health,true)).toBe(false);
 });
