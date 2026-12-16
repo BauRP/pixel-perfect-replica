@@ -31,6 +31,8 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   const lifecycle=new NativeSensorOperations();
   let requested=false,captureEnabled=false,earlyMotionEnabled=false,earlyMicEnabled=false,ownsMic=false,ownsSteps=false;
   let earlyMicAdmission:(()=>boolean)|undefined;
+  let earlyMicPressure=false;
+  let pressureObserved:boolean|Promise<boolean>=true;
   let captureEpoch=0,micEpoch=-1,stepsEpoch=-1,micFaultVersion=0,stepsFaultVersion=0;
   let closing:Promise<void>|undefined;
   let routeRevision=0,routePending=false;
@@ -145,7 +147,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
     // barriers still reserve both lanes and wait for every old owner.
     const epoch=captureEpoch;
     const allowed=()=>epoch===captureEpoch&&requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode&&
-      (captureEnabled||(earlyMicEnabled&&getSettingsSnapshot().batteryMode==="maxPerformance"&&
+      (captureEnabled||(earlyMicEnabled&&!earlyMicPressure&&getSettingsSnapshot().batteryMode==="maxPerformance"&&
         ((ownsMic&&micEpoch===epoch)||earlyMicAdmission?.()===true)));
     const motionAllowed=()=>epoch===captureEpoch&&requested&&!closed&&visible()&&!getSettingsSnapshot().musicOnlyMode&&
       (captureEnabled||(earlyMotionEnabled&&getSettingsSnapshot().batteryMode==="maxPerformance"));
@@ -155,6 +157,12 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
       if(!allowed()){await stopMic();return;}
       if(pendingMicRelease!==undefined||(ownsMic&&micEpoch!==epoch))await stopMic();
       if(!allowed())return;
+      // The optional early path must have a confirmed resource observer.
+      // Ordinary post-sound capture retains its independent admission.
+      if(!captureEnabled){
+        const pressureReady=typeof pressureObserved==="boolean"?pressureObserved:await pressureObserved;
+        if(!captureEnabled&&(!pressureReady||!allowed()))return;
+      }
       const routeReady=typeof routeObserved==="boolean"?routeObserved:await routeObserved;
       const micReady=typeof micObserved==="boolean"?micObserved:await micObserved;
       const micEndReady=typeof micEndObserved==="boolean"?micEndObserved:await micEndObserved;
@@ -248,7 +256,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   // The warm-path caller supplies its current Play/resource/permission
   // admission. No permission UI, no new capture owner, no waiting for music.
   const startEarlyMicrophone=(eligible:()=>boolean)=>{
-    if(closed||!requested||!visible()||captureEnabled||earlyMicEnabled||
+    if(closed||!requested||!visible()||captureEnabled||earlyMicEnabled||earlyMicPressure||
         getSettingsSnapshot().musicOnlyMode||getSettingsSnapshot().batteryMode!=="maxPerformance"||!eligible())
       return Promise.resolve();
     earlyMicEnabled=true;earlyMicAdmission=eligible;
@@ -307,6 +315,21 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
         if(closed)return;
         nativeForeground=foreground===true;
         onVisibility();
+      }));
+    }
+    // A pressure warning during optional pre-sound analysis permanently
+    // revokes that early lane for this Play, including a pending START.
+    // The independent motion owner and mandatory music path remain intact.
+    if(adapters.performance.observeResourcePressure){
+      pressureObserved=subscribeOptional(()=>adapters.performance.observeResourcePressure!(()=>{
+        if(closed||captureEnabled)return;
+        earlyMicPressure=true;
+        if(!earlyMicEnabled)return;
+        earlyMicEnabled=false;earlyMicAdmission=undefined;micFaultVersion++;
+        const owned=ownsMic&&micEpoch===captureEpoch;
+        micEpoch=-1;invalidateAmbient();
+        if(owned)void beginMicRelease();
+        void lifecycle.enqueueFor("microphone",async()=>{await stopMic();}).catch(()=>undefined);
       }));
     }
     cleanup.push(subscribeSettings(()=>{

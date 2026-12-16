@@ -715,3 +715,19 @@ it("retains three exact original meters at and within a cold opening partition",
   expect(result.noteCount).toBe(70);
   expect(verifyFermataDecodedParts(receipt.timeline,result.parts.map(p=>p.score),calibration)).toHaveLength(2);
 });
+
+
+it("preserves calibrated duplicate note multiplicities independent of transport channel order",()=>{
+  const raw=[...many(20),"<EOS>"];
+  const timeline=decodeFermataCompatibleTimeline(raw,header);
+  const sequence=prepareFermataCompleteSequence(raw,header,calibration);
+  const score=sequence.parts[0]!.score;
+  const first=timeline.notes[0]!;
+  const extra={...first,velocityBin:8};
+  const combined={...timeline,notes:[first,extra,...timeline.notes.slice(1)]};
+  const n=score.notes[0]!;
+  const valid={...score,notes:[{...n,channel:1,velocity:calibration[8]!},n,...score.notes.slice(1)]};
+  expect(verifyFermataDecodedParts(combined,[valid],calibration)[0]?.notes.length).toBe(timeline.notes.length+1);
+  const invalid={...valid,notes:[{...valid.notes[0]!,velocity:calibration[9]!},...valid.notes.slice(1)]};
+  expect(()=>verifyFermataDecodedParts(combined,[invalid],calibration)).toThrow("explicit calibration");
+});

@@ -1077,3 +1077,45 @@ it("revokes warm early microphone evidence on route or maximum-performance chang
     }finally{await live.close();}
   }
 });
+
+
+it("resource pressure immediately retires only early microphone and preserves motion and ordinary capture",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  const clock=vi.spyOn(Date,"now").mockReturnValue(1000);
+  updateSettings(()=>({...DEFAULT_SETTINGS,batteryMode:"maxPerformance",musicOnlyMode:false}));
+  let pressure=()=>{};let sound:(e:EnvironmentEvent)=>void=()=>{};
+  const mic=vi.fn(async()=>ok()),stopMic=vi.fn(async()=>ok()),steps=vi.fn(async()=>ok()),stopSteps=vi.fn(async()=>ok());
+  const unsubscribe=vi.fn();
+  registerAdapters({performance:{...previous.performance,observeResourcePressure:cb=>{pressure=cb;return unsubscribe;}},environment:{...previous.environment,startCapture:mic,stopCapture:stopMic,observeEnvironment:cb=>{sound=cb;return ()=>{};}},activity:{...previous.activity,startCapture:steps,stopCapture:stopSteps}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    live.activateMusic();await live.startEarlyMotion();await live.startEarlyMicrophone(()=>true);
+    clock.mockReturnValue(2000);sound({label:"rain",confidence:.99,timestamp:2000,source:"phoneMic"});
+    expect(live.inputs.currentPlan().atmosphere).toBe("rain");
+    pressure();clock.mockReturnValue(2100);sound({label:"rain",confidence:.99,timestamp:2100,source:"phoneMic"});
+    expect(live.inputs.currentPlan().atmosphere).toBe("unknown");
+    await live.startEarlyMicrophone(()=>true);expect(mic).toHaveBeenCalledTimes(1);
+    await live.startCapture();expect(mic).toHaveBeenCalledTimes(2);expect(stopMic).toHaveBeenCalledTimes(1);
+    expect(steps).toHaveBeenCalledTimes(1);expect(stopSteps).not.toHaveBeenCalled();
+    pressure();expect(stopMic).toHaveBeenCalledTimes(1);
+  }finally{await live.close();}
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+});
+
+it("a resource warning before early admission blocks early hardware but not the normal capture",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,batteryMode:"maxPerformance",musicOnlyMode:false}));
+  let pressure=()=>{};const mic=vi.fn(async()=>ok());
+  registerAdapters({performance:{...previous.performance,observeResourcePressure:cb=>{pressure=cb;return ()=>{};}},environment:{...previous.environment,startCapture:mic,stopCapture:async()=>ok()}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{live.activateMusic();pressure();await live.startEarlyMicrophone(()=>true);expect(mic).not.toHaveBeenCalled();await live.startCapture();expect(mic).toHaveBeenCalledTimes(1);}finally{await live.close();}
+});
+
+it("rejects unconfirmed early resource observer without blocking ordinary capture",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,batteryMode:"maxPerformance",musicOnlyMode:false}));
+  const mic=vi.fn(async()=>ok());
+  registerAdapters({performance:{...previous.performance,observeResourcePressure:()=>Object.assign(()=>{},{ready:Promise.resolve(false)})},environment:{...previous.environment,startCapture:mic,stopCapture:async()=>ok()}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{live.activateMusic();await live.startEarlyMicrophone(()=>true);expect(mic).not.toHaveBeenCalled();await live.startCapture();expect(mic).toHaveBeenCalledTimes(1);}finally{await live.close();}
+});

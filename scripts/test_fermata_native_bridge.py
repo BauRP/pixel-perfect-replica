@@ -286,7 +286,9 @@ class FermataNativeContract(unittest.TestCase):
     def test_first_sound_uses_one_absolute_play_deadline(self):
         engine=src("src/lib/sw/fermata-session-engine.ts")
         session=src("src/lib/sw/fermata-session.ts")
-        self.assertIn("startupDeadline:performance.now()+FIRST_SOUND_TIMEOUT_MS",engine)
+        self.assertIn("const started=performance.now();",engine)
+        self.assertIn("startupStarted:started",engine)
+        self.assertIn("startupDeadline:started+FIRST_SOUND_TIMEOUT_MS",engine)
         self.assertIn("firstSoundDeadline:current.startupDeadline",engine)
         self.assertLess(engine.index("if(expireStartup(current))return;"),engine.index("current.playedFrames=frames;"))
         self.assertIn("abort.signal.aborted||expireStartup(current)",engine)

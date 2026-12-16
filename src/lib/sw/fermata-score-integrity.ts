@@ -43,14 +43,27 @@ function inspectFermataDecodedParts(
   const bpm=timeline.tempoBpm;
   const us=(tick:number)=>Math.round(tick*60_000_000/(24*bpm));
   const groups=new Map<string,NoteGroup>();
+  // With a reviewed calibration the exact velocity belongs to the note key.
+  // Count its multiplicity directly; only uncalibrated diagnostic derivation
+  // needs per-group sorted bin/velocity arrays.
+  const calibratedCounts=new Map<string,number>();
+  const observed=new Map<number,number>();
   for(const n of timeline.notes){
     const k=key(n.track,n.program,n.channel===9,n.pitch,n.startTick,n.endTick);
+    if(calibration){
+      const velocity=calibration[n.velocityBin];
+      if(velocity===undefined)mismatch("velocity differs from the explicit calibration");
+      const exact=k+":"+velocity;
+      calibratedCounts.set(exact,(calibratedCounts.get(exact)??0)+1);
+      observed.set(n.velocityBin,velocity);
+      continue;
+    }
     let group=groups.get(k);
     if(!group){group={bins:[],velocities:[]};groups.set(k,group);}
     group.bins.push(n.velocityBin);
   }
   const scores:DecodedMidiScore[]=[];
-  let from=0,noteIndex=0;
+  let from=0,noteIndex=0,meterIndex=0,initial=timeline.initialMeter;
   for(let i=0;i<parts.length;i++){
     // Reuse only the validator's actual immutable production snapshot.
     // The independent original-token, duration, note and velocity comparisons
@@ -75,10 +88,15 @@ function inspectFermataDecodedParts(
       noteIndex++;expectedCount++;
     }
     if(score.notes.length!==expectedCount)mismatch("part note count");
-    let initial=timeline.initialMeter;
-    for(const m of timeline.meterChanges)if(m.atTick<=from)initial=m.meter;
-    const meters=[{tick:0,meter:initial},...timeline.meterChanges.filter(m=>m.atTick>from&&m.atTick<through)
-      .map(m=>({tick:m.atTick-from,meter:m.meter}))];
+    // Each original meter change belongs to just one monotonically advancing
+    // part. Avoid scanning the full composition twice for every part.
+    while(meterIndex<timeline.meterChanges.length&&timeline.meterChanges[meterIndex]!.atTick<=from)
+      initial=timeline.meterChanges[meterIndex++]!.meter;
+    const meters=[{tick:0,meter:initial}];
+    while(meterIndex<timeline.meterChanges.length&&timeline.meterChanges[meterIndex]!.atTick<through){
+      const m=timeline.meterChanges[meterIndex++]!;
+      meters.push({tick:m.atTick-from,meter:m.meter});initial=m.meter;
+    }
     if(timing.meters.length!==meters.length||meters.some((m,j)=>{
       const actual=timing.meters[j]!;
       return fermataMeterTicks(m.meter)===undefined||actual.tick!==m.tick||
@@ -87,14 +105,21 @@ function inspectFermataDecodedParts(
     for(const n of score.notes){
       const start=fermataTickAtUs(n.startUs,bpm),end=fermataTickAtUs(n.endUs,bpm);
       if(n.startUs!==us(start)||n.endUs!==us(end)||end>span)mismatch("original note timing");
-      const group=groups.get(key(n.track,n.program,n.channel===9,n.pitch,from+start,from+end));
+      const k=key(n.track,n.program,n.channel===9,n.pitch,from+start,from+end);
+      if(calibration){
+        const exact=k+":"+n.velocity,count=calibratedCounts.get(exact)??0;
+        if(count<1)mismatch("changed or extra note or velocity differs from the explicit calibration");
+        if(count===1)calibratedCounts.delete(exact);else calibratedCounts.set(exact,count-1);
+        continue;
+      }
+      const group=groups.get(k);
       if(!group||group.velocities.length>=group.bins.length)mismatch("changed or extra note");
       group.velocities.push(n.velocity);
     }
     scores.push(score);from=through;
   }
   if(noteIndex!==timeline.notes.length||from!==timeline.durationTicks)mismatch("discarded original suffix");
-  const observed=new Map<number,number>();
+  if(calibratedCounts.size)mismatch("missing original note");
   // Equal musical records can have different velocity bins. Match the
   // sorted multiplicities, rather than depending on note array tie order.
   for(const group of groups.values()){
@@ -102,7 +127,6 @@ function inspectFermataDecodedParts(
     group.bins.sort((a,b)=>a-b);group.velocities.sort((a,b)=>a-b);
     for(let i=0;i<group.bins.length;i++){
       const bin=group.bins[i]!,velocity=group.velocities[i]!;
-      if(calibration&&velocity!==calibration[bin])mismatch("velocity differs from the explicit calibration");
       const prior=observed.get(bin);
       if(prior!==undefined&&prior!==velocity)mismatch("inconsistent velocity bin");
       observed.set(bin,velocity);
