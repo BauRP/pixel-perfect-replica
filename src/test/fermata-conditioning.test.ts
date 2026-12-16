@@ -589,3 +589,53 @@ it("rotates six original modal requests within six additional genre families",()
     }
   }
 });
+
+
+it("uses exact original meter and mode profiles without changing the favorite or tempo",()=>{
+  const profiles={"g04-s07":["none",6,8],"g04-s08":["major",6,8],"g05-s03":["none",6,8],"g05-s09":["none",3,4],"g07-s04":["none",6,8],"g07-s05":["phrygian",4,4],"g07-s06":["mixolydian",2,4],"g07-s09":["minor",6,8],"g08-s05":["none",3,4],"g08-s06":["minor",3,4],"g08-s07":["mixolydian",4,4],"g08-s09":["major",3,4],"g09-s02":["none",6,8],"g09-s04":["none",3,4],"g09-s08":["minor",6,8],"g09-s09":["major",6,8],"g11-s07":["none",3,4],"g11-s09":["major",3,4],"g12-s02":["major",4,4],"g12-s03":["none",6,8],"g12-s05":["mixolydian",4,4],"g12-s06":["none",3,4],"g12-s07":["minor",6,8],"g12-s08":["dorian",4,4],"g12-s09":["none",2,4],"g15-s01":["none",2,4],"g15-s02":["major",4,4],"g15-s03":["mixolydian",4,4],"g15-s04":["minor",2,4],"g15-s05":["phrygian",3,4],"g15-s06":["minor",4,4],"g15-s07":["dorian",4,4],"g15-s08":["lydian",4,4],"g15-s09":["dorian",6,8]} as const;
+  for(const [id,[mode,numerator,denominator]] of Object.entries(profiles)){
+    const req={...mk({...active(),chosenGenreIds:[id],favoriteInstrumentIds:["i1-01"]}),mood:0,directorEffects:[]};
+    const result=buildFermataConditioning(req);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.value.tokens).toContain(`<KEY_0:${mode}>`);
+    expect(result.value.tokens).toContain(`<METER_${numerator}/${denominator}>`);
+    expect(result.value.tokens).toContain(`<TEMPO_${req.compositionBpm}>`);
+    expect(result.value.programs).toEqual([0]);
+    const overridden=buildFermataConditioning({...req,mood:3,directorEffects:["wind-air"]});
+    if(!overridden.ok)throw Error(overridden.reason);
+    expect(overridden.value.tokens).toContain("<KEY_0:major>");
+    expect(overridden.value.tokens).toContain(`<METER_${numerator}/${denominator}>`);
+  }
+});
+
+it("rotates all nine distinct world baseline style requests for one piano at neutral mood",()=>{
+  const ids=ALL_SUBGENRE_IDS.filter(id=>id.startsWith("g15-"));
+  const req={...mk({...active(),chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"]}),mood:0,directorEffects:[],diversity:"experimental" as const};
+  const headers=new Set<string>();
+  for(let i=0;i<ids.length*2;i++){
+    const result=buildFermataConditioning(req,i);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.selectedGenreId).toBe(ids[i%ids.length]);
+    headers.add(result.value.text);
+  }
+  expect(headers.size).toBe(9);
+  // Mood can collapse modes, but independent actual meters still differ.
+  const overridden={...req,mood:3};
+  const result=Array.from({length:9},(_,i)=>buildFermataConditioning(overridden,i));
+  expect(new Set(result.map(r=>r.ok?r.value.text:"")).size).toBe(4);
+});
+
+it("counts 63 distinct coarse-genre/mode/meter requests across the 120 available baselines for the same piano",()=>{
+  const ids=ALL_SUBGENRE_IDS.filter(hasFermataDefaultArrangement);
+  expect(ids).toHaveLength(120);
+  const req={...mk({...active(),chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"]}),mood:0,directorEffects:[],diversity:"experimental" as const};
+  const keys=new Set<string>();
+  for(let i=0;i<63;i++){
+    const result=buildFermataConditioning(req,i);
+    if(!result.ok)throw Error(result.reason);
+    keys.add(result.value.text);
+  }
+  expect(keys.size).toBe(63);
+  const first=buildFermataConditioning(req,0),next=buildFermataConditioning(req,63);
+  expect(next).toEqual(first);
+});

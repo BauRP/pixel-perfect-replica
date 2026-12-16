@@ -253,7 +253,59 @@ const SUBGENRE_MODE:Readonly<Partial<Record<string,FermataMode>>>=Object.freeze(
   "g10-s05":"major", // meditative ambient
   "g10-s07":"lydian", // new age
   "g15-s05":"phrygian", // flamenco
+  "g04-s08":"major",
+  "g07-s05":"phrygian",
+  "g07-s06":"mixolydian",
+  "g07-s09":"minor",
+  "g08-s06":"minor",
+  "g08-s07":"mixolydian",
+  "g08-s09":"major",
+  "g09-s08":"minor",
+  "g09-s09":"major",
+  "g11-s09":"major",
+  "g12-s02":"major",
+  "g12-s05":"mixolydian",
+  "g12-s07":"minor",
+  "g12-s08":"dorian",
+  "g15-s02":"major",
+  "g15-s03":"mixolydian",
+  "g15-s04":"minor",
+  "g15-s06":"minor",
+  "g15-s07":"dorian",
+  "g15-s08":"lydian",
+  "g15-s09":"dorian",
 });
+// Style-biased original meter tokens, not a requirement for every song in a genre.
+// Quarter-note BPM remains the user's chosen tempo; mood/scene still override mode.
+type StyleMeter=readonly [2|3|4|6,4|8];
+const SUBGENRE_METER:Readonly<Partial<Record<string,StyleMeter>>>=Object.freeze({
+  "g04-s07":Object.freeze([6,8] as const),
+  "g04-s08":Object.freeze([6,8] as const),
+  "g05-s03":Object.freeze([6,8] as const),
+  "g05-s09":Object.freeze([3,4] as const),
+  "g07-s04":Object.freeze([6,8] as const),
+  "g07-s06":Object.freeze([2,4] as const),
+  "g07-s09":Object.freeze([6,8] as const),
+  "g08-s05":Object.freeze([3,4] as const),
+  "g08-s06":Object.freeze([3,4] as const),
+  "g08-s09":Object.freeze([3,4] as const),
+  "g09-s02":Object.freeze([6,8] as const),
+  "g09-s04":Object.freeze([3,4] as const),
+  "g09-s08":Object.freeze([6,8] as const),
+  "g09-s09":Object.freeze([6,8] as const),
+  "g11-s07":Object.freeze([3,4] as const),
+  "g11-s09":Object.freeze([3,4] as const),
+  "g12-s03":Object.freeze([6,8] as const),
+  "g12-s06":Object.freeze([3,4] as const),
+  "g12-s07":Object.freeze([6,8] as const),
+  "g12-s09":Object.freeze([2,4] as const),
+  "g15-s01":Object.freeze([2,4] as const),
+  "g15-s04":Object.freeze([2,4] as const),
+  "g15-s05":Object.freeze([3,4] as const),
+  "g15-s09":Object.freeze([6,8] as const),
+});
+const DEFAULT_METER:StyleMeter=Object.freeze([4,4] as const);
+const meterFor=(id:string):StyleMeter=>SUBGENRE_METER[id]??DEFAULT_METER;
 // Automatic instrument-defined plans require their named original GM part.
 // Explicit favorites are a deliberate alternative, never a silent replacement.
 const REQUIRED_BASELINE_PART:Readonly<Partial<Record<string,string>>>=Object.freeze({
@@ -581,7 +633,7 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     const {programs,drums}=partsFor(id);
     // Reordered copies of the same instruments are not extra diversity.
     // Preserve the actual original header order; canonicalize only this key.
-    return COARSE_GENRE[id.slice(0,3)]+":"+[...programs].sort((a,b)=>a-b).join(",")+":"+Number(drums)+":"+modeFor(id);
+    return COARSE_GENRE[id.slice(0,3)]+":"+[...programs].sort((a,b)=>a-b).join(",")+":"+Number(drums)+":"+modeFor(id)+":"+meterFor(id).join("/");
   };
   const seenArrangements=new Set<string>();
   const distinctPlayable=(pool:readonly string[])=>rank(pool).filter(id=>{
@@ -627,9 +679,10 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   // modal tokens to distinguish confirmed scenes even for a solo favorite.
   // This changes the model's real input, not the original generated notes.
   const mode=modeFor(preferred);
+  const [numerator,denominator]=meterFor(preferred);
   const header=createFermataHeader({
     genre,ensemble,tempoBpm:request.compositionBpm,keySignature:0,
-    mode,numerator:4,denominator:4,programs,drums,
+    mode,numerator,denominator,programs,drums,
   });
   if(!header.ok)return header;
   const core=REQUIRED_BASELINE_PART[preferred];

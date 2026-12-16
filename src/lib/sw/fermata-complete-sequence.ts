@@ -98,20 +98,38 @@ export function prepareFermataCompleteScoresFromReceipt(
     safe.push(latestEnd<=tick);indices.push(noteIndex);ends.push(latestEnd);
   }
   const last=boundaries.length-1;
+  // Exact inherited meter and first strictly later change at each boundary.
+  // Candidate branches then visit only the changes that belong to that part.
+  const inheritedMeters:string[]=[],nextMeterChange:number[]=[];
+  let meterIndex=0,inherited=timeline.initialMeter;
+  for(const tick of boundaries){
+    assertFermataDecodeBudget(budget);
+    while(meterIndex<timeline.meterChanges.length&&timeline.meterChanges[meterIndex]!.atTick<=tick){
+      assertFermataDecodeBudget(budget);
+      inherited=timeline.meterChanges[meterIndex++]!.meter;
+    }
+    inheritedMeters.push(inherited);nextMeterChange.push(meterIndex);
+  }
   // Normally prefer the longest feasible part; cold Play may prioritize
   // the shortest feasible opening to reduce work before genuine PCM.
   // In either mode, follow only the path
   // reached from tick zero. An explicit stack avoids recursion depth and
   // stores only scores for the current candidate path.
-  const furthest=(i:number)=>{
-    let lo=i+1,hi=last+1;
-    while(lo<hi){
-      const mid=Math.floor((lo+hi)/2);
-      if(atUs(boundaries[mid]!-boundaries[i]!)<=120_000_000)lo=mid+1;
-      else hi=mid;
+  // Duration-legal endpoints are monotone as the start advances.
+  // Compute each once with a linear scan, rather than binary searching
+  // the same boundaries in both the suffix pass and backtracking.
+  const farthest:number[]=[];
+  let far=0;
+  for(let i=0;i<=last;i++){
+    assertFermataDecodeBudget(budget);
+    far=Math.max(far,i);
+    while(far<last&&atUs(boundaries[far+1]!-boundaries[i]!)<=120_000_000){
+      assertFermataDecodeBudget(budget);
+      far++;
     }
-    return lo-1;
-  };
+    farthest.push(far);
+  }
+  const furthest=(i:number)=>farthest[i]!;
   // Lower bound on the number of remaining parts, ignoring musical
   // constraints. Taking the farthest duration-legal bar is optimal for
   // this relaxed problem; a real partition cannot use fewer cuts.
@@ -164,12 +182,16 @@ export function prepareFermataCompleteScoresFromReceipt(
     const notes: FermataTimedNote[]=timeline.notes.slice(indices[i],indices[j]).map(n=>
       Object.freeze({...n,startTick:n.startTick-start,endTick:n.endTick-start}));
     if(!notes.length)continue;
-    let initialMeter=timeline.initialMeter;
-    for(const m of timeline.meterChanges)if(m.atTick<=start)initialMeter=m.meter;
+    const initialMeter=inheritedMeters[i]!;
     const ticksPerBar=fermataMeterTicks(initialMeter);
     if(ticksPerBar===undefined)throw Error("Invalid inherited Fermata meter");
-    const meterChanges=timeline.meterChanges.filter(m=>m.atTick>start&&m.atTick<end)
-      .map(m=>Object.freeze({...m,bar:m.bar-i,atTick:m.atTick-start}));
+    const meterChanges=[];
+    for(let k=nextMeterChange[i]!;k<timeline.meterChanges.length;k++){
+      const m=timeline.meterChanges[k]!;
+      if(m.atTick>=end)break;
+      assertFermataDecodeBudget(budget);
+      meterChanges.push(Object.freeze({...m,bar:m.bar-i,atTick:m.atTick-start}));
+    }
     const sub={...timeline,initialMeter,ticksPerBar,durationTicks:end-start,
       closedTicks:end-start,completeBars:j-i,
       barEndTicks:Object.freeze(boundaries.slice(i+1,j+1).map(t=>t-start)),

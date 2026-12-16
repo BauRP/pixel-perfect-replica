@@ -13,6 +13,9 @@ def main():
     required={"<TRACK_77>", "<TRACK_80>", "<TRACK_81>", "<TRACK_118>"}
     if not required <= vocab.keys():
         raise ValueError("Required original GM track tokens missing: "+", ".join(sorted(required-vocab.keys())))
+    meters={"<METER_2/4>", "<METER_3/4>", "<METER_4/4>", "<METER_6/8>"}
+    if not meters <= vocab.keys():
+        raise ValueError("Required original meter tokens missing: "+", ".join(sorted(meters-vocab.keys())))
     families=defaultdict(list)
     for token,identifier in sorted(vocab.items(),key=lambda pair:pair[1]):
         # Group only by the actual prefix in the source file; this is an

@@ -697,3 +697,21 @@ describe("explicit reviewed compatible decoder admission",()=>{
     }finally{inspect.mockRestore();}
   });
 });
+
+
+it("retains three exact original meters at and within a cold opening partition",()=>{
+  // Control-flow vector only: original token grammar, not generated music.
+  const middle=Array.from({length:30},()=>bar(48));middle[0]!.splice(1,0,"<METER_2/4>");
+  const final=Array.from({length:20},()=>bar(72));final[0]!.splice(1,0,"<METER_6/8>");
+  const raw=[...many(20),...middle.flat(),...final.flat(),"<EOS>"];
+  const receipt=createFermataContextReceipt(raw,header);
+  const result=prepareFermataCompleteScoresFromReceipt(receipt,calibration,{
+    signal:new AbortController().signal,deadline:performance.now()+10000,preferShortOpening:true,
+  });
+  expect(result.parts.map(p=>p.score.durationUs)).toEqual([60_000_000,120_000_000]);
+  expect(result.parts[0]?.score.fermataTiming?.meters).toEqual([{tick:0,numerator:3,denominator:4}]);
+  expect(result.parts[1]?.score.fermataTiming?.meters).toEqual([{tick:0,numerator:2,denominator:4},{tick:1440,numerator:6,denominator:8}]);
+  expect(result.parts.flatMap(p=>raw.slice(p.fromToken,p.throughToken))).toEqual(raw);
+  expect(result.noteCount).toBe(70);
+  expect(verifyFermataDecodedParts(receipt.timeline,result.parts.map(p=>p.score),calibration)).toHaveLength(2);
+});

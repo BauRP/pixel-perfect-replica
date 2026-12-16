@@ -711,3 +711,21 @@ it("passes differentiated rock and electronic requests to the generator with unc
     expect(keys).toEqual(modes.map(mode=>`<KEY_0:${mode}>`));
   }
 });
+
+
+it("delivers genuine distinct folk meter requests to the live generator while preserving piano and BPM",async()=>{
+  const ids=["g12-s01","g12-s03","g12-s06","g12-s09"];
+  const settings={...DEFAULT_SETTINGS,chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"],mood:0,diversity:"experimental" as const};
+  const planner=new MusicControlPlanner();
+  const inputs={currentSettings:()=>settings,currentPlan:()=>planner.plan(settings,1000),currentFavorites:()=>[],revision:()=>0};
+  const original={durationUs:60_000_000,notes:[{track:0,channel:0,program:0,pitch:60,velocity:80,startUs:0,endUs:60_000_000}]};
+  const meters:string[]=[];
+  const source=new AdaptiveMidiSource({generate:async(request,_signal,header)=>{
+    expect(header.programs).toEqual([0]);expect(header.drums).toBe(false);
+    expect(header.tokens).toContain(`<TEMPO_${request.compositionBpm}>`);
+    meters.push(header.tokens.find(token=>token.startsWith("<METER_"))!);
+    return original;
+  }},inputs);
+  for(const id of ids){const result=await source.next();expect(result).toEqual(original);expect(source.genreFor(result)).toBe(id);}
+  expect(meters).toEqual(["<METER_4/4>","<METER_6/8>","<METER_3/4>","<METER_2/4>"]);
+});
