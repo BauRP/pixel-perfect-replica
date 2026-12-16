@@ -130,6 +130,17 @@ export function allowsWarmEarlyMicrophone(health:EarlyCaptureHealth|null,warm:bo
     typeof health.ramMb==="number"&&Number.isFinite(health.ramMb)&&health.ramMb>=2048;
 }
 
+/** Cold extraction is more demanding than a prepared cache. Only an
+ * affirmative idle/cold receipt plus stronger headroom and the pressure
+ * observer can admit optional capture. Unknown evidence fails closed. */
+export function allowsColdEarlyMicrophone(health:EarlyCaptureHealth|null,cold:boolean,
+  pressureSupported:boolean,remainingMs:number):boolean{
+  return cold&&pressureSupported&&allowsEarlyCapture(health)&&health?.thermalStatus===0&&
+    typeof health.battery==="number"&&health.battery>=70&&
+    typeof health.ramMb==="number"&&Number.isFinite(health.ramMb)&&health.ramMb>=4096&&
+    Number.isFinite(remainingMs)&&remainingMs>=45_000;
+}
+
 /** Exactly one read-only, non-blocking early admission probe per Play.
  * A late or failed probe leaves the ordinary first-hardware capture path
  * available; it cannot dispatch after Stop, privacy or the phase changed. */

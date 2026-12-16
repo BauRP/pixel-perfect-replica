@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {allowsEarlyCapture,allowsWarmEarlyMicrophone,createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
+import {allowsEarlyCapture,allowsWarmEarlyMicrophone,allowsColdEarlyMicrophone,createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "../lib/sw/optional-sensor-start";
 const tick=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
 describe("optional capture on the genuine music path",()=>{
   it("does not wait for an unresolved sensor before the first score",async()=>{
@@ -232,4 +232,15 @@ it("requires genuine warm-cache and stricter available RAM, battery and thermal 
   expect(allowsWarmEarlyMicrophone(healthy,false)).toBe(false);
   for(const health of [null,{}, {...healthy,ramMb:2047},{...healthy,ramMb:NaN},{...healthy,thermalStatus:1},{...healthy,battery:49},{...healthy,powerSaveMode:true},{...healthy,lowMemory:true}])
     expect(allowsWarmEarlyMicrophone(health,true)).toBe(false);
+});
+
+
+it("admits only explicit cold-cache recognition with ample headroom and confirmed pressure capability",()=>{
+  const healthy={lowMemory:false,powerSaveMode:false,thermalStatus:0,battery:70,ramMb:4096};
+  expect(allowsColdEarlyMicrophone(healthy,true,true,45_000)).toBe(true);
+  expect(allowsColdEarlyMicrophone(healthy,false,true,45_000)).toBe(false);
+  expect(allowsColdEarlyMicrophone(healthy,true,false,45_000)).toBe(false);
+  for(const remaining of [44_999,0,NaN,Infinity])expect(allowsColdEarlyMicrophone(healthy,true,true,remaining)).toBe(false);
+  for(const health of [null,{}, {...healthy,ramMb:4095},{...healthy,ramMb:Infinity},{...healthy,battery:69},{...healthy,thermalStatus:1},{...healthy,powerSaveMode:true},{...healthy,lowMemory:true}])
+    expect(allowsColdEarlyMicrophone(health,true,true,45_000)).toBe(false);
 });

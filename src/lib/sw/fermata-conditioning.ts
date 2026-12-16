@@ -201,6 +201,9 @@ export function hasFermataInstrumentMapping(id:string):boolean {
 /** Optional style guidance using original modal tokens, not a claim of
  * acoustic genre recognition. Explicit mood and live scene modes win. */
 const SUBGENRE_MODE:Readonly<Partial<Record<string,FermataMode>>>=Object.freeze({
+  "g13-s04":"minor",
+  "g13-s05":"phrygian",
+  "g13-s08":"lydian",
   // Curated profiles, not acoustic genre guarantees.
   "g01-s02":"major",
   "g01-s03":"lydian",
@@ -297,6 +300,14 @@ const SUBGENRE_MODE:Readonly<Partial<Record<string,FermataMode>>>=Object.freeze(
 // Quarter-note BPM remains the user's chosen tempo; mood/scene still override mode.
 type StyleMeter=readonly [2|3|4|6,4|8];
 const SUBGENRE_METER:Readonly<Partial<Record<string,StyleMeter>>>=Object.freeze({
+  "g13-s04":Object.freeze([3,4] as const),
+  "g13-s08":Object.freeze([6,8] as const),
+  "g01-s06":Object.freeze([3,4] as const),
+  "g05-s04":Object.freeze([2,4] as const),
+  "g11-s02":Object.freeze([3,4] as const),
+  "g10-s07":Object.freeze([2,4] as const),
+  "g10-s05":Object.freeze([2,4] as const),
+  "g11-s03":Object.freeze([2,4] as const),
   "g01-s03":Object.freeze([6,8] as const),
   "g05-s07":Object.freeze([6,8] as const),
   "g04-s02":Object.freeze([3,4] as const),

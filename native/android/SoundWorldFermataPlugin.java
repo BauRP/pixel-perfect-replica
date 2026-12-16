@@ -1629,11 +1629,18 @@ public final class SoundWorldFermataPlugin extends Plugin {
           // Optional warm-cache evidence only. Never block inspection on an
           // active model operation; prepareModel still rechecks every stamp.
           boolean warm=false;
+          boolean cold=false;
           if(status.optBoolean("packageComplete",false)&&MODEL_OWNER.tryLock()){
-            try{warm=!destroyed&&preparedFilesUnchanged();}
-            finally{MODEL_OWNER.unlock();}
+            try{
+              if(!destroyed){
+                warm=preparedFilesUnchanged();
+                cold=!warm;
+              }
+            }finally{MODEL_OWNER.unlock();}
           }
           status.put("preparedCacheWarm",warm);
+          // A busy owner or unknown state is not positive cold-cache evidence.
+          status.put("preparedCacheCold",cold);
           call.resolve(status);
         }
         catch(OutOfMemoryError exhausted){call.reject("Недостаточно оперативной памяти для проверки Fermata");}

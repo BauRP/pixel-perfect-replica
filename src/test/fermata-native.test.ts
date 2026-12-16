@@ -106,3 +106,21 @@ it("treats warm cache evidence as optional and never as playback authorization",
   expect(parseFermataPackageStatus({...status,preparedCacheWarm:true,arm64Supported:false})?.preparedCacheWarm).toBeUndefined();
   expect(parseFermataPackageStatus({...status,preparedCacheWarm:true})?.generationReady).toBe(false);
 });
+
+
+it("accepts only positive noncontradictory idle cold-cache evidence",()=>{
+  expect(parseFermataPackageStatus({...status,preparedCacheWarm:false,preparedCacheCold:true})?.preparedCacheCold).toBe(true);
+  for(const variant of [{preparedCacheWarm:true,preparedCacheCold:true},{preparedCacheCold:true},{preparedCacheWarm:false,preparedCacheCold:false},{preparedCacheWarm:false,preparedCacheCold:"true"},{preparedCacheWarm:false,preparedCacheCold:true,arm64Supported:false},{preparedCacheWarm:false,preparedCacheCold:true,packageComplete:false}]){
+    const parsed=parseFermataPackageStatus({...status,...variant});
+    expect(parsed?.preparedCacheCold).toBeUndefined();
+  }
+  expect(parseFermataPackageStatus({...status,preparedCacheWarm:true,preparedCacheCold:true})?.preparedCacheWarm).toBeUndefined();
+  expect(parseFermataPackageStatus({...status,preparedCacheWarm:false,preparedCacheCold:true})?.generationReady).toBe(false);
+});
+
+
+it("preserves the positive idle cold receipt through the exact one-use Play package reparse",()=>{
+  const cold=parseFermataPackageStatus({...status,preparedCacheWarm:false,preparedCacheCold:true});
+  expect(cold?.preparedCacheWarm).toBe(false);
+  expect(parseFermataPackageStatus(cold)).toEqual(cold);
+});

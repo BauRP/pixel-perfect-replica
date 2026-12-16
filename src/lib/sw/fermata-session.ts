@@ -3,7 +3,7 @@ import {isPcmRevoked,revokedPcm} from "./pcm-admission";
 import {RetainedPlaybackGate,type RetainedPlaybackControls} from "./retained-playback-gate";
 import {getAdapters,type ClipMeta,type Result,type Unsubscribe} from "./engine";
 import { createLiveFermataInputs,type FermataLiveControls } from "./fermata-live-inputs";
-import {allowsEarlyCapture,allowsWarmEarlyMicrophone,createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
+import {allowsEarlyCapture,allowsWarmEarlyMicrophone,allowsColdEarlyMicrophone,createEarlyCaptureProbe,createOptionalCaptureAdmission,createOptionalCaptureSchedule,startOptionalSensorCapture,waitForPreviousSensorCleanup} from "./optional-sensor-start";
 import {getNativePerformanceSnapshot} from "./native-sensors";
 import {createFermataPrefetchHealth} from "./fermata-prefetch-policy";
 import type { FermataHeader } from "./fermata-conditioning";
@@ -186,9 +186,10 @@ export async function runNativeFermataSession(
     if(!matchesReviewedFermataDecoder(packageState,calibration,decoder.decoderStatus))
       return {ok:false,code:"UNAVAILABLE",message:"Не подтверждены оригинальный декодер и его шкала громкости для локального пакета",completedScores:0,totalFrames:0};
     // After package review, motion is lightweight; microphone recognition
-    // is optional only on an already verified warm cache with ample RAM.
-    // Neither path delays the required model preparation or first request.
+    // is optional on warm cache or a confirmed idle cold cache with stricter
+    // resource evidence. Neither path delays model preparation or requests.
     let earlyMotionWindow=true;
+    let scheduleColdMicrophone:(()=>void)|undefined;
     const earlyRevision=inputs.revision();
     const earlyMotionEligible=()=>{
       const deadline=firstDeadline();
@@ -209,16 +210,27 @@ export async function runNativeFermataSession(
       }).catch(()=>{/* Optional motion cannot block music. */});
       const warmEligible=()=>earlyMotionEligible()&&packageState.preparedCacheWarm===true&&
         inputs.revision()===earlyRevision&&fresh();
-      if(onEarlyMicrophone&&warmEligible()){
+      const coldRemaining=()=>{const deadline=firstDeadline();return deadline===undefined?0:deadline-performance.now();};
+      const pressureSupported=()=>typeof getAdapters().performance.observeResourcePressure==="function";
+      const coldEligible=()=>earlyMotionEligible()&&packageState.preparedCacheCold===true&&
+        pressureSupported()&&inputs.revision()===earlyRevision&&fresh()&&coldRemaining()>=45_000;
+      const probeMicrophone=(eligible:()=>boolean,admitted:(snapshot:Awaited<ReturnType<typeof getNativePerformanceSnapshot>>)=>boolean)=>{
+        if(!onEarlyMicrophone||!eligible())return;
         void Promise.all([health,Promise.resolve().then(async()=>{
-          if(!warmEligible())return false;
+          if(!eligible())return false;
           const receipt=await getAdapters().permissions.microphone();
           return receipt.ok&&receipt.value==="granted";
         })]).then(([snapshot,granted])=>{
-          if(granted&&allowsWarmEarlyMicrophone(snapshot,true)&&warmEligible())
-            return onEarlyMicrophone(warmEligible);
+          if(granted&&admitted(snapshot)&&eligible())return onEarlyMicrophone(eligible);
           return undefined;
         }).catch(()=>{/* First sound never depends on early YAMNet. */});
+      };
+      if(warmEligible())probeMicrophone(warmEligible,snapshot=>allowsWarmEarlyMicrophone(snapshot,true));
+      else if(coldEligible()){
+        // Start the optional cold lane only after the previous synthesizer's
+        // release, reusing the same still-fresh resource snapshot as motion.
+        scheduleColdMicrophone=()=>probeMicrophone(coldEligible,snapshot=>
+          allowsColdEarlyMicrophone(snapshot,true,pressureSupported(),coldRemaining()));
       }
     }
     // Reclaim only an explicitly ended renderer with its original operation ID.
@@ -227,8 +239,10 @@ export async function runNativeFermataSession(
     try{await recoverNativeSonivoxRelease(sessionAbort.signal,cancelled);}
     catch(error){return {ok:false,code:cancelled()?"UNAVAILABLE":"ERROR",message:error instanceof Error?error.message:"Синтезатор ещё занят",completedScores:0,totalFrames:0};}
     if(cancelled())return {ok:false,code:"UNAVAILABLE",message:"Музыка остановлена",completedScores:0,totalFrames:0};
-    // Extraction of large verified assets is separate from the first
-    // score's inference deadline. Cold package extraction never opts into early YAMNet.
+    // Cold recognition must not compete with a previously owned synth.
+    // The asynchronous probe never holds the preparation or first request.
+    scheduleColdMicrophone?.();
+    // Extraction of large verified assets shares the first-sound budget.
     let prepareTimer:ReturnType<typeof setTimeout>|undefined;
     let preparePoll:ReturnType<typeof setInterval>|undefined;
     const preparationController=new AbortController();
