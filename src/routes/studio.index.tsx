@@ -96,13 +96,18 @@ function Studio() {
           <Item n={9} title="Продолжительность фрагментов" value="60–120 секунд" help="Музыкальный движок принимает проверенные фрагменты от 60 до 120 секунд. Затем предусмотрена следующая вариация. Длительность вручную не изменяется.">
             <p className="flex items-center gap-2 text-xs text-muted-foreground"><Lock className="size-3.5" /> Не изменяется</p>
           </Item>
-          <Item n={10} title="Использование окружающих звуков" help="Только управление: звуки влияют на музыку, но сами не звучат. Добавление: тихая синтезированная текстура по грубым характеристикам подтверждённого дождя или ветра, только в наушниках во время музыки. Исходный микрофон и разговоры не воспроизводятся, слой не входит в WAV.">
-            <Segmented label="Окружающие звуки" value={s.useOfEnvironmentSounds} onChange={(v) => updateSettings(x=>({...x,useOfEnvironmentSounds:v,processedAmbientConsent:false}))}
+          <Item n={10} title="Использование окружающих звуков" help="Только управление: звуки влияют на музыку, но сами не звучат. Добавление: тихая синтезированная текстура по грубым характеристикам подтверждённого дождя или ветра, а с отдельным разрешением также воды и вентиляции, только в наушниках во время музыки. Исходный микрофон и разговоры не воспроизводятся, слой не входит в WAV.">
+            <Segmented label="Окружающие звуки" value={s.useOfEnvironmentSounds} onChange={(v) => updateSettings(x=>({...x,useOfEnvironmentSounds:v,processedAmbientConsent:false,processedAmbientExtendedConsent:false}))}
               options={[{ value: "controlOnly", label: "Только управление музыкой" }, { value: "mixProcessed", label: "Обработанная текстура окружения" }]} />
             {s.useOfEnvironmentSounds==="mixProcessed"&&<label className="flex items-start gap-2 p-2 text-xs text-muted-foreground">
               <input type="checkbox" checked={s.processedAmbientConsent===true&&!s.musicOnlyMode} disabled={s.musicOnlyMode}
                 onChange={e=>set("processedAmbientConsent",e.target.checked)} />
               Разрешаю локальную обработку дождя и ветра для тихого слоя в наушниках без записи исходного звука.
+            </label>}
+            {s.useOfEnvironmentSounds==="mixProcessed"&&s.processedAmbientConsent===true&&<label className="flex items-start gap-2 p-2 text-xs text-muted-foreground">
+              <input type="checkbox" checked={s.processedAmbientExtendedConsent===true&&!s.musicOnlyMode} disabled={s.musicOnlyMode}
+                onChange={e=>set("processedAmbientExtendedConsent",e.target.checked)} />
+              Дополнительно разрешаю отдельные синтезированные текстуры воды и вентиляции. Без записи или воспроизведения исходного микрофона.
             </label>}
           </Item>
           <Item n={11} title="Влияние шагов на ритм" help="Слабое: шаги почти не влияют на ритм. Обычное: влияние умеренное. Активное: акценты заметнее следуют движению. Это не воспроизведение стука шагов.">

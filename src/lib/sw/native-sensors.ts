@@ -45,7 +45,7 @@ interface SensorsPlugin {
   requestActivity(): Promise<{ granted: boolean }>;
   setInputPreference(options:{preference:"auto"|"headset"|"phone"}): Promise<{selected:string}>;
   startAnalysis(): Promise<NativeResult>;
-  enableAmbientTexture(options:{captureEpoch:number}):Promise<{enabled:boolean}>;
+  enableAmbientTexture(options:{captureEpoch:number;extended:boolean}):Promise<{enabled:boolean}>;
   setBatteryMode(options:{mode:Settings["batteryMode"]}): Promise<{configured:boolean;mode:string}>;
   startMicrophoneProbe(): Promise<NativeResult>;
   stopMicrophoneProbe(): Promise<NativeResult>;
@@ -468,7 +468,8 @@ export function installNativeSensorAdapters(): void {
                 s.processedAmbientConsent===true&&!s.musicOnlyMode;
             };
             if(textureAllowed())void Promise.resolve().then(()=>{
-              if(textureAllowed())return native.enableAmbientTexture({captureEpoch});
+              if(textureAllowed())return native.enableAmbientTexture({captureEpoch,
+                extended:getSettingsSnapshot().processedAmbientExtendedConsent===true});
               return undefined;
             }).catch(()=>undefined);
             return {ok:true as const,value:undefined};

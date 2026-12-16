@@ -1,6 +1,6 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
 import {getAdapters,registerAdapters,type EnvironmentEvent,type Result} from "../lib/sw/engine";
-import {getSettingsSnapshot,updateSettings,DEFAULT_SETTINGS} from "../lib/sw/settings";
+import {getSettingsSnapshot,updateSettings,DEFAULT_SETTINGS,migrateSettings} from "../lib/sw/settings";
 import {createLiveFermataInputs,type FermataLiveControls} from "../lib/sw/fermata-live-inputs";
 import {trackMusicCatalogMutation,publishCommittedMusic} from "../lib/sw/music-catalog-refresh";
 const previous=getAdapters();
@@ -942,4 +942,41 @@ it("revokes early motion when maximum performance is disabled",async()=>{
     expect(live.inputs.currentPlan().stepPulseBpm).toBeNull();
   }finally{await live.close();}
   expect(stopSteps).toHaveBeenCalled();
+});
+
+
+it("never infers expanded ambient consent from the old rain and wind permission",()=>{
+  const legacy={...DEFAULT_SETTINGS,useOfEnvironmentSounds:"mixProcessed" as const,processedAmbientConsent:true};
+  expect(migrateSettings(legacy).processedAmbientExtendedConsent).toBe(false);
+  expect(migrateSettings({...legacy,processedAmbientExtendedConsent:true}).processedAmbientExtendedConsent).toBe(true);
+  expect(migrateSettings({...legacy,processedAmbientConsent:false,processedAmbientExtendedConsent:true}).processedAmbientExtendedConsent).toBe(false);
+  expect(migrateSettings({...legacy,musicOnlyMode:true,processedAmbientExtendedConsent:true}).processedAmbientExtendedConsent).toBe(false);
+  updateSettings(()=>({...legacy,processedAmbientExtendedConsent:true}));
+  updateSettings(x=>({...x,processedAmbientConsent:false}));
+  expect(getSettingsSnapshot().processedAmbientExtendedConsent).toBe(false);
+  updateSettings(x=>({...x,processedAmbientConsent:true}));
+  expect(getSettingsSnapshot().processedAmbientExtendedConsent).toBe(false);
+});
+
+it("revokes and reacquires the sensor owner on extended ambient scope changes",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,useOfEnvironmentSounds:"mixProcessed",processedAmbientConsent:true,musicOnlyMode:false}));
+  const mic=vi.fn(async()=>ok()),stopMic=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:mic,stopCapture:stopMic},
+    activity:{...previous.activity,startCapture:async()=>ok(),stopCapture:async()=>ok()}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();
+    expect(mic).toHaveBeenCalledTimes(1);
+    const revision=live.inputs.revision();
+    updateSettings(x=>({...x,processedAmbientExtendedConsent:true}));
+    expect(live.inputs.revision()).toBeGreaterThan(revision);
+    for(let i=0;i<100&&mic.mock.calls.length<2;i++)await Promise.resolve();
+    expect(stopMic).toHaveBeenCalledTimes(1);
+    expect(mic).toHaveBeenCalledTimes(2);
+    updateSettings(x=>({...x,processedAmbientExtendedConsent:false}));
+    for(let i=0;i<100&&mic.mock.calls.length<3;i++)await Promise.resolve();
+    expect(stopMic).toHaveBeenCalledTimes(2);
+    expect(mic).toHaveBeenCalledTimes(3);
+  }finally{await live.close();}
 });

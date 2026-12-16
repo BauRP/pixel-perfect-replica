@@ -40,7 +40,7 @@ export function musicSettingsRevisionKey(s:Settings):string{
     s.allowedAllGenres,s.chosenGenreIds,s.favoriteInstrumentIds,
     Object.entries(s.dislikes).sort(([a],[b])=>a.localeCompare(b)),
     s.mood,s.speed,s.diversity,s.activityMode,s.segmentSeconds,
-    s.environmentReaction,s.atmosphereTransition,s.useOfEnvironmentSounds,s.processedAmbientConsent===true,
+    s.environmentReaction,s.atmosphereTransition,s.useOfEnvironmentSounds,s.processedAmbientConsent===true,s.processedAmbientExtendedConsent===true,
     s.stepsInfluence,s.batteryMode,s.musicOnlyMode,s.autoAudioRouting,
     s.microphonePreference,s.directorRules.filter(r=>r.enabled).map(r=>r.id).sort(),
   ]);

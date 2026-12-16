@@ -36,6 +36,8 @@ export interface Settings {
   useOfEnvironmentSounds: EnvSoundUse;
   /** Separate opt-in for the playback-only irreversible ambient texture. */
   processedAmbientConsent?: boolean;
+  /** Separate explicit scope: water and mechanical airflow, not inferred from old consent. */
+  processedAmbientExtendedConsent?: boolean;
   stepsInfluence: StepsInfluence;
   afterCallAutoResume: boolean;
   batteryMode: BatteryMode;
@@ -69,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   segmentSeconds: 120,
   useOfEnvironmentSounds: "controlOnly",
   processedAmbientConsent: false,
+  processedAmbientExtendedConsent: false,
   stepsInfluence: "normal",
   afterCallAutoResume: true,
   batteryMode: "auto",
@@ -128,6 +131,7 @@ export function migrateSettings(raw: unknown): Settings {
     segmentSeconds: 120,
     useOfEnvironmentSounds: oneOf(r.useOfEnvironmentSounds, ["controlOnly", "mixProcessed"] as const, d.useOfEnvironmentSounds),
     processedAmbientConsent: r.useOfEnvironmentSounds==="mixProcessed"&&r.processedAmbientConsent===true&&r.musicOnlyMode!==true,
+    processedAmbientExtendedConsent: r.useOfEnvironmentSounds==="mixProcessed"&&r.processedAmbientConsent===true&&r.processedAmbientExtendedConsent===true&&r.musicOnlyMode!==true,
     stepsInfluence: oneOf(r.stepsInfluence, ["weak", "normal", "active"] as const, d.stepsInfluence),
     afterCallAutoResume: typeof r.afterCallAutoResume === "boolean" ? r.afterCallAutoResume : d.afterCallAutoResume,
     batteryMode: oneOf(r.batteryMode, ["auto", "maxPerformance"] as const, d.batteryMode),
@@ -250,7 +254,9 @@ export function hydrateSettings() {
 export function updateSettings(fn: (s: Settings) => Settings) {
   state = fn(state);
   if(state.musicOnlyMode||state.useOfEnvironmentSounds!=="mixProcessed")
-    state={...state,processedAmbientConsent:false};
+    state={...state,processedAmbientConsent:false,processedAmbientExtendedConsent:false};
+  else if(state.processedAmbientConsent!==true&&state.processedAmbientExtendedConsent===true)
+    state={...state,processedAmbientExtendedConsent:false};
   saveSettings(browserStorage(), state);
   emit();
 }

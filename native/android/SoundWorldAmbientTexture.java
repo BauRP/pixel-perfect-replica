@@ -23,6 +23,10 @@ public final class SoundWorldAmbientTexture {
     switch(label.trim().toLowerCase(java.util.Locale.ROOT)){
       case "rain":case "raindrop":case "rain on surface":return 1;
       case "wind":return 2;
+      // Explicit water and mechanical airflow classes only. Generic noise,
+      // voices, music and other ambiguous classes still veto the window.
+      case "stream":case "waterfall":case "waves, surf":case "ocean":return 3;
+      case "mechanical fan":case "electric fan":case "air conditioning":case "ventilation":return 4;
       default:return 0;
     }
   }
@@ -31,6 +35,10 @@ public final class SoundWorldAmbientTexture {
    * voices or preserve microphone waveform, even if classification errs. */
   public static synchronized void observe(Map<String,Float> labels,float[] samples,
       long now,int session,int start,long epoch,long route,BooleanSupplier stillAllowed){
+    observe(labels,samples,now,session,start,epoch,route,false,stillAllowed);
+  }
+  public static synchronized void observe(Map<String,Float> labels,float[] samples,
+      long now,int session,int start,long epoch,long route,boolean extendedAllowed,BooleanSupplier stillAllowed){
     if(!stillAllowed.getAsBoolean())return;
     if(session<=0||start<=0||now<0||samples==null||samples.length!=15600){clear();return;}
     int selected=0;float strongest=0;
@@ -38,7 +46,7 @@ public final class SoundWorldAmbientTexture {
       Float value=item.getValue();
       if(value==null||!Float.isFinite(value)||value<0.18f||value>1f)continue;
       int k=kind(item.getKey());
-      if(k==0||(selected!=0&&selected!=k)){clear();return;}
+      if(k==0||(k>2&&!extendedAllowed)||(selected!=0&&selected!=k)){clear();return;}
       if(value>strongest){strongest=value;selected=k;}
     }
     if(selected==0||strongest<0.80f){clear();return;}
@@ -54,6 +62,7 @@ public final class SoundWorldAmbientTexture {
     if(rms<0.004||rms>0.8){clear();return;}
     int level=rms<0.025?1:rms<0.10?2:3;
     int brightness=difference/Math.max(energy,1e-12)<0.45?1:2;
+    if(!stillAllowed.getAsBoolean())return;
     if(candidateAt>=0&&now>=candidateAt&&now-candidateAt>=650&&now-candidateAt<=FRESH_MS&&
         candidateSession==session&&candidateStart==start&&candidateEpoch==epoch&&candidateRoute==route&&candidateKind==selected){
       activeAt=now;activeLevel=level;activeBrightness=brightness;
@@ -178,7 +187,8 @@ public final class SoundWorldAmbientTexture {
   }
   public static final class Mixer {
     private int noise=0x1c93e8a7;
-    private int low;
+    private int low,slow,previousRaw,lastKind;
+    private int waterPhase;
     private int nextNoise(){
       noise^=noise<<13;noise^=noise>>>17;noise^=noise<<5;
       return (short)(noise>>>16);
@@ -193,14 +203,30 @@ public final class SoundWorldAmbientTexture {
       if(params==0||at<0||length<4||length%4!=0||length>scratch.length||
           at>source.length-length)return 0;
       int kind=params/100,level=(params/10)%10,brightness=params%10;
-      if((kind!=1&&kind!=2)||level<1||level>3||brightness<1||brightness>2)return 0;
+      if(kind<1||kind>4||level<1||level>3||brightness<1||brightness>2)return 0;
+      if(lastKind!=kind){low=slow=previousRaw=waterPhase=0;lastKind=kind;}
       for(int i=0;i<length;i+=4){
         int raw=nextNoise();
-        // Rain has a finer, brighter grain; wind has a slower low-frequency
-        // texture. Both are independent noise, never a replay of microphone PCM.
-        low+=(raw-low)/(kind==1?8:64);
-        int texture=kind==1?(brightness==1?(raw+low)/2:raw):
-            (brightness==1?low:(raw+low*7)/8);
+        // Four independent noise filters. Water has a slowly changing
+        // ripple envelope created locally; mechanical airflow is steady
+        // broadband filtered noise. No microphone-derived temporal envelope.
+        low+=(raw-low)/(kind==1?8:kind==2?64:kind==3?20:12);
+        int texture;
+        switch(kind){
+          case 1:texture=brightness==1?(raw+low)/2:raw;break;
+          case 2:texture=brightness==1?low:(raw+low*7)/8;break;
+          case 3:
+            waterPhase=(waterPhase+1)%24000;
+            int ripple=12000+Math.min(waterPhase,24000-waterPhase);
+            texture=(int)((long)(brightness==1?(raw+low*3)/4:(raw+low)/2)*ripple/24000);
+            break;
+          default:
+            slow+=(low-slow)/96;
+            int grain=(raw+previousRaw)/2;
+            texture=brightness==1?(low+slow*3)/4:(grain+low*3)/4;
+            break;
+        }
+        previousRaw=raw;
         for(int channel=0;channel<4;channel+=2){
           int original=sample(source,at+i+channel);
           // <= 3.75% of each real musical sample, never creates sound in silence.
