@@ -980,3 +980,34 @@ it("revokes and reacquires the sensor owner on extended ambient scope changes",a
     expect(mic).toHaveBeenCalledTimes(3);
   }finally{await live.close();}
 });
+
+
+it("requires independent transport consent and revokes it with base privacy choices",()=>{
+  const legacy={...DEFAULT_SETTINGS,useOfEnvironmentSounds:"mixProcessed" as const,processedAmbientConsent:true,processedAmbientExtendedConsent:true};
+  expect(migrateSettings(legacy).processedAmbientTransportConsent).toBe(false);
+  expect(migrateSettings({...legacy,processedAmbientExtendedConsent:false,processedAmbientTransportConsent:true}).processedAmbientTransportConsent).toBe(true);
+  expect(migrateSettings({...legacy,musicOnlyMode:true,processedAmbientTransportConsent:true}).processedAmbientTransportConsent).toBe(false);
+  updateSettings(()=>({...legacy,processedAmbientTransportConsent:true}));
+  updateSettings(x=>({...x,processedAmbientConsent:false}));
+  expect(getSettingsSnapshot().processedAmbientTransportConsent).toBe(false);
+  updateSettings(x=>({...x,processedAmbientConsent:true}));
+  expect(getSettingsSnapshot().processedAmbientTransportConsent).toBe(false);
+});
+
+it("restarts only the confirmed live capture when independent transport consent changes",async()=>{
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  updateSettings(()=>({...DEFAULT_SETTINGS,useOfEnvironmentSounds:"mixProcessed",processedAmbientConsent:true,musicOnlyMode:false}));
+  const mic=vi.fn(async()=>ok()),stopMic=vi.fn(async()=>ok());
+  registerAdapters({environment:{...previous.environment,startCapture:mic,stopCapture:stopMic},activity:{...previous.activity,startCapture:async()=>ok(),stopCapture:async()=>ok()}});
+  const live=createLiveFermataInputs(()=>[]);
+  try{
+    await live.startCapture();const revision=live.inputs.revision();
+    updateSettings(x=>({...x,processedAmbientTransportConsent:true}));
+    expect(live.inputs.revision()).toBeGreaterThan(revision);
+    for(let i=0;i<100&&mic.mock.calls.length<2;i++)await Promise.resolve();
+    expect(stopMic).toHaveBeenCalledTimes(1);expect(mic).toHaveBeenCalledTimes(2);
+    updateSettings(x=>({...x,processedAmbientTransportConsent:false}));
+    for(let i=0;i<100&&mic.mock.calls.length<3;i++)await Promise.resolve();
+    expect(stopMic).toHaveBeenCalledTimes(2);expect(mic).toHaveBeenCalledTimes(3);
+  }finally{await live.close();}
+});

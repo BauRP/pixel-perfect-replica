@@ -78,7 +78,7 @@ export function createLiveFermataInputs(favorites:()=>ClipMeta[],onControls?:(co
   let lastAuto=getSettingsSnapshot().autoAudioRouting;
   let lastMusicOnly=getSettingsSnapshot().musicOnlyMode;
   const textureConsent=(s:Settings)=>s.useOfEnvironmentSounds==="mixProcessed"&&s.processedAmbientConsent===true&&!s.musicOnlyMode
-    ?(s.processedAmbientExtendedConsent===true?2:1):0;
+    ?(1+Number(s.processedAmbientExtendedConsent===true)*2+Number(s.processedAmbientTransportConsent===true)*4):0;
   let lastTextureConsent=textureConsent(getSettingsSnapshot());
   let lastMusicKey=musicSettingsRevisionKey(getSettingsSnapshot());
   const revokeEvidence=()=>{

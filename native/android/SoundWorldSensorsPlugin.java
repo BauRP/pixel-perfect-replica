@@ -136,6 +136,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private volatile boolean captureLifecycleAllowed = false;
   private volatile long processedAmbientEpoch=-1;
   private volatile long processedAmbientExtendedEpoch=-1;
+  private volatile long processedAmbientTransportEpoch=-1;
   private volatile long lastStopEpoch = 0;
   private volatile long activeCaptureEpoch = -1;
   // A new microphone session gets NEW inference flags, isolating old workers.
@@ -555,6 +556,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
       }
       SoundWorldAmbientTexture.clear();
       processedAmbientExtendedEpoch=Boolean.TRUE.equals(call.getBoolean("extended"))?epoch:-1;
+      processedAmbientTransportEpoch=Boolean.TRUE.equals(call.getBoolean("transport"))?epoch:-1;
       processedAmbientEpoch=epoch;
     }
     JSObject result=new JSObject();result.put("enabled",true);call.resolve(result);
@@ -744,7 +746,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
           if (epoch!=captureEpoch.get() || !captureLifecycleAllowed || stepsDestroyed)
             throw new IllegalStateException("Запуск отменён");
           activeCaptureEpoch = epoch;
-          processedAmbientEpoch=-1;processedAmbientExtendedEpoch=-1;
+          processedAmbientEpoch=-1;processedAmbientExtendedEpoch=-1;processedAmbientTransportEpoch=-1;
           SoundWorldAmbientTexture.clear();
           capturing.set(true);
         }
@@ -995,9 +997,10 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
         if(output!=null&&output.isAudible()){
           int session=output.sessionId(),start=output.startRequestId();
           final boolean extended=processedAmbientExtendedEpoch==epoch;
+          final boolean transport=processedAmbientTransportEpoch==epoch;
           SoundWorldAmbientTexture.observe(strongest,samples,android.os.SystemClock.elapsedRealtime(),
-            session,start,epoch,scheduledGeneration,extended,()->processedAmbientEpoch==epoch&&
-              extended==(processedAmbientExtendedEpoch==epoch)&&
+            session,start,epoch,scheduledGeneration,extended,transport,()->processedAmbientEpoch==epoch&&
+              extended==(processedAmbientExtendedEpoch==epoch)&&transport==(processedAmbientTransportEpoch==epoch)&&
               currentInferenceRoute(rec,epoch,scheduledGeneration,scheduledInputType,scheduledInputDeviceId)&&
               SoundWorldPlaybackService.current()==output&&output.sessionId()==session&&output.startRequestId()==start);
         }
@@ -1040,7 +1043,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   private void stopProbeInternal() {
     synchronized (captureLock) {
       capturing.set(false);
-      processedAmbientEpoch=-1;processedAmbientExtendedEpoch=-1;
+      processedAmbientEpoch=-1;processedAmbientExtendedEpoch=-1;processedAmbientTransportEpoch=-1;
       SoundWorldAmbientTexture.clear();
       long stoppedCaptureEpoch=activeCaptureEpoch;
       activeCaptureEpoch = -1;
@@ -1159,7 +1162,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
     // STOP calls cannot overwrite a newer cutoff with an older epoch.
     synchronized (captureStopQueueLock) {
       lastStopEpoch=captureEpoch.incrementAndGet();
-      processedAmbientEpoch=-1;processedAmbientExtendedEpoch=-1;
+      processedAmbientEpoch=-1;processedAmbientExtendedEpoch=-1;processedAmbientTransportEpoch=-1;
       SoundWorldAmbientTexture.clear();
     }
   }

@@ -27,6 +27,8 @@ public final class SoundWorldAmbientTexture {
       // voices, music and other ambiguous classes still veto the window.
       case "stream":case "waterfall":case "waves, surf":case "ocean":return 3;
       case "mechanical fan":case "electric fan":case "air conditioning":case "ventilation":return 4;
+      case "motor vehicle (road)":case "car":case "car passing by":case "traffic noise, roadway noise":return 5;
+      case "rail transport":case "train":case "railroad car, train wagon":case "subway, metro, underground":return 6;
       default:return 0;
     }
   }
@@ -39,6 +41,10 @@ public final class SoundWorldAmbientTexture {
   }
   public static synchronized void observe(Map<String,Float> labels,float[] samples,
       long now,int session,int start,long epoch,long route,boolean extendedAllowed,BooleanSupplier stillAllowed){
+    observe(labels,samples,now,session,start,epoch,route,extendedAllowed,false,stillAllowed);
+  }
+  public static synchronized void observe(Map<String,Float> labels,float[] samples,
+      long now,int session,int start,long epoch,long route,boolean extendedAllowed,boolean transportAllowed,BooleanSupplier stillAllowed){
     if(!stillAllowed.getAsBoolean())return;
     if(session<=0||start<=0||now<0||samples==null||samples.length!=15600){clear();return;}
     int selected=0;float strongest=0;
@@ -46,7 +52,7 @@ public final class SoundWorldAmbientTexture {
       Float value=item.getValue();
       if(value==null||!Float.isFinite(value)||value<0.18f||value>1f)continue;
       int k=kind(item.getKey());
-      if(k==0||(k>2&&!extendedAllowed)||(selected!=0&&selected!=k)){clear();return;}
+      if(k==0||((k==3||k==4)&&!extendedAllowed)||(k>=5&&!transportAllowed)||(selected!=0&&selected!=k)){clear();return;}
       if(value>strongest){strongest=value;selected=k;}
     }
     if(selected==0||strongest<0.80f){clear();return;}
@@ -203,14 +209,14 @@ public final class SoundWorldAmbientTexture {
       if(params==0||at<0||length<4||length%4!=0||length>scratch.length||
           at>source.length-length)return 0;
       int kind=params/100,level=(params/10)%10,brightness=params%10;
-      if(kind<1||kind>4||level<1||level>3||brightness<1||brightness>2)return 0;
+      if(kind<1||kind>6||level<1||level>3||brightness<1||brightness>2)return 0;
       if(lastKind!=kind){low=slow=previousRaw=waterPhase=0;lastKind=kind;}
       for(int i=0;i<length;i+=4){
         int raw=nextNoise();
-        // Four independent noise filters. Water has a slowly changing
+        // Six independent noise filters. Water has a slowly changing
         // ripple envelope created locally; mechanical airflow is steady
         // broadband filtered noise. No microphone-derived temporal envelope.
-        low+=(raw-low)/(kind==1?8:kind==2?64:kind==3?20:12);
+        low+=(raw-low)/(kind==1?8:kind==2?64:kind==3?20:kind==4?12:kind==5?96:48);
         int texture;
         switch(kind){
           case 1:texture=brightness==1?(raw+low)/2:raw;break;
@@ -220,10 +226,20 @@ public final class SoundWorldAmbientTexture {
             int ripple=12000+Math.min(waterPhase,24000-waterPhase);
             texture=(int)((long)(brightness==1?(raw+low*3)/4:(raw+low)/2)*ripple/24000);
             break;
-          default:
+          case 4:
             slow+=(low-slow)/96;
             int grain=(raw+previousRaw)/2;
             texture=brightness==1?(low+slow*3)/4:(grain+low*3)/4;
+            break;
+          case 5: // Low, smooth road rumble; never replay traffic or sirens.
+            slow+=(low-slow)/256;
+            texture=brightness==1?(low+slow*3)/4:(raw+low*15)/16;
+            break;
+          default: // Independent periodic rail-like filtered noise, no captured rhythm.
+            slow+=(low-slow)/128;
+            waterPhase=(waterPhase+1)%12000;
+            int pulse=8000+Math.min(waterPhase,12000-waterPhase);
+            texture=(int)((long)(brightness==1?(low+slow)/2:(raw+low*7)/8)*pulse/14000);
             break;
         }
         previousRaw=raw;
