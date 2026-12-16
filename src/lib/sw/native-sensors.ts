@@ -642,7 +642,8 @@ export function installNativeSensorAdapters(): void {
           cb({activity:rate.activity,confidence:rate.confidence,bpm:rate.bpm,timestamp:e.timestamp});
         }
         });
-        return Object.assign(()=>{stopPolicy();observed();},{ready:observed.ready});
+        const dispose=()=>{stopPolicy();observed();};
+        return observed.ready?Object.assign(dispose,{ready:observed.ready}):dispose;
       },
     },
     performance: {

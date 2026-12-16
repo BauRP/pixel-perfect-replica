@@ -673,3 +673,21 @@ it("passes differentiated soundtrack requests to the actual generator with the s
   for(const id of ids){const score=await source.next();expect(score).toEqual(original);expect(source.genreFor(score)).toBe(id);}
   expect(keys).toEqual(["<KEY_0:none>","<KEY_0:minor>","<KEY_0:lydian>","<KEY_0:major>","<KEY_0:dorian>"]);
 });
+
+
+it("rejects a decoded automatic koto or sitar composition that omits its defining part",async()=>{
+  for(const [id,program] of [["g13-s04",107],["g13-s08",104]] as const){
+    const settings={...DEFAULT_SETTINGS,chosenGenreIds:[id]};
+    const planner=new MusicControlPlanner();
+    planner.observeAmbient({atmosphere:"nature",confidence:.99,timestamp:1000},settings);
+    const inputs={currentSettings:()=>settings,currentPlan:()=>({...planner.plan(settings,1000),directorEffects:["wind-air"]}),
+      currentFavorites:()=>[],revision:()=>0};
+    const part=(p:number)=>({durationUs:60_000_000,notes:[{
+      track:0,channel:0,program:p,pitch:60,velocity:80,startUs:0,endUs:60_000_000,
+    }]});
+    const rejected=new AdaptiveMidiSource({generate:async()=>part(89)},inputs);
+    await expect(rejected.next()).rejects.toThrow("пропустила выбранные инструменты");
+    const accepted=new AdaptiveMidiSource({generate:async()=>part(program)},inputs);
+    expect(await accepted.next()).toEqual(part(program));
+  }
+});

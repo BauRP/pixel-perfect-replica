@@ -523,3 +523,46 @@ it("rotates five distinct blues and five distinct soundtrack requests for a sing
     expect(overridden.value.tokens).toContain("<KEY_0:major>");
   }
 });
+
+
+it("keeps the named original instrument in seven additional automatic plans",()=>{
+  const cases=[
+    ["g13-s04","i8-05",107],["g13-s08","i8-03",104],["g15-s04","i8-08",21],
+    ["g15-s05","i3-03",24],["g08-s06","i1-01",0],["g07-s08","i1-01",0],
+    ["g12-s06","i3-03",24],
+  ] as const;
+  for(const [id,instrument,program] of cases){
+    const req=mk({...active(),chosenGenreIds:[id]});
+    const result=buildFermataConditioning({...req,directorEffects:["wind-air","brighter-melody"],
+      deemphasizedInstruments:[instrument]});
+    if(!result.ok)throw Error(result.reason);
+    expect(result.value.requiredPrograms).toEqual([program]);
+    expect(result.value.programs).toContain(program);
+    expect(Object.isFrozen(result.value.requiredPrograms)).toBe(true);
+    expect(buildFermataConditioning({...req,directorEffects:["wind-air"],excludedInstruments:[instrument]}).ok).toBe(false);
+    const explicit=buildFermataConditioning({...req,preferredInstruments:["i1-03"]});
+    if(!explicit.ok)throw Error(explicit.reason);
+    expect(explicit.value.programs).toEqual([4]);
+    expect(explicit.value.requiredPrograms).toBeUndefined();
+  }
+});
+
+it("rotates five jazz and five classical original profiles with the same piano",()=>{
+  const groups=[
+    {ids:["g06-s01","g06-s02","g06-s03","g06-s05","g06-s06","g06-s07"],modes:["none","minor","major","dorian","mixolydian","lydian"]},
+    {ids:["g08-s01","g08-s02","g08-s03","g08-s04","g08-s08"],modes:["none","major","minor","phrygian","lydian"]},
+  ];
+  for(const {ids,modes} of groups){
+    const req={...mk({...active(),chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"]}),mood:0,directorEffects:[],diversity:"experimental" as const};
+    for(let i=0;i<ids.length*2;i++){
+      const result=buildFermataConditioning(req,i);
+      if(!result.ok)throw Error(result.reason);
+      expect(result.selectedGenreId).toBe(ids[i%ids.length]);
+      expect(result.value.programs).toEqual([0]);
+      expect(result.value.tokens).toContain(`<KEY_0:${modes[i%ids.length]}>`);
+    }
+    const overridden=buildFermataConditioning({...req,mood:3},3);
+    if(!overridden.ok)throw Error(overridden.reason);
+    expect(overridden.selectedGenreId).toBe(ids[0]);
+  }
+});

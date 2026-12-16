@@ -201,7 +201,15 @@ export function hasFermataInstrumentMapping(id:string):boolean {
 /** Optional style guidance using original modal tokens, not a claim of
  * acoustic genre recognition. Explicit mood and live scene modes win. */
 const SUBGENRE_MODE:Readonly<Partial<Record<string,FermataMode>>>=Object.freeze({
+  "g06-s02":"minor", // minor bebop profile
+  "g06-s03":"major", // cool jazz profile
   "g06-s05":"dorian", // modal jazz
+  "g06-s06":"mixolydian", // fusion profile
+  "g06-s07":"lydian", // jazz bossa profile
+  "g08-s02":"major", // classical period profile
+  "g08-s03":"minor", // romantic profile
+  "g08-s04":"phrygian", // contemporary classical profile
+  "g08-s08":"lydian", // minimalist profile
   "g07-s01":"mixolydian", // delta blues
   "g07-s03":"minor", // minor electric blues profile
   "g07-s07":"dorian", // modal blues-rock profile
@@ -214,6 +222,18 @@ const SUBGENRE_MODE:Readonly<Partial<Record<string,FermataMode>>>=Object.freeze(
   "g10-s05":"major", // meditative ambient
   "g10-s07":"lydian", // new age
   "g15-s05":"phrygian", // flamenco
+});
+// Automatic instrument-defined plans require their named original GM part.
+// Explicit favorites are a deliberate alternative, never a silent replacement.
+const REQUIRED_BASELINE_PART:Readonly<Partial<Record<string,string>>>=Object.freeze({
+  "g13-s04":"i8-05", // koto
+  "g13-s05":"@gm-shakuhachi",
+  "g13-s08":"i8-03", // sitar raga baseline
+  "g15-s04":"i8-08", // accordion tango baseline
+  "g15-s05":"i3-03", // nylon guitar flamenco baseline
+  "g08-s06":"i1-01", // solo piano
+  "g07-s08":"i1-01", // piano blues
+  "g12-s06":"i3-03", // fingerstyle guitar baseline
 });
 const DEFAULT_INSTRUMENTS:Readonly<Record<FermataGenre,readonly string[]>>={
   popular:["i1-01","i3-04","i5-01"],
@@ -502,10 +522,10 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     const softParts=permittedInstruments.filter(part=>!preferredParts.includes(part));
     const prioritized=explicit?[...mandatoryMelodic,...rotated.slice(0,slots),...(mandatoryDrum?[mandatoryDrum]:[])]:
       preferredParts.length===0||sequenceIndex%4===3?[...preferredParts,...softParts]:preferredParts;
-    // Environmental effects may add other admitted parts but must not
-    // remove the genre-defining flute in favor of a pad or generic flute.
-    if(!explicit&&id==="g13-s05"&&canUse("@gm-shakuhachi")&&!prioritized.includes("@gm-shakuhachi"))
-      prioritized.push("@gm-shakuhachi");
+    // Keep the defining part even when a scene or a soft dislike would
+    // otherwise drop it. Hard exclusions always win at availability.
+    const core=REQUIRED_BASELINE_PART[id];
+    if(!explicit&&core&&canUse(core)&&!prioritized.includes(core))prioritized.push(core);
     const programs=[...new Set(prioritized.map(part=>GM_BY_ID[part]).filter((p):p is number=>typeof p==="number"))];
     const drums=prioritized.some(part=>GM_BY_ID[part]==="drums");
     const plan={programs,drums};
@@ -515,7 +535,8 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
   const available=(id:string)=>{
     // Preserve the original rule: no genre with an unmapped default
     // arrangement is invented by applying an environmental effect alone.
-    if(!explicit&&!defaultsFor(id).some(canUse))return false;
+    const core=REQUIRED_BASELINE_PART[id];
+    if(!explicit&&((core&&!canUse(core))||!defaultsFor(id).some(canUse)))return false;
     const {programs,drums}=partsFor(id);
     return programs.length>0||drums;
   };
@@ -580,8 +601,10 @@ export function buildFermataConditioning(request:Readonly<MusicRequest>,sequence
     mode,numerator:4,denominator:4,programs,drums,
   });
   if(!header.ok)return header;
-  const baseHeader:FermataHeader=!explicit&&preferred==="g13-s05"
-    ?Object.freeze({...header.value,requiredPrograms:Object.freeze([77])}):
+  const core=REQUIRED_BASELINE_PART[preferred];
+  const coreProgram=core?GM_BY_ID[core]:undefined;
+  const baseHeader:FermataHeader=!explicit&&typeof coreProgram==="number"
+    ?Object.freeze({...header.value,requiredPrograms:Object.freeze([coreProgram])}):
     selectedTechniques.length?Object.freeze({...header.value,techniques:Object.freeze(
       selectedTechniques.map(id=>SYNTH_TECHNIQUES[id as keyof typeof SYNTH_TECHNIQUES]))}):header.value;
   if(drums&&(selectedDrumFamilies.length||excludedDrumKeys.length)){
