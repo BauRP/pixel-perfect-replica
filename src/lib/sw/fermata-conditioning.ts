@@ -297,6 +297,15 @@ const SUBGENRE_MODE:Readonly<Partial<Record<string,FermataMode>>>=Object.freeze(
 // Quarter-note BPM remains the user's chosen tempo; mood/scene still override mode.
 type StyleMeter=readonly [2|3|4|6,4|8];
 const SUBGENRE_METER:Readonly<Partial<Record<string,StyleMeter>>>=Object.freeze({
+  "g01-s03":Object.freeze([6,8] as const),
+  "g05-s07":Object.freeze([6,8] as const),
+  "g04-s02":Object.freeze([3,4] as const),
+  "g05-s02":Object.freeze([2,4] as const),
+  "g11-s05":Object.freeze([6,8] as const),
+  "g11-s06":Object.freeze([3,4] as const),
+  "g11-s08":Object.freeze([6,8] as const),
+  "g11-s01":Object.freeze([6,8] as const),
+  "g04-s06":Object.freeze([3,4] as const),
   "g04-s07":Object.freeze([6,8] as const),
   "g04-s08":Object.freeze([6,8] as const),
   "g05-s03":Object.freeze([6,8] as const),

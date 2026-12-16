@@ -584,8 +584,10 @@ it("rotates six original modal requests within six additional genre families",()
     for(const variant of [{mood:3,directorEffects:[],mode:"major"},{mood:0,directorEffects:["wind-air"],mode:"lydian"}]){
       const result=buildFermataConditioning({...req,mood:variant.mood,directorEffects:variant.directorEffects},4);
       if(!result.ok)throw Error(result.reason);
-      expect(result.selectedGenreId).toBe(ids[0]);
+      expect(ids).toContain(result.selectedGenreId);
       expect(result.value.tokens).toContain(`<KEY_0:${variant.mode}>`);
+      expect(result.value.tokens).toContain(`<TEMPO_${req.compositionBpm}>`);
+      expect(result.value.programs).toEqual([0]);
     }
   }
 });
@@ -625,18 +627,18 @@ it("rotates all nine distinct world baseline style requests for one piano at neu
   expect(new Set(result.map(r=>r.ok?r.value.text:"")).size).toBe(4);
 });
 
-it("counts 81 distinct coarse-genre/mode/meter requests across the 120 available baselines for the same piano",()=>{
+it("counts 90 distinct coarse-genre/mode/meter requests across the 120 available baselines for the same piano",()=>{
   const ids=ALL_SUBGENRE_IDS.filter(hasFermataDefaultArrangement);
   expect(ids).toHaveLength(120);
   const req={...mk({...active(),chosenGenreIds:ids,favoriteInstrumentIds:["i1-01"]}),mood:0,directorEffects:[],diversity:"experimental" as const};
   const keys=new Set<string>();
-  for(let i=0;i<81;i++){
+  for(let i=0;i<90;i++){
     const result=buildFermataConditioning(req,i);
     if(!result.ok)throw Error(result.reason);
     keys.add(result.value.text);
   }
-  expect(keys.size).toBe(81);
-  const first=buildFermataConditioning(req,0),next=buildFermataConditioning(req,81);
+  expect(keys.size).toBe(90);
+  const first=buildFermataConditioning(req,0),next=buildFermataConditioning(req,90);
   expect(next).toEqual(first);
 });
 
@@ -651,5 +653,21 @@ it("adds nineteen original rhythm and mode profiles without altering the piano o
     expect(result.value.tokens).toContain(`<METER_${n}/${d}>`);
     expect(result.value.tokens).toContain(`<TEMPO_${request.compositionBpm}>`);
     expect(result.value.programs).toEqual([0]);
+  }
+});
+
+
+it("preserves newly differentiated original meters under explicit mood and scene overrides",()=>{
+  const profiles={"g01-s03":[6,8],"g05-s07":[6,8],"g04-s02":[3,4],"g05-s02":[2,4],"g11-s05":[6,8],"g11-s06":[3,4],"g11-s08":[6,8],"g11-s01":[6,8],"g04-s06":[3,4]} as const;
+  for(const [id,[n,d]] of Object.entries(profiles)){
+    const req={...mk({...active(),chosenGenreIds:[id],favoriteInstrumentIds:["i1-01"]}),mood:0,directorEffects:[]};
+    for(const variant of [req,{...req,mood:-3},{...req,directorEffects:["wind-air"]}]){
+      const result=buildFermataConditioning(variant);
+      if(!result.ok)throw Error(result.reason);
+      expect(result.value.tokens).toContain(`<METER_${n}/${d}>`);
+      expect(result.value.tokens).toContain(`<TEMPO_${req.compositionBpm}>`);
+      expect(result.value.programs).toEqual([0]);
+      expect(result.value.drums).toBe(false);
+    }
   }
 });
