@@ -725,8 +725,9 @@ public final class SoundWorldPlaybackService extends Service {
                 mixed=0;
               }
             }
-            if(mixed>0&&(!ambientApplied||SoundWorldAmbientTexture.parameters(SystemClock.elapsedRealtime(),
-                expectedSession,activeStartRequest)==texture)&&
+            if(mixed>0&&(!ambientApplied||(texturePrivateRoute(routeTrack)&&
+                SoundWorldAmbientTexture.parameters(SystemClock.elapsedRealtime(),
+                expectedSession,activeStartRequest)==texture))&&
                 (!stepApplied||SoundWorldAmbientTexture.StepAccent.current(SystemClock.elapsedRealtimeNanos(),
                     expectedSession,activeStartRequest)==step)){
               try{written=routeTrack.write(ambientScratch,0,mixed,AudioTrack.WRITE_NON_BLOCKING);}

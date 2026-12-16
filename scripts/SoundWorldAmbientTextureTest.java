@@ -68,6 +68,26 @@ public class SoundWorldAmbientTextureTest {
     check(SoundWorldAmbientTexture.StepAccent.current(stepAt,7,9)==pulse,"foreign capture revoke");
     SoundWorldAmbientTexture.StepAccent.clear(11);
     check(SoundWorldAmbientTexture.StepAccent.current(stepAt,7,9)==null,"capture revoked");
+    Arrays.fill(original,(byte)32);copy=original.clone();
+    SoundWorldAmbientTexture.StepAccent.update(11,7,9,stepAt,120,18,true,false);
+    SoundWorldAmbientTexture.StepAccent kick=SoundWorldAmbientTexture.StepAccent.current(stepAt,7,9);
+    byte[] kickPcm=new byte[4096];
+    kick.mix(original,0,original.length,kickPcm,stepAt);
+    pulse.mix(original,0,original.length,onBeat,stepAt);
+    check(!Arrays.equals(kickPcm,onBeat),"independent audible electronic percussion");
+    check(Arrays.equals(original,copy),"percussion must preserve source");
+    Arrays.fill(original,(byte)0);kick.mix(original,0,original.length,scratch,stepAt);
+    check(Arrays.equals(original,scratch),"percussion cannot replace music or create sound in silence");
+    SoundWorldAmbientTexture.StepAccent.clear(11);
+    Arrays.fill(original,(byte)32);
+    SoundWorldAmbientTexture.StepAccent.update(11,7,9,stepAt,60,18,true,true);
+    SoundWorldAmbientTexture.StepAccent.update(11,7,9,stepAt+500_000_000L,60,18,true,true);
+    SoundWorldAmbientTexture.StepAccent half=SoundWorldAmbientTexture.StepAccent.current(stepAt+500_000_000L,7,9);
+    half.mix(original,0,original.length,offBeat,stepAt+500_000_000L);
+    half.mix(original,0,original.length,onBeat,stepAt+1_000_000_000L);
+    check(!Arrays.equals(onBeat,offBeat),"half-time retains alternate step phase");
+    check(Math.abs((short)((offBeat[0]&255)|(offBeat[1]<<8)))<Math.abs((short)((onBeat[0]&255)|(onBeat[1]<<8))),"off-step must not restart beat");
+    SoundWorldAmbientTexture.StepAccent.clear(11);
     System.out.println("Ambient texture and output-clock step accent tests passed");
   }
 }

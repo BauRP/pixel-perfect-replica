@@ -1360,6 +1360,8 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
   public void updateStepAccent(PluginCall call){
     Long epoch=call.getLong("stepCaptureEpoch"),serial=call.getLong("serial"),wall=call.getLong("timestamp");
     Integer bpm=call.getInt("bpm"),strength=call.getInt("strength");
+    boolean percussion=Boolean.TRUE.equals(call.getBoolean("percussion"));
+    boolean halfTime=Boolean.TRUE.equals(call.getBoolean("halfTime"));
     if(epoch==null||serial==null||wall==null||bpm==null||strength==null||
         stepHandler==null){call.reject("Некорректный акцент шагов");return;}
     final long revision=stepCommandRevision.get();
@@ -1382,7 +1384,7 @@ public class SoundWorldSensorsPlugin extends Plugin implements SensorEventListen
             call.reject("Нет актуального шага и аудиосеанса");return;
           }
           SoundWorldAmbientTexture.StepAccent.update(epoch,output.sessionId(),output.startRequestId(),
-              lastObservedStepNanos,bpm,strength);
+              lastObservedStepNanos,bpm,strength,percussion,halfTime);
         }
       }
       JSObject result=new JSObject();result.put("configured",true);call.resolve(result);

@@ -61,6 +61,7 @@ function Director() {
         <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs">
           <PendingBadge />
           <p className="mt-2 text-foreground/90">Правила сохраняются. Подтверждение условия датчиком не гарантирует слышимое изменение музыки.</p>
+          <p className="mt-2 text-foreground/90">При разрешённой бочке или барабанной установке в избранном правило шагов может добавить тихий электронный удар в ритме движения. Это только эффект воспроизведения; сохранённая композиция не меняется.</p>
         </div>
         <Section>
           {DIRECTOR_RULES.map((r) => {

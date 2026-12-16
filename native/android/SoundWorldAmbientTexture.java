@@ -71,22 +71,41 @@ public final class SoundWorldAmbientTexture {
     return candidateKind*100+activeLevel*10+activeBrightness;
   }
   /** Independent rhythm envelope on real musical samples. Only a confirmed
-   * motion event and an exact output owner may supply timing. No extra notes,
-   * percussion samples, waveform capture or changes to the exported PCM. */
+   * motion event and an exact output owner may supply timing. Optional original
+   * electronic percussion is output-only, not an edit to the Fermata score,
+   * a microphone sample, or a replacement for the exported PCM. */
   public static final class StepAccent {
     private static volatile StepAccent active;
-    private final long epoch,stepNanos,period;
+    private final long epoch,stepNanos,phaseAnchor,period;
     private final int session,start,strength;
-    private StepAccent(long epoch,int session,int start,long stepNanos,int bpm,int strength){
-      this.epoch=epoch;this.session=session;this.start=start;this.stepNanos=stepNanos;
+    private final boolean percussion,halfTime,alternate;
+    private StepAccent(long epoch,int session,int start,long stepNanos,long phaseAnchor,int bpm,int strength,
+        boolean percussion,boolean halfTime,boolean alternate){
+      this.epoch=epoch;this.session=session;this.start=start;this.stepNanos=stepNanos;this.phaseAnchor=phaseAnchor;
       this.period=60_000_000_000L/bpm;this.strength=strength;
+      this.percussion=percussion;this.halfTime=halfTime;this.alternate=alternate;
     }
-    public static synchronized void update(long epoch,int session,int start,long event,int bpm,int strength){
+    public static void update(long epoch,int session,int start,long event,int bpm,int strength){
+      update(epoch,session,start,event,bpm,strength,false,false);
+    }
+    public static synchronized void update(long epoch,int session,int start,long event,int bpm,int strength,
+        boolean percussion,boolean halfTime){
       if(epoch<=0||session<=0||start<=0||event<=0||bpm<55||bpm>180||
           (strength!=6&&strength!=12&&strength!=18))return;
       if(active!=null&&active.epoch==epoch&&active.session==session&&active.start==start&&
           event<=active.stepNanos)return;
-      active=new StepAccent(epoch,session,start,event,bpm,strength);
+      // In half-time, a second measured step refreshes freshness but does
+      // not restart the beat on the off-step. Large gaps reset the phase.
+      long anchor=event;boolean alternate=false;
+      StepAccent prior=active;
+      if(halfTime&&prior!=null&&prior.halfTime&&prior.epoch==epoch&&
+          prior.session==session&&prior.start==start){
+        long gap=event-prior.stepNanos,period=60_000_000_000L/bpm;
+        if(gap>=period/4&&gap<=period*3/4&&!prior.alternate){
+          anchor=prior.phaseAnchor;alternate=true;
+        }
+      }
+      active=new StepAccent(epoch,session,start,event,anchor,bpm,strength,percussion,halfTime,alternate);
     }
     public static synchronized void clear(long epoch){
       if(active!=null&&active.epoch==epoch)active=null;
@@ -114,7 +133,7 @@ public final class SoundWorldAmbientTexture {
       long maxAge=Math.min(2_200_000_000L,period*2);
       for(int i=0;i<length;i+=4){
         long age=firstNanos-stepNanos+(i/4L)*1_000_000_000L/48000L;
-        long phase=age%period;
+        long phase=(firstNanos-phaseAnchor+(i/4L)*1_000_000_000L/48000L)%period;
         long distance=Math.min(phase,period-phase);
         double accent=Math.max(0.0,1.0-distance/100_000_000.0);
         // Fade the effect as measured cadence expires. At the beat the
@@ -125,10 +144,36 @@ public final class SoundWorldAmbientTexture {
           int p=at+i+channel;
           int original=(short)((source[p]&255)|(source[p+1]<<8));
           int value=(int)Math.round(original*gain);
+          if(percussion&&original!=0&&freshness>0){
+            // Original locally synthesized electronic kick, no third-party
+            // sample. Short decaying pitch sweep, on independent step grid.
+            int frame=(int)(phase*48000L/1_000_000_000L);
+            if(frame<Kick.WAVE.length){
+              int headroom=Math.min(32767-Math.min(32767,Math.abs(value)),Math.abs(original)*strength/100);
+              value+=(int)(Kick.WAVE[frame]*headroom*freshness/32767.0);
+            }
+          }
+          value=Math.max(-32768,Math.min(32767,value));
           scratch[i+channel]=(byte)value;scratch[i+channel+1]=(byte)(value>>8);
         }
       }
       return length;
+    }
+  }
+  // Lazy, immutable 100ms electronic kick table (~9.6KB). No recording,
+  // sample pack, extra MIDI events, or per-frame oscillator allocation.
+  private static final class Kick {
+    private static final short[] WAVE=build();
+    private static short[] build(){
+      short[] samples=new short[4800];
+      double phase=0;
+      for(int i=0;i<samples.length;i++){
+        double t=i/48000.0;
+        phase+=2*Math.PI*(48+105*Math.exp(-t*55))/48000.0;
+        double envelope=Math.min(1,t/.004)*Math.exp(-t*42)*Math.min(1,(.1-t)/.012);
+        samples[i]=(short)Math.round(Math.sin(phase)*envelope*32767);
+      }
+      return samples;
     }
   }
   public static final class Mixer {

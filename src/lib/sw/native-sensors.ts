@@ -52,7 +52,7 @@ interface SensorsPlugin {
   stopAnalysis(): Promise<NativeResult>;
   startSteps(): Promise<NativeResult>;
   stopSteps(): Promise<NativeResult>;
-  updateStepAccent(options:{stepCaptureEpoch:number;serial:number;timestamp:number;bpm:number;strength:number}):Promise<{configured:boolean}>;
+  updateStepAccent(options:{stepCaptureEpoch:number;serial:number;timestamp:number;bpm:number;strength:number;percussion:boolean;halfTime:boolean}):Promise<{configured:boolean}>;
   actualMicrophone(): Promise<{ name: string; kind: string; active: boolean; output: string; routeConfirmed?:boolean; inputCategory?:"phone"|"headset"|"unknown" }>;
   performanceSnapshot(): Promise<{ramMb?:number;battery?:number;elapsedSec:number;thermalStatus?:number;lowMemory?:boolean;powerSaveMode?:boolean;inferenceSkipped:number;inferenceThrottled:number;analysisStride:number;analysisActive:boolean;captureRateHz:number;batteryMode:string;recording:boolean}>;
   addListener(event: "yamnet" | "step" | "stepCaptureEnded" | "sensorForegroundChanged" | "resourcePressure" | "analysisError" | "micLevel" | "audioRouteChanged", callback: (value: any) => void): Promise<PluginListenerHandle>;
@@ -99,13 +99,24 @@ function stepAccentPolicy(s:Settings):number{
     !s.directorRules.some(rule=>rule.id==="steps-drums"&&rule.enabled))return 0;
   return s.stepsInfluence==="weak"?6:s.stepsInfluence==="active"?18:12;
 }
-function sendStepAccent(epoch:number,timestamp:number,bpm:number,strength:number):void{
+// Independent electronic kick is deliberately opt-in through the existing
+// explicit kit/kick favorite and steps-drums rule. Do not impose a new
+// instrument on an automatic or melodic-only arrangement.
+export function allowsIndependentStepPercussion(s:Settings):boolean{
+  if(stepAccentPolicy(s)===0)return false;
+  const favorites=s.favoriteInstrumentIds.filter(id=>s.dislikes[id]!=="excluded"&&s.dislikes[id]!=="notPreferred");
+  return (favorites.includes("i5-01")||favorites.includes("i5-02"))&&
+    !["i5-01","i5-02","i2-07","i7-04"].some(id=>s.dislikes[id]!==undefined);
+}
+function sendStepAccent(epoch:number,timestamp:number,bpm:number,strength:number,halfTime=false):void{
   const serial=++stepAccentSerial;
+  const percussion=strength>0&&allowsIndependentStepPercussion(getSettingsSnapshot());
   void Promise.resolve().then(()=>{
     if(activeLiveStepEpoch!==epoch||admittedStepCommand!==liveStepCommand)return;
     const s=getSettingsSnapshot();
-    if(strength>0&&(stepAccentPolicy(s)!==strength||!sensorsAllowed(s)))return;
-    return native.updateStepAccent({stepCaptureEpoch:epoch,serial,timestamp,bpm,strength});
+    if(strength>0&&(stepAccentPolicy(s)!==strength||!sensorsAllowed(s)||
+        percussion!==allowsIndependentStepPercussion(s)))return;
+    return native.updateStepAccent({stepCaptureEpoch:epoch,serial,timestamp,bpm,strength,percussion,halfTime});
   }).catch(()=>{/* No optional accent can block base music or sensor events. */});
 }
 function validCaptureEpoch(value:unknown):value is number{
@@ -607,7 +618,7 @@ export function installNativeSensorAdapters(): void {
         let policyKey="";
         const policy=()=>{
           const s=getSettingsSnapshot();
-          return `${stepAccentPolicy(s)}:${s.speed<=-2}`;
+          return `${stepAccentPolicy(s)}:${s.speed<=-2}:${allowsIndependentStepPercussion(s)}`;
         };
         policyKey=policy();
         const stopPolicy=subscribeSettings(()=>{
@@ -636,9 +647,10 @@ export function installNativeSensorAdapters(): void {
         const rate=pace.ingest(e.timestamp);
         if(rate.activity!=="unknown"){
           const s=getSettingsSnapshot(),strength=stepAccentPolicy(s);
-          const bpm=Math.round(Math.min(180,Math.max(55,s.speed<=-2&&rate.bpm>125?rate.bpm/2:rate.bpm)));
+          const halfTime=s.speed<=-2&&rate.bpm>125;
+          const bpm=Math.round(Math.min(180,Math.max(55,halfTime?rate.bpm/2:rate.bpm)));
           if(strength>0&&activeLiveStepEpoch!==null&&age>=0&&age<=1200)
-            sendStepAccent(activeLiveStepEpoch,e.timestamp,bpm,strength);
+            sendStepAccent(activeLiveStepEpoch,e.timestamp,bpm,strength,halfTime);
           cb({activity:rate.activity,confidence:rate.confidence,bpm:rate.bpm,timestamp:e.timestamp});
         }
         });
